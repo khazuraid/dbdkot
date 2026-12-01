@@ -1,4 +1,4 @@
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
     foggingCycles,
@@ -653,10 +653,18 @@ export async function transitionReport(
     return { ok: true, status: updated[0].status };
 }
 
+const CROSS_BORDER_DISPOSABLE_STATUSES: ReportStatus[] = [
+    'CROSS_BORDER_PENDING',
+    'PUSKESMAS_REJECTED',
+    'SUBMITTED',
+    'ASSIGNED',
+];
+
 export async function disposeCrossBorder(
     actor: Actor,
     id: string,
     notes: string,
+    targetCity?: string,
 ): Promise<TransitionResult> {
     if (actor.role !== 'DINKES' && actor.role !== 'ADMIN') {
         return { ok: false, reason: 'FORBIDDEN' };
@@ -670,11 +678,35 @@ export async function disposeCrossBorder(
     }
 
     const db = getDb();
+    const [existing] = await db
+        .select({
+            status: reportsRS.status,
+            kota: reportsRS.kota,
+            crossBorderTargetCity: reportsRS.crossBorderTargetCity,
+        })
+        .from(reportsRS)
+        .where(eq(reportsRS.id, id))
+        .limit(1);
+
+    if (!existing) {
+        return { ok: false, reason: 'NOT_FOUND' };
+    }
+    if (!CROSS_BORDER_DISPOSABLE_STATUSES.includes(existing.status)) {
+        return { ok: false, reason: 'ILLEGAL_STATE' };
+    }
+
+    const cleanTargetCity =
+        targetCity?.trim() ||
+        existing.crossBorderTargetCity?.trim() ||
+        existing.kota?.trim() ||
+        null;
+
     const now = new Date();
     const [updated] = await db
         .update(reportsRS)
         .set({
             status: 'ARCHIVED_CROSS_BORDER',
+            crossBorderTargetCity: cleanTargetCity,
             crossBorderNotes: cleanNotes,
             updatedById: actor.userId,
             updatedAt: now,
@@ -682,7 +714,7 @@ export async function disposeCrossBorder(
         .where(
             and(
                 eq(reportsRS.id, id),
-                eq(reportsRS.status, 'CROSS_BORDER_PENDING'),
+                inArray(reportsRS.status, CROSS_BORDER_DISPOSABLE_STATUSES),
             ),
         )
         .returning({ status: reportsRS.status });
@@ -698,8 +730,12 @@ export async function disposeCrossBorder(
         entityId: id,
         changes: {
             status: {
-                from: 'CROSS_BORDER_PENDING',
+                from: existing.status,
                 to: 'ARCHIVED_CROSS_BORDER',
+            },
+            crossBorderTargetCity: {
+                from: existing.crossBorderTargetCity,
+                to: cleanTargetCity,
             },
             crossBorderNotes: { from: null, to: cleanNotes },
         },
@@ -1111,6 +1147,22 @@ export async function updateReport(
             caseType: nextCaseType,
             hasCoordinates: nextLat !== null && nextLng !== null,
         };
+    } else if (
+        input.kota &&
+        row.status !== 'DRAFT' &&
+        (row.status === 'SUBMITTED' ||
+            row.status === 'PUSKESMAS_REJECTED' ||
+            row.status === 'CROSS_BORDER_PENDING')
+    ) {
+        const nextIsCrossBorder = await isCityCrossBorder(input.kota);
+        if (nextIsCrossBorder) {
+            updates.status = 'CROSS_BORDER_PENDING';
+            updates.crossBorderTargetCity = input.kota;
+            updates.assignedPuskesmasId = null;
+        } else if (row.status === 'CROSS_BORDER_PENDING') {
+            updates.status = 'SUBMITTED';
+            updates.crossBorderTargetCity = null;
+        }
     }
 
     await db.update(reportsRS).set(updates).where(eq(reportsRS.id, id));

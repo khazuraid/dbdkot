@@ -23,6 +23,7 @@ export async function disposeCrossBorderAction(input: {
         actor,
         parsed.data.reportId,
         `[${parsed.data.targetCity}] ${parsed.data.notes}`,
+        parsed.data.targetCity,
     );
 
     if (!res.ok) {

@@ -110,6 +110,7 @@ export async function reassignReportAction(
     revalidatePath('/laporan');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/laporan/perlu-action');
+    revalidatePath('/laporan/lintas-wilayah');
     revalidatePath('/dasbor');
     return { ok: true };
 }
@@ -140,6 +141,7 @@ export async function disposeCrossBorderQueueAction(
     revalidatePath('/laporan');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/laporan/perlu-action');
+    revalidatePath('/laporan/lintas-wilayah');
     revalidatePath('/dasbor');
     return { ok: true };
 }

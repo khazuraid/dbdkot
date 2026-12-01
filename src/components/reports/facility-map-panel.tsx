@@ -57,7 +57,7 @@ const FacilityMap = dynamic(() => import('./facility-map'), {
     loading: () => (
         <div
             className="rounded-[var(--radius-card)] border border-border bg-[var(--raised)]"
-            style={{ height: 380 }}
+            style={{ height: 420 }}
             aria-busy
             role="status"
             aria-label="Memuat peta sebaran"
@@ -70,8 +70,11 @@ export function FacilityMapPanel(props: {
     zones?: KelurahanZone[];
     cases?: CaseGeoPoint[];
     height?: number | string;
+    layout?: 'nar' | 'compact';
     selectedCaseId?: string | null;
     onSelectCase?: (caseId: string) => void;
+    unmappedBoundaryCount?: number;
+    canManageBoundaries?: boolean;
 }) {
     return (
         <FacilityMapErrorBoundary height={props.height}>

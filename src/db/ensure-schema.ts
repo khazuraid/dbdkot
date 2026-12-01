@@ -15,41 +15,89 @@ function isBuildPlaceholderUrl(url: string | undefined): boolean {
     return trimmed.includes('@127.0.0.1:5432/build') || trimmed.endsWith('/build');
 }
 
-async function applyIdempotentColumnGuards(): Promise<void> {
+const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }> = [
+    {
+        label: 'reports_pe_rt',
+        sqlText: `ALTER TABLE "reports_pe" ADD COLUMN IF NOT EXISTS "rt" text`,
+    },
+    {
+        label: 'reports_pe_rw',
+        sqlText: `ALTER TABLE "reports_pe" ADD COLUMN IF NOT EXISTS "rw" text`,
+    },
+    {
+        label: 'reports_rs_rt',
+        sqlText: `ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "rt" text`,
+    },
+    {
+        label: 'reports_rs_rw',
+        sqlText: `ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "rw" text`,
+    },
+    {
+        label: 'reports_rs_patient_nik_nullable',
+        sqlText: `ALTER TABLE "reports_rs" ALTER COLUMN "patient_nik_encrypted" DROP NOT NULL`,
+    },
+    {
+        label: 'kelurahan_rt_counts_by_rw',
+        sqlText: `ALTER TABLE "kelurahan" ADD COLUMN IF NOT EXISTS "rt_counts_by_rw" jsonb`,
+    },
+    {
+        label: 'reports_rs_source_institution_id',
+        sqlText: `ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "source_institution_id" uuid`,
+    },
+    {
+        label: 'reports_rs_source_facility_name',
+        sqlText: `ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "source_facility_name" text`,
+    },
+    {
+        label: 'reports_rs_source_institution_fk',
+        sqlText: `DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint WHERE conname = 'reports_rs_source_institution_id_institutions_id_fk'
+            ) THEN
+                ALTER TABLE "reports_rs"
+                    ADD CONSTRAINT "reports_rs_source_institution_id_institutions_id_fk"
+                    FOREIGN KEY ("source_institution_id")
+                    REFERENCES "public"."institutions"("id")
+                    ON DELETE set null
+                    ON UPDATE no action;
+            END IF;
+        END $$`,
+    },
+];
+
+async function applyIdempotentColumnGuards(): Promise<boolean> {
     const db = getDb();
-    await db.execute(
-        sql.raw(`
-            ALTER TABLE "reports_rs" ALTER COLUMN "patient_nik_encrypted" DROP NOT NULL;
-            ALTER TABLE "kelurahan" ADD COLUMN IF NOT EXISTS "rt_counts_by_rw" jsonb;
-            ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "source_institution_id" uuid;
-            ALTER TABLE "reports_rs" ADD COLUMN IF NOT EXISTS "source_facility_name" text;
-            DO $$ BEGIN
-                IF NOT EXISTS (
-                    SELECT 1 FROM pg_constraint WHERE conname = 'reports_rs_source_institution_id_institutions_id_fk'
-                ) THEN
-                    ALTER TABLE "reports_rs"
-                        ADD CONSTRAINT "reports_rs_source_institution_id_institutions_id_fk"
-                        FOREIGN KEY ("source_institution_id")
-                        REFERENCES "public"."institutions"("id")
-                        ON DELETE set null
-                        ON UPDATE no action;
-                END IF;
-            END $$;
-        `),
-    );
+    let allOk = true;
+    for (const guard of IDEMPOTENT_SCHEMA_GUARDS) {
+        try {
+            await db.execute(sql.raw(guard.sqlText));
+        } catch (err) {
+            allOk = false;
+            console.error(
+                JSON.stringify({
+                    level: 'warn',
+                    event: 'ensure_schema_guard_warning',
+                    guard: guard.label,
+                    message: err instanceof Error ? err.message : String(err),
+                }),
+            );
+        }
+    }
+    return allOk;
 }
 
 /**
  * Ensures pending Drizzle migrations and critical idempotent columns are applied
- * once at Node.js server boot. Safe to call during startup: skips build-time
- * placeholders and logs errors without crashing the process.
+ * once at Node.js server boot. Safe to call during startup or on-demand: skips
+ * build-time placeholders and resets the cached promise on failure so the next
+ * request can retry once PostgreSQL is ready.
  */
 export function ensureDatabaseSchema(): Promise<void> {
     if (globalForSchemaGuard.__waliEpiEnsureSchemaPromise) {
         return globalForSchemaGuard.__waliEpiEnsureSchemaPromise;
     }
 
-    globalForSchemaGuard.__waliEpiEnsureSchemaPromise = (async () => {
+    const run = (async () => {
         const dbUrl = process.env.DATABASE_URL;
         if (isBuildPlaceholderUrl(dbUrl)) {
             return;
@@ -76,7 +124,11 @@ export function ensureDatabaseSchema(): Promise<void> {
                 }
             }
 
-            await applyIdempotentColumnGuards();
+            const guardsOk = await applyIdempotentColumnGuards();
+            if (!guardsOk) {
+                globalForSchemaGuard.__waliEpiEnsureSchemaPromise = undefined;
+                return;
+            }
             console.info(
                 JSON.stringify({
                     level: 'info',
@@ -84,6 +136,7 @@ export function ensureDatabaseSchema(): Promise<void> {
                 }),
             );
         } catch (err) {
+            globalForSchemaGuard.__waliEpiEnsureSchemaPromise = undefined;
             console.error(
                 JSON.stringify({
                     level: 'error',
@@ -94,5 +147,6 @@ export function ensureDatabaseSchema(): Promise<void> {
         }
     })();
 
-    return globalForSchemaGuard.__waliEpiEnsureSchemaPromise;
+    globalForSchemaGuard.__waliEpiEnsureSchemaPromise = run;
+    return run;
 }

@@ -3,6 +3,7 @@ import {
     asc,
     desc,
     eq,
+    exists,
     gte,
     inArray,
     lt,
@@ -87,6 +88,16 @@ function isValidRtCounts(arr: unknown): arr is number[] {
     );
 }
 
+function safeTrim(v: unknown): string {
+    return typeof v === 'string' ? v.trim() : '';
+}
+
+function toValidDateOrNull(v: unknown): Date | null {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(String(v));
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /* ── Shared Master / Wilayah Queries ───────────────────────────────────── */
 
 export async function getAvailableReportYears(actor: Actor): Promise<number[]> {
@@ -163,7 +174,7 @@ export async function getWilayahHierarchy(actor: Actor): Promise<{
     const inst = instRow[0];
     const actorInstitutionName = inst?.name ?? null;
     const coverageNames = (inst?.kelurahanList ?? [])
-        .map((k) => k.trim())
+        .map((k) => safeTrim(k))
         .filter(Boolean);
 
     if (actor.role === 'RUMAH_SAKIT') {
@@ -176,8 +187,8 @@ export async function getWilayahHierarchy(actor: Actor): Promise<{
 
     const normalizedAll: WilayahKelurahanOption[] = allKelRows.map((k) => ({
         id: k.id,
-        name: k.name.trim(),
-        kecamatan: k.kecamatan.trim(),
+        name: safeTrim(k.name),
+        kecamatan: safeTrim(k.kecamatan),
         rtCountsByRw: isValidRtCounts(k.rtCountsByRw) ? k.rtCountsByRw : null,
     }));
 
@@ -265,20 +276,24 @@ async function resolveScopeContext(
         }
     >();
     for (const inst of allInstRows) {
+        const cleanName = safeTrim(inst.name);
         instById.set(inst.id, inst);
-        institutionLookup.set(inst.name.trim().toLowerCase(), {
-            name: inst.name.trim(),
-            type: inst.type,
-        });
+        if (cleanName) {
+            institutionLookup.set(cleanName.toLowerCase(), {
+                name: cleanName,
+                type: inst.type,
+            });
+        }
     }
     const allActiveInstitutions = allInstRows
         .filter((i) => i.isActive)
-        .map((i) => ({ id: i.id, name: i.name.trim(), type: i.type }));
+        .map((i) => ({ id: i.id, name: safeTrim(i.name), type: i.type }))
+        .filter((i) => Boolean(i.name));
 
     const allKel: WilayahKelurahanOption[] = allKelRows.map((k) => ({
         id: k.id,
-        name: k.name.trim(),
-        kecamatan: k.kecamatan.trim(),
+        name: safeTrim(k.name),
+        kecamatan: safeTrim(k.kecamatan),
         rtCountsByRw: isValidRtCounts(k.rtCountsByRw) ? k.rtCountsByRw : null,
     }));
 
@@ -317,7 +332,7 @@ async function resolveScopeContext(
     if (pkmInst && pkmInst.type === 'PUSKESMAS') {
         const covSet = new Set(
             (pkmInst.kelurahanList ?? [])
-                .map((k) => k.trim().toLowerCase())
+                .map((k) => safeTrim(k).toLowerCase())
                 .filter(Boolean),
         );
         if (covSet.size > 0) {
@@ -658,6 +673,9 @@ async function fetchNormalizedReports(
             Boolean(fog?.hasDoneFogging) ||
             ['SIKLUS_1_DONE', 'SIKLUS_2_DONE', 'CLOSED'].includes(r.status);
 
+        const validAdmission = toValidDateOrNull(r.admissionDate);
+        if (!validAdmission) continue;
+
         result.push({
             id: r.id,
             reportNumber: r.reportNumber,
@@ -666,15 +684,10 @@ async function fetchNormalizedReports(
             caseType: r.caseType,
             status: r.status,
             dischargeStatus: r.dischargeStatus,
-            admissionDate:
-                r.admissionDate instanceof Date
-                    ? r.admissionDate
-                    : new Date(r.admissionDate),
-            symptomOnsetDate: r.symptomOnsetDate
-                ? new Date(r.symptomOnsetDate)
-                : null,
-            diagnosisDate: r.diagnosisDate ? new Date(r.diagnosisDate) : null,
-            dischargeDate: r.dischargeDate ? new Date(r.dischargeDate) : null,
+            admissionDate: validAdmission,
+            symptomOnsetDate: toValidDateOrNull(r.symptomOnsetDate),
+            diagnosisDate: toValidDateOrNull(r.diagnosisDate),
+            dischargeDate: toValidDateOrNull(r.dischargeDate),
             kecamatan: kecClean,
             kelurahan: kelClean,
             rwNum,
@@ -682,7 +695,7 @@ async function fetchNormalizedReports(
             assignedPuskesmasId: r.assignedPuskesmasId,
             faskesName: faskes.name,
             faskesCategory: faskes.category,
-            peDate: pe?.peDate ? new Date(pe.peDate) : null,
+            peDate: toValidDateOrNull(pe?.peDate),
             peValid: Boolean(pe),
             abj: Number.isFinite(parsedAbj) ? parsedAbj : null,
             hasLarvasidasi: Boolean(fog?.hasLarvasidasi),
@@ -971,6 +984,7 @@ export async function getDailyCaseReports(
             ? wibMidnight(year + 1, 1, 1)
             : wibMidnight(year, month + 1, 1);
 
+    const db = getDb();
     const ctx = await resolveScopeContext(actor, params.scope);
 
     const dateCond = or(
@@ -986,13 +1000,19 @@ export async function getDailyCaseReports(
             gte(reportsRS.dischargeDate, monthStart),
             lt(reportsRS.dischargeDate, monthEnd),
         ),
-        sql`exists (
-            select 1 from reports_pe pe
-            where pe.report_rs_id = ${reportsRS.id}
-              and pe.status in ('SUBMITTED', 'VERIFIED')
-              and pe.pe_date >= ${monthStart}
-              and pe.pe_date < ${monthEnd}
-        )`,
+        exists(
+            db
+                .select({ one: sql`1` })
+                .from(reportsPE)
+                .where(
+                    and(
+                        eq(reportsPE.reportRSId, reportsRS.id),
+                        inArray(reportsPE.status, [...VALID_PE_STATUSES]),
+                        gte(reportsPE.peDate, monthStart),
+                        lt(reportsPE.peDate, monthEnd),
+                    ),
+                ),
+        ),
     )!;
 
     const records = await fetchNormalizedReports(ctx, dateCond, {

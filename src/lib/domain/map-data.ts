@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto';
 import {
     and,
+    asc,
     count,
     desc,
     eq,
+    gte,
+    inArray,
     isNotNull,
+    lt,
     ne,
     notExists,
+    notInArray,
     sql,
     type SQL,
 } from 'drizzle-orm';
@@ -14,6 +19,151 @@ import { getDb } from '@/db';
 import { institutions, kelurahan, reportsRS } from '@/db/schema';
 import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { scopeToInstitution, type Actor } from '@/lib/session';
+import { resolvePeriod, todayJakartaParts } from './report-period';
+import { reportTenantScopeSql } from './reports';
+import type { ReportStatus } from './report-labels';
+
+const EXCLUDED_MAP_STATUSES: ReportStatus[] = [
+    'DRAFT',
+    'ARCHIVED_CROSS_BORDER',
+];
+
+const ACTIVE_CASE_EXCLUDED_STATUSES: ReportStatus[] = [
+    'DRAFT',
+    'ARCHIVED_CROSS_BORDER',
+    'CLOSED',
+    'REJECTED',
+];
+
+const FOGGING_STATUSES: ReportStatus[] = [
+    'FOGGING_REQUIRED',
+    'SIKLUS_1_DONE',
+    'SIKLUS_2_SCHEDULED',
+    'SIKLUS_2_DONE',
+];
+
+const VALID_CASE_TYPES = new Set([
+    'DENGUE',
+    'DHF',
+    'DSS',
+    'SUSPECTED_DENGUE',
+]);
+
+export type MapIndicator = 'all' | 'active' | 'clustered' | 'fogging';
+export type MapPeriodType =
+    | 'all'
+    | 'bulanan'
+    | 'triwulan'
+    | 'semester'
+    | 'tahunan';
+
+export type MapFilterParams = {
+    caseType?: string;
+    indicator?: MapIndicator;
+    kecamatan?: string;
+    kelurahan?: string;
+    periodType?: MapPeriodType;
+    year?: number;
+    periodValue?: number;
+};
+
+export type MapFilterOptions = {
+    kecamatanList: string[];
+    kelurahanList: Array<{
+        name: string;
+        kecamatan: string;
+        hasBoundary: boolean;
+    }>;
+    years: number[];
+    totalKelurahanCount: number;
+    mappedKelurahanCount: number;
+};
+
+function buildMapReportConditions(
+    actor: Actor,
+    filters?: MapFilterParams,
+): SQL[] {
+    const conditions: SQL[] = [
+        notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
+    ];
+
+    const tenantCond = reportTenantScopeSql(actor);
+    if (tenantCond) {
+        conditions.push(tenantCond);
+    }
+
+    if (filters?.caseType && VALID_CASE_TYPES.has(filters.caseType)) {
+        conditions.push(
+            eq(
+                reportsRS.caseType,
+                filters.caseType as
+                    | 'DENGUE'
+                    | 'DHF'
+                    | 'DSS'
+                    | 'SUSPECTED_DENGUE',
+            ),
+        );
+    }
+
+    if (filters?.indicator === 'active') {
+        conditions.push(
+            notInArray(reportsRS.status, ACTIVE_CASE_EXCLUDED_STATUSES),
+        );
+    } else if (filters?.indicator === 'clustered') {
+        conditions.push(isNotNull(reportsRS.clusterId));
+    } else if (filters?.indicator === 'fogging') {
+        conditions.push(inArray(reportsRS.status, FOGGING_STATUSES));
+    }
+
+    if (filters?.kecamatan?.trim()) {
+        const kecLower = filters.kecamatan.trim().toLowerCase();
+        conditions.push(
+            sql`lower(btrim(coalesce(${reportsRS.kecamatan}, ''))) = ${kecLower}`,
+        );
+    }
+
+    if (filters?.kelurahan?.trim()) {
+        const kelLower = filters.kelurahan.trim().toLowerCase();
+        conditions.push(
+            sql`lower(btrim(coalesce(${reportsRS.kelurahan}, ''))) = ${kelLower}`,
+        );
+    }
+
+    const periodType = filters?.periodType;
+    const year = filters?.year;
+    if (
+        periodType &&
+        periodType !== 'all' &&
+        year &&
+        Number.isInteger(year) &&
+        year >= 2000 &&
+        year <= 2100
+    ) {
+        const resolved = resolvePeriod({
+            type: periodType,
+            year,
+            value: filters?.periodValue,
+        });
+        conditions.push(
+            gte(reportsRS.admissionDate, resolved.start),
+            lt(reportsRS.admissionDate, resolved.end),
+        );
+    } else if (
+        (!periodType || periodType === 'all') &&
+        year &&
+        Number.isInteger(year) &&
+        year >= 2000 &&
+        year <= 2100
+    ) {
+        const resolved = resolvePeriod({ type: 'tahunan', year });
+        conditions.push(
+            gte(reportsRS.admissionDate, resolved.start),
+            lt(reportsRS.admissionDate, resolved.end),
+        );
+    }
+
+    return conditions;
+}
 
 export type FacilityPoint = {
     id: string;
@@ -79,9 +229,10 @@ export async function uncoveredKelurahan(
     actor: Actor,
     limit = 25,
 ): Promise<{ rows: KelurahanStat[]; total: number }> {
-    const institutionId = scopeToInstitution(actor);
+    const tenantCond = reportTenantScopeSql(actor);
 
     const conditions: SQL[] = [
+        notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
         sql`${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> ''`,
         notExists(
             getDb()
@@ -101,10 +252,8 @@ export async function uncoveredKelurahan(
                 ),
         ),
     ];
-    if (institutionId) {
-        conditions.push(
-            sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`,
-        );
+    if (tenantCond) {
+        conditions.push(tenantCond);
     }
 
     const [rows, [totals]] = await Promise.all([
@@ -153,14 +302,19 @@ export type KelurahanZone = {
     boundaryGeojson: BoundaryGeoJson;
     puskesmasNames: string[];
     reportCount: number;
+    byCaseType: Record<string, number>;
 };
 
 /**
- * Saved kelurahan polygon boundaries for the analytics map. Respects
- * tenant scoping: a PUSKESMAS actor only sees its own coverage kelurahan, while
- * DINKES/ADMIN see all saved zones. Aggregates report counts without PII.
+ * Saved kelurahan polygon boundaries for the analytics choropleth map.
+ * Respects tenant scoping: a PUSKESMAS actor only sees its own coverage
+ * kelurahan, while DINKES/ADMIN see all saved zones. Aggregates report counts
+ * and classification breakdowns without PII.
  */
-export async function kelurahanZones(actor: Actor): Promise<KelurahanZone[]> {
+export async function kelurahanZones(
+    actor: Actor,
+    filters?: MapFilterParams,
+): Promise<KelurahanZone[]> {
     const db = getDb();
     const institutionId = scopeToInstitution(actor);
 
@@ -177,14 +331,10 @@ export async function kelurahanZones(actor: Actor): Promise<KelurahanZone[]> {
 
     const reportConditions: SQL[] = [
         sql`${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> ''`,
+        ...buildMapReportConditions(actor, filters),
     ];
-    if (institutionId) {
-        reportConditions.push(
-            sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`,
-        );
-    }
 
-    const [kelRows, puskesmasRows, reportCountsByKel] = await Promise.all([
+    const [kelRows, puskesmasRows, reportCountsByKelType] = await Promise.all([
         db
             .select({
                 id: kelurahan.id,
@@ -206,17 +356,23 @@ export async function kelurahanZones(actor: Actor): Promise<KelurahanZone[]> {
         db
             .select({
                 key: sql<string>`lower(btrim(${reportsRS.kelurahan}))`,
+                caseType: reportsRS.caseType,
                 n: count(),
             })
             .from(reportsRS)
             .where(and(...reportConditions))
-            .groupBy(sql`lower(btrim(${reportsRS.kelurahan}))`),
+            .groupBy(
+                sql`lower(btrim(${reportsRS.kelurahan}))`,
+                reportsRS.caseType,
+            ),
     ]);
 
     const coverageMap = new Map<string, string[]>();
     for (const p of puskesmasRows) {
         for (const k of p.kelurahanList ?? []) {
-            const norm = k.trim().toLowerCase();
+            const norm = String(k ?? '')
+                .trim()
+                .toLowerCase();
             if (!norm) continue;
             const list = coverageMap.get(norm) ?? [];
             list.push(p.name);
@@ -225,15 +381,32 @@ export async function kelurahanZones(actor: Actor): Promise<KelurahanZone[]> {
     }
 
     const reportCountMap = new Map<string, number>();
-    for (const r of reportCountsByKel) {
-        if (r.key) reportCountMap.set(r.key, Number(r.n));
+    const caseTypeMap = new Map<string, Record<string, number>>();
+    for (const r of reportCountsByKelType) {
+        if (!r.key) continue;
+        const n = Number(r.n);
+        reportCountMap.set(r.key, (reportCountMap.get(r.key) ?? 0) + n);
+        const byType = caseTypeMap.get(r.key) ?? {};
+        byType[r.caseType] = (byType[r.caseType] ?? 0) + n;
+        caseTypeMap.set(r.key, byType);
     }
+
+    const filterKecLower = filters?.kecamatan?.trim().toLowerCase() || null;
+    const filterKelLower = filters?.kelurahan?.trim().toLowerCase() || null;
 
     return kelRows
         .filter((k) => {
             if (!k.boundaryGeojson) return false;
-            if (actor.role === 'PUSKESMAS') {
-                return coverageMap.has(k.name.trim().toLowerCase());
+            const normName = k.name.trim().toLowerCase();
+            const normKec = k.kecamatan.trim().toLowerCase();
+            if (actor.role === 'PUSKESMAS' && !coverageMap.has(normName)) {
+                return false;
+            }
+            if (filterKecLower && normKec !== filterKecLower) {
+                return false;
+            }
+            if (filterKelLower && normName !== filterKelLower) {
+                return false;
             }
             return true;
         })
@@ -247,8 +420,92 @@ export async function kelurahanZones(actor: Actor): Promise<KelurahanZone[]> {
                 boundaryGeojson: k.boundaryGeojson as BoundaryGeoJson,
                 puskesmasNames: coverageMap.get(norm) ?? [],
                 reportCount: reportCountMap.get(norm) ?? 0,
+                byCaseType: caseTypeMap.get(norm) ?? {},
             };
         });
+}
+
+/**
+ * Populates searchable Kecamatan, Kelurahan, and dynamic Year options for the
+ * top Choropleth filter bar, plus boundary coverage counts.
+ */
+export async function getMapFilterOptions(
+    actor: Actor,
+): Promise<MapFilterOptions> {
+    const db = getDb();
+    const institutionId = scopeToInstitution(actor);
+    const todayYear = todayJakartaParts().year;
+    const tenantCond = reportTenantScopeSql(actor);
+
+    const [kelRows, pkmRows, [yearRow]] = await Promise.all([
+        db
+            .select({
+                name: kelurahan.name,
+                kecamatan: kelurahan.kecamatan,
+                hasBoundary: sql<boolean>`${kelurahan.boundaryGeojson} is not null`,
+            })
+            .from(kelurahan)
+            .orderBy(asc(kelurahan.kecamatan), asc(kelurahan.name)),
+        actor.role === 'PUSKESMAS' && institutionId
+            ? db
+                  .select({ kelurahanList: institutions.kelurahanList })
+                  .from(institutions)
+                  .where(eq(institutions.id, institutionId))
+                  .limit(1)
+            : Promise.resolve([]),
+        db
+            .select({
+                minYear: sql<number | null>`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+                maxYear: sql<number | null>`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+            })
+            .from(reportsRS)
+            .where(
+                and(
+                    notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
+                    tenantCond ?? sql`true`,
+                ),
+            ),
+    ]);
+
+    const covSet =
+        actor.role === 'PUSKESMAS' && pkmRows[0]
+            ? new Set(
+                  (pkmRows[0].kelurahanList ?? [])
+                      .map((k) => String(k ?? '').trim().toLowerCase())
+                      .filter(Boolean),
+              )
+            : null;
+
+    const scopedKel = kelRows
+        .map((k) => ({
+            name: k.name.trim(),
+            kecamatan: k.kecamatan.trim(),
+            hasBoundary: Boolean(k.hasBoundary),
+        }))
+        .filter((k) =>
+            covSet && covSet.size > 0
+                ? covSet.has(k.name.toLowerCase())
+                : true,
+        );
+
+    const kecamatanList = Array.from(
+        new Set(scopedKel.map((k) => k.kecamatan).filter(Boolean)),
+    ).sort((a, b) => a.localeCompare(b, 'id'));
+
+    const minY = Math.min(todayYear - 1, yearRow?.minYear ?? todayYear);
+    const maxY = Math.max(todayYear, yearRow?.maxYear ?? todayYear);
+    const years: number[] = [];
+    for (let y = maxY; y >= minY; y--) {
+        years.push(y);
+    }
+
+    return {
+        kecamatanList,
+        kelurahanList: scopedKel,
+        years,
+        totalKelurahanCount: scopedKel.length,
+        mappedKelurahanCount: scopedKel.filter((k) => k.hasBoundary).length,
+    };
 }
 
 export type CaseGeoPoint = {
@@ -269,10 +526,18 @@ export type CaseGeoPoint = {
 
 /**
  * Non-PII geo coordinates of reported cases for Leaflet MarkerCluster & 100m
- * cluster radius ring visualization. Respects tenant scoping.
+ * cluster radius ring visualization. Respects tenant scoping and map filters.
  */
-export async function caseGeoPoints(actor: Actor): Promise<CaseGeoPoint[]> {
-    const institutionId = scopeToInstitution(actor);
+export async function caseGeoPoints(
+    actor: Actor,
+    filters?: MapFilterParams,
+): Promise<CaseGeoPoint[]> {
+    const conditions: SQL[] = [
+        isNotNull(reportsRS.latitude),
+        isNotNull(reportsRS.longitude),
+        ...buildMapReportConditions(actor, filters),
+    ];
+
     const rows = await getDb()
         .select({
             id: reportsRS.id,
@@ -291,15 +556,8 @@ export async function caseGeoPoints(actor: Actor): Promise<CaseGeoPoint[]> {
         })
         .from(reportsRS)
         .leftJoin(institutions, eq(institutions.id, reportsRS.institutionId))
-        .where(
-            and(
-                isNotNull(reportsRS.latitude),
-                isNotNull(reportsRS.longitude),
-                institutionId
-                    ? sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-                    : sql`true`,
-            ),
-        )
+        .where(and(...conditions))
+        .orderBy(desc(reportsRS.admissionDate))
         .limit(500);
 
     return rows.map((r) => ({
@@ -364,8 +622,8 @@ export async function publicCasePoints(): Promise<PublicCaseGeoPoint[]> {
         const digest = createHash('sha256')
             .update(`public-map:${r.id}`)
             .digest();
-        const jLat = ((digest.readUInt16BE(0) / 0xffff) - 0.5) * 0.002;
-        const jLng = ((digest.readUInt16BE(2) / 0xffff) - 0.5) * 0.002;
+        const jLat = (digest.readUInt16BE(0) / 0xffff - 0.5) * 0.002;
+        const jLng = (digest.readUInt16BE(2) / 0xffff - 0.5) * 0.002;
         const coarsenedLat = Math.round(Number(r.lat) / GRID) * GRID + jLat;
         const coarsenedLng = Math.round(Number(r.lng) / GRID) * GRID + jLng;
         const dayOnly = new Date(

@@ -1,8 +1,13 @@
 import { eq, and, asc } from 'drizzle-orm';
 import { requireActor } from '@/lib/session';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions } from '@/db/schema';
-import { parsePeriodParams } from '@/lib/domain/report-period';
+import {
+    getIsoWeeksInYear,
+    MONTH_NAMES_ID,
+    parsePeriodParams,
+} from '@/lib/domain/report-period';
 import {
     getAvailableReportYears,
     getDailyCaseReports,
@@ -12,6 +17,10 @@ import {
     getSurveillanceReportData,
     getWilayahHierarchy,
     type AgeBracketKey,
+    type DailyCaseReportsResult,
+    type EndemicityResult,
+    type EpiWeekReportResult,
+    type PeComplianceResult,
     type WilayahScope,
 } from '@/lib/domain/surveillance-report';
 import { PageBody, PageHeader } from '@/components/shell/page';
@@ -38,6 +47,84 @@ function parseTab(raw: string | undefined, isDinkesOrAdmin: boolean): RekapTab {
     return 'age';
 }
 
+function emptyEpiWeekData(year: number): EpiWeekReportResult {
+    const weekCount = getIsoWeeksInYear(year);
+    return {
+        title: `LAPORAN MINGGUAN EPIDEMIOLOGI SKDR (W1 - W${weekCount})`,
+        subtitle: `TAHUN ${year}`,
+        year,
+        weekCount,
+        level: 'kecamatan',
+        faskesPenemu: [],
+        rows: [],
+        totalWeeks: new Array<number>(weekCount).fill(0),
+        grandTotal: 0,
+    };
+}
+
+function emptyDailyData(
+    year: number,
+    month: number,
+    gender?: 'L' | 'P',
+    ageBracket?: AgeBracketKey,
+): DailyCaseReportsResult {
+    return {
+        year,
+        month,
+        monthLabel: MONTH_NAMES_ID[month] || `Bulan ${month}`,
+        mmYyLabel: `${String(month).padStart(2, '0')}/${String(year).slice(-2)}`,
+        daysInMonth: 31,
+        weekendDays: [],
+        locationName: '',
+        signatureDateLabel: '',
+        genderFilter: gender,
+        ageBracketFilter: ageBracket,
+        tables: [],
+    };
+}
+
+function emptyEndemicityData(year: number): EndemicityResult {
+    return {
+        title: '',
+        subtitle: '',
+        currentYear: year,
+        years: [year - 2, year - 1, year],
+        rows: [],
+        summary: {
+            endemis: 0,
+            sporadis: 0,
+            potensial: 0,
+            bebas: 0,
+            totalKelurahan: 0,
+        },
+    };
+}
+
+function emptyPeComplianceData(
+    year: number,
+    month: number,
+    fileSlug: string,
+): PeComplianceResult {
+    return {
+        title: '',
+        subtitle: '',
+        periodLabel: '',
+        periodFileSlug: fileSlug,
+        year,
+        month,
+        rows: [],
+        totals: {
+            totalCases: 0,
+            investigatedCount: 0,
+            under24h: 0,
+            hours24to72: 0,
+            over72h: 0,
+            notInvestigated: 0,
+            avgComplianceRate: null,
+        },
+    };
+}
+
 export default async function RekapLaporanPage({
     searchParams,
 }: {
@@ -62,6 +149,7 @@ export default async function RekapLaporanPage({
         puskesmasId?: string;
     }>;
 }) {
+    await ensureDatabaseSchema();
     const actor = await requireActor();
     const sp = await searchParams;
 
@@ -107,93 +195,111 @@ export default async function RekapLaporanPage({
 
     const db = getDb();
 
-    const [
-        puskesmasList,
-        availableYears,
-        wilayahHierarchy,
-        reportData,
-        epiWeekData,
-        dailyData,
-        endemicityData,
-        peComplianceData,
-    ] = await Promise.all([
-        isDinkesOrAdmin
-            ? db
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(
-                      and(
-                          eq(institutions.type, 'PUSKESMAS'),
-                          eq(institutions.isActive, true),
+    let puskesmasList: Array<{ id: string; name: string }>;
+    let availableYears: number[];
+    let wilayahHierarchy: Awaited<ReturnType<typeof getWilayahHierarchy>>;
+    let reportData: Awaited<ReturnType<typeof getSurveillanceReportData>>;
+    let epiWeekData: EpiWeekReportResult;
+    let dailyData: DailyCaseReportsResult;
+    let endemicityData: EndemicityResult;
+    let peComplianceData: PeComplianceResult;
+
+    try {
+        [
+            puskesmasList,
+            availableYears,
+            wilayahHierarchy,
+            reportData,
+            epiWeekData,
+            dailyData,
+            endemicityData,
+            peComplianceData,
+        ] = await Promise.all([
+            isDinkesOrAdmin
+                ? db
+                      .select({ id: institutions.id, name: institutions.name })
+                      .from(institutions)
+                      .where(
+                          and(
+                              eq(institutions.type, 'PUSKESMAS'),
+                              eq(institutions.isActive, true),
+                          ),
+                      )
+                      .orderBy(asc(institutions.name))
+                : Promise.resolve([]),
+            getAvailableReportYears(actor),
+            getWilayahHierarchy(actor),
+            getSurveillanceReportData(actor, {
+                period: resolvedPeriod.spec,
+                scope,
+            }),
+            activeTab === 'epiweek'
+                ? getEpiWeekReportData(actor, {
+                      year: resolvedPeriod.referenceYear,
+                      scope,
+                  })
+                : Promise.resolve(
+                      emptyEpiWeekData(resolvedPeriod.referenceYear),
+                  ),
+            activeTab === 'daily'
+                ? getDailyCaseReports(actor, {
+                      year: resolvedPeriod.referenceYear,
+                      month: dailyMonth,
+                      scope,
+                      gender,
+                      ageBracket,
+                  })
+                : Promise.resolve(
+                      emptyDailyData(
+                          resolvedPeriod.referenceYear,
+                          dailyMonth,
+                          gender,
+                          ageBracket,
                       ),
-                  )
-                  .orderBy(asc(institutions.name))
-            : Promise.resolve([]),
-        getAvailableReportYears(actor),
-        getWilayahHierarchy(actor),
-        getSurveillanceReportData(actor, {
-            period: resolvedPeriod.spec,
-            scope,
-        }),
-        getEpiWeekReportData(actor, {
-            year: resolvedPeriod.referenceYear,
-            scope,
-        }),
-        getDailyCaseReports(actor, {
-            year: resolvedPeriod.referenceYear,
-            month: dailyMonth,
-            scope,
-            gender,
-            ageBracket,
-        }),
-        isDinkesOrAdmin
-            ? getEndemicityStratification(
-                  actor,
-                  resolvedPeriod.referenceYear,
-                  scope,
-              )
-            : Promise.resolve({
-                  title: '',
-                  subtitle: '',
-                  currentYear: resolvedPeriod.referenceYear,
-                  years: [
-                      resolvedPeriod.referenceYear - 2,
-                      resolvedPeriod.referenceYear - 1,
+                  ),
+            isDinkesOrAdmin && activeTab === 'endemicity'
+                ? getEndemicityStratification(
+                      actor,
                       resolvedPeriod.referenceYear,
-                  ] as [number, number, number],
-                  rows: [],
-                  summary: {
-                      endemis: 0,
-                      sporadis: 0,
-                      potensial: 0,
-                      bebas: 0,
-                      totalKelurahan: 0,
-                  },
-              }),
-        isDinkesOrAdmin
-            ? getPeComplianceReport(actor, {
-                  period: resolvedPeriod.spec,
-                  scope,
-              })
-            : Promise.resolve({
-                  title: '',
-                  subtitle: '',
-                  periodLabel: '',
-                  periodFileSlug: resolvedPeriod.fileSlug,
-                  year: resolvedPeriod.referenceYear,
-                  month: resolvedPeriod.referenceMonth,
-                  rows: [],
-                  totals: {
-                      totalCases: 0,
-                      investigatedCount: 0,
-                      under24h: 0,
-                      hours24to72: 0,
-                      over72h: 0,
-                      notInvestigated: 0,
-                      avgComplianceRate: null,
-                  },
-              }),
-    ]);
+                      scope,
+                  )
+                : Promise.resolve(
+                      emptyEndemicityData(resolvedPeriod.referenceYear),
+                  ),
+            isDinkesOrAdmin && activeTab === 'pe_compliance'
+                ? getPeComplianceReport(actor, {
+                      period: resolvedPeriod.spec,
+                      scope,
+                  })
+                : Promise.resolve(
+                      emptyPeComplianceData(
+                          resolvedPeriod.referenceYear,
+                          resolvedPeriod.referenceMonth,
+                          resolvedPeriod.fileSlug,
+                      ),
+                  ),
+        ]);
+    } catch (err) {
+        const pgErr = err as { code?: string; detail?: string; cause?: unknown };
+        console.error(
+            JSON.stringify({
+                level: 'error',
+                event: 'rekap_page_error',
+                role: actor.role,
+                tab: activeTab,
+                period: resolvedPeriod.spec,
+                scope,
+                code: pgErr?.code,
+                detail: pgErr?.detail,
+                message: err instanceof Error ? err.message : String(err),
+                cause:
+                    pgErr?.cause instanceof Error
+                        ? pgErr.cause.message
+                        : undefined,
+            }),
+        );
+        throw err;
+    }
 
     const headerTitle = isRs
         ? `Rekapitulasi Laporan Surveilans — ${wilayahHierarchy.actorInstitutionName ?? 'Rumah Sakit'}`

@@ -1,19 +1,22 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db';
-import { institutions, reportsRS, users } from '@/db/schema';
+import { institutions, kelurahan as kelurahanTable, reportsRS, users } from '@/db/schema';
 import type { Actor } from '@/lib/session';
 import { escapeLike } from '@/lib/security';
 import { scopeToInstitution } from '@/lib/session';
 import {
     clampPage,
+    classifyCrossBorderCategory,
     classifyReassignReason,
     STATUSES,
     needActionStatusesFor,
+    type CrossBorderCategory,
     type ReportListRow,
 } from './report-labels';
 
-export { clampPage, classifyReassignReason } from './report-labels';
+export { clampPage, classifyCrossBorderCategory, classifyReassignReason } from './report-labels';
+export type { CrossBorderCategory } from './report-labels';
 
 export type ReportStatus = (typeof STATUSES)[number];
 
@@ -329,11 +332,78 @@ export async function dailySeries(
     return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
 }
 
-export async function listCrossBorderReports(actor: Actor) {
+export type CrossBorderQueueItem = {
+    id: string;
+    reportNumber: string;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    kota: string | null;
+    provinsi: string | null;
+    crossBorderTargetCity: string | null;
+    crossBorderNotes: string | null;
+    rejectionReason: string | null;
+    rejectionCategory: string | null;
+    assignedPuskesmasId: string | null;
+    assignedPuskesmasName: string | null;
+    reporterName: string | null;
+    caseType: string;
+    status: ReportStatus;
+    category: CrossBorderCategory;
+    createdAt: Date;
+};
+
+export async function listCrossBorderReports(
+    actor: Actor,
+): Promise<CrossBorderQueueItem[]> {
     if (actor.role !== 'DINKES' && actor.role !== 'ADMIN') {
         return [];
     }
-    return getDb()
+
+    const db = getDb();
+    const localCityRows = await db
+        .selectDistinct({ kota: kelurahanTable.kota })
+        .from(kelurahanTable);
+    const localCities = localCityRows
+        .map((r) => (r.kota ?? '').trim().toLowerCase())
+        .filter(Boolean);
+    const localCitiesLower = new Set(localCities);
+
+    const assignedInst = alias(institutions, 'cb_assigned_inst');
+    const reporterInst = alias(institutions, 'cb_reporter_inst');
+    const sourceInst = alias(institutions, 'cb_source_inst');
+
+    const candidateConditions: SQL[] = [
+        inArray(reportsRS.status, [
+            'CROSS_BORDER_PENDING',
+            'ARCHIVED_CROSS_BORDER',
+            'PUSKESMAS_REJECTED',
+        ]),
+        and(
+            inArray(reportsRS.status, ['SUBMITTED', 'ASSIGNED']),
+            isNull(reportsRS.assignedPuskesmasId),
+        )!,
+        and(
+            ne(reportsRS.status, 'DRAFT'),
+            isNotNull(reportsRS.crossBorderTargetCity),
+            sql`btrim(${reportsRS.crossBorderTargetCity}) <> ''`,
+        )!,
+    ];
+
+    if (localCities.length > 0) {
+        candidateConditions.push(
+            and(
+                ne(reportsRS.status, 'DRAFT'),
+                isNotNull(reportsRS.kota),
+                sql`btrim(${reportsRS.kota}) <> ''`,
+                sql`lower(btrim(${reportsRS.kota})) not in (${sql.join(
+                    localCities.map((c) => sql`${c}`),
+                    sql`, `,
+                )})`,
+            )!,
+        );
+    }
+
+    const rawRows = await db
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
@@ -343,19 +413,61 @@ export async function listCrossBorderReports(actor: Actor) {
             provinsi: reportsRS.provinsi,
             crossBorderTargetCity: reportsRS.crossBorderTargetCity,
             crossBorderNotes: reportsRS.crossBorderNotes,
+            rejectionReason: reportsRS.rejectionReason,
+            rejectionCategory: reportsRS.rejectionCategory,
+            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+            assignedPuskesmasName: assignedInst.name,
+            sourceFacilityName: reportsRS.sourceFacilityName,
+            sourceInstName: sourceInst.name,
+            reporterInstName: reporterInst.name,
             caseType: reportsRS.caseType,
             status: reportsRS.status,
             createdAt: reportsRS.createdAt,
         })
         .from(reportsRS)
-        .where(
-            inArray(reportsRS.status, [
-                'CROSS_BORDER_PENDING',
-                'ARCHIVED_CROSS_BORDER',
-            ]),
-        )
+        .leftJoin(assignedInst, eq(assignedInst.id, reportsRS.assignedPuskesmasId))
+        .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
+        .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+        .where(or(...candidateConditions))
         .orderBy(desc(reportsRS.createdAt))
-        .limit(100);
+        .limit(150);
+
+    const results: CrossBorderQueueItem[] = [];
+    for (const r of rawRows) {
+        const category = classifyCrossBorderCategory({
+            status: r.status,
+            kota: r.kota,
+            crossBorderTargetCity: r.crossBorderTargetCity,
+            assignedPuskesmasId: r.assignedPuskesmasId,
+            localCitiesLower,
+        });
+        if (!category) continue;
+        results.push({
+            id: r.id,
+            reportNumber: r.reportNumber,
+            kelurahan: r.kelurahan,
+            kecamatan: r.kecamatan,
+            kota: r.kota,
+            provinsi: r.provinsi,
+            crossBorderTargetCity: r.crossBorderTargetCity,
+            crossBorderNotes: r.crossBorderNotes,
+            rejectionReason: r.rejectionReason,
+            rejectionCategory: r.rejectionCategory,
+            assignedPuskesmasId: r.assignedPuskesmasId,
+            assignedPuskesmasName: r.assignedPuskesmasName ?? null,
+            reporterName:
+                r.sourceInstName?.trim() ||
+                r.sourceFacilityName?.trim() ||
+                r.reporterInstName?.trim() ||
+                null,
+            caseType: r.caseType,
+            status: r.status,
+            category,
+            createdAt: r.createdAt,
+        });
+    }
+
+    return results;
 }
 
 /**

@@ -165,6 +165,63 @@ export function classifyReassignReason(params: {
     return 'Menunggu pencocokan atau penugasan ulang';
 }
 
+export type CrossBorderCategory = 'OUT_OF_CITY' | 'CROSS_PUSKESMAS' | 'ARCHIVED';
+
+const TERMINAL_NON_CROSS_BORDER = new Set<ReportStatus>([
+    'DRAFT',
+    'CLOSED',
+    'REJECTED',
+]);
+
+/**
+ * Classifies whether a report belongs in `/laporan/lintas-wilayah` and under
+ * which queue tab (`OUT_OF_CITY`, `CROSS_PUSKESMAS`, or `ARCHIVED`).
+ */
+export function classifyCrossBorderCategory(params: {
+    status: ReportStatus;
+    kota: string | null;
+    crossBorderTargetCity: string | null;
+    assignedPuskesmasId: string | null;
+    localCitiesLower: ReadonlySet<string>;
+}): CrossBorderCategory | null {
+    if (params.status === 'ARCHIVED_CROSS_BORDER') {
+        return 'ARCHIVED';
+    }
+    if (params.status === 'CROSS_BORDER_PENDING') {
+        return 'OUT_OF_CITY';
+    }
+    if (TERMINAL_NON_CROSS_BORDER.has(params.status)) {
+        return null;
+    }
+
+    const cleanTarget = (params.crossBorderTargetCity ?? '').trim();
+    if (cleanTarget) {
+        return 'OUT_OF_CITY';
+    }
+
+    const cleanKota = (params.kota ?? '').trim().toLowerCase();
+    if (
+        params.localCitiesLower.size > 0 &&
+        cleanKota &&
+        !params.localCitiesLower.has(cleanKota)
+    ) {
+        return 'OUT_OF_CITY';
+    }
+
+    if (params.status === 'PUSKESMAS_REJECTED') {
+        return 'CROSS_PUSKESMAS';
+    }
+
+    if (
+        (params.status === 'SUBMITTED' || params.status === 'ASSIGNED') &&
+        !params.assignedPuskesmasId
+    ) {
+        return 'CROSS_PUSKESMAS';
+    }
+
+    return null;
+}
+
 /** One report as a list screen shows it. No PII: name and NIK are absent. */
 export type ReportListRow = {
     id: string;

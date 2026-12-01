@@ -14,10 +14,27 @@ import { NextResponse } from 'next/server';
  * never be aimed somewhere else.
  */
 
-const UPSTREAM = process.env.TILE_UPSTREAM ?? 'https://tile.openstreetmap.org';
+const UPSTREAM_OSM =
+    process.env.TILE_UPSTREAM ?? 'https://tile.openstreetmap.org';
+const UPSTREAM_POSITRON =
+    process.env.TILE_UPSTREAM_POSITRON ??
+    'https://a.basemaps.cartocdn.com/light_all';
+const UPSTREAM_DARK_MATTER =
+    process.env.TILE_UPSTREAM_DARK_MATTER ??
+    'https://a.basemaps.cartocdn.com/dark_all';
 const MAX_ZOOM = 19;
 
 export type TileStyle = 'osm' | 'positron' | 'dark_matter';
+
+export function resolveTileUpstream(style: TileStyle = 'osm'): string {
+    const raw =
+        style === 'positron'
+            ? UPSTREAM_POSITRON
+            : style === 'dark_matter'
+              ? UPSTREAM_DARK_MATTER
+              : UPSTREAM_OSM;
+    return raw.replace(/\/+$/, '');
+}
 
 /** Tiles are immutable per coordinate; a small in-process cache stops a
  *  panning user from re-hitting the upstream for a tile already fetched. */
@@ -73,7 +90,7 @@ export async function proxyTile(
         );
     }
 
-    const baseUpstream = UPSTREAM;
+    const baseUpstream = resolveTileUpstream(style);
     const coord = `${z}/${x}/${y}`;
     const cacheKey = style === 'osm' ? coord : `${style}/${coord}`;
     const cached = cacheGet(cacheKey);

@@ -1,9 +1,13 @@
-/* Leaflet chrome themed to Clinical Field Ledger tokens */
+/* Leaflet chrome themed to Clinical Field Ledger & NAR Kesling tokens */
 .leaflet-container {
     font: inherit;
-    background: var(--raised);
+    background: #eef2f6;
     isolation: isolate;
     z-index: 0;
+}
+
+.dark .leaflet-container {
+    background: #0f172a;
 }
 
 /* Prevent single-finger page-scroll conflict on touch devices until user unlocks map pan */
@@ -17,36 +21,54 @@
 }
 
 .leaflet-control-attribution {
-    background: color-mix(in oklab, var(--surface) 86%, transparent) !important;
+    background: color-mix(in oklab, var(--surface) 88%, transparent) !important;
     color: var(--muted) !important;
-    font-size: 11px !important;
+    font-size: 10.5px !important;
+    border-top-left-radius: 6px;
+    padding: 2px 6px !important;
 }
 
 .leaflet-control-attribution a {
     color: var(--muted) !important;
 }
 
+.leaflet-bar {
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 0.08) !important;
+    overflow: hidden;
+}
+
 .leaflet-bar a {
     background: var(--surface);
     color: var(--text);
     border-bottom-color: var(--border);
+    width: 32px;
+    height: 32px;
+    line-height: 32px;
+    font-size: 16px;
+    font-weight: 500;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
 }
 
+.leaflet-bar a:last-child {
+    border-bottom: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
     .leaflet-bar a:hover {
-        background: var(--active);
+        background: var(--raised);
         color: var(--text);
     }
 }
 
 @media (pointer: coarse) {
     .leaflet-bar a {
-        width: 44px;
-        height: 44px;
-        line-height: 44px;
+        width: 40px;
+        height: 40px;
+        line-height: 40px;
         font-size: 18px;
     }
 }
@@ -55,10 +77,10 @@
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 10px;
     box-shadow: var(--elev-pop);
     font-size: 12.5px;
-    padding: 6px 10px;
+    padding: 8px 11px;
 }
 
 .leaflet-tooltip-top::before {
