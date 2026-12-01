@@ -1,11 +1,8 @@
 import Link from 'next/link';
 import {
-    Activity,
     ArrowRight,
     Building2,
-    Database,
     FolderOpen,
-    Globe2,
     Lock,
     MapPin,
     Radio,
@@ -23,7 +20,8 @@ import {
     auditLogs,
     attachments,
 } from '@/db/schema';
-import { count } from 'drizzle-orm';
+import { count, sql } from 'drizzle-orm';
+import { getReassignQueueStats } from '@/lib/domain/reports';
 import {
     PageBody,
     PageContent,
@@ -37,26 +35,69 @@ import { cn } from '@/lib/utils';
 export const instant = false;
 
 export default async function AdminHubPage() {
-    const actor = await requireRole('ADMIN');
+    const actor = await requireRole('ADMIN', 'DINKES');
     const db = getDb();
 
     const isAdmin = actor.role === 'ADMIN';
 
-    // Query stats
-    const [[instCount], [kelCount], [userCount], [logCount], [fileCount]] =
-        await Promise.all([
-            db.select({ value: count() }).from(institutions),
-            db.select({ value: count() }).from(kelurahan),
-            isAdmin
-                ? db.select({ value: count() }).from(users)
-                : Promise.resolve([{ value: 0 }]),
-            isAdmin
-                ? db.select({ value: count() }).from(auditLogs)
-                : Promise.resolve([{ value: 0 }]),
-            isAdmin
-                ? db.select({ value: count() }).from(attachments)
-                : Promise.resolve([{ value: 0 }]),
-        ]);
+    const [
+        [instStats],
+        [kelCount],
+        [userStats],
+        [logCount],
+        [fileCount],
+        queueStats,
+    ] = await Promise.all([
+        db
+            .select({
+                total: count(),
+                rsActive:
+                    sql<number>`count(*) filter (where ${institutions.type} = 'RUMAH_SAKIT' and ${institutions.isActive} = true)`.mapWith(
+                        Number,
+                    ),
+                pkmActive:
+                    sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true)`.mapWith(
+                        Number,
+                    ),
+            })
+            .from(institutions),
+        db.select({ value: count() }).from(kelurahan),
+        isAdmin
+            ? db
+                  .select({
+                      total: count(),
+                      active: sql<number>`count(*) filter (where ${users.status} = 'APPROVED' and ${users.isActive} = true)`.mapWith(
+                          Number,
+                      ),
+                      pending:
+                          sql<number>`count(*) filter (where ${users.status} = 'PENDING')`.mapWith(
+                              Number,
+                          ),
+                      inactive:
+                          sql<number>`count(*) filter (where ${users.status} = 'APPROVED' and ${users.isActive} = false)`.mapWith(
+                              Number,
+                          ),
+                  })
+                  .from(users)
+            : Promise.resolve([
+                  { total: 0, active: 0, pending: 0, inactive: 0 },
+              ]),
+        isAdmin
+            ? db.select({ value: count() }).from(auditLogs)
+            : Promise.resolve([{ value: 0 }]),
+        isAdmin
+            ? db.select({ value: count() }).from(attachments)
+            : Promise.resolve([{ value: 0 }]),
+        getReassignQueueStats(),
+    ]);
+
+    const activeFaskes =
+        Number(instStats?.rsActive ?? 0) + Number(instStats?.pkmActive ?? 0);
+    const heldCount = queueStats.unmapped + queueStats.rejected;
+    const queueSummaryText =
+        queueStats.total > 0
+            ? `${heldCount} tertahan · ${queueStats.crossBorder} lintas batas`
+            : '0 tertahan · Bersih';
 
     const adminModules = [
         {
@@ -65,7 +106,7 @@ export default async function AdminHubPage() {
                 'Kelola akun operator Dinkes, surveilans Puskesmas, petugas RS, dan hak akses RBAC.',
             href: '/admin/pengguna',
             icon: Users,
-            stat: isAdmin ? `${userCount.value} Akun` : 'Terkunci',
+            stat: isAdmin ? `${userStats.total} Akun` : 'Terkunci',
             roles: ['ADMIN'],
             badge: 'Admin Only',
             tone: 'brand',
@@ -77,7 +118,7 @@ export default async function AdminHubPage() {
                 'Database Rumah Sakit rujukan, Puskesmas pembina, dan jejaring fasilitas kesehatan.',
             href: '/admin/institusi',
             icon: Building2,
-            stat: `${instCount.value} Faskes`,
+            stat: `${activeFaskes} Faskes Aktif`,
             roles: ['ADMIN', 'DINKES'],
             badge: 'Admin & Dinkes',
             tone: 'good',
@@ -101,10 +142,10 @@ export default async function AdminHubPage() {
                 'Triage dan verifikasi kasus DBD yang terlapor di luar kelurahan atau lintas faskes.',
             href: '/admin/koreksi-wilayah',
             icon: Radio,
-            stat: 'Triage Aktif',
+            stat: queueSummaryText,
             roles: ['ADMIN', 'DINKES'],
             badge: 'Admin & Dinkes',
-            tone: 'warn',
+            tone: queueStats.total > 0 ? 'bad' : 'good',
             allowed: true,
         },
         {
@@ -155,10 +196,10 @@ export default async function AdminHubPage() {
             <PageContent>
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
-                        label="Faskes Terdaftar"
-                        value={instCount.value}
+                        label="Faskes Aktif"
+                        value={activeFaskes}
                         signal="neutral"
-                        hint="RS & Puskesmas aktif"
+                        hint={`RS ${instStats?.rsActive ?? 0} · Puskesmas ${instStats?.pkmActive ?? 0}`}
                         icon={Building2}
                     />
                     <Stat
@@ -170,20 +211,28 @@ export default async function AdminHubPage() {
                     />
                     <Stat
                         label="Pengguna Sistem"
-                        value={isAdmin ? userCount.value : '—'}
-                        signal={isAdmin ? 'neutral' : 'neutral'}
+                        value={isAdmin ? userStats.total : '—'}
+                        signal={
+                            isAdmin && userStats.pending > 0
+                                ? 'warn'
+                                : 'neutral'
+                        }
                         hint={
                             isAdmin
-                                ? 'Total akun pengguna'
+                                ? `${userStats.active} aktif · ${userStats.pending} menunggu · ${userStats.inactive} nonaktif`
                                 : 'Hak akses terbatas'
                         }
                         icon={Users}
                     />
                     <Stat
-                        label="Audit Keamanan"
-                        value={isAdmin ? logCount.value : 'Aktif'}
-                        signal="good"
-                        hint="Jejak operasi tercatat"
+                        label="Antrean Koreksi Wilayah"
+                        value={queueStats.total}
+                        signal={queueStats.total > 0 ? 'bad' : 'good'}
+                        hint={
+                            queueStats.total > 0
+                                ? `${heldCount} tertahan · ${queueStats.crossBorder} lintas batas`
+                                : 'Seluruh laporan terpetakan'
+                        }
                         icon={Shield}
                     />
                 </StatRow>
@@ -196,7 +245,7 @@ export default async function AdminHubPage() {
                                 <div
                                     key={mod.title}
                                     className={cn(
-                                        'group relative flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 transition-all',
+                                        'group relative flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 transition-colors',
                                         mod.allowed
                                             ? 'hover:border-[var(--accent)] hover:shadow-sm'
                                             : 'bg-[var(--muted)]/20 opacity-70',
@@ -242,7 +291,16 @@ export default async function AdminHubPage() {
                                     </div>
 
                                     <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
-                                        <span className="font-mono font-medium text-muted-foreground">
+                                        <span
+                                            className={cn(
+                                                'font-mono font-medium tabular-nums',
+                                                mod.tone === 'bad' &&
+                                                    mod.href ===
+                                                        '/admin/koreksi-wilayah'
+                                                    ? 'text-rose-600 dark:text-rose-400'
+                                                    : 'text-muted-foreground',
+                                            )}
+                                        >
                                             {mod.stat}
                                         </span>
                                         {mod.allowed ? (

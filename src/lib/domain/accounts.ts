@@ -2,7 +2,7 @@ import { and, count, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { APIError } from 'better-auth';
 import { hashPassword } from 'better-auth/crypto';
 import { getDb } from '@/db';
-import { escapeLike } from '@/lib/security';
+import { escapeLike, isValidUuid } from '@/lib/security';
 import {
     accounts,
     assetRequests,
@@ -711,6 +711,7 @@ export async function listManagedAccounts(
               perPage?: number;
               q?: string;
               filter?: AccountListFilter;
+              institutionId?: string;
           } = 1,
     perPage = 25,
 ) {
@@ -733,6 +734,9 @@ export async function listManagedAccounts(
             ilike(users.username, pattern),
         );
         if (searchCond) conditions.push(searchCond);
+    }
+    if (opts.institutionId && isValidUuid(opts.institutionId)) {
+        conditions.push(eq(users.institutionId, opts.institutionId));
     }
     if (opts.filter === 'ACTIVE') {
         conditions.push(and(eq(users.status, 'APPROVED'), eq(users.isActive, true))!);

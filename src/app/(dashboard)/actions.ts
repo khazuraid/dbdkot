@@ -21,6 +21,7 @@ import {
     type ManualNotifyResult,
     type ManualNotifyTarget,
 } from '@/lib/domain/notify';
+import { disposeCrossBorder } from '@/lib/domain/report-detail';
 
 /**
  * Server actions for the surfaces that gained writes. Each re-reads the actor:
@@ -103,6 +104,37 @@ export async function reassignReportAction(
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/admin/koreksi-wilayah');
+    revalidatePath('/admin');
+    revalidatePath('/laporan');
+    revalidatePath(`/laporan/${reportId}`);
+    revalidatePath('/laporan/perlu-action');
+    revalidatePath('/dasbor');
+    return { ok: true };
+}
+
+export async function disposeCrossBorderQueueAction(
+    reportId: string,
+    notes: string,
+): Promise<ActionState> {
+    const denied = await guard();
+    if (denied) return denied;
+
+    const actor = await requireActor();
+    const result = await disposeCrossBorder(actor, reportId, notes);
+    if (!result.ok) {
+        const message =
+            result.reason === 'FORBIDDEN'
+                ? 'Hanya Admin atau Dinas Kesehatan yang berwenang mengarsipkan kasus lintas batas.'
+                : result.reason === 'NOTE_REQUIRED'
+                  ? 'Alasan arsip wajib diisi minimal 5 karakter.'
+                  : result.reason === 'NOT_FOUND'
+                    ? 'Laporan tidak ditemukan.'
+                    : 'Status laporan sudah berubah. Muat ulang halaman.';
+        return fail(message);
+    }
+
+    revalidatePath('/admin/koreksi-wilayah');
+    revalidatePath('/admin');
     revalidatePath('/laporan');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/laporan/perlu-action');

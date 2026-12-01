@@ -470,7 +470,7 @@ function renderPeFormulirPages(
                     <Text style={styles.label}>Fasilitas Pelapor & Diagnosis</Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
-                        {report.institutionName ?? '-'} ({report.caseType}
+                        {report.sourceFacilityName ?? report.institutionName ?? '-'} ({report.caseType}
                         {report.diagnosis ? ` · ${report.diagnosis}` : ''})
                     </Text>
                 </View>
@@ -1111,7 +1111,7 @@ function renderSuratKadinkesPage(report: ReportDetail) {
             </Text>
             <Text style={styles.letterBody}>
                 Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor{' '}
-                {report.reportNumber} dari {report.institutionName ?? 'fasilitas kesehatan'} atas nama penderita{' '}
+                {report.reportNumber} dari {report.sourceFacilityName ?? report.institutionName ?? 'fasilitas kesehatan'} atas nama penderita{' '}
                 {report.patient.name} ({report.patient.age} tahun) yang berdomisili di{' '}
                 {report.patient.address}, Kel. {report.kelurahan ?? '-'}, Kec.{' '}
                 {report.kecamatan ?? '-'}, Tim Surveilans Epidemiologi{' '}

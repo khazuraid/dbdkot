@@ -2,16 +2,45 @@ import { NextResponse } from 'next/server';
 import { requireActor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { parsePeriodParams } from '@/lib/domain/report-period';
 import {
     getSurveillanceReportData,
     generateSurveillanceWorkbook,
     getEpiWeekReportData,
     generateEpiWeekWorkbook,
+    getDailyCaseReports,
+    generateDailyWorkbook,
     getEndemicityStratification,
     generateEndemicityWorkbook,
     getPeComplianceReport,
     generatePeComplianceWorkbook,
+    type AgeBracketKey,
+    type DailyTableId,
+    type WilayahScope,
 } from '@/lib/domain/surveillance-report';
+
+const VALID_DAILY_TABLES = new Set<DailyTableId>([
+    'sovsdg',
+    'pevsso',
+    'tindaklanjut',
+    'kepulangan',
+    'faskes',
+]);
+
+const VALID_AGE_BRACKETS = new Set<AgeBracketKey>([
+    'under1',
+    'age1_4',
+    'age5_14',
+    'age15_44',
+    'over44',
+]);
+
+function safeSlug(input: string): string {
+    return input
+        .replace(/[^a-zA-Z0-9-_]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 60);
+}
 
 export async function GET(req: Request) {
     let actor;
@@ -37,49 +66,105 @@ export async function GET(req: Request) {
     const isCityRole = actor.role === 'ADMIN' || actor.role === 'DINKES';
     if ((type === 'endemicity' || type === 'pe_compliance') && !isCityRole) {
         return NextResponse.json(
-            { error: 'Laporan ini hanya tersedia untuk Dinas Kesehatan dan Admin.' },
+            {
+                error: 'Laporan ini hanya tersedia untuk Dinas Kesehatan dan Admin.',
+            },
             { status: 403 },
         );
     }
-    const rawYear = searchParams.get('y') || searchParams.get('year');
-    const rawMonth = searchParams.get('m') || searchParams.get('month');
-    const level =
-        searchParams.get('lvl') === 'puskesmas' ||
-        searchParams.get('level') === 'puskesmas'
-            ? 'puskesmas'
-            : 'kota';
-    const puskesmasId =
-        searchParams.get('pk') || searchParams.get('puskesmasId') || undefined;
 
-    const year = rawYear ? parseInt(rawYear, 10) : new Date().getFullYear();
-    const month = rawMonth ? parseInt(rawMonth, 10) : new Date().getMonth() + 1;
+    const resolvedPeriod = parsePeriodParams({
+        p: searchParams.get('p'),
+        y: searchParams.get('y'),
+        v: searchParams.get('v'),
+        d: searchParams.get('d'),
+        m: searchParams.get('m'),
+        month: searchParams.get('month'),
+        year: searchParams.get('year'),
+    });
+
+    const scope: WilayahScope = {
+        kecamatan: searchParams.get('kec') || undefined,
+        kelurahanId: searchParams.get('kel') || undefined,
+        rw: searchParams.get('rw') || undefined,
+        rt: searchParams.get('rt') || undefined,
+        puskesmasId:
+            searchParams.get('pk') ||
+            searchParams.get('puskesmasId') ||
+            undefined,
+    };
+
+    const rawDm = searchParams.get('dm');
+    const parsedDm = rawDm ? parseInt(rawDm, 10) : NaN;
+    const dailyMonth =
+        Number.isInteger(parsedDm) && parsedDm >= 1 && parsedDm <= 12
+            ? parsedDm
+            : resolvedPeriod.referenceMonth;
+
+    const rawGender = searchParams.get('jk');
+    const gender: 'L' | 'P' | undefined =
+        rawGender === 'L' || rawGender === 'P' ? rawGender : undefined;
+
+    const rawAgeBracket = searchParams.get('umur');
+    const ageBracket: AgeBracketKey | undefined =
+        rawAgeBracket && VALID_AGE_BRACKETS.has(rawAgeBracket as AgeBracketKey)
+            ? (rawAgeBracket as AgeBracketKey)
+            : undefined;
+
+    const rawTable = searchParams.get('t');
+    const singleDailyTable: DailyTableId | undefined =
+        rawTable && VALID_DAILY_TABLES.has(rawTable as DailyTableId)
+            ? (rawTable as DailyTableId)
+            : undefined;
 
     try {
         let workbook;
         let filename = '';
 
         if (type === 'epiweek') {
-            const data = await getEpiWeekReportData(actor, { year, level, puskesmasId });
+            const data = await getEpiWeekReportData(actor, {
+                year: resolvedPeriod.referenceYear,
+                scope,
+            });
             workbook = await generateEpiWeekWorkbook(data);
-            filename = `LAPORAN_SKDR_MINGGUAN_W1_W52_${year}.xlsx`;
+            filename = `LAPORAN_SKDR_MINGGUAN_W1_W${data.weekCount}_${data.year}.xlsx`;
+        } else if (type === 'daily') {
+            const data = await getDailyCaseReports(actor, {
+                year: resolvedPeriod.referenceYear,
+                month: dailyMonth,
+                scope,
+                gender,
+                ageBracket,
+            });
+            workbook = await generateDailyWorkbook(data, singleDailyTable);
+            const locSlug = safeSlug(data.locationName);
+            const tableSlug = singleDailyTable
+                ? `_${singleDailyTable.toUpperCase()}`
+                : '_5TABEL';
+            filename = `LAPORAN_HARIAN_DBD_${locSlug}${tableSlug}_${data.year}_${String(data.month).padStart(2, '0')}.xlsx`;
         } else if (type === 'endemicity') {
-            const data = await getEndemicityStratification(actor, year);
+            const data = await getEndemicityStratification(
+                actor,
+                resolvedPeriod.referenceYear,
+                scope,
+            );
             workbook = await generateEndemicityWorkbook(data);
-            filename = `STRATIFIKASI_ENDEMISITAS_KELURAHAN_3TAHUN_${year}.xlsx`;
+            filename = `STRATIFIKASI_ENDEMISITAS_KELURAHAN_3TAHUN_${data.currentYear}.xlsx`;
         } else if (type === 'pe_compliance') {
-            const data = await getPeComplianceReport(actor, { year, month });
+            const data = await getPeComplianceReport(actor, {
+                period: resolvedPeriod.spec,
+                scope,
+            });
             workbook = await generatePeComplianceWorkbook(data);
-            filename = `KEPATUHAN_WAKTU_RESPON_PE_${month ? `${month}_` : ''}${year}.xlsx`;
+            filename = `KEPATUHAN_WAKTU_RESPON_PE_${data.periodFileSlug}.xlsx`;
         } else {
             const reportData = await getSurveillanceReportData(actor, {
-                year,
-                month,
-                level,
-                puskesmasId,
+                period: resolvedPeriod.spec,
+                scope,
             });
             workbook = await generateSurveillanceWorkbook(reportData);
-            const safeLocation = reportData.locationName.replace(/[^a-zA-Z0-9-_]/g, '_');
-            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${safeLocation}_${reportData.month}_${reportData.year}.xlsx`;
+            const locSlug = safeSlug(reportData.locationName);
+            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${locSlug}_${reportData.periodFileSlug}.xlsx`;
         }
 
         await audit({
@@ -90,7 +175,15 @@ export async function GET(req: Request) {
             changes: {
                 filters: {
                     from: null,
-                    to: { type, year, month, level, puskesmasId },
+                    to: {
+                        type,
+                        period: resolvedPeriod.spec,
+                        dailyMonth,
+                        scope,
+                        gender,
+                        ageBracket,
+                        singleDailyTable,
+                    },
                 },
             },
         });

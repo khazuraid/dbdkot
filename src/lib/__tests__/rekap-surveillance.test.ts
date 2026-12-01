@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import {
+    buildAgeReportFromRecords,
+    buildDailyCaseReportsFromRecords,
+    buildSkeletonEntries,
+    classifyDayInterval,
+    classifyDischargeStatus,
+    parseRtRwNumber,
+    resolveFaskesPenemu,
+    type NormalizedSurveillanceRecord,
+    type WilayahKelurahanOption,
+} from '../domain/surveillance-types';
+import { generateDailyWorkbook } from '../domain/surveillance-excel';
+import { wibMidnight } from '../domain/report-period';
+
+const SAMPLE_KEL: WilayahKelurahanOption[] = [
+    {
+        id: 'kel-1',
+        name: 'Kalijaga',
+        kecamatan: 'Harjamukti',
+        rtCountsByRw: [3, 2],
+    },
+    {
+        id: 'kel-2',
+        name: 'Argasunya',
+        kecamatan: 'Harjamukti',
+        rtCountsByRw: null,
+    },
+    {
+        id: 'kel-3',
+        name: 'Kesambi',
+        kecamatan: 'Kesambi',
+        rtCountsByRw: [2],
+    },
+];
+
+function makeRecord(
+    overrides: Partial<NormalizedSurveillanceRecord> = {},
+): NormalizedSurveillanceRecord {
+    return {
+        id: 'rep-1',
+        reportNumber: 'RS-20261105-0001',
+        patientAge: 10,
+        patientGender: 'L',
+        caseType: 'DENGUE',
+        status: 'PE_COMPLETED',
+        dischargeStatus: 'PULANG_SEMBUH',
+        admissionDate: wibMidnight(2026, 11, 5),
+        symptomOnsetDate: wibMidnight(2026, 11, 2),
+        diagnosisDate: wibMidnight(2026, 11, 6),
+        dischargeDate: wibMidnight(2026, 11, 10),
+        kecamatan: 'Harjamukti',
+        kelurahan: 'Kalijaga',
+        rwNum: 1,
+        rtNum: 2,
+        assignedPuskesmasId: 'pkm-1',
+        faskesName: 'RSD Gunung Jati',
+        faskesCategory: 'RUMAH_SAKIT',
+        peDate: wibMidnight(2026, 11, 7),
+        peValid: true,
+        abj: 96,
+        hasLarvasidasi: true,
+        hasDoneFogging: false,
+        ...overrides,
+    };
+}
+
+describe('rekap surveillance skeleton, drill-down & daily tables', () => {
+    it('normalizes canonical integer RT/RW from 003 / 03 / 3 / RW 03', () => {
+        expect(parseRtRwNumber('003')).toBe(3);
+        expect(parseRtRwNumber('03')).toBe(3);
+        expect(parseRtRwNumber('3')).toBe(3);
+        expect(parseRtRwNumber('RW 03')).toBe(3);
+        expect(parseRtRwNumber('-')).toBeNull();
+    });
+
+    it('keeps 0-case skeleton rows at Kecamatan -> Kelurahan -> RW -> RT levels', () => {
+        const kecSkel = buildSkeletonEntries({
+            level: 'kecamatan',
+            allowedKelurahan: SAMPLE_KEL,
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        expect(kecSkel.map((s) => s.name)).toEqual([
+            'Kec. Harjamukti',
+            'Kec. Kesambi',
+        ]);
+
+        const ageKec = buildAgeReportFromRecords({
+            records: [makeRecord()],
+            level: 'kecamatan',
+            skeleton: kecSkel,
+            allowedKelurahan: SAMPLE_KEL,
+        });
+        expect(ageKec.rows).toHaveLength(2);
+        expect(ageKec.rows[0].totalCases.all).toBe(1);
+        expect(ageKec.rows[1].totalCases.all).toBe(0); // Kesambi stays visible with 0
+
+        // RW level for Kalijaga (2 RWs)
+        const rwSkel = buildSkeletonEntries({
+            level: 'rw',
+            allowedKelurahan: SAMPLE_KEL,
+            selectedKecamatan: 'Harjamukti',
+            selectedKelurahan: SAMPLE_KEL[0],
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        expect(rwSkel.map((s) => s.name)).toEqual(['RW 01', 'RW 02']);
+
+        // RT level for RW 01 (3 RTs)
+        const rtSkel = buildSkeletonEntries({
+            level: 'rt',
+            allowedKelurahan: SAMPLE_KEL,
+            selectedKecamatan: 'Harjamukti',
+            selectedKelurahan: SAMPLE_KEL[0],
+            selectedRwNum: 1,
+            selectedRtNum: null,
+        });
+        expect(rtSkel.map((s) => s.name)).toEqual(['RT 01', 'RT 02', 'RT 03']);
+        const ageRt = buildAgeReportFromRecords({
+            records: [makeRecord({ rwNum: 1, rtNum: 2 })],
+            level: 'rt',
+            skeleton: rtSkel,
+            allowedKelurahan: SAMPLE_KEL,
+        });
+        expect(ageRt.rows.map((r) => r.totalCases.all)).toEqual([0, 1, 0]);
+    });
+
+    it('resolves Faskes Penemu with sourceInstitution > sourceFacilityName > reporterInstitution', () => {
+        const lookup = new Map([
+            ['rsd gunung jati', { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' }],
+        ]);
+        expect(
+            resolveFaskesPenemu({
+                sourceInstName: 'RS Sumber Kasih',
+                sourceInstType: 'RUMAH_SAKIT',
+                sourceFacilityName: 'Manual',
+                reporterInstName: 'Puskesmas Kalijaga',
+                reporterInstType: 'PUSKESMAS',
+                institutionLookupByLowerName: lookup,
+            }),
+        ).toEqual({ name: 'RS Sumber Kasih', category: 'RUMAH_SAKIT' });
+
+        expect(
+            resolveFaskesPenemu({
+                sourceFacilityName: 'rsd gunung jati',
+                reporterInstName: 'Puskesmas Kalijaga',
+                reporterInstType: 'PUSKESMAS',
+                institutionLookupByLowerName: lookup,
+            }),
+        ).toEqual({ name: 'RSD Gunung Jati', category: 'RUMAH_SAKIT' });
+    });
+
+    it('classifies interval buckets including > 4 Minggu and negative dates as UNKNOWN', () => {
+        const start = wibMidnight(2026, 11, 1);
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 5))).toBe('LT_1W');
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 10))).toBe('W1_2');
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 25))).toBe('W2_4');
+        expect(classifyDayInterval(start, wibMidnight(2026, 12, 5))).toBe('GT_4W');
+        expect(classifyDayInterval(wibMidnight(2026, 11, 10), start)).toBe('UNKNOWN');
+        expect(classifyDayInterval(null, start)).toBe('UNKNOWN');
+    });
+
+    it('classifies canonical enum and legacy free-text dischargeStatus', () => {
+        expect(classifyDischargeStatus('MENINGGAL')).toBe('MENINGGAL');
+        expect(classifyDischargeStatus('Pasien wafat di ICU')).toBe('MENINGGAL');
+        expect(classifyDischargeStatus('MASIH_DIRAWAT')).toBe('MASIH_DIRAWAT');
+        expect(classifyDischargeStatus(null)).toBe('TIDAK_DIKETAHUI');
+    });
+
+    it('builds 5 consistent daily tables with explicit 0s and valid 5-sheet Excel export', async () => {
+        const r1 = makeRecord({
+            id: 'r1',
+            patientGender: 'L',
+            dischargeStatus: 'MENINGGAL',
+            admissionDate: wibMidnight(2026, 11, 5),
+            diagnosisDate: wibMidnight(2026, 11, 6),
+            dischargeDate: wibMidnight(2026, 11, 8),
+            peDate: wibMidnight(2026, 11, 7),
+            peValid: true,
+        });
+        const r2 = makeRecord({
+            id: 'r2',
+            patientGender: 'P',
+            patientAge: 30,
+            status: 'FOGGING_REQUIRED',
+            dischargeStatus: 'MASIH_DIRAWAT',
+            admissionDate: wibMidnight(2026, 11, 12),
+            symptomOnsetDate: wibMidnight(2026, 10, 1), // > 4 Minggu before Nov 12
+            diagnosisDate: wibMidnight(2026, 11, 12),
+            dischargeDate: null,
+            peDate: null,
+            peValid: false,
+            faskesName: 'Puskesmas Kalijaga',
+            faskesCategory: 'PUSKESMAS',
+        });
+
+        const daily = buildDailyCaseReportsFromRecords({
+            records: [r1, r2],
+            year: 2026,
+            month: 11,
+            locationName: 'KOTA CIREBON',
+            titlePrefix: 'KOTA CIREBON',
+            isRs: false,
+            seedHospitals: ['RSD Gunung Jati', 'RS Sumber Kasih'],
+            seedPuskesmas: ['Puskesmas Kalijaga'],
+        });
+
+        expect(daily.daysInMonth).toBe(30);
+        expect(daily.tables).toHaveLength(5);
+
+        // Table 3 (Tindak Lanjut) and Table 5 (Faskes Penemu) share admissionDate => exact parity
+        const t3 = daily.tables.find((t) => t.id === 'tindaklanjut')!;
+        const t5 = daily.tables.find((t) => t.id === 'faskes')!;
+        expect(t3.grandTotal).toBe(2);
+        expect(t5.grandTotal).toBe(2);
+
+        // Table 2 (PE vs SO) only includes r1 (r2 has no valid PE)
+        const t2 = daily.tables.find((t) => t.id === 'pevsso')!;
+        expect(t2.grandTotal).toBe(1);
+
+        // Table 1 (SO vs DG) has r2 in GT_4W bucket
+        const t1 = daily.tables.find((t) => t.id === 'sovsdg')!;
+        expect(t1.rows.find((row) => row.key === 'GT_4W')?.total).toBe(1);
+
+        // Every table has row sums matching dailyTotals and grandTotal
+        for (const t of daily.tables) {
+            const colSum = t.dailyTotals.reduce((a, b) => a + b, 0);
+            expect(colSum).toBe(t.grandTotal);
+            const dataRows = t.rows.filter((row) => row.kind !== 'group_subtotal');
+            const rowSum = dataRows.reduce((a, row) => a + row.total, 0);
+            expect(rowSum).toBe(t.grandTotal);
+        }
+
+        // 0-case hospital ('RS Sumber Kasih') still appears in Table 5 with total 0
+        expect(
+            t5.rows.find((row) => row.label === 'RS Sumber Kasih')?.total,
+        ).toBe(0);
+
+        // ExcelJS workbook builds cleanly with 5 sheets
+        const wb = await generateDailyWorkbook(daily);
+        expect(wb.worksheets).toHaveLength(5);
+    });
+});

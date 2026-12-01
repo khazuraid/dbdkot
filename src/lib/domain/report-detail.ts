@@ -3,7 +3,6 @@ import { getDb } from '@/db';
 import {
     foggingCycles,
     institutions,
-    kelurahan,
     reportsPE,
     reportsRS,
     waDispatches,
@@ -21,7 +20,13 @@ import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { ReportStatus } from './reports';
 import { validateTransitionNote, type Transition } from './report-labels';
 export { validateTransitionNote, type Transition };
-import type { CreateReportInput } from './form-contracts';
+import {
+    calculateAgeFromBirthDate,
+    normalizeRtRw,
+    type UpdateReportInput,
+} from './form-contracts';
+import { findPuskesmasByKelurahan } from './assignment';
+import { isCityCrossBorder } from './report-create';
 
 export type ReportDetail = {
     id: string;
@@ -29,6 +34,8 @@ export type ReportDetail = {
     status: ReportStatus;
     caseType: string;
     sourceType: string;
+    sourceInstitutionId: string | null;
+    sourceFacilityName: string | null;
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
@@ -51,6 +58,7 @@ export type ReportDetail = {
     patient: {
         name: string;
         nik: string;
+        birthDate: Date | null;
         address: string;
         phone: string;
         age: number;
@@ -59,6 +67,8 @@ export type ReportDetail = {
     admissionDate: Date;
     symptomOnsetDate: Date | null;
     diagnosisDate: Date | null;
+    dischargeDate: Date | null;
+    dischargeStatus: string | null;
     plateletCount: number | null;
     hematocrit: string | null;
     dengueBlot: string | null;
@@ -149,7 +159,7 @@ export async function getReport(
             institutionId
                 ? and(
                       eq(reportsRS.id, id),
-                      sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`,
+                      sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`,
                   )
                 : eq(reportsRS.id, id),
         )
@@ -261,6 +271,8 @@ export async function getReport(
         status: row.r.status,
         caseType: row.r.caseType,
         sourceType: row.r.sourceType,
+        sourceInstitutionId: row.r.sourceInstitutionId,
+        sourceFacilityName: row.r.sourceFacilityName,
         kelurahan: row.r.kelurahan,
         kecamatan: row.r.kecamatan,
         kota: row.r.kota,
@@ -283,6 +295,7 @@ export async function getReport(
         patient: {
             name: decryptOrHide(row.r.patientNameEncrypted),
             nik: decryptOrHide(row.r.patientNikEncrypted),
+            birthDate: row.r.patientBirthDate,
             address: decryptOrHide(row.r.patientAddressEncrypted),
             phone: decryptOrHide(row.r.phoneNumberEncrypted),
             age: row.r.patientAge,
@@ -291,6 +304,8 @@ export async function getReport(
         admissionDate: row.r.admissionDate,
         symptomOnsetDate: row.r.symptomOnsetDate,
         diagnosisDate: row.r.diagnosisDate,
+        dischargeDate: row.r.dischargeDate,
+        dischargeStatus: row.r.dischargeStatus,
         plateletCount: row.r.plateletCount,
         hematocrit: row.r.hematocrit,
         dengueBlot: row.r.dengueBlot,
@@ -620,11 +635,15 @@ export async function disposeCrossBorder(
     id: string,
     notes: string,
 ): Promise<TransitionResult> {
-    if (actor.role !== 'DINKES') {
+    if (actor.role !== 'DINKES' && actor.role !== 'ADMIN') {
         return { ok: false, reason: 'FORBIDDEN' };
     }
     if (!isValidUuid(id)) {
         return { ok: false, reason: 'NOT_FOUND' };
+    }
+    const cleanNotes = notes.trim();
+    if (cleanNotes.length < 5) {
+        return { ok: false, reason: 'NOTE_REQUIRED' };
     }
 
     const db = getDb();
@@ -633,7 +652,7 @@ export async function disposeCrossBorder(
         .update(reportsRS)
         .set({
             status: 'ARCHIVED_CROSS_BORDER',
-            crossBorderNotes: notes,
+            crossBorderNotes: cleanNotes,
             updatedById: actor.userId,
             updatedAt: now,
         })
@@ -659,7 +678,7 @@ export async function disposeCrossBorder(
                 from: 'CROSS_BORDER_PENDING',
                 to: 'ARCHIVED_CROSS_BORDER',
             },
-            crossBorderNotes: { from: null, to: notes },
+            crossBorderNotes: { from: null, to: cleanNotes },
         },
     });
 
@@ -770,28 +789,27 @@ export async function submitDraftReport(
         };
     }
 
-    const [{ localMatches }] = await db
-        .select({ localMatches: sql<number>`count(*)::int` })
-        .from(kelurahan)
-        .where(
-            and(
-                sql`lower(${kelurahan.name}) = lower(${row.kelurahan ?? ''})`,
-                sql`lower(${kelurahan.kota}) = lower(${row.kota ?? ''})`,
-            ),
-        );
-
-    const [{ totalKelurahan }] = await db
-        .select({ totalKelurahan: sql<number>`count(*)::int` })
-        .from(kelurahan);
-
-    const isCrossBorder = totalKelurahan > 0 && localMatches === 0;
-    const isPuskesmasPoli =
-        actor.role === 'PUSKESMAS' ||
-        (actor.role === 'ADMIN' && row.sourceType === 'PUSKESMAS_POLI');
+    const isCrossBorder = await isCityCrossBorder(row.kota);
+    const [instRow] = await db
+        .select({ type: institutions.type })
+        .from(institutions)
+        .where(eq(institutions.id, row.institutionId))
+        .limit(1);
+    const isPuskesmasCreator =
+        actor.role === 'PUSKESMAS' || instRow?.type === 'PUSKESMAS';
+    const matchedPkm =
+        !isCrossBorder && isPuskesmasCreator
+            ? await findPuskesmasByKelurahan(row.kelurahan)
+            : null;
+    const isDirectSelfAccept =
+        !isCrossBorder &&
+        isPuskesmasCreator &&
+        (!matchedPkm || matchedPkm.id === row.institutionId);
+    const isPuskesmasPoli = row.sourceType === 'PUSKESMAS_POLI';
 
     const targetStatus = isCrossBorder
         ? ('CROSS_BORDER_PENDING' as const)
-        : isPuskesmasPoli
+        : isDirectSelfAccept
           ? ('ASSIGNED_ACCEPTED' as const)
           : ('SUBMITTED' as const);
 
@@ -800,13 +818,16 @@ export async function submitDraftReport(
         .update(reportsRS)
         .set({
             status: targetStatus,
-            ...(!isCrossBorder && isPuskesmasPoli && !row.assignedPuskesmasId
+            ...(isDirectSelfAccept && !row.assignedPuskesmasId
                 ? {
                       assignedPuskesmasId: row.institutionId,
                       assignedToId: actor.userId,
                       assignedAt: now,
                       acceptedAt: now,
                   }
+                : {}),
+            ...(isCrossBorder
+                ? { crossBorderTargetCity: row.kota ?? null }
                 : {}),
             updatedById: actor.userId,
             updatedAt: now,
@@ -832,6 +853,8 @@ export async function submitDraftReport(
         kota: row.kota,
         isCrossBorder,
         isPuskesmasPoli,
+        isDirectlyAccepted: isDirectSelfAccept,
+        sourceFacilityName: row.sourceFacilityName,
         hasCoordinates: row.latitude !== null && row.longitude !== null,
     });
 
@@ -841,7 +864,8 @@ export async function submitDraftReport(
 export async function updateReport(
     actor: Actor,
     id: string,
-    input: Partial<CreateReportInput>,
+    input: UpdateReportInput,
+    clearedFields: ReadonlySet<string> = new Set(),
 ): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!isValidUuid(id)) {
         return { ok: false, error: 'ID laporan tidak valid.' };
@@ -886,33 +910,61 @@ export async function updateReport(
     if (input.patientNik) {
         updates.patientNikEncrypted = encryptPii(input.patientNik);
         updates.patientNikHash = hashPii(input.patientNik);
+    } else if (clearedFields.has('patientNik')) {
+        updates.patientNikEncrypted = null;
+        updates.patientNikHash = null;
+    }
+    if (input.patientBirthDate) {
+        updates.patientBirthDate = input.patientBirthDate;
+        updates.patientAge = calculateAgeFromBirthDate(
+            input.patientBirthDate,
+        ).years;
+    } else if (input.patientAge !== undefined) {
+        updates.patientAge = input.patientAge;
     }
     if (input.patientAddress)
         updates.patientAddressEncrypted = encryptPii(input.patientAddress);
-    if (input.phoneNumber !== undefined) {
+    if (input.phoneNumber !== undefined || clearedFields.has('phoneNumber')) {
         updates.phoneNumberEncrypted = input.phoneNumber
             ? encryptPii(input.phoneNumber)
             : null;
     }
-    if (input.patientAge !== undefined) updates.patientAge = input.patientAge;
     if (input.patientGender) updates.patientGender = input.patientGender;
     if (input.caseType) updates.caseType = input.caseType;
     if (input.kelurahan) updates.kelurahan = input.kelurahan;
     if (input.kecamatan) updates.kecamatan = input.kecamatan;
     if (input.kota) updates.kota = input.kota;
     if (input.provinsi) updates.provinsi = input.provinsi;
-    if (input.rt !== undefined) updates.rt = input.rt || null;
-    if (input.rw !== undefined) updates.rw = input.rw || null;
-    if (input.latitude !== undefined) updates.latitude = input.latitude;
-    if (input.longitude !== undefined) updates.longitude = input.longitude;
+    if (input.rt !== undefined || clearedFields.has('rt'))
+        updates.rt = normalizeRtRw(input.rt) ?? null;
+    if (input.rw !== undefined || clearedFields.has('rw'))
+        updates.rw = normalizeRtRw(input.rw) ?? null;
+    if (input.latitude !== undefined || clearedFields.has('latitude'))
+        updates.latitude = input.latitude ?? null;
+    if (input.longitude !== undefined || clearedFields.has('longitude'))
+        updates.longitude = input.longitude ?? null;
     if (input.admissionDate) updates.admissionDate = input.admissionDate;
-    if (input.symptomOnsetDate !== undefined)
+    if (
+        input.symptomOnsetDate !== undefined ||
+        clearedFields.has('symptomOnsetDate')
+    )
         updates.symptomOnsetDate = input.symptomOnsetDate ?? null;
-    if (input.diagnosisDate !== undefined)
+    if (input.diagnosisDate !== undefined || clearedFields.has('diagnosisDate'))
         updates.diagnosisDate = input.diagnosisDate ?? null;
-    if (input.plateletCount !== undefined)
+    if (input.dischargeDate !== undefined || clearedFields.has('dischargeDate'))
+        updates.dischargeDate = input.dischargeDate ?? null;
+    if (
+        input.dischargeStatus !== undefined ||
+        clearedFields.has('dischargeStatus')
+    ) {
+        updates.dischargeStatus = input.dischargeStatus ?? null;
+        if (input.dischargeStatus === 'MASIH_DIRAWAT') {
+            updates.dischargeDate = null;
+        }
+    }
+    if (input.plateletCount !== undefined || clearedFields.has('plateletCount'))
         updates.plateletCount = input.plateletCount ?? null;
-    if (input.hematocrit !== undefined) {
+    if (input.hematocrit !== undefined || clearedFields.has('hematocrit')) {
         updates.hematocrit =
             input.hematocrit !== null && input.hematocrit !== undefined
                 ? String(input.hematocrit)
@@ -922,13 +974,44 @@ export async function updateReport(
         updates.dengueBlot = input.ns1Result ?? null;
     if (input.igmResult !== undefined) updates.igm = input.igmResult ?? null;
     if (input.iggResult !== undefined) updates.igg = input.iggResult ?? null;
-    if (input.diagnosis !== undefined)
-        updates.diagnosis = input.diagnosis ?? null;
+    if (input.diagnosis !== undefined || clearedFields.has('diagnosis'))
+        updates.diagnosis = input.diagnosis || null;
+
+    if (actor.role !== 'RUMAH_SAKIT' && input.sourceType) {
+        updates.sourceType = input.sourceType;
+        if (input.sourceType === 'PUSKESMAS_POLI') {
+            updates.sourceInstitutionId = null;
+            updates.sourceFacilityName = null;
+        } else if (input.sourceType === 'RS') {
+            if (input.sourceInstitutionId) {
+                const [rs] = await db
+                    .select({ id: institutions.id, name: institutions.name })
+                    .from(institutions)
+                    .where(
+                        and(
+                            eq(institutions.id, input.sourceInstitutionId),
+                            eq(institutions.type, 'RUMAH_SAKIT'),
+                            eq(institutions.isActive, true),
+                        ),
+                    )
+                    .limit(1);
+                if (rs) {
+                    updates.sourceInstitutionId = rs.id;
+                    updates.sourceFacilityName = rs.name;
+                }
+            } else if (input.sourceFacilityName) {
+                updates.sourceInstitutionId = null;
+                updates.sourceFacilityName = input.sourceFacilityName;
+            }
+        }
+    }
 
     // Handle status toggling: kirim (terkirim) vs draf
     let promotedSubmission: {
         isCrossBorder: boolean;
         isPuskesmasPoli: boolean;
+        isDirectlyAccepted: boolean;
+        sourceFacilityName: string | null;
         kelurahan: string | null;
         kecamatan: string | null;
         kota: string | null;
@@ -943,32 +1026,48 @@ export async function updateReport(
         const nextKecamatan = input.kecamatan ?? row.kecamatan;
         const nextKota = input.kota ?? row.kota;
         const nextCaseType = input.caseType ?? row.caseType;
+        const nextSourceType =
+            (updates.sourceType as string | undefined) ?? row.sourceType;
+        const nextSourceFacility =
+            updates.sourceFacilityName !== undefined
+                ? (updates.sourceFacilityName as string | null)
+                : row.sourceFacilityName;
         const nextLat =
-            input.latitude !== undefined ? input.latitude : row.latitude;
+            updates.latitude !== undefined
+                ? (updates.latitude as number | null)
+                : row.latitude;
         const nextLng =
-            input.longitude !== undefined ? input.longitude : row.longitude;
+            updates.longitude !== undefined
+                ? (updates.longitude as number | null)
+                : row.longitude;
 
-        const [{ localMatches }] = await db
-            .select({ localMatches: sql<number>`count(*)::int` })
-            .from(kelurahan)
-            .where(
-                and(
-                    sql`lower(${kelurahan.name}) = lower(${nextKelurahan ?? ''})`,
-                    sql`lower(${kelurahan.kota}) = lower(${nextKota ?? ''})`,
-                ),
-            );
-        const [{ totalKelurahan }] = await db
-            .select({ totalKelurahan: sql<number>`count(*)::int` })
-            .from(kelurahan);
-        const isCrossBorder = totalKelurahan > 0 && localMatches === 0;
-        const isPuskesmasPoli =
-            actor.role === 'PUSKESMAS' || row.sourceType === 'PUSKESMAS_POLI';
+        const isCrossBorder = await isCityCrossBorder(nextKota);
+        const [instRow] = await db
+            .select({ type: institutions.type })
+            .from(institutions)
+            .where(eq(institutions.id, row.institutionId))
+            .limit(1);
+        const isPuskesmasCreator =
+            actor.role === 'PUSKESMAS' || instRow?.type === 'PUSKESMAS';
+        const matchedPkm =
+            !isCrossBorder && isPuskesmasCreator
+                ? await findPuskesmasByKelurahan(nextKelurahan)
+                : null;
+        const isDirectSelfAccept =
+            !isCrossBorder &&
+            isPuskesmasCreator &&
+            (!matchedPkm || matchedPkm.id === row.institutionId);
+        const isPuskesmasPoli = nextSourceType === 'PUSKESMAS_POLI';
+
         updates.status = isCrossBorder
             ? 'CROSS_BORDER_PENDING'
-            : isPuskesmasPoli
+            : isDirectSelfAccept
               ? 'ASSIGNED_ACCEPTED'
               : 'SUBMITTED';
-        if (!isCrossBorder && isPuskesmasPoli && !row.assignedPuskesmasId) {
+        if (isCrossBorder) {
+            updates.crossBorderTargetCity = nextKota;
+        }
+        if (isDirectSelfAccept && !row.assignedPuskesmasId) {
             const now = new Date();
             updates.assignedPuskesmasId = row.institutionId;
             updates.assignedToId = actor.userId;
@@ -978,6 +1077,8 @@ export async function updateReport(
         promotedSubmission = {
             isCrossBorder,
             isPuskesmasPoli,
+            isDirectlyAccepted: isDirectSelfAccept,
+            sourceFacilityName: nextSourceFacility,
             kelurahan: nextKelurahan,
             kecamatan: nextKecamatan,
             kota: nextKota,

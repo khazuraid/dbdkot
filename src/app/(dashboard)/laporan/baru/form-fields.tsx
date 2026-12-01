@@ -23,10 +23,18 @@ import { cn } from '@/lib/utils';
 export type FormValues = z.input<typeof createReportSchema>;
 
 export type KelurahanOption = {
+    id?: string;
     name: string;
     kecamatan: string;
     kota: string;
     provinsi: string;
+    rtCountsByRw?: number[] | null;
+};
+
+export type HospitalOption = {
+    id: string;
+    name: string;
+    city: string | null;
 };
 
 export const CASE_TYPES: {
@@ -131,6 +139,7 @@ export function SummarySidebar({
     kelurahan,
     caseType,
     sourceType,
+    facilityLabel,
 }: {
     checklist: { items: ChecklistItem[]; completed: number; total: number };
     pct: number;
@@ -139,6 +148,7 @@ export function SummarySidebar({
     kelurahan?: string;
     caseType?: FormValues['caseType'];
     sourceType?: 'RS' | 'PUSKESMAS_POLI';
+    facilityLabel?: string | null;
 }) {
     const scrollTo = (id: string) => {
         const el = document.getElementById(id);
@@ -158,10 +168,12 @@ export function SummarySidebar({
                     {/* Live Mini Dossier */}
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/70 p-3 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                {sourceType === 'PUSKESMAS_POLI'
-                                    ? 'Poli / IGD Puskesmas'
-                                    : 'KDRS Rumah Sakit'}
+                            <span className="truncate text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                {facilityLabel?.trim()
+                                    ? facilityLabel
+                                    : sourceType === 'PUSKESMAS_POLI'
+                                      ? 'Poli / IGD Puskesmas'
+                                      : 'KDRS Rumah Sakit'}
                             </span>
                             {activeCase && (
                                 <span

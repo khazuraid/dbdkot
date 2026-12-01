@@ -47,7 +47,7 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/dasbor', label: 'Dasbor' },
                 { href: '/laporan', label: 'Daftar Laporan' },
                 { href: '/laporan/perlu-action', label: 'Perlu Tindakan' },
-                { href: '/laporan/baru', label: 'Lapor Poli' },
+                { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
                 { href: '/laporan/analitik', label: 'Peta & Klaster' },
                 { href: '/laporan/rekap', label: 'Rekap Laporan' },
             ],

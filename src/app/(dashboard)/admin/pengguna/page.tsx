@@ -9,6 +9,7 @@ import {
     Users,
 } from 'lucide-react';
 import { requireRole } from '@/lib/session';
+import { isValidUuid } from '@/lib/security';
 import { accountStatusLabel, statusTone } from '@/lib/domain/account-labels';
 import {
     institutionOptions,
@@ -84,12 +85,15 @@ export default async function PenggunaPage({
         page?: string;
         q?: string;
         status?: string;
+        institusi?: string;
         tambah?: string;
     }>;
 }) {
     const sp = await searchParams;
     const actor = await requireRole('ADMIN');
     const q = sp.q?.trim() ?? '';
+    const institutionId =
+        sp.institusi && isValidUuid(sp.institusi) ? sp.institusi : '';
     const filter: AccountListFilter =
         sp.status === 'ACTIVE' ||
         sp.status === 'INACTIVE' ||
@@ -109,28 +113,41 @@ export default async function PenggunaPage({
             perPage: 25,
             q,
             filter,
+            institutionId: institutionId || undefined,
         }),
         institutionOptions(),
     ]);
+
+    const selectedInstitution = institutionId
+        ? institutions.find((i) => i.id === institutionId) ?? null
+        : null;
 
     const buildHref = (overrides: {
         page?: number;
         q?: string;
         status?: AccountListFilter;
+        institusi?: string;
         tambah?: boolean;
     }) => {
         const nextQ = overrides.q !== undefined ? overrides.q : q;
         const nextStatus =
             overrides.status !== undefined ? overrides.status : filter;
+        const nextInst =
+            overrides.institusi !== undefined
+                ? overrides.institusi
+                : institutionId;
         const nextPage =
             overrides.page !== undefined
                 ? overrides.page
-                : overrides.status !== undefined || overrides.q !== undefined
+                : overrides.status !== undefined ||
+                    overrides.q !== undefined ||
+                    overrides.institusi !== undefined
                   ? 1
                   : currentPage;
         const params = new URLSearchParams();
         if (nextQ) params.set('q', nextQ);
         if (nextStatus !== 'ALL') params.set('status', nextStatus);
+        if (nextInst) params.set('institusi', nextInst);
         if (nextPage > 1) params.set('page', String(nextPage));
         if (overrides.tambah) params.set('tambah', '1');
         const qs = params.toString();
@@ -155,6 +172,13 @@ export default async function PenggunaPage({
                         {filter !== 'ALL' && (
                             <input type="hidden" name="status" value={filter} />
                         )}
+                        {institutionId && (
+                            <input
+                                type="hidden"
+                                name="institusi"
+                                value={institutionId}
+                            />
+                        )}
                         <InputGroup className="h-9 w-full sm:w-[280px]">
                             <InputGroupAddon>
                                 <Search className="size-4" aria-hidden />
@@ -167,7 +191,19 @@ export default async function PenggunaPage({
                                 aria-label="Cari akun pengguna"
                             />
                         </InputGroup>
-                        {(q || filter !== 'ALL') && (
+                        {selectedInstitution && (
+                            <span className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent)]">
+                                <span>{selectedInstitution.name}</span>
+                                <Link
+                                    href={buildHref({ institusi: '' })}
+                                    className="ml-0.5 rounded-full px-1 hover:bg-[var(--accent)]/15"
+                                    aria-label="Hapus filter institusi"
+                                >
+                                    ×
+                                </Link>
+                            </span>
+                        )}
+                        {(q || filter !== 'ALL' || institutionId) && (
                             <Button asChild variant="ghost" size="sm">
                                 <Link href="/admin/pengguna">Reset</Link>
                             </Button>

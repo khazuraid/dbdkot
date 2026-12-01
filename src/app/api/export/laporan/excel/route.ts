@@ -112,7 +112,7 @@ export async function GET(req: Request) {
     });
 
     // Header Judul
-    ws.mergeCells('A1:N1');
+    ws.mergeCells('A1:Q1');
     const titleCell = ws.getCell('A1');
     titleCell.value = 'SISTEM SURVEILANS EPIDEMIOLOGI DENGUE (WALI-EPI)';
     titleCell.font = {
@@ -130,7 +130,7 @@ export async function GET(req: Request) {
     ws.getRow(1).height = 30;
 
     // Subjudul / Metadata
-    ws.mergeCells('A2:N2');
+    ws.mergeCells('A2:Q2');
     const subCell = ws.getCell('A2');
     subCell.value = `Rekapitulasi Data Kasus Dengue | Diunduh oleh: ${actor.email} (${actor.role}) | Tanggal: ${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} WIB`;
     subCell.font = {
@@ -143,7 +143,7 @@ export async function GET(req: Request) {
     ws.getRow(2).height = 20;
 
     // Filter info
-    ws.mergeCells('A3:N3');
+    ws.mergeCells('A3:Q3');
     const filterInfoCell = ws.getCell('A3');
     const filterParts: string[] = [];
     if (period) {
@@ -196,7 +196,10 @@ export async function GET(req: Request) {
         { header: 'No', key: 'no', width: 6 },
         { header: 'No. Laporan', key: 'reportNumber', width: 22 },
         { header: 'Sumber Lapor', key: 'source', width: 18 },
-        { header: 'Tgl Masuk/Rawat', key: 'admissionDate', width: 16 },
+        { header: 'Tgl Mulai Sakit', key: 'onsetDate', width: 16 },
+        { header: 'Tgl Masuk RS', key: 'admissionDate', width: 16 },
+        { header: 'Tgl Tegak Diagnosa', key: 'diagnosisDate', width: 18 },
+        { header: 'Tgl Keluar RS', key: 'dischargeDate', width: 16 },
         { header: 'Tgl Lapor', key: 'createdAt', width: 16 },
         { header: 'Diagnosa', key: 'caseType', width: 16 },
         { header: 'Umur (Th)', key: 'age', width: 12 },
@@ -254,18 +257,22 @@ export async function GET(req: Request) {
         const caseLabel = CASE_TYPE_LABEL[r.caseType] ?? r.caseType;
         const statusLabel = STATUS_LABEL[r.status] ?? r.status;
 
-        const admDateStr = r.admissionDate
-            ? new Date(r.admissionDate).toISOString().slice(0, 10)
-            : '-';
-        const createDateStr = r.createdAt
-            ? new Date(r.createdAt).toISOString().slice(0, 10)
-            : '-';
+        const fmtIso = (d: Date | null | undefined) =>
+            d ? new Date(d).toISOString().slice(0, 10) : '-';
+        const onsetDateStr = fmtIso(r.symptomOnsetDate);
+        const admDateStr = fmtIso(r.admissionDate);
+        const diagDateStr = fmtIso(r.diagnosisDate);
+        const disDateStr = fmtIso(r.dischargeDate);
+        const createDateStr = fmtIso(r.createdAt);
 
         row.values = [
             idx + 1,
             r.reportNumber,
             sourceLabel,
+            onsetDateStr,
             admDateStr,
+            diagDateStr,
+            disDateStr,
             createDateStr,
             caseLabel,
             r.age,

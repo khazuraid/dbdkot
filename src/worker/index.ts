@@ -13,7 +13,16 @@ import type {
     SlaJob,
     WhatsAppDispatchJob,
 } from '@/lib/queue';
-import { and, desc, eq, gte, inArray, isNotNull, ne } from 'drizzle-orm';
+import {
+    and,
+    desc,
+    eq,
+    gte,
+    inArray,
+    isNotNull,
+    ne,
+    notInArray,
+} from 'drizzle-orm';
 import { getDb } from '@/db';
 import { foggingCycles, reportsRS, users } from '@/db/schema';
 import {
@@ -39,11 +48,22 @@ async function handleAssign(job: Job<AssignJob>) {
     const result = await assignReportByKelurahan(job.data.reportId);
 
     if (result.assigned) {
+        const [rep] = await getDb()
+            .select({
+                reportNumber: reportsRS.reportNumber,
+                kelurahan: reportsRS.kelurahan,
+            })
+            .from(reportsRS)
+            .where(eq(reportsRS.id, job.data.reportId))
+            .limit(1);
+        const reportLabel = rep?.reportNumber ?? job.data.reportId;
+        const kelNote = rep?.kelurahan ? ` (Kel. ${rep.kelurahan})` : '';
+
         await insertNotifications(
             { kind: 'INSTITUTION', institutionId: result.puskesmasId },
             {
                 title: 'Laporan baru ditugaskan',
-                message: `Laporan ${job.data.reportId} menunggu verifikasi Puskesmas (SLA 24 jam).`,
+                message: `Laporan ${reportLabel}${kelNote} menunggu verifikasi Puskesmas (SLA 24 jam).`,
                 type: 'ASSIGNMENT',
                 entityType: 'REPORT_RS',
                 entityId: job.data.reportId,
@@ -61,6 +81,7 @@ async function handleAssign(job: Job<AssignJob>) {
                     eq(users.institutionId, result.puskesmasId),
                     eq(users.role, 'PUSKESMAS'),
                     eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
                 ),
             );
 
@@ -72,7 +93,7 @@ async function handleAssign(job: Job<AssignJob>) {
                     institutionId: result.puskesmasId,
                     reportRSId: job.data.reportId,
                     eventKind: 'ASSIGNMENT',
-                    message: `[WALI-EPI] Kasus DBD baru ditugaskan ke Puskesmas Anda (ID: ${job.data.reportId}). Mohon verifikasi sebelum batas SLA 24 jam.`,
+                    message: `[WALI-EPI] Kasus DBD baru ${reportLabel}${kelNote} ditugaskan ke Puskesmas Anda. Mohon verifikasi sebelum batas SLA 24 jam.`,
                 });
             }
         }
@@ -316,6 +337,7 @@ async function handleWhatsAppDispatch(job: Job<WhatsAppDispatchJob>) {
                         : []),
                     eq(users.whatsappOptIn, true),
                     eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
                     isNotNull(users.whatsappPhone),
                 ),
             )
@@ -369,6 +391,12 @@ async function handleWhatsAppDispatch(job: Job<WhatsAppDispatchJob>) {
 
 async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
     const db = getDb();
+    const EXCLUDED_CLUSTER_STATUSES = [
+        'DRAFT',
+        'REJECTED',
+        'PUSKESMAS_REJECTED',
+    ] as const;
+
     const [target] = await db
         .select({
             id: reportsRS.id,
@@ -377,13 +405,19 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
             longitude: reportsRS.longitude,
             clusterId: reportsRS.clusterId,
             kelurahan: reportsRS.kelurahan,
+            status: reportsRS.status,
             createdAt: reportsRS.createdAt,
         })
         .from(reportsRS)
         .where(eq(reportsRS.id, job.data.reportId))
         .limit(1);
 
-    if (!target || target.latitude === null || target.longitude === null) {
+    if (
+        !target ||
+        target.latitude === null ||
+        target.longitude === null ||
+        (EXCLUDED_CLUSTER_STATUSES as readonly string[]).includes(target.status)
+    ) {
         return { matched: 0 };
     }
 
@@ -400,6 +434,7 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         .where(
             and(
                 ne(reportsRS.id, target.id),
+                notInArray(reportsRS.status, [...EXCLUDED_CLUSTER_STATUSES]),
                 isNotNull(reportsRS.latitude),
                 isNotNull(reportsRS.longitude),
                 gte(reportsRS.createdAt, cutoff),

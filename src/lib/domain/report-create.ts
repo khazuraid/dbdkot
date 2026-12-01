@@ -4,12 +4,23 @@ import { institutions, kelurahan, reportsRS } from '@/db/schema';
 import { encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
 import { scopeToInstitution, type Actor } from '@/lib/session';
+import { findPuskesmasByKelurahan } from './assignment';
+import { getPuskesmasRtRwStatus } from './master';
 import { notifySubmittedReport } from './notify';
 
 // Re-exported so server callers keep importing from the domain module while
 // client forms import the same schema without the DB client (form-contracts.ts).
-export { createReportSchema, type CreateReportInput } from './form-contracts';
-import type { CreateReportInput } from './form-contracts';
+export {
+    calculateAgeFromBirthDate,
+    createReportSchema,
+    normalizeRtRw,
+    type CreateReportInput,
+} from './form-contracts';
+import {
+    calculateAgeFromBirthDate,
+    normalizeRtRw,
+    type CreateReportInput,
+} from './form-contracts';
 
 export type CreateReportResult =
     | {
@@ -50,10 +61,30 @@ async function nextReportNumber(
     return `${prefix}-${stamp}-${String(lastSeq + 1).padStart(4, '0')}`;
 }
 
+export async function isCityCrossBorder(
+    kota: string | null | undefined,
+): Promise<boolean> {
+    const cleanKota = (kota ?? '').trim();
+    if (!cleanKota) return false;
+    const db = getDb();
+    const [[{ cnt: localKelurahanMatches }], [{ totalKelurahan }]] =
+        await Promise.all([
+            db
+                .select({ cnt: sql<number>`count(*)::int` })
+                .from(kelurahan)
+                .where(
+                    sql`lower(btrim(${kelurahan.kota})) = lower(btrim(${cleanKota}))`,
+                ),
+            db
+                .select({ totalKelurahan: sql<number>`count(*)::int` })
+                .from(kelurahan),
+        ]);
+
+    return totalKelurahan > 0 && localKelurahanMatches === 0;
+}
+
 /**
- * Creates a report in SUBMITTED, then hands assignment to the worker rather
- * than resolving the Puskesmas inline: the prototype did assignment in the
- * browser (reports-rs.service.ts:213), so a closed tab meant an unassigned case.
+ * Creates a report and triggers automatic Puskesmas / Cross-border routing.
  */
 export async function createReport(
     actor: Actor,
@@ -98,7 +129,12 @@ export async function createReport(
     }
 
     const [institution] = await db
-        .select({ type: institutions.type, city: institutions.city })
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            type: institutions.type,
+            city: institutions.city,
+        })
         .from(institutions)
         .where(eq(institutions.id, institutionId))
         .limit(1);
@@ -116,68 +152,160 @@ export async function createReport(
         };
     }
 
-    // Cross-border check: does the patient's kota exist in local master kelurahan?
-    const [{ cnt: localKelurahanMatches }] = await db
-        .select({ cnt: sql<number>`count(*)::int` })
-        .from(kelurahan)
-        .where(
-            sql`lower(btrim(${kelurahan.kota})) = lower(btrim(${input.kota}))`,
-        );
+    // Puskesmas accounts must configure RT/RW counts for their coverage first.
+    if (actor.role === 'PUSKESMAS') {
+        const rtRwStatus = await getPuskesmasRtRwStatus(institutionId);
+        if (!rtRwStatus.isComplete) {
+            return {
+                ok: false,
+                error: 'Lengkapi data jumlah RW dan RT wilayah kerja Puskesmas Anda di menu Pengaturan sebelum membuat laporan kasus baru.',
+            };
+        }
+    }
 
-    const [{ totalKelurahan }] = await db
-        .select({ totalKelurahan: sql<number>`count(*)::int` })
-        .from(kelurahan);
+    // Determine reporting source without allowing RUMAH_SAKIT to spoof PUSKESMAS_POLI.
+    let sourceType: 'RS' | 'PUSKESMAS_POLI' | 'DINKES';
+    let sourceInstitutionId: string | null = null;
+    let sourceFacilityName: string | null = null;
 
-    // Only classify as cross-border when master kelurahan data exists and patient's kota is outside it.
-    const isCrossBorder = totalKelurahan > 0 && localKelurahanMatches === 0;
+    if (actor.role === 'RUMAH_SAKIT') {
+        sourceType = 'RS';
+        sourceInstitutionId = institution.id;
+        sourceFacilityName = institution.name;
+    } else if (actor.role === 'PUSKESMAS') {
+        sourceType = input.sourceType === 'RS' ? 'RS' : 'PUSKESMAS_POLI';
+        if (sourceType === 'RS') {
+            if (input.sourceInstitutionId) {
+                const [rs] = await db
+                    .select({ id: institutions.id, name: institutions.name })
+                    .from(institutions)
+                    .where(
+                        and(
+                            eq(institutions.id, input.sourceInstitutionId),
+                            eq(institutions.type, 'RUMAH_SAKIT'),
+                            eq(institutions.isActive, true),
+                        ),
+                    )
+                    .limit(1);
+                if (!rs) {
+                    return {
+                        ok: false,
+                        error: 'Rumah sakit sumber yang dipilih tidak ditemukan.',
+                    };
+                }
+                sourceInstitutionId = rs.id;
+                sourceFacilityName = rs.name;
+            } else if (input.sourceFacilityName) {
+                sourceInstitutionId = null;
+                sourceFacilityName = input.sourceFacilityName;
+            } else if (!input.isDraft) {
+                return {
+                    ok: false,
+                    error: 'Pilih Rumah Sakit dari daftar atau ketik nama Rumah Sakit sumber pelaporan.',
+                };
+            }
+        } else {
+            sourceFacilityName = institution.name;
+        }
+    } else {
+        // DINKES or ADMIN
+        sourceType =
+            input.sourceType === 'PUSKESMAS_POLI'
+                ? 'PUSKESMAS_POLI'
+                : input.sourceType === 'RS'
+                  ? 'RS'
+                  : 'DINKES';
+        if (sourceType === 'RS') {
+            if (input.sourceInstitutionId) {
+                const [rs] = await db
+                    .select({ id: institutions.id, name: institutions.name })
+                    .from(institutions)
+                    .where(
+                        and(
+                            eq(institutions.id, input.sourceInstitutionId),
+                            eq(institutions.type, 'RUMAH_SAKIT'),
+                            eq(institutions.isActive, true),
+                        ),
+                    )
+                    .limit(1);
+                if (rs) {
+                    sourceInstitutionId = rs.id;
+                    sourceFacilityName = rs.name;
+                }
+            } else if (input.sourceFacilityName) {
+                sourceFacilityName = input.sourceFacilityName;
+            }
+        }
+    }
 
-    // Derive source strictly from authenticated actor role so a RUMAH_SAKIT
-    // user cannot spoof `sourceType: 'PUSKESMAS_POLI'` to bypass assignment.
-    const isPuskesmasPoli = actor.role === 'PUSKESMAS';
-    const reportPrefix: 'PKM' | 'RS' | 'DK' = isPuskesmasPoli
-        ? 'PKM'
-        : isDinkesActor
-          ? 'DK'
-          : 'RS';
-    const sourceType = isPuskesmasPoli
-        ? 'PUSKESMAS_POLI'
-        : isDinkesActor
-          ? 'DINKES'
-          : 'RS';
+    const isCrossBorder = await isCityCrossBorder(input.kota);
+
+    // If a Puskesmas creates the report, only auto-accept to itself when the
+    // patient's kelurahan actually belongs to that Puskesmas (or is unclaimed);
+    // if the kelurahan belongs to a neighboring Puskesmas in the same city,
+    // leave status as SUBMITTED so notifySubmittedReport routes it there.
+    const matchedPuskesmas =
+        !isCrossBorder && actor.role === 'PUSKESMAS'
+            ? await findPuskesmasByKelurahan(input.kelurahan)
+            : null;
+    const isDirectSelfAccept =
+        !isCrossBorder &&
+        actor.role === 'PUSKESMAS' &&
+        (!matchedPuskesmas || matchedPuskesmas.id === institutionId);
+
+    const reportPrefix: 'PKM' | 'RS' | 'DK' =
+        sourceType === 'PUSKESMAS_POLI'
+            ? 'PKM'
+            : sourceType === 'DINKES'
+              ? 'DK'
+              : 'RS';
 
     let reportNumber = await nextReportNumber(reportPrefix);
     const initialStatus = input.isDraft
         ? ('DRAFT' as const)
         : isCrossBorder
           ? ('CROSS_BORDER_PENDING' as const)
-          : isPuskesmasPoli
+          : isDirectSelfAccept
             ? ('ASSIGNED_ACCEPTED' as const)
             : ('SUBMITTED' as const);
+
+    const computedAge = calculateAgeFromBirthDate(input.patientBirthDate).years;
+    const now = new Date();
 
     const values = {
         reportNumber,
         patientNameEncrypted: encryptPii(input.patientName),
-        patientNikEncrypted: encryptPii(input.patientNik),
-        patientNikHash: hashPii(input.patientNik),
+        patientNikEncrypted: input.patientNik
+            ? encryptPii(input.patientNik)
+            : null,
+        patientNikHash: input.patientNik ? hashPii(input.patientNik) : null,
+        patientBirthDate: input.patientBirthDate,
         patientAddressEncrypted: encryptPii(input.patientAddress),
-        patientAge: input.patientAge,
+        patientAge: computedAge,
         patientGender: input.patientGender,
         caseType: input.caseType,
         kelurahan: input.kelurahan,
         kecamatan: input.kecamatan,
         kota: input.kota,
         provinsi: input.provinsi,
-        rt: input.rt || null,
-        rw: input.rw || null,
+        rt: normalizeRtRw(input.rt) ?? null,
+        rw: normalizeRtRw(input.rw) ?? null,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         sourceType,
+        sourceInstitutionId,
+        sourceFacilityName,
         phoneNumberEncrypted: input.phoneNumber
             ? encryptPii(input.phoneNumber)
             : null,
         admissionDate: input.admissionDate,
         symptomOnsetDate: input.symptomOnsetDate ?? null,
         diagnosisDate: input.diagnosisDate ?? null,
+        dischargeDate:
+            input.dischargeStatus === 'MASIH_DIRAWAT'
+                ? null
+                : (input.dischargeDate ?? null),
+        dischargeStatus: input.dischargeStatus ?? null,
         plateletCount: input.plateletCount ?? null,
         hematocrit:
             input.hematocrit !== undefined ? String(input.hematocrit) : null,
@@ -187,10 +315,11 @@ export async function createReport(
         diagnosis: input.diagnosis || null,
         institutionId,
         assignedPuskesmasId:
-            !isCrossBorder && isPuskesmasPoli ? institutionId : null,
-        assignedToId: !isCrossBorder && isPuskesmasPoli ? actor.userId : null,
-        assignedAt: !isCrossBorder && isPuskesmasPoli ? new Date() : null,
-        acceptedAt: !isCrossBorder && isPuskesmasPoli ? new Date() : null,
+            !input.isDraft && isDirectSelfAccept ? institutionId : null,
+        assignedToId:
+            !input.isDraft && isDirectSelfAccept ? actor.userId : null,
+        assignedAt: !input.isDraft && isDirectSelfAccept ? now : null,
+        acceptedAt: !input.isDraft && isDirectSelfAccept ? now : null,
         crossBorderTargetCity: isCrossBorder ? input.kota : null,
         createdById: actor.userId,
         status: initialStatus,
@@ -223,6 +352,7 @@ export async function createReport(
         changes: {
             reportNumber: { from: null, to: reportNumber },
             status: { from: null, to: initialStatus },
+            sourceType: { from: null, to: sourceType },
         },
     });
 
@@ -235,7 +365,9 @@ export async function createReport(
             kecamatan: input.kecamatan,
             kota: input.kota,
             isCrossBorder,
-            isPuskesmasPoli,
+            isPuskesmasPoli: sourceType === 'PUSKESMAS_POLI',
+            isDirectlyAccepted: isDirectSelfAccept,
+            sourceFacilityName,
             hasCoordinates:
                 input.latitude !== undefined && input.longitude !== undefined,
         });
@@ -251,7 +383,7 @@ export async function createReport(
 }
 
 /** Puskesmas that will receive a report for this kelurahan, for the preview hint. */
-export async function resolvePuskesmas(kelurahan: string) {
+export async function resolvePuskesmas(kelurahanName: string) {
     const [row] = await getDb()
         .select({ id: institutions.id, name: institutions.name })
         .from(institutions)
@@ -259,7 +391,7 @@ export async function resolvePuskesmas(kelurahan: string) {
             and(
                 eq(institutions.type, 'PUSKESMAS'),
                 eq(institutions.isActive, true),
-                sql`exists (select 1 from unnest(${institutions.kelurahanList}) k where lower(btrim(k)) = lower(btrim(${kelurahan})))`,
+                sql`exists (select 1 from unnest(${institutions.kelurahanList}) k where lower(btrim(k)) = lower(btrim(${kelurahanName})))`,
             ),
         )
         .orderBy(asc(institutions.id))

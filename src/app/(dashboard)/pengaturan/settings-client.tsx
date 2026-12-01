@@ -23,6 +23,7 @@ import {
     User,
     Globe2,
     Mail,
+    MapPin,
     MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -46,6 +47,8 @@ import { RegionalApiSettings } from './regional-api-settings';
 import { BrandingSettings } from './branding-settings';
 import { SmtpSettings } from './smtp-settings';
 import { WhatsAppSettings } from './whatsapp-settings';
+import { PuskesmasRtRwSettings } from './puskesmas-rtrw-settings';
+import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
 import type { WhatsAppGatewaySummary } from '@/lib/whatsapp';
 
 type UserProfileData = {
@@ -106,6 +109,9 @@ export function SettingsClient({
     canManageSystem = false,
     isAdmin = false,
     whatsappGateway,
+    puskesmasRtRw,
+    initialTab,
+    fromRtRwGate = false,
 }: {
     user: UserProfileData;
     systemSettings?: SettingRow[];
@@ -114,6 +120,9 @@ export function SettingsClient({
     canManageSystem?: boolean;
     isAdmin?: boolean;
     whatsappGateway?: WhatsAppGatewaySummary;
+    puskesmasRtRw?: PuskesmasRtRwStatus;
+    initialTab?: string;
+    fromRtRwGate?: boolean;
 }) {
     const { theme, setTheme } = useTheme();
 
@@ -229,10 +238,22 @@ export function SettingsClient({
     const tabTriggerClass =
         'flex h-9 flex-none items-center gap-2 px-3 py-2 text-[13px] font-medium group-data-horizontal/tabs:after:bottom-0';
 
+    const allowedTabs = new Set([
+        'profil',
+        'keamanan',
+        'preferensi',
+        ...(puskesmasRtRw ? ['rt-rw'] : []),
+        ...(canManageSystem
+            ? ['branding', 'wilayah', 'smtp', 'whatsapp', 'sistem']
+            : []),
+    ]);
+    const resolvedDefaultTab =
+        initialTab && allowedTabs.has(initialTab) ? initialTab : 'profil';
+
     return (
         <div className="space-y-6">
             <Tabs
-                defaultValue="profil"
+                defaultValue={resolvedDefaultTab}
                 className="flex w-full flex-col space-y-6"
             >
                 {/* Horizontal Tab Navigation */}
@@ -245,6 +266,20 @@ export function SettingsClient({
                             <User className="size-4" />
                             Profil & Akun
                         </TabsTrigger>
+                        {puskesmasRtRw && (
+                            <TabsTrigger
+                                value="rt-rw"
+                                className={tabTriggerClass}
+                            >
+                                <MapPin className="size-4" />
+                                Wilayah RT/RW
+                                {!puskesmasRtRw.isComplete && (
+                                    <span className="rounded-full bg-[var(--pill-warning-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pill-warning-ink)]">
+                                        Wajib
+                                    </span>
+                                )}
+                            </TabsTrigger>
+                        )}
                         <TabsTrigger
                             value="keamanan"
                             className={tabTriggerClass}
@@ -1110,6 +1145,15 @@ export function SettingsClient({
                                 );
                             })}
                         </div>
+                    </TabsContent>
+                )}
+
+                {puskesmasRtRw && (
+                    <TabsContent value="rt-rw" className="space-y-6 pt-4">
+                        <PuskesmasRtRwSettings
+                            initialStatus={puskesmasRtRw}
+                            fromGate={fromRtRwGate}
+                        />
                     </TabsContent>
                 )}
             </Tabs>

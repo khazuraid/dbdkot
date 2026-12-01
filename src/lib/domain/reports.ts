@@ -1,14 +1,19 @@
-import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db';
-import { reportsRS } from '@/db/schema';
+import { institutions, reportsRS, users } from '@/db/schema';
 import type { Actor } from '@/lib/session';
 import { escapeLike } from '@/lib/security';
 import { scopeToInstitution } from '@/lib/session';
 import {
+    clampPage,
+    classifyReassignReason,
     STATUSES,
     needActionStatusesFor,
     type ReportListRow,
 } from './report-labels';
+
+export { clampPage, classifyReassignReason } from './report-labels';
 
 export type ReportStatus = (typeof STATUSES)[number];
 
@@ -53,7 +58,7 @@ function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
 
     if (institutionId) {
         conditions.push(
-            sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`,
+            sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`,
         );
     }
 
@@ -213,7 +218,10 @@ export async function getReportsForExport(
             latitude: reportsRS.latitude,
             longitude: reportsRS.longitude,
             status: reportsRS.status,
+            symptomOnsetDate: reportsRS.symptomOnsetDate,
             admissionDate: reportsRS.admissionDate,
+            diagnosisDate: reportsRS.diagnosisDate,
+            dischargeDate: reportsRS.dischargeDate,
             createdAt: reportsRS.createdAt,
         })
         .from(reportsRS)
@@ -391,4 +399,257 @@ export async function getPublicSurveillanceSummary() {
             topKecamatan: [],
         };
     }
+}
+
+/* ── koreksi wilayah (antrean penugasan & lintas batas) ─────────────────── */
+
+export type ReassignQueueTab = 'all' | 'unmapped' | 'rejected' | 'cross_border';
+
+export type ReassignQueueRow = {
+    id: string;
+    reportNumber: string;
+    status: ReportStatus;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    kota: string | null;
+    crossBorderTargetCity: string | null;
+    crossBorderNotes: string | null;
+    rejectionReason: string | null;
+    reporterName: string;
+    unmappedReason: string;
+    createdAt: Date;
+};
+
+export type ReassignQueueStats = {
+    total: number;
+    unmapped: number;
+    rejected: number;
+    crossBorder: number;
+    distinctKelurahan: number;
+    withoutKelurahan: number;
+    activePuskesmas: number;
+    uncoveredPuskesmas: number;
+};
+
+function reassignTabCondition(tab: ReassignQueueTab): SQL {
+    if (tab === 'unmapped') {
+        return sql`(${reportsRS.status} = 'SUBMITTED' or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null))`;
+    }
+    if (tab === 'rejected') {
+        return eq(reportsRS.status, 'PUSKESMAS_REJECTED');
+    }
+    if (tab === 'cross_border') {
+        return eq(reportsRS.status, 'CROSS_BORDER_PENDING');
+    }
+    return sql`(
+        ${reportsRS.status} = 'SUBMITTED'
+        or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null)
+        or ${reportsRS.status} in ('PUSKESMAS_REJECTED', 'CROSS_BORDER_PENDING')
+    )`;
+}
+
+export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
+    const db = getDb();
+    const allQueueWhere = reassignTabCondition('all');
+
+    const [[queueRow], [pkmRow]] = await Promise.all([
+        db
+            .select({
+                total: count(),
+                unmapped: sql<number>`count(*) filter (where ${reportsRS.status} = 'SUBMITTED' or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null))`.mapWith(
+                    Number,
+                ),
+                rejected: sql<number>`count(*) filter (where ${reportsRS.status} = 'PUSKESMAS_REJECTED')`.mapWith(
+                    Number,
+                ),
+                crossBorder: sql<number>`count(*) filter (where ${reportsRS.status} = 'CROSS_BORDER_PENDING')`.mapWith(
+                    Number,
+                ),
+                distinctKelurahan: sql<number>`count(distinct lower(btrim(${reportsRS.kelurahan}))) filter (where ${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> '')`.mapWith(
+                    Number,
+                ),
+                withoutKelurahan: sql<number>`count(*) filter (where ${reportsRS.kelurahan} is null or btrim(${reportsRS.kelurahan}) = '')`.mapWith(
+                    Number,
+                ),
+            })
+            .from(reportsRS)
+            .where(allQueueWhere),
+        db
+            .select({
+                activePuskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true)`.mapWith(
+                    Number,
+                ),
+                uncoveredPuskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true and coalesce(array_length(${institutions.kelurahanList}, 1), 0) = 0)`.mapWith(
+                    Number,
+                ),
+            })
+            .from(institutions),
+    ]);
+
+    return {
+        total: Number(queueRow?.total ?? 0),
+        unmapped: Number(queueRow?.unmapped ?? 0),
+        rejected: Number(queueRow?.rejected ?? 0),
+        crossBorder: Number(queueRow?.crossBorder ?? 0),
+        distinctKelurahan: Number(queueRow?.distinctKelurahan ?? 0),
+        withoutKelurahan: Number(queueRow?.withoutKelurahan ?? 0),
+        activePuskesmas: Number(pkmRow?.activePuskesmas ?? 0),
+        uncoveredPuskesmas: Number(pkmRow?.uncoveredPuskesmas ?? 0),
+    };
+}
+
+export async function listReassignQueue(
+    actor: Actor,
+    filters: {
+        tab?: ReassignQueueTab;
+        search?: string;
+        page?: number;
+        perPage?: number;
+    } = {},
+): Promise<{
+    rows: ReassignQueueRow[];
+    total: number;
+    page: number;
+    perPage: number;
+    lastPage: number;
+    wasClamped: boolean;
+}> {
+    if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
+        return {
+            rows: [],
+            total: 0,
+            page: 1,
+            perPage: 25,
+            lastPage: 1,
+            wasClamped: false,
+        };
+    }
+
+    const db = getDb();
+    const tab = filters.tab ?? 'all';
+    const perPage = Math.min(100, Math.max(1, filters.perPage ?? 25));
+    const conditions: SQL[] = [reassignTabCondition(tab)];
+
+    const search = filters.search?.trim();
+    if (search) {
+        const pattern = `%${escapeLike(search)}%`;
+        conditions.push(
+            sql`(${reportsRS.reportNumber} ilike ${pattern} or ${reportsRS.kelurahan} ilike ${pattern} or ${reportsRS.kota} ilike ${pattern})`,
+        );
+    }
+
+    const where = and(...conditions);
+    const [totals] = await db
+        .select({ n: count() })
+        .from(reportsRS)
+        .where(where);
+    const total = Number(totals?.n ?? 0);
+    const { page, lastPage, wasClamped } = clampPage(
+        filters.page ?? 1,
+        total,
+        perPage,
+    );
+
+    const reporterInst = alias(institutions, 'reporter_inst');
+    const sourceInst = alias(institutions, 'source_inst');
+
+    const [rawRows, pkmCoverage, activeOfficerRows] = await Promise.all([
+        db
+            .select({
+                id: reportsRS.id,
+                reportNumber: reportsRS.reportNumber,
+                status: reportsRS.status,
+                kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
+                crossBorderTargetCity: reportsRS.crossBorderTargetCity,
+                crossBorderNotes: reportsRS.crossBorderNotes,
+                rejectionReason: reportsRS.rejectionReason,
+                sourceFacilityName: reportsRS.sourceFacilityName,
+                sourceInstName: sourceInst.name,
+                reporterInstName: reporterInst.name,
+                createdAt: reportsRS.createdAt,
+            })
+            .from(reportsRS)
+            .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
+            .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+            .where(where)
+            .orderBy(asc(reportsRS.createdAt))
+            .limit(perPage)
+            .offset((page - 1) * perPage),
+        db
+            .select({
+                id: institutions.id,
+                kelurahanList: institutions.kelurahanList,
+            })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.type, 'PUSKESMAS'),
+                    eq(institutions.isActive, true),
+                ),
+            ),
+        db
+            .select({ institutionId: users.institutionId })
+            .from(users)
+            .where(
+                and(
+                    eq(users.role, 'PUSKESMAS'),
+                    eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
+                ),
+            )
+            .groupBy(users.institutionId),
+    ]);
+
+    const kelToPkmId = new Map<string, string>();
+    for (const p of pkmCoverage) {
+        for (const k of p.kelurahanList ?? []) {
+            const norm = k.trim().toLowerCase();
+            if (norm && !kelToPkmId.has(norm)) {
+                kelToPkmId.set(norm, p.id);
+            }
+        }
+    }
+    const pkmWithOfficer = new Set(
+        activeOfficerRows
+            .map((r) => r.institutionId)
+            .filter((id): id is string => Boolean(id)),
+    );
+
+    const rows: ReassignQueueRow[] = rawRows.map((r) => {
+        const normKel = r.kelurahan?.trim().toLowerCase() ?? '';
+        const matchedPkmId = normKel ? (kelToPkmId.get(normKel) ?? null) : null;
+        const reporterName =
+            r.sourceInstName ||
+            r.sourceFacilityName?.trim() ||
+            r.reporterInstName ||
+            'Faskes Luar / Mandiri';
+        return {
+            id: r.id,
+            reportNumber: r.reportNumber,
+            status: r.status,
+            kelurahan: r.kelurahan,
+            kecamatan: r.kecamatan,
+            kota: r.kota,
+            crossBorderTargetCity: r.crossBorderTargetCity,
+            crossBorderNotes: r.crossBorderNotes,
+            rejectionReason: r.rejectionReason,
+            reporterName,
+            unmappedReason: classifyReassignReason({
+                status: r.status,
+                kelurahan: r.kelurahan,
+                kota: r.kota,
+                crossBorderTargetCity: r.crossBorderTargetCity,
+                rejectionReason: r.rejectionReason,
+                matchedPuskesmasId: matchedPkmId,
+                puskesmasHasActiveOfficer: matchedPkmId
+                    ? pkmWithOfficer.has(matchedPkmId)
+                    : false,
+            }),
+            createdAt: r.createdAt,
+        };
+    });
+
+    return { rows, total, page, perPage, lastPage, wasClamped };
 }

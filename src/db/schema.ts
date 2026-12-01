@@ -261,7 +261,7 @@ export const reportsRS = pgTable(
         id: id(),
         reportNumber: text('report_number').notNull().unique(),
         patientNameEncrypted: text('patient_name_encrypted').notNull(),
-        patientNikEncrypted: text('patient_nik_encrypted').notNull(),
+        patientNikEncrypted: text('patient_nik_encrypted'),
         // Keyed hash of the NIK so exact lookups stay possible without
         // decrypting (or indexing) plaintext. See src/lib/crypto.ts.
         patientNikHash: text('patient_nik_hash'),
@@ -309,6 +309,11 @@ export const reportsRS = pgTable(
         longitude: doublePrecision('longitude'),
         clusterId: uuid('cluster_id'),
         sourceType: text('source_type').notNull().default('RS'),
+        sourceInstitutionId: uuid('source_institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        sourceFacilityName: text('source_facility_name'),
         crossBorderTargetCity: text('cross_border_target_city'),
         crossBorderNotes: text('cross_border_notes'),
         assignedAt: timestamp('assigned_at', { withTimezone: true }),
@@ -825,6 +830,7 @@ export const kelurahan = pgTable(
         kota: text('kota').notNull(),
         provinsi: text('provinsi').notNull(),
         boundaryGeojson: jsonb('boundary_geojson').$type<BoundaryGeoJson | null>(),
+        rtCountsByRw: jsonb('rt_counts_by_rw').$type<number[] | null>(),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
     },

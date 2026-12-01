@@ -4,6 +4,7 @@ import { institutions, notifications, reportsRS, users } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import {
     enqueueClusterDetector,
+    enqueuePeSla,
     enqueueSla,
     enqueueWhatsAppDispatch,
     type WhatsAppDispatchJob,
@@ -79,6 +80,7 @@ export async function insertNotifications(
                     and(
                         eq(users.institutionId, target.institutionId),
                         eq(users.isActive, true),
+                        eq(users.status, 'APPROVED'),
                     ),
                 );
         }
@@ -86,7 +88,13 @@ export async function insertNotifications(
         return db
             .select({ id: users.id })
             .from(users)
-            .where(and(eq(users.role, target.role), eq(users.isActive, true)));
+            .where(
+                and(
+                    eq(users.role, target.role),
+                    eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
+                ),
+            );
     })();
 
     if (recipients.length === 0) {
@@ -156,10 +164,13 @@ export async function notifySubmittedReport(params: {
     kota: string | null;
     isCrossBorder: boolean;
     isPuskesmasPoli: boolean;
+    isDirectlyAccepted?: boolean;
+    sourceFacilityName?: string | null;
     hasCoordinates: boolean;
 }): Promise<void> {
     const kelLabel = params.kelurahan ?? '-';
     const kecLabel = params.kecamatan ?? '-';
+    const directAccepted = params.isDirectlyAccepted ?? params.isPuskesmasPoli;
 
     if (params.isCrossBorder) {
         await insertNotifications(
@@ -179,7 +190,7 @@ export async function notifySubmittedReport(params: {
             eventKind: 'CROSS_BORDER',
             message: `[WALI-EPI] Kasus luar wilayah ${params.reportNumber} (${kelLabel}, ${params.kota ?? '-'}) menunggu disposisi Dinkes di /laporan/lintas-wilayah.`,
         });
-    } else if (!params.isPuskesmasPoli) {
+    } else if (!directAccepted) {
         try {
             const assignRes = await assignReportByKelurahan(params.reportId);
             if (assignRes.assigned) {
@@ -248,12 +259,18 @@ export async function notifySubmittedReport(params: {
             console.error('[laporan] gagal enqueue SLA:', err);
         }
     } else {
+        const originNote =
+            !params.isPuskesmasPoli && params.sourceFacilityName
+                ? `sumber ${params.sourceFacilityName} oleh Puskesmas`
+                : 'Poli Puskesmas';
         try {
             await insertNotifications(
                 { kind: 'ROLE', role: 'DINKES' },
                 {
-                    title: 'Laporan kasus DBD dari Poli Puskesmas',
-                    message: `Laporan ${params.reportNumber} (${params.caseType}) dicatat oleh Puskesmas di Kel. ${kelLabel}.`,
+                    title: params.isPuskesmasPoli
+                        ? 'Laporan kasus DBD dari Poli Puskesmas'
+                        : 'Laporan kasus DBD dicatat Puskesmas (Sumber RS)',
+                    message: `Laporan ${params.reportNumber} (${params.caseType}) dicatat (${originNote}) di Kel. ${kelLabel}.`,
                     type: 'NEW_REPORT',
                     entityType: 'REPORT_RS',
                     entityId: params.reportId,
@@ -264,10 +281,16 @@ export async function notifySubmittedReport(params: {
                 recipientRole: 'DINKES',
                 reportRSId: params.reportId,
                 eventKind: 'NEW_REPORT',
-                message: `[WALI-EPI] Laporan kasus baru ${params.reportNumber} (${params.caseType}) dicatat oleh Poli Puskesmas di Kel. ${kelLabel}.`,
+                message: `[WALI-EPI] Laporan kasus baru ${params.reportNumber} (${params.caseType}) dicatat (${originNote}) di Kel. ${kelLabel}.`,
             });
         } catch (err) {
             console.error('[laporan] poli dinkes notification error:', err);
+        }
+
+        try {
+            await enqueuePeSla(params.reportId);
+        } catch (err) {
+            console.error('[laporan] gagal enqueue PE SLA 72h:', err);
         }
     }
 

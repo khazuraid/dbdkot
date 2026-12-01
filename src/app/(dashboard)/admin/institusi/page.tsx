@@ -81,7 +81,8 @@ export default async function InstitusiPage({
     }>;
 }) {
     const sp = await searchParams;
-    await requireRole('ADMIN', 'DINKES');
+    const actor = await requireRole('ADMIN', 'DINKES');
+    const isAdmin = actor.role === 'ADMIN';
     const q = sp.q?.trim() ?? '';
     const type: InstitutionTypeFilter | undefined =
         sp.type === 'PUSKESMAS' ||
@@ -185,7 +186,23 @@ export default async function InstitusiPage({
             key: 'users',
             header: 'Akun',
             align: 'right',
-            cell: (i) => formatNumber(i.userCount),
+            cell: (i) =>
+                isAdmin ? (
+                    <Link
+                        href={`/admin/pengguna?institusi=${i.id}`}
+                        className="inline-flex items-center gap-1 font-mono text-[12.5px] font-medium tabular-nums text-[var(--accent)] underline-offset-4 hover:underline"
+                        title={`Lihat daftar akun ${i.name}`}
+                    >
+                        {formatNumber(i.userCount)}
+                        <span className="font-sans text-[11px] font-normal text-muted-foreground">
+                            lihat
+                        </span>
+                    </Link>
+                ) : (
+                    <span className="font-mono tabular-nums">
+                        {formatNumber(i.userCount)}
+                    </span>
+                ),
         },
         {
             key: 'status',
@@ -267,6 +284,11 @@ export default async function InstitusiPage({
                     <Stat
                         label="Puskesmas"
                         value={summary.puskesmas}
+                        hint={
+                            summary.puskesmasWithoutActiveUsers > 0
+                                ? `${summary.puskesmasWithoutActiveUsers} tanpa akun aktif`
+                                : 'Semua puskesmas aktif punya akun'
+                        }
                         icon={Stethoscope}
                     />
                     <Stat

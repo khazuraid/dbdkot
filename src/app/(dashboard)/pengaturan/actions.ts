@@ -22,6 +22,8 @@ import {
     safeFetch,
 } from '@/lib/security-server';
 import { dispatchWhatsApp, normalizeIndonesianPhone } from '@/lib/whatsapp';
+import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
+import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
 
 const profileUpdateSchema = z.object({
     name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100),
@@ -896,4 +898,34 @@ export async function testWhatsAppGatewayAction(targetPhone: string) {
         providerMode: res.providerMode,
         detail: res.detail,
     };
+}
+
+export async function savePuskesmasRtRwAction(input: {
+    items: { kelurahanId: string; rtCountsByRw: number[] }[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+    const parsed = puskesmasKelurahanRtRwSchema.safeParse(input);
+    if (!parsed.success) {
+        return {
+            ok: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Format jumlah RW/RT tidak valid.',
+        };
+    }
+
+    try {
+        const actor = await requireActor();
+        const result = await savePuskesmasRtRwConfig(actor, parsed.data);
+        if (!result.ok) {
+            return result;
+        }
+        revalidatePath('/pengaturan');
+        revalidatePath('/laporan/baru');
+        return { ok: true };
+    } catch {
+        return {
+            ok: false,
+            error: 'Gagal menyimpan konfigurasi RT/RW. Silakan coba lagi.',
+        };
+    }
 }

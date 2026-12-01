@@ -1,1393 +1,1074 @@
-import { and, eq, gte, lt, lte, ne, or, type SQL } from 'drizzle-orm';
-import ExcelJS from 'exceljs';
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    gte,
+    inArray,
+    lt,
+    notInArray,
+    or,
+    sql,
+    type SQL,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db';
-import { institutions, reportsPE, reportsRS, foggingCycles } from '@/db/schema';
+import {
+    foggingCycles,
+    institutions,
+    kelurahan as kelurahanTable,
+    reportsPE,
+    reportsRS,
+} from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
-import { sanitizeWorkbookStrings } from '@/lib/security';
+import { isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
+import {
+    getIsoWeekJakarta,
+    getIsoWeeksInYear,
+    resolvePeriod,
+    todayJakartaParts,
+    toWibParts,
+    wibMidnight,
+    type PeriodSpec,
+} from './report-period';
+import type { ReportStatus } from './report-labels';
+import {
+    buildAgeReportFromRecords,
+    buildDailyCaseReportsFromRecords,
+    buildSkeletonEntries,
+    extractRtRw,
+    formatRtRwLabel,
+    parseRtRwNumber,
+    resolveFaskesPenemu,
+    resolveRecordGroupKey,
+    type AgeBracketKey,
+    type BreadcrumbItem,
+    type DailyCaseReportsResult,
+    type DrillLevel,
+    type EndemicityResult,
+    type EndemicityRow,
+    type EndemicityStatus,
+    type EpiWeekReportResult,
+    type EpiWeekRow,
+    type FaskesCategory,
+    type NormalizedSurveillanceRecord,
+    type PeComplianceResult,
+    type PeComplianceRow,
+    type SkeletonEntry,
+    type SurveillanceReportResult,
+    type WilayahKelurahanOption,
+    type WilayahScope,
+} from './surveillance-types';
 
-export type AgeGroupCounts = {
-    l_p: number; // Laki-laki Penderita
-    l_m: number; // Laki-laki Meninggal
-    p_p: number; // Perempuan Penderita
-    p_m: number; // Perempuan Meninggal
-};
+export * from './surveillance-types';
+export * from './surveillance-excel';
 
-export type SurveillanceRow = {
-    id: string;
-    no: number;
-    name: string; // Puskesmas name or Kelurahan name
-    kelurahan?: string;
-    rw?: string;
-    rt?: string;
-    rsPenemu?: string;
-    under1: AgeGroupCounts;
-    age1_4: AgeGroupCounts;
-    age5_14: AgeGroupCounts;
-    age15_44: AgeGroupCounts;
-    over44: AgeGroupCounts;
-    totalGender: AgeGroupCounts;
-    totalCases: {
-        p: number;
-        m: number;
-        all: number;
-    };
-    diPe: number;
-    larvasidasi: number;
-    difogging: number;
-    abj: number | null; // e.g. 92.5
-    abjSamples: number;
-};
+const EXCLUDED_REPORT_STATUSES: ReportStatus[] = [
+    'DRAFT',
+    'ARCHIVED_CROSS_BORDER',
+];
 
-export type FaskesPenemuItem = {
-    name: string;
-    count: number;
-};
+const VALID_PE_STATUSES = ['SUBMITTED', 'VERIFIED'] as const;
 
-export type SurveillanceReportResult = {
-    title: string;
-    subtitle: string;
-    locationName: string;
-    periodLabel: string;
-    month: number;
-    year: number;
-    level: 'kota' | 'puskesmas';
-    puskesmasName?: string;
-    faskesPenemu: FaskesPenemuItem[];
-    rows: SurveillanceRow[];
-    totals: {
-        under1: AgeGroupCounts;
-        age1_4: AgeGroupCounts;
-        age5_14: AgeGroupCounts;
-        age15_44: AgeGroupCounts;
-        over44: AgeGroupCounts;
-        totalGender: AgeGroupCounts;
-        totalCases: {
-            p: number;
-            m: number;
-            all: number;
-        };
-        diPe: number;
-        larvasidasi: number;
-        difogging: number;
-        avgAbj: number | null;
-    };
-};
+export function getEpiWeek(d: Date): number {
+    return getIsoWeekJakarta(d).week;
+}
 
-export function extractRtRw(address: string): { rt: string; rw: string } {
-    let rt = '-';
-    let rw = '-';
-    if (!address) return { rt, rw };
+function validUuid(v?: string | null): string | undefined {
+    return v && isValidUuid(v) ? v : undefined;
+}
 
-    const rtMatch = address.match(/\bRT[\s.:]*(\d{1,3})\b/i);
-    const rwMatch = address.match(/\bRW[\s.:]*(\d{1,3})\b/i);
+function isValidRtCounts(arr: unknown): arr is number[] {
+    return (
+        Array.isArray(arr) &&
+        arr.length >= 1 &&
+        arr.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 1)
+    );
+}
 
-    if (rtMatch) rt = String(parseInt(rtMatch[1], 10)).padStart(2, '0');
-    if (rwMatch) rw = String(parseInt(rwMatch[1], 10)).padStart(2, '0');
+/* ── Shared Master / Wilayah Queries ───────────────────────────────────── */
 
-    if (rt === '-' && rw === '-') {
-        const slashMatch = address.match(
-            /\b(?:RT\s*[\/]?\s*RW|RT\/RW)\s*[:.]?\s*(\d{1,3})\s*[\/]\s*(\d{1,3})\b/i,
+export async function getAvailableReportYears(actor: Actor): Promise<number[]> {
+    const db = getDb();
+    const todayYear = todayJakartaParts().year;
+    const scopedInst = validUuid(scopeToInstitution(actor));
+    const conditions: SQL[] = [
+        notInArray(reportsRS.status, EXCLUDED_REPORT_STATUSES),
+    ];
+
+    if (actor.role === 'RUMAH_SAKIT' && scopedInst) {
+        conditions.push(
+            or(
+                eq(reportsRS.institutionId, scopedInst),
+                eq(reportsRS.sourceInstitutionId, scopedInst),
+            )!,
         );
-        if (slashMatch) {
-            rt = String(parseInt(slashMatch[1], 10)).padStart(2, '0');
-            rw = String(parseInt(slashMatch[2], 10)).padStart(2, '0');
+    } else if (actor.role === 'PUSKESMAS' && scopedInst) {
+        conditions.push(
+            or(
+                eq(reportsRS.assignedPuskesmasId, scopedInst),
+                eq(reportsRS.institutionId, scopedInst),
+            )!,
+        );
+    }
+
+    const [row] = await db
+        .select({
+            minYear: sql<number | null>`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+            maxYear: sql<number | null>`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+        })
+        .from(reportsRS)
+        .where(and(...conditions));
+
+    const minY = Math.min(todayYear - 1, row?.minYear ?? todayYear);
+    const maxY = Math.max(todayYear, row?.maxYear ?? todayYear);
+    const years: number[] = [];
+    for (let y = maxY; y >= minY; y--) {
+        years.push(y);
+    }
+    return years;
+}
+
+export async function getWilayahHierarchy(actor: Actor): Promise<{
+    kelurahanList: WilayahKelurahanOption[];
+    actorInstitutionName: string | null;
+    puskesmasCoverageKelurahanNames: string[];
+}> {
+    const db = getDb();
+    const instId = validUuid(actor.institutionId);
+
+    const [allKelRows, instRow] = await Promise.all([
+        db
+            .select({
+                id: kelurahanTable.id,
+                name: kelurahanTable.name,
+                kecamatan: kelurahanTable.kecamatan,
+                rtCountsByRw: kelurahanTable.rtCountsByRw,
+            })
+            .from(kelurahanTable)
+            .orderBy(asc(kelurahanTable.kecamatan), asc(kelurahanTable.name)),
+        instId
+            ? db
+                  .select({
+                      name: institutions.name,
+                      kelurahanList: institutions.kelurahanList,
+                  })
+                  .from(institutions)
+                  .where(eq(institutions.id, instId))
+                  .limit(1)
+            : Promise.resolve([]),
+    ]);
+
+    const inst = instRow[0];
+    const actorInstitutionName = inst?.name ?? null;
+    const coverageNames = (inst?.kelurahanList ?? [])
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+    if (actor.role === 'RUMAH_SAKIT') {
+        return {
+            kelurahanList: [],
+            actorInstitutionName,
+            puskesmasCoverageKelurahanNames: [],
+        };
+    }
+
+    const normalizedAll: WilayahKelurahanOption[] = allKelRows.map((k) => ({
+        id: k.id,
+        name: k.name.trim(),
+        kecamatan: k.kecamatan.trim(),
+        rtCountsByRw: isValidRtCounts(k.rtCountsByRw) ? k.rtCountsByRw : null,
+    }));
+
+    if (actor.role === 'PUSKESMAS' && coverageNames.length > 0) {
+        const covSet = new Set(coverageNames.map((n) => n.toLowerCase()));
+        return {
+            kelurahanList: normalizedAll.filter((k) =>
+                covSet.has(k.name.toLowerCase()),
+            ),
+            actorInstitutionName,
+            puskesmasCoverageKelurahanNames: coverageNames,
+        };
+    }
+
+    return {
+        kelurahanList: normalizedAll,
+        actorInstitutionName,
+        puskesmasCoverageKelurahanNames: [],
+    };
+}
+
+/* ── Scope Resolution & Deduplicated Report Fetching ───────────────────── */
+
+type FetchScopeContext = {
+    actor: Actor;
+    isRs: boolean;
+    isPuskesmas: boolean;
+    scopedInstitutionId?: string;
+    effectivePuskesmasId?: string;
+    puskesmasName?: string;
+    rsName?: string;
+    allowedKelurahan: WilayahKelurahanOption[];
+    resolvedScope: WilayahScope;
+    selectedKelurahan: WilayahKelurahanOption | null;
+    selectedRwNum: number | null;
+    selectedRtNum: number | null;
+    level: DrillLevel;
+    breadcrumbs: BreadcrumbItem[];
+    locationName: string;
+    rtRwUnconfigured: boolean;
+    institutionLookup: Map<string, { name: string; type: string }>;
+    allActiveInstitutions: Array<{ id: string; name: string; type: string }>;
+};
+
+async function resolveScopeContext(
+    actor: Actor,
+    rawScope: WilayahScope = {},
+): Promise<FetchScopeContext> {
+    const db = getDb();
+    const isRs = actor.role === 'RUMAH_SAKIT';
+    const isPuskesmas = actor.role === 'PUSKESMAS';
+    const scopedInstId = validUuid(scopeToInstitution(actor));
+
+    const [allKelRows, allInstRows] = await Promise.all([
+        db
+            .select({
+                id: kelurahanTable.id,
+                name: kelurahanTable.name,
+                kecamatan: kelurahanTable.kecamatan,
+                rtCountsByRw: kelurahanTable.rtCountsByRw,
+            })
+            .from(kelurahanTable)
+            .orderBy(asc(kelurahanTable.kecamatan), asc(kelurahanTable.name)),
+        db
+            .select({
+                id: institutions.id,
+                name: institutions.name,
+                type: institutions.type,
+                isActive: institutions.isActive,
+                kelurahanList: institutions.kelurahanList,
+            })
+            .from(institutions)
+            .orderBy(asc(institutions.name)),
+    ]);
+
+    const institutionLookup = new Map<string, { name: string; type: string }>();
+    const instById = new Map<
+        string,
+        {
+            id: string;
+            name: string;
+            type: string;
+            isActive: boolean;
+            kelurahanList: string[];
+        }
+    >();
+    for (const inst of allInstRows) {
+        instById.set(inst.id, inst);
+        institutionLookup.set(inst.name.trim().toLowerCase(), {
+            name: inst.name.trim(),
+            type: inst.type,
+        });
+    }
+    const allActiveInstitutions = allInstRows
+        .filter((i) => i.isActive)
+        .map((i) => ({ id: i.id, name: i.name.trim(), type: i.type }));
+
+    const allKel: WilayahKelurahanOption[] = allKelRows.map((k) => ({
+        id: k.id,
+        name: k.name.trim(),
+        kecamatan: k.kecamatan.trim(),
+        rtCountsByRw: isValidRtCounts(k.rtCountsByRw) ? k.rtCountsByRw : null,
+    }));
+
+    if (isRs) {
+        const rsInst = scopedInstId ? instById.get(scopedInstId) : undefined;
+        const rsName = rsInst?.name?.trim() || 'Rumah Sakit';
+        return {
+            actor,
+            isRs: true,
+            isPuskesmas: false,
+            scopedInstitutionId: scopedInstId,
+            rsName,
+            allowedKelurahan: [],
+            resolvedScope: {},
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+            level: 'rs_daily',
+            breadcrumbs: [{ label: rsName, scope: {} }],
+            locationName: rsName.toUpperCase(),
+            rtRwUnconfigured: false,
+            institutionLookup,
+            allActiveInstitutions,
+        };
+    }
+
+    const effectivePuskesmasId = isPuskesmas
+        ? scopedInstId
+        : validUuid(rawScope.puskesmasId);
+    const pkmInst = effectivePuskesmasId
+        ? instById.get(effectivePuskesmasId)
+        : undefined;
+    const puskesmasName = pkmInst?.name?.trim();
+
+    let allowedKelurahan = allKel;
+    if (pkmInst && pkmInst.type === 'PUSKESMAS') {
+        const covSet = new Set(
+            (pkmInst.kelurahanList ?? [])
+                .map((k) => k.trim().toLowerCase())
+                .filter(Boolean),
+        );
+        if (covSet.size > 0) {
+            allowedKelurahan = allKel.filter((k) =>
+                covSet.has(k.name.toLowerCase()),
+            );
+        } else if (isPuskesmas) {
+            allowedKelurahan = [];
         }
     }
 
-    return { rt, rw };
+    let selectedKelurahan: WilayahKelurahanOption | null = null;
+    if (rawScope.kelurahanId?.trim()) {
+        const rawKel = rawScope.kelurahanId.trim();
+        selectedKelurahan =
+            allowedKelurahan.find(
+                (k) =>
+                    k.id === rawKel ||
+                    k.name.toLowerCase() === rawKel.toLowerCase(),
+            ) ?? null;
+    }
+
+    let selectedKecamatan: string | undefined;
+    if (selectedKelurahan) {
+        selectedKecamatan = selectedKelurahan.kecamatan;
+    } else if (rawScope.kecamatan?.trim()) {
+        const normKec = rawScope.kecamatan.trim().toLowerCase();
+        const found = allowedKelurahan.find(
+            (k) => k.kecamatan.toLowerCase() === normKec,
+        );
+        if (found) selectedKecamatan = found.kecamatan;
+    }
+
+    const selectedRwNum = selectedKelurahan
+        ? parseRtRwNumber(rawScope.rw)
+        : null;
+    const selectedRtNum =
+        selectedKelurahan && selectedRwNum
+            ? parseRtRwNumber(rawScope.rt)
+            : null;
+
+    let level: DrillLevel;
+    if (selectedKelurahan && selectedRwNum && selectedRtNum) {
+        level = 'rt_cases';
+    } else if (selectedKelurahan && selectedRwNum) {
+        level = 'rt';
+    } else if (selectedKelurahan) {
+        level = 'rw';
+    } else if (selectedKecamatan || isPuskesmas || effectivePuskesmasId) {
+        level = 'kelurahan';
+    } else {
+        level = 'kecamatan';
+    }
+
+    const rootLabel =
+        isPuskesmas || effectivePuskesmasId
+            ? puskesmasName || 'Puskesmas'
+            : 'Kota Cirebon';
+
+    const breadcrumbs: BreadcrumbItem[] = [{ label: rootLabel, scope: {} }];
+    if (selectedKecamatan && !isPuskesmas && !effectivePuskesmasId) {
+        breadcrumbs.push({
+            label: `Kec. ${selectedKecamatan}`,
+            scope: { kec: selectedKecamatan },
+        });
+    }
+    if (selectedKelurahan) {
+        breadcrumbs.push({
+            label: `Kel. ${selectedKelurahan.name}`,
+            scope: {
+                kec: selectedKelurahan.kecamatan,
+                kel: selectedKelurahan.id,
+            },
+        });
+    }
+    if (selectedKelurahan && selectedRwNum) {
+        breadcrumbs.push({
+            label: formatRtRwLabel('RW', selectedRwNum),
+            scope: {
+                kec: selectedKelurahan.kecamatan,
+                kel: selectedKelurahan.id,
+                rw: String(selectedRwNum),
+            },
+        });
+    }
+    if (selectedKelurahan && selectedRwNum && selectedRtNum) {
+        breadcrumbs.push({
+            label: formatRtRwLabel('RT', selectedRtNum),
+            scope: {
+                kec: selectedKelurahan.kecamatan,
+                kel: selectedKelurahan.id,
+                rw: String(selectedRwNum),
+                rt: String(selectedRtNum),
+            },
+        });
+    }
+
+    const locationName =
+        breadcrumbs[breadcrumbs.length - 1]?.label.toUpperCase() ||
+        'KOTA CIREBON';
+
+    return {
+        actor,
+        isRs: false,
+        isPuskesmas,
+        scopedInstitutionId: scopedInstId,
+        effectivePuskesmasId,
+        puskesmasName,
+        allowedKelurahan,
+        resolvedScope: {
+            kecamatan: selectedKecamatan,
+            kelurahanId: selectedKelurahan?.id,
+            rw: selectedRwNum ? String(selectedRwNum) : undefined,
+            rt: selectedRtNum ? String(selectedRtNum) : undefined,
+            puskesmasId: effectivePuskesmasId,
+        },
+        selectedKelurahan,
+        selectedRwNum,
+        selectedRtNum,
+        level,
+        breadcrumbs,
+        locationName,
+        rtRwUnconfigured: Boolean(
+            selectedKelurahan && !selectedKelurahan.rtCountsByRw,
+        ),
+        institutionLookup,
+        allActiveInstitutions,
+    };
 }
 
-function createEmptyAgeCounts(): AgeGroupCounts {
-    return { l_p: 0, l_m: 0, p_p: 0, p_m: 0 };
+function buildReportScopeConditions(ctx: FetchScopeContext): SQL[] {
+    const conditions: SQL[] = [
+        notInArray(reportsRS.status, EXCLUDED_REPORT_STATUSES),
+    ];
+
+    if (ctx.isRs && ctx.scopedInstitutionId) {
+        conditions.push(
+            or(
+                eq(reportsRS.institutionId, ctx.scopedInstitutionId),
+                eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
+            )!,
+        );
+        return conditions;
+    }
+
+    if (ctx.isPuskesmas && ctx.scopedInstitutionId) {
+        conditions.push(
+            or(
+                eq(reportsRS.assignedPuskesmasId, ctx.scopedInstitutionId),
+                eq(reportsRS.institutionId, ctx.scopedInstitutionId),
+            )!,
+        );
+    } else if (ctx.effectivePuskesmasId) {
+        conditions.push(
+            eq(reportsRS.assignedPuskesmasId, ctx.effectivePuskesmasId),
+        );
+    }
+
+    if (ctx.selectedKelurahan) {
+        conditions.push(
+            sql`lower(btrim(coalesce(${reportsRS.kelurahan}, ''))) = ${ctx.selectedKelurahan.name.toLowerCase()}`,
+        );
+    } else if (ctx.resolvedScope.kecamatan) {
+        const kecKels = ctx.allowedKelurahan
+            .filter(
+                (k) =>
+                    k.kecamatan.toLowerCase() ===
+                    ctx.resolvedScope.kecamatan!.toLowerCase(),
+            )
+            .map((k) => k.name.toLowerCase());
+        const kecLower = ctx.resolvedScope.kecamatan.toLowerCase();
+        if (kecKels.length > 0) {
+            conditions.push(
+                sql`(lower(btrim(coalesce(${reportsRS.kecamatan}, ''))) = ${kecLower} or lower(btrim(coalesce(${reportsRS.kelurahan}, ''))) in (${sql.join(
+                    kecKels.map((n) => sql`${n}`),
+                    sql`, `,
+                )}))`,
+            );
+        } else {
+            conditions.push(
+                sql`lower(btrim(coalesce(${reportsRS.kecamatan}, ''))) = ${kecLower}`,
+            );
+        }
+    }
+
+    return conditions;
 }
 
-function addAgeCounts(target: AgeGroupCounts, source: AgeGroupCounts) {
-    target.l_p += source.l_p;
-    target.l_m += source.l_m;
-    target.p_p += source.p_p;
-    target.p_m += source.p_m;
+async function fetchNormalizedReports(
+    ctx: FetchScopeContext,
+    dateCondition: SQL,
+    options?: { decryptAddressFallback?: boolean },
+): Promise<NormalizedSurveillanceRecord[]> {
+    const db = getDb();
+    const reporterInst = alias(institutions, 'reporter_inst');
+    const sourceInst = alias(institutions, 'source_inst');
+    const conditions = [...buildReportScopeConditions(ctx), dateCondition];
+
+    const rawReports = await db
+        .select({
+            id: reportsRS.id,
+            reportNumber: reportsRS.reportNumber,
+            patientAge: reportsRS.patientAge,
+            patientGender: reportsRS.patientGender,
+            caseType: reportsRS.caseType,
+            status: reportsRS.status,
+            dischargeStatus: reportsRS.dischargeStatus,
+            admissionDate: reportsRS.admissionDate,
+            symptomOnsetDate: reportsRS.symptomOnsetDate,
+            diagnosisDate: reportsRS.diagnosisDate,
+            dischargeDate: reportsRS.dischargeDate,
+            kecamatan: reportsRS.kecamatan,
+            kelurahan: reportsRS.kelurahan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+            sourceFacilityName: reportsRS.sourceFacilityName,
+            sourceInstName: sourceInst.name,
+            sourceInstType: sourceInst.type,
+            reporterInstName: reporterInst.name,
+            reporterInstType: reporterInst.type,
+        })
+        .from(reportsRS)
+        .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
+        .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+        .where(and(...conditions))
+        .orderBy(desc(reportsRS.admissionDate));
+
+    if (rawReports.length === 0) return [];
+
+    const reportIds = rawReports.map((r) => r.id);
+
+    const [peRows, fogRows] = await Promise.all([
+        db
+            .select({
+                reportRSId: reportsPE.reportRSId,
+                peDate: reportsPE.peDate,
+                status: reportsPE.status,
+                abj: reportsPE.abj,
+                rt: reportsPE.rt,
+                rw: reportsPE.rw,
+                updatedAt: reportsPE.updatedAt,
+            })
+            .from(reportsPE)
+            .where(
+                and(
+                    inArray(reportsPE.reportRSId, reportIds),
+                    inArray(reportsPE.status, [...VALID_PE_STATUSES]),
+                ),
+            )
+            .orderBy(desc(reportsPE.updatedAt)),
+        db
+            .select({
+                reportRSId: foggingCycles.reportRSId,
+                status: foggingCycles.status,
+                abateUsedKg: foggingCycles.abateUsedKg,
+            })
+            .from(foggingCycles)
+            .where(inArray(foggingCycles.reportRSId, reportIds)),
+    ]);
+
+    const peByReport = new Map<string, (typeof peRows)[number]>();
+    for (const p of peRows) {
+        if (!peByReport.has(p.reportRSId)) {
+            peByReport.set(p.reportRSId, p);
+        }
+    }
+
+    const fogByReport = new Map<
+        string,
+        { hasDoneFogging: boolean; hasLarvasidasi: boolean }
+    >();
+    for (const f of fogRows) {
+        const cur = fogByReport.get(f.reportRSId) ?? {
+            hasDoneFogging: false,
+            hasLarvasidasi: false,
+        };
+        if (f.status === 'DONE') cur.hasDoneFogging = true;
+        if (f.abateUsedKg && parseFloat(String(f.abateUsedKg)) > 0) {
+            cur.hasLarvasidasi = true;
+        }
+        fogByReport.set(f.reportRSId, cur);
+    }
+
+    const kelToKec = new Map<string, string>();
+    for (const k of ctx.allowedKelurahan) {
+        kelToKec.set(k.name.toLowerCase(), k.kecamatan);
+    }
+
+    const needRtRw =
+        options?.decryptAddressFallback ??
+        (ctx.level === 'rw' || ctx.level === 'rt' || ctx.level === 'rt_cases');
+
+    const result: NormalizedSurveillanceRecord[] = [];
+    for (const r of rawReports) {
+        const pe = peByReport.get(r.id);
+        const fog = fogByReport.get(r.id);
+
+        let rwNum = parseRtRwNumber(pe?.rw || r.rw);
+        let rtNum = parseRtRwNumber(pe?.rt || r.rt);
+
+        if (needRtRw && (!rwNum || !rtNum) && r.patientAddressEncrypted) {
+            try {
+                const decrypted = decryptPii(r.patientAddressEncrypted);
+                const parsed = extractRtRw(decrypted);
+                if (!rwNum) rwNum = parseRtRwNumber(parsed.rw);
+                if (!rtNum) rtNum = parseRtRwNumber(parsed.rt);
+            } catch {
+                // ignore decryption error for optional RT/RW fallback
+            }
+        }
+
+        if (ctx.selectedRwNum !== null && rwNum !== ctx.selectedRwNum) continue;
+        if (ctx.selectedRtNum !== null && rtNum !== ctx.selectedRtNum) continue;
+
+        const kelClean = r.kelurahan?.trim() || null;
+        const kecClean =
+            (kelClean ? kelToKec.get(kelClean.toLowerCase()) : undefined) ??
+            r.kecamatan?.trim() ??
+            null;
+
+        const faskes = resolveFaskesPenemu({
+            sourceInstName: r.sourceInstName,
+            sourceInstType: r.sourceInstType,
+            sourceFacilityName: r.sourceFacilityName,
+            reporterInstName: r.reporterInstName,
+            reporterInstType: r.reporterInstType,
+            institutionLookupByLowerName: ctx.institutionLookup,
+        });
+
+        const parsedAbj =
+            pe?.abj !== null && pe?.abj !== undefined
+                ? parseFloat(String(pe.abj))
+                : NaN;
+
+        const hasDoneFogging =
+            Boolean(fog?.hasDoneFogging) ||
+            ['SIKLUS_1_DONE', 'SIKLUS_2_DONE', 'CLOSED'].includes(r.status);
+
+        result.push({
+            id: r.id,
+            reportNumber: r.reportNumber,
+            patientAge: r.patientAge ?? 0,
+            patientGender: r.patientGender === 'P' ? 'P' : 'L',
+            caseType: r.caseType,
+            status: r.status,
+            dischargeStatus: r.dischargeStatus,
+            admissionDate:
+                r.admissionDate instanceof Date
+                    ? r.admissionDate
+                    : new Date(r.admissionDate),
+            symptomOnsetDate: r.symptomOnsetDate
+                ? new Date(r.symptomOnsetDate)
+                : null,
+            diagnosisDate: r.diagnosisDate ? new Date(r.diagnosisDate) : null,
+            dischargeDate: r.dischargeDate ? new Date(r.dischargeDate) : null,
+            kecamatan: kecClean,
+            kelurahan: kelClean,
+            rwNum,
+            rtNum,
+            assignedPuskesmasId: r.assignedPuskesmasId,
+            faskesName: faskes.name,
+            faskesCategory: faskes.category,
+            peDate: pe?.peDate ? new Date(pe.peDate) : null,
+            peValid: Boolean(pe),
+            abj: Number.isFinite(parsedAbj) ? parsedAbj : null,
+            hasLarvasidasi: Boolean(fog?.hasLarvasidasi),
+            hasDoneFogging,
+        });
+    }
+
+    return result;
 }
 
-const MONTH_NAMES = [
-    '',
-    'JANUARI',
-    'FEBRUARI',
-    'MARET',
-    'APRIL',
-    'MEI',
-    'JUNI',
-    'JULI',
-    'AGUSTUS',
-    'SEPTEMBER',
-    'OKTOBER',
-    'NOVEMBER',
-    'DESEMBER',
-];
-
-const UUID_RE =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function validUuid(v?: string | null): string | undefined {
-    return v && UUID_RE.test(v) ? v : undefined;
-}
+/* ── 1. Golongan Umur × L/P (Main Drill-down / RS Daily) ───────────────── */
 
 export async function getSurveillanceReportData(
     actor: Actor,
     params: {
+        period?: Partial<PeriodSpec>;
         year?: number;
         month?: number;
-        level?: 'kota' | 'puskesmas';
+        scope?: WilayahScope;
         puskesmasId?: string;
-    },
+    } = {},
 ): Promise<SurveillanceReportResult> {
-    const db = getDb();
-    const now = new Date();
+    const resolved = resolvePeriod(
+        params.period ?? {
+            type: 'bulanan',
+            year: params.year,
+            value: params.month,
+        },
+    );
+    const scope: WilayahScope = {
+        ...params.scope,
+        puskesmasId: params.scope?.puskesmasId ?? params.puskesmasId,
+    };
+
+    const ctx = await resolveScopeContext(actor, scope);
+    const dateCond = and(
+        gte(reportsRS.admissionDate, resolved.start),
+        lt(reportsRS.admissionDate, resolved.end),
+    )!;
+    const records = await fetchNormalizedReports(ctx, dateCond);
+
+    const skeleton = buildSkeletonEntries({
+        level: ctx.level,
+        allowedKelurahan: ctx.allowedKelurahan,
+        selectedKecamatan: ctx.resolvedScope.kecamatan,
+        selectedKelurahan: ctx.selectedKelurahan,
+        selectedRwNum: ctx.selectedRwNum,
+        selectedRtNum: ctx.selectedRtNum,
+    });
+
+    const { rows, faskesPenemu, rtCases, totals } = buildAgeReportFromRecords({
+        records,
+        level: ctx.level,
+        skeleton,
+        allowedKelurahan: ctx.allowedKelurahan,
+    });
+
+    return {
+        title: ctx.isRs
+            ? `REKAPITULASI KASUS DBD HARIAN — ${(ctx.rsName ?? 'RUMAH SAKIT').toUpperCase()}`
+            : 'LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR',
+        subtitle: `${ctx.locationName} — ${resolved.label}`,
+        locationName: ctx.locationName,
+        periodLabel: resolved.label,
+        periodShortLabel: resolved.shortLabel,
+        periodFileSlug: resolved.fileSlug,
+        periodSpec: resolved.spec,
+        month: resolved.referenceMonth,
+        year: resolved.referenceYear,
+        level: ctx.level,
+        scope: ctx.resolvedScope,
+        breadcrumbs: ctx.breadcrumbs,
+        puskesmasName: ctx.puskesmasName,
+        rtRwUnconfigured: ctx.rtRwUnconfigured,
+        faskesPenemu,
+        rows,
+        rtCases,
+        totals,
+    };
+}
+
+/* ── 2. Epiweek SKDR (W1–W52/53 Dinamis, WIB admissionDate) ────────────── */
+
+export async function getEpiWeekReportData(
+    actor: Actor,
+    params: {
+        year?: number;
+        scope?: WilayahScope;
+        puskesmasId?: string;
+    } = {},
+): Promise<EpiWeekReportResult> {
+    const todayYear = todayJakartaParts().year;
     const year =
         params.year &&
         Number.isInteger(params.year) &&
         params.year >= 2000 &&
         params.year <= 2100
             ? params.year
-            : now.getFullYear();
-    const month =
-        params.month &&
-        Number.isInteger(params.month) &&
-        params.month >= 1 &&
-        params.month <= 12
-            ? params.month
-            : now.getMonth() + 1;
+            : todayYear;
 
-    let level: 'kota' | 'puskesmas' =
-        params.level === 'puskesmas' ? 'puskesmas' : 'kota';
-    let targetPuskesmasId = validUuid(params.puskesmasId);
+    const weekCount = getIsoWeeksInYear(year);
+    const start = wibMidnight(year, 1, 1);
+    const end = wibMidnight(year + 1, 1, 1);
 
-    // Enforce role-based boundaries
-    if (actor.role === 'PUSKESMAS') {
-        level = 'puskesmas';
-        targetPuskesmasId = validUuid(actor.institutionId);
-    } else if (actor.role === 'RUMAH_SAKIT') {
-        level = 'puskesmas';
-        targetPuskesmasId = validUuid(actor.institutionId);
-    }
-
-    const startDate = new Date(Date.UTC(year, month - 1, 1));
-    const endDate = new Date(Date.UTC(year, month, 1));
-
-    // Resolve Puskesmas info if specific puskesmas is selected
-    let puskesmasName = '';
-    if (targetPuskesmasId) {
-        const [pRow] = await db
-            .select({ name: institutions.name })
-            .from(institutions)
-            .where(eq(institutions.id, targetPuskesmasId))
-            .limit(1);
-        puskesmasName = pRow?.name ?? 'Puskesmas';
-    }
-
-    // Prepare date conditions on admissionDate / createdAt
-    const conditions: SQL[] = [
-        gte(reportsRS.admissionDate, startDate),
-        lt(reportsRS.admissionDate, endDate),
-    ];
-
-    const scopedInstId = scopeToInstitution(actor);
-    if (scopedInstId) {
-        conditions.push(
-            or(
-                eq(reportsRS.institutionId, scopedInstId),
-                eq(reportsRS.assignedPuskesmasId, scopedInstId),
-            )!,
-        );
-    } else if (targetPuskesmasId) {
-        conditions.push(eq(reportsRS.assignedPuskesmasId, targetPuskesmasId));
-    }
-
-    // Fetch reportsRS with PE, faskes penemu & fogging data
-    const reports = await db
-        .select({
-            id: reportsRS.id,
-            patientAge: reportsRS.patientAge,
-            patientGender: reportsRS.patientGender,
-            dischargeStatus: reportsRS.dischargeStatus,
-            kelurahan: reportsRS.kelurahan,
-            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
-            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
-            status: reportsRS.status,
-            rt: reportsRS.rt,
-            rw: reportsRS.rw,
-            peId: reportsPE.id,
-            peStatus: reportsPE.status,
-            peRt: reportsPE.rt,
-            peRw: reportsPE.rw,
-            abj: reportsPE.abj,
-            foggingId: foggingCycles.id,
-            foggingStatus: foggingCycles.status,
-            abateUsedKg: foggingCycles.abateUsedKg,
-            rsName: institutions.name,
-        })
-        .from(reportsRS)
-        .leftJoin(institutions, eq(institutions.id, reportsRS.institutionId))
-        .leftJoin(reportsPE, eq(reportsPE.reportRSId, reportsRS.id))
-        .leftJoin(foggingCycles, eq(foggingCycles.reportRSId, reportsRS.id))
-        .where(and(...conditions));
-
-    // Fetch all Puskesmas institutions if level === 'kota'
-    const puskesmasList =
-        level === 'kota'
-            ? await db
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(eq(institutions.type, 'PUSKESMAS'))
-                  .orderBy(institutions.name)
-            : [];
-
-    type GroupAccumulator = {
-        id: string;
-        name: string;
-        kelurahan?: string;
-        rw?: string;
-        rt?: string;
-        rsPenemuSet: Set<string>;
-        under1: AgeGroupCounts;
-        age1_4: AgeGroupCounts;
-        age5_14: AgeGroupCounts;
-        age15_44: AgeGroupCounts;
-        over44: AgeGroupCounts;
-        diPeReports: Set<string>;
-        larvasidasiReports: Set<string>;
-        difoggingReports: Set<string>;
-        abjSum: number;
-        abjCount: number;
+    const scope: WilayahScope = {
+        ...params.scope,
+        puskesmasId: params.scope?.puskesmasId ?? params.puskesmasId,
     };
+    const ctx = await resolveScopeContext(actor, scope);
+    const records = await fetchNormalizedReports(
+        ctx,
+        and(gte(reportsRS.admissionDate, start), lt(reportsRS.admissionDate, end))!,
+    );
 
-    const groupMap = new Map<string, GroupAccumulator>();
-    const faskesPenemuMap = new Map<string, number>();
-
-    if (level === 'kota') {
-        for (const p of puskesmasList) {
-            groupMap.set(p.id, {
-                id: p.id,
-                name: p.name,
-                rsPenemuSet: new Set(),
-                under1: createEmptyAgeCounts(),
-                age1_4: createEmptyAgeCounts(),
-                age5_14: createEmptyAgeCounts(),
-                age15_44: createEmptyAgeCounts(),
-                over44: createEmptyAgeCounts(),
-                diPeReports: new Set(),
-                larvasidasiReports: new Set(),
-                difoggingReports: new Set(),
-                abjSum: 0,
-                abjCount: 0,
-            });
-        }
-    }
-
-    // Process each patient case
-    for (const r of reports) {
-        // Track RS / Faskes Penemu
-        const rsName = r.rsName || 'Faskes Luar / Mandiri';
-        faskesPenemuMap.set(rsName, (faskesPenemuMap.get(rsName) || 0) + 1);
-
-        let groupKey = '';
-        let groupName = '';
-        let groupKelurahan: string | undefined;
-        let groupRw: string | undefined;
-        let groupRt: string | undefined;
-
-        if (level === 'kota') {
-            const pId = r.assignedPuskesmasId ?? 'UNASSIGNED';
-            groupKey = pId;
-            if (!groupMap.has(groupKey)) {
-                groupMap.set(groupKey, {
-                    id: pId,
-                    name: 'Lainnya / Belum Ditugaskan',
-                    rsPenemuSet: new Set(),
-                    under1: createEmptyAgeCounts(),
-                    age1_4: createEmptyAgeCounts(),
-                    age5_14: createEmptyAgeCounts(),
-                    age15_44: createEmptyAgeCounts(),
-                    over44: createEmptyAgeCounts(),
-                    diPeReports: new Set(),
-                    larvasidasiReports: new Set(),
-                    difoggingReports: new Set(),
-                    abjSum: 0,
-                    abjCount: 0,
-                });
-            }
-        } else {
-            // Level === 'puskesmas': group strictly by RW and RT within Kelurahan
-            let rt = (r.peRt || r.rt || '').trim();
-            let rw = (r.peRw || r.rw || '').trim();
-            if (!rt || !rw) {
-                let address = '';
-                try {
-                    if (r.patientAddressEncrypted) {
-                        address = decryptPii(r.patientAddressEncrypted);
-                    }
-                } catch {
-                    address = '';
-                }
-                const parsed = extractRtRw(address);
-                if (!rt && parsed.rt && parsed.rt !== '-') rt = parsed.rt;
-                if (!rw && parsed.rw && parsed.rw !== '-') rw = parsed.rw;
-            }
-
-            const kel = (r.kelurahan || 'Kelurahan Lainnya').trim();
-            const rwStr = rw
-                ? `RW ${rw.replace(/\D/g, '').padStart(2, '0')}`
-                : 'RW -';
-            const rtStr = rt
-                ? `RT ${rt.replace(/\D/g, '').padStart(2, '0')}`
-                : 'RT -';
-            groupKelurahan = kel;
-            groupRw = rwStr;
-            groupRt = rtStr;
-            groupKey = `${kel}|${rwStr}|${rtStr}`;
-            groupName = `${kel} - ${rwStr} / ${rtStr}`;
-
-            if (!groupMap.has(groupKey)) {
-                groupMap.set(groupKey, {
-                    id: groupKey,
-                    name: groupName,
-                    kelurahan: groupKelurahan,
-                    rw: groupRw,
-                    rt: groupRt,
-                    rsPenemuSet: new Set(),
-                    under1: createEmptyAgeCounts(),
-                    age1_4: createEmptyAgeCounts(),
-                    age5_14: createEmptyAgeCounts(),
-                    age15_44: createEmptyAgeCounts(),
-                    over44: createEmptyAgeCounts(),
-                    diPeReports: new Set(),
-                    larvasidasiReports: new Set(),
-                    difoggingReports: new Set(),
-                    abjSum: 0,
-                    abjCount: 0,
-                });
-            }
-        }
-
-        const group = groupMap.get(groupKey)!;
-
-        // Gender & Deceased status
-        const isMale = r.patientGender === 'L';
-        const rawStatus = (r.dischargeStatus || '').toLowerCase();
-        const isDeceased =
-            rawStatus.includes('meninggal') ||
-            rawStatus.includes('dead') ||
-            rawStatus.includes('wafat');
-
-        const age = r.patientAge ?? 0;
-        let targetBucket: AgeGroupCounts;
-        if (age < 1) {
-            targetBucket = group.under1;
-        } else if (age <= 4) {
-            targetBucket = group.age1_4;
-        } else if (age <= 14) {
-            targetBucket = group.age5_14;
-        } else if (age <= 44) {
-            targetBucket = group.age15_44;
-        } else {
-            targetBucket = group.over44;
-        }
-
-        if (isMale) {
-            if (isDeceased) targetBucket.l_m += 1;
-            else targetBucket.l_p += 1;
-        } else {
-            if (isDeceased) targetBucket.p_m += 1;
-            else targetBucket.p_p += 1;
-        }
-
-        // PE status
-        if (
-            r.peId &&
-            r.peStatus &&
-            ['COMPLETED', 'VERIFIED'].includes(r.peStatus)
-        ) {
-            group.diPeReports.add(r.id);
-            if (r.abj) {
-                const abjVal = parseFloat(String(r.abj));
-                if (!isNaN(abjVal)) {
-                    group.abjSum += abjVal;
-                    group.abjCount += 1;
-                }
-            }
-        }
-
-        // Larvasidasi
-        if (r.abateUsedKg && parseFloat(String(r.abateUsedKg)) > 0) {
-            group.larvasidasiReports.add(r.id);
-        }
-
-        // Fogging
-        if (
-            (r.foggingId && r.foggingStatus === 'DONE') ||
-            ['SIKLUS_1_DONE', 'SIKLUS_2_DONE', 'CLOSED'].includes(r.status)
-        ) {
-            group.difoggingReports.add(r.id);
-        }
-    }
-
-    // Build Rows & Grand Totals
-    const rows: SurveillanceRow[] = [];
-    const totalAccumulator = {
-        under1: createEmptyAgeCounts(),
-        age1_4: createEmptyAgeCounts(),
-        age5_14: createEmptyAgeCounts(),
-        age15_44: createEmptyAgeCounts(),
-        over44: createEmptyAgeCounts(),
-        totalGender: createEmptyAgeCounts(),
-        totalCases: { p: 0, m: 0, all: 0 },
-        diPe: 0,
-        larvasidasi: 0,
-        difogging: 0,
-        totalAbjSum: 0,
-        totalAbjCount: 0,
-    };
-
-    let counter = 1;
-    const sortedGroups = Array.from(groupMap.values()).sort((a, b) => {
-        if (a.kelurahan && b.kelurahan) {
-            if (a.kelurahan !== b.kelurahan)
-                return a.kelurahan.localeCompare(b.kelurahan);
-            if (a.rw !== b.rw) return (a.rw || '').localeCompare(b.rw || '');
-            return (a.rt || '').localeCompare(b.rt || '');
-        }
-        return a.name.localeCompare(b.name);
+    const skeleton = buildSkeletonEntries({
+        level: ctx.level,
+        allowedKelurahan: ctx.allowedKelurahan,
+        selectedKecamatan: ctx.resolvedScope.kecamatan,
+        selectedKelurahan: ctx.selectedKelurahan,
+        selectedRwNum: ctx.selectedRwNum,
+        selectedRtNum: ctx.selectedRtNum,
     });
 
-    for (const g of sortedGroups) {
-        const totalGender = createEmptyAgeCounts();
-        addAgeCounts(totalGender, g.under1);
-        addAgeCounts(totalGender, g.age1_4);
-        addAgeCounts(totalGender, g.age5_14);
-        addAgeCounts(totalGender, g.age15_44);
-        addAgeCounts(totalGender, g.over44);
+    const kelIdByLowerName = new Map<string, string>();
+    for (const k of ctx.allowedKelurahan) {
+        kelIdByLowerName.set(k.name.toLowerCase(), k.id);
+    }
 
-        const totalP = totalGender.l_p + totalGender.p_p;
-        const totalM = totalGender.l_m + totalGender.p_m;
-        const totalAll = totalP + totalM;
+    type EpiAcc = SkeletonEntry & {
+        rsPenemuSet: Set<string>;
+        weeks: number[];
+        total: number;
+    };
 
-        const rowAbj =
-            g.abjCount > 0 ? Number((g.abjSum / g.abjCount).toFixed(1)) : null;
+    const groupMap = new Map<string, EpiAcc>();
+    const order: string[] = [];
+    for (const s of skeleton) {
+        groupMap.set(s.id, {
+            ...s,
+            rsPenemuSet: new Set(),
+            weeks: new Array<number>(weekCount).fill(0),
+            total: 0,
+        });
+        order.push(s.id);
+    }
 
-        rows.push({
+    if (ctx.isRs) {
+        const rsKey = `rs:${ctx.scopedInstitutionId ?? 'self'}`;
+        groupMap.set(rsKey, {
+            id: rsKey,
+            name: ctx.rsName ?? 'Rumah Sakit',
+            rsPenemuSet: new Set([ctx.rsName ?? 'Rumah Sakit']),
+            weeks: new Array<number>(weekCount).fill(0),
+            total: 0,
+        });
+        order.push(rsKey);
+    }
+
+    const faskesMap = new Map<
+        string,
+        { name: string; category: FaskesCategory; count: number }
+    >();
+    const extraKeys: string[] = [];
+
+    for (const r of records) {
+        const fKey = `${r.faskesCategory}:${r.faskesName.toLowerCase()}`;
+        const fCur = faskesMap.get(fKey) ?? {
+            name: r.faskesName,
+            category: r.faskesCategory,
+            count: 0,
+        };
+        fCur.count += 1;
+        faskesMap.set(fKey, fCur);
+
+        let key: string;
+        let fallbackEntry: SkeletonEntry;
+        if (ctx.isRs) {
+            key = `rs:${ctx.scopedInstitutionId ?? 'self'}`;
+            fallbackEntry = { id: key, name: ctx.rsName ?? 'Rumah Sakit' };
+        } else {
+            const resolved = resolveRecordGroupKey(
+                r,
+                ctx.level,
+                kelIdByLowerName,
+            );
+            key = resolved.key;
+            fallbackEntry = resolved.fallbackEntry;
+        }
+
+        let acc = groupMap.get(key);
+        if (!acc) {
+            acc = {
+                ...fallbackEntry,
+                rsPenemuSet: new Set(),
+                weeks: new Array<number>(weekCount).fill(0),
+                total: 0,
+            };
+            groupMap.set(key, acc);
+            extraKeys.push(key);
+        }
+
+        const { isoYear, week } = getIsoWeekJakarta(r.admissionDate);
+        const clampedWeek =
+            isoYear < year
+                ? 1
+                : isoYear > year
+                  ? weekCount
+                  : Math.min(weekCount, Math.max(1, week));
+        acc.weeks[clampedWeek - 1] += 1;
+        acc.total += 1;
+        acc.rsPenemuSet.add(r.faskesName);
+    }
+
+    const rows: EpiWeekRow[] = [...order, ...extraKeys].map((k, idx) => {
+        const g = groupMap.get(k)!;
+        return {
             id: g.id,
-            no: counter++,
+            no: idx + 1,
             name: g.name,
+            kecamatan: g.kecamatan,
             kelurahan: g.kelurahan,
             rw: g.rw,
             rt: g.rt,
+            drillKey: g.drillKey,
+            rtRwUnconfigured: g.rtRwUnconfigured,
             rsPenemu: Array.from(g.rsPenemuSet).join(', ') || '-',
-            under1: g.under1,
-            age1_4: g.age1_4,
-            age5_14: g.age5_14,
-            age15_44: g.age15_44,
-            over44: g.over44,
-            totalGender,
-            totalCases: {
-                p: totalP,
-                m: totalM,
-                all: totalAll,
-            },
-            diPe: g.diPeReports.size,
-            larvasidasi: g.larvasidasiReports.size,
-            difogging: g.difoggingReports.size,
-            abj: rowAbj,
-            abjSamples: g.abjCount,
-        });
-
-        addAgeCounts(totalAccumulator.under1, g.under1);
-        addAgeCounts(totalAccumulator.age1_4, g.age1_4);
-        addAgeCounts(totalAccumulator.age5_14, g.age5_14);
-        addAgeCounts(totalAccumulator.age15_44, g.age15_44);
-        addAgeCounts(totalAccumulator.over44, g.over44);
-        addAgeCounts(totalAccumulator.totalGender, totalGender);
-
-        totalAccumulator.totalCases.p += totalP;
-        totalAccumulator.totalCases.m += totalM;
-        totalAccumulator.totalCases.all += totalAll;
-
-        totalAccumulator.diPe += g.diPeReports.size;
-        totalAccumulator.larvasidasi += g.larvasidasiReports.size;
-        totalAccumulator.difogging += g.difoggingReports.size;
-        totalAccumulator.totalAbjSum += g.abjSum;
-        totalAccumulator.totalAbjCount += g.abjCount;
-    }
-
-    const monthStr = MONTH_NAMES[month] || `BULAN ${month}`;
-    const periodLabel = `BULAN ${monthStr} TAHUN ${year}`;
-    const locationName =
-        level === 'kota'
-            ? 'KOTA CIREBON'
-            : puskesmasName
-              ? `PUSKESMAS ${puskesmasName.toUpperCase()}`
-              : 'WILAYAH KERJA PUSKESMAS';
-
-    const faskesPenemu = Array.from(faskesPenemuMap.entries())
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count);
-
-    return {
-        title: 'LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR',
-        subtitle: `${locationName} — ${periodLabel}`,
-        locationName,
-        periodLabel,
-        month,
-        year,
-        level,
-        puskesmasName,
-        faskesPenemu,
-        rows,
-        totals: {
-            under1: totalAccumulator.under1,
-            age1_4: totalAccumulator.age1_4,
-            age5_14: totalAccumulator.age5_14,
-            age15_44: totalAccumulator.age15_44,
-            over44: totalAccumulator.over44,
-            totalGender: totalAccumulator.totalGender,
-            totalCases: totalAccumulator.totalCases,
-            diPe: totalAccumulator.diPe,
-            larvasidasi: totalAccumulator.larvasidasi,
-            difogging: totalAccumulator.difogging,
-            avgAbj:
-                totalAccumulator.totalAbjCount > 0
-                    ? Number(
-                          (
-                              totalAccumulator.totalAbjSum /
-                              totalAccumulator.totalAbjCount
-                          ).toFixed(1),
-                      )
-                    : null,
-        },
-    };
-}
-
-/**
- * Builds an ExcelJS Workbook formatted to match official Kemenkes / Dinas Kesehatan
- * age-bracket surveillance format (Image #17).
- */
-export async function generateSurveillanceWorkbook(
-    data: SurveillanceReportResult,
-): Promise<ExcelJS.Workbook> {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans DBD';
-    wb.created = new Date();
-
-    const isPuskesmasLevel = data.level === 'puskesmas';
-    const sheetName = isPuskesmasLevel
-        ? 'Rekap DBD per RT-RW'
-        : 'Rekap DBD per Puskesmas';
-    const ws = wb.addWorksheet(sheetName, {
-        views: [{ state: 'frozen', ySplit: 6 }],
+            weeks: g.weeks,
+            total: g.total,
+        };
     });
 
-    const totalCols = isPuskesmasLevel ? 34 : 32;
-
-    // Helper for borders
-    const thinBorder: Partial<ExcelJS.Borders> = {
-        top: { style: 'thin', color: { argb: 'FF000000' } },
-        left: { style: 'thin', color: { argb: 'FF000000' } },
-        bottom: { style: 'thin', color: { argb: 'FF000000' } },
-        right: { style: 'thin', color: { argb: 'FF000000' } },
-    };
-
-    const headerFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFE2E8F0' }, // Slate 200
-    };
-
-    const headerFont: Partial<ExcelJS.Font> = {
-        name: 'Arial',
-        size: 9,
-        bold: true,
-        color: { argb: 'FF0F172A' },
-    };
-
-    // Row 1: Title
-    ws.mergeCells(1, 1, 1, totalCols);
-    const r1 = ws.getCell(1, 1);
-    r1.value = data.title;
-    r1.font = {
-        name: 'Arial',
-        size: 13,
-        bold: true,
-        color: { argb: 'FF0F172A' },
-    };
-    r1.alignment = { horizontal: 'center', vertical: 'middle' };
-    ws.getRow(1).height = 24;
-
-    // Row 2: Subtitle
-    ws.mergeCells(2, 1, 2, totalCols);
-    const r2 = ws.getCell(2, 1);
-    r2.value = data.subtitle;
-    r2.font = {
-        name: 'Arial',
-        size: 10,
-        bold: true,
-        color: { argb: 'FF334155' },
-    };
-    r2.alignment = { horizontal: 'center', vertical: 'middle' };
-    ws.getRow(2).height = 18;
-
-    // Blank row 3
-    ws.getRow(3).height = 8;
-
-    // Table Header starts at Row 4, 5, 6
-    // R4: Top header
-    // R5: Sub-age & gender groups
-    // R6: P / M subcolumns
-
-    const offset = isPuskesmasLevel ? 4 : 2;
-
-    // Set Column Widths
-    ws.getColumn(1).width = 5; // NO
-    if (isPuskesmasLevel) {
-        ws.getColumn(2).width = 22; // KELURAHAN
-        ws.getColumn(3).width = 8; // RW
-        ws.getColumn(4).width = 8; // RT
-    } else {
-        ws.getColumn(2).width = 26; // PUSKESMAS
-    }
-
-    // Age & metric columns
-    for (let c = offset + 1; c <= totalCols; c++) {
-        ws.getColumn(c).width = c >= totalCols - 3 ? 9 : 4.5;
-    }
-
-    // 1. NO header
-    ws.mergeCells(4, 1, 6, 1);
-    const noCell = ws.getCell(4, 1);
-    noCell.value = 'NO';
-    noCell.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    // 2. Location header(s)
-    if (isPuskesmasLevel) {
-        ws.mergeCells(4, 2, 6, 2);
-        ws.getCell(4, 2).value = 'KELURAHAN';
-        ws.getCell(4, 2).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        ws.mergeCells(4, 3, 6, 3);
-        ws.getCell(4, 3).value = 'RW';
-        ws.getCell(4, 3).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        ws.mergeCells(4, 4, 6, 4);
-        ws.getCell(4, 4).value = 'RT';
-        ws.getCell(4, 4).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-    } else {
-        ws.mergeCells(4, 2, 6, 2);
-        const pCell = ws.getCell(4, 2);
-        pCell.value = 'PUSKESMAS';
-        pCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    }
-
-    // 3. GOLONGAN UMUR (Span 20 cols)
-    const ageStartCol = offset + 1;
-    const ageEndCol = offset + 20;
-    ws.mergeCells(4, ageStartCol, 4, ageEndCol);
-    const ageHead = ws.getCell(4, ageStartCol);
-    ageHead.value = 'GOLONGAN UMUR';
-    ageHead.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    const ageBrackets = [
-        { label: '< 1 th', span: 4 },
-        { label: '1 - 4 th', span: 4 },
-        { label: '5 - 14 th', span: 4 },
-        { label: '15 - 44 th', span: 4 },
-        { label: '> 44 th', span: 4 },
-    ];
-
-    let currCol = ageStartCol;
-    for (const b of ageBrackets) {
-        ws.mergeCells(5, currCol, 5, currCol + b.span - 1);
-        const bCell = ws.getCell(5, currCol);
-        bCell.value = b.label;
-        bCell.alignment = { horizontal: 'center', vertical: 'middle' };
-
-        // Gender row 5 / 6: L (P, M), P (P, M)
-        // L
-        ws.mergeCells(6, currCol, 6, currCol);
-        ws.getCell(6, currCol).value = 'L';
-        ws.getCell(6, currCol).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        ws.mergeCells(6, currCol + 1, 6, currCol + 1);
-        ws.getCell(6, currCol + 1).value = 'M';
-        ws.getCell(6, currCol + 1).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        // P
-        ws.mergeCells(6, currCol + 2, 6, currCol + 2);
-        ws.getCell(6, currCol + 2).value = 'P';
-        ws.getCell(6, currCol + 2).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        ws.mergeCells(6, currCol + 3, 6, currCol + 3);
-        ws.getCell(6, currCol + 3).value = 'M';
-        ws.getCell(6, currCol + 3).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        currCol += b.span;
-    }
-
-    // 4. TOTAL (4 cols: L(P, M), P(P, M))
-    const totalStartCol = currCol;
-    ws.mergeCells(4, totalStartCol, 4, totalStartCol + 3);
-    const totHead = ws.getCell(4, totalStartCol);
-    totHead.value = 'TOTAL';
-    totHead.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    ws.mergeCells(5, totalStartCol, 5, totalStartCol + 1);
-    ws.getCell(5, totalStartCol).value = 'L';
-    ws.getCell(5, totalStartCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    ws.mergeCells(5, totalStartCol + 2, 5, totalStartCol + 3);
-    ws.getCell(5, totalStartCol + 2).value = 'P';
-    ws.getCell(5, totalStartCol + 2).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    ws.getCell(6, totalStartCol).value = 'P';
-    ws.getCell(6, totalStartCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    ws.getCell(6, totalStartCol + 1).value = 'M';
-    ws.getCell(6, totalStartCol + 1).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    ws.getCell(6, totalStartCol + 2).value = 'P';
-    ws.getCell(6, totalStartCol + 2).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    ws.getCell(6, totalStartCol + 3).value = 'M';
-    ws.getCell(6, totalStartCol + 3).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    currCol += 4;
-
-    // 5. JUMLAH KASUS (2 cols: P, M)
-    ws.mergeCells(4, currCol, 5, currCol + 1);
-    const jmHead = ws.getCell(4, currCol);
-    jmHead.value = 'JUMLAH KASUS';
-    jmHead.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    ws.getCell(6, currCol).value = 'P';
-    ws.getCell(6, currCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    ws.getCell(6, currCol + 1).value = 'M';
-    ws.getCell(6, currCol + 1).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    currCol += 2;
-
-    // 6. DI PE
-    ws.mergeCells(4, currCol, 6, currCol);
-    ws.getCell(4, currCol).value = 'DI PE';
-    ws.getCell(4, currCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    currCol += 1;
-
-    // 7. LARVASIDASI
-    ws.mergeCells(4, currCol, 6, currCol);
-    ws.getCell(4, currCol).value = 'LARVASIDASI';
-    ws.getCell(4, currCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    currCol += 1;
-
-    // 8. DIFOGGING
-    ws.mergeCells(4, currCol, 6, currCol);
-    ws.getCell(4, currCol).value = 'DIFOGGING';
-    ws.getCell(4, currCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-    currCol += 1;
-
-    // 9. ABJ
-    ws.mergeCells(4, currCol, 6, currCol);
-    ws.getCell(4, currCol).value = 'ABJ (%)';
-    ws.getCell(4, currCol).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    // Apply header style and borders across all header cells in R4, R5, R6
-    for (let r = 4; r <= 6; r++) {
-        ws.getRow(r).height = 18;
-        for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(r, c);
-            cell.font = headerFont;
-            cell.fill = headerFill;
-            cell.border = thinBorder;
+    const totalWeeks = new Array<number>(weekCount).fill(0);
+    let grandTotal = 0;
+    for (const row of rows) {
+        for (let w = 0; w < weekCount; w++) {
+            totalWeeks[w] += row.weeks[w] ?? 0;
         }
+        grandTotal += row.total;
     }
 
-    // Populate Data Rows starting at Row 7
-    let rowIdx = 7;
-    for (const r of data.rows) {
-        ws.getRow(rowIdx).height = 18;
-        ws.getCell(rowIdx, 1).value = r.no;
-        ws.getCell(rowIdx, 1).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        if (isPuskesmasLevel) {
-            ws.getCell(rowIdx, 2).value = r.kelurahan || '-';
-            ws.getCell(rowIdx, 2).alignment = {
-                horizontal: 'left',
-                vertical: 'middle',
-            };
-            ws.getCell(rowIdx, 3).value = r.rw || '-';
-            ws.getCell(rowIdx, 3).alignment = {
-                horizontal: 'center',
-                vertical: 'middle',
-            };
-            ws.getCell(rowIdx, 4).value = r.rt || '-';
-            ws.getCell(rowIdx, 4).alignment = {
-                horizontal: 'center',
-                vertical: 'middle',
-            };
-        } else {
-            ws.getCell(rowIdx, 2).value = r.name;
-            ws.getCell(rowIdx, 2).alignment = {
-                horizontal: 'left',
-                vertical: 'middle',
-            };
-        }
-
-        const counts = [
-            r.under1.l_p,
-            r.under1.l_m,
-            r.under1.p_p,
-            r.under1.p_m,
-            r.age1_4.l_p,
-            r.age1_4.l_m,
-            r.age1_4.p_p,
-            r.age1_4.p_m,
-            r.age5_14.l_p,
-            r.age5_14.l_m,
-            r.age5_14.p_p,
-            r.age5_14.p_m,
-            r.age15_44.l_p,
-            r.age15_44.l_m,
-            r.age15_44.p_p,
-            r.age15_44.p_m,
-            r.over44.l_p,
-            r.over44.l_m,
-            r.over44.p_p,
-            r.over44.p_m,
-            r.totalGender.l_p,
-            r.totalGender.l_m,
-            r.totalGender.p_p,
-            r.totalGender.p_m,
-            r.totalCases.p,
-            r.totalCases.m,
-            r.diPe,
-            r.larvasidasi,
-            r.difogging,
-        ];
-
-        for (let i = 0; i < counts.length; i++) {
-            const col = offset + 1 + i;
-            const val = counts[i];
-            const cell = ws.getCell(rowIdx, col);
-            cell.value = val === 0 ? 0 : val;
-            cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        }
-
-        // ABJ column
-        const abjCell = ws.getCell(rowIdx, totalCols);
-        abjCell.value = r.abj !== null ? `${r.abj}%` : '-';
-        abjCell.alignment = { horizontal: 'center', vertical: 'middle' };
-
-        // Apply borders & font
-        for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(rowIdx, c);
-            cell.font = { name: 'Arial', size: 9 };
-            cell.border = thinBorder;
-        }
-
-        rowIdx++;
-    }
-
-    // Summary / Grand Total Row
-    ws.getRow(rowIdx).height = 20;
-    ws.mergeCells(rowIdx, 1, rowIdx, offset);
-    const sumLabel = ws.getCell(rowIdx, 1);
-    sumLabel.value = 'JUMLAH';
-    sumLabel.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    const totCounts = [
-        data.totals.under1.l_p,
-        data.totals.under1.l_m,
-        data.totals.under1.p_p,
-        data.totals.under1.p_m,
-        data.totals.age1_4.l_p,
-        data.totals.age1_4.l_m,
-        data.totals.age1_4.p_p,
-        data.totals.age1_4.p_m,
-        data.totals.age5_14.l_p,
-        data.totals.age5_14.l_m,
-        data.totals.age5_14.p_p,
-        data.totals.age5_14.p_m,
-        data.totals.age15_44.l_p,
-        data.totals.age15_44.l_m,
-        data.totals.age15_44.p_p,
-        data.totals.age15_44.p_m,
-        data.totals.over44.l_p,
-        data.totals.over44.l_m,
-        data.totals.over44.p_p,
-        data.totals.over44.p_m,
-        data.totals.totalGender.l_p,
-        data.totals.totalGender.l_m,
-        data.totals.totalGender.p_p,
-        data.totals.totalGender.p_m,
-        data.totals.totalCases.p,
-        data.totals.totalCases.m,
-        data.totals.diPe,
-        data.totals.larvasidasi,
-        data.totals.difogging,
-    ];
-
-    for (let i = 0; i < totCounts.length; i++) {
-        const col = offset + 1 + i;
-        const val = totCounts[i];
-        const cell = ws.getCell(rowIdx, col);
-        cell.value = val;
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-    }
-
-    const totAbjCell = ws.getCell(rowIdx, totalCols);
-    totAbjCell.value =
-        data.totals.avgAbj !== null ? `${data.totals.avgAbj}%` : '-';
-    totAbjCell.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    const sumFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFCBD5E1' }, // Slate 300
+    return {
+        title: `LAPORAN MINGGUAN EPIDEMIOLOGI SKDR (W1 - W${weekCount})`,
+        subtitle: `${ctx.locationName} — TAHUN ${year}`,
+        year,
+        weekCount,
+        level: ctx.level,
+        puskesmasName: ctx.puskesmasName,
+        faskesPenemu: Array.from(faskesMap.values()).sort(
+            (a, b) => b.count - a.count,
+        ),
+        rows,
+        totalWeeks,
+        grandTotal,
     };
-
-    for (let c = 1; c <= totalCols; c++) {
-        const cell = ws.getCell(rowIdx, c);
-        cell.font = { name: 'Arial', size: 9, bold: true };
-        cell.fill = sumFill;
-        cell.border = thinBorder;
-    }
-
-    return sanitizeWorkbookStrings(wb);
 }
 
-// =========================================================================
-// 1. REKOMENDASI 1: SURVEILANS MINGGUAN SKDR (W1 - W52 / SHEET L2)
-// =========================================================================
+/* ── 3. 5 Tabel Laporan Harian ─────────────────────────────────────────── */
 
-export function getEpiWeek(d: Date): number {
-    const target = new Date(d.valueOf());
-    const dayNr = (d.getDay() + 6) % 7;
-    target.setDate(target.getDate() - dayNr + 3);
-    const firstThursday = target.valueOf();
-    target.setMonth(0, 1);
-    if (target.getDay() !== 4) {
-        target.setMonth(0, 1 + ((4 - target.getDay() + 7) % 7));
-    }
-    const week = 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
-    return Math.min(Math.max(week, 1), 52);
-}
-
-export type EpiWeekRow = {
-    id: string;
-    no: number;
-    name: string;
-    kelurahan?: string;
-    rw?: string;
-    rt?: string;
-    rsPenemu?: string;
-    weeks: number[]; // 52 columns
-    total: number;
-};
-
-export type EpiWeekReportResult = {
-    title: string;
-    subtitle: string;
-    year: number;
-    level: 'kota' | 'puskesmas';
-    puskesmasName?: string;
-    faskesPenemu?: FaskesPenemuItem[];
-    rows: EpiWeekRow[];
-    totalWeeks: number[];
-    grandTotal: number;
-};
-
-export async function getEpiWeekReportData(
+export async function getDailyCaseReports(
     actor: Actor,
     params: {
         year: number;
-        level?: 'kota' | 'puskesmas';
-        puskesmasId?: string;
+        month: number;
+        scope?: WilayahScope;
+        gender?: 'L' | 'P';
+        ageBracket?: AgeBracketKey;
     },
-): Promise<EpiWeekReportResult> {
-    const db = getDb();
-    const nowYear = new Date().getFullYear();
+): Promise<DailyCaseReportsResult> {
+    const today = todayJakartaParts();
     const year =
         Number.isInteger(params.year) &&
         params.year >= 2000 &&
         params.year <= 2100
             ? params.year
-            : nowYear;
-    const scopedInstitutionId = validUuid(scopeToInstitution(actor));
-    const level = scopedInstitutionId ? 'puskesmas' : (params.level ?? 'kota');
-    const puskesmasId = scopedInstitutionId ?? validUuid(params.puskesmasId);
+            : today.year;
+    const month =
+        Number.isInteger(params.month) &&
+        params.month >= 1 &&
+        params.month <= 12
+            ? params.month
+            : today.month;
 
-    const startDate = new Date(Date.UTC(year, 0, 1));
-    const endDate = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+    const monthStart = wibMidnight(year, month, 1);
+    const monthEnd =
+        month === 12
+            ? wibMidnight(year + 1, 1, 1)
+            : wibMidnight(year, month + 1, 1);
 
-    const conditions: SQL[] = [
-        gte(reportsRS.createdAt, startDate),
-        lte(reportsRS.createdAt, endDate),
-        ne(reportsRS.status, 'ARCHIVED_CROSS_BORDER'),
-    ];
+    const ctx = await resolveScopeContext(actor, params.scope);
 
-    const puskesmasList =
-        level === 'kota'
-            ? await db
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(eq(institutions.type, 'PUSKESMAS'))
-                  .orderBy(institutions.name)
-            : [];
+    const dateCond = or(
+        and(
+            gte(reportsRS.admissionDate, monthStart),
+            lt(reportsRS.admissionDate, monthEnd),
+        ),
+        and(
+            gte(reportsRS.diagnosisDate, monthStart),
+            lt(reportsRS.diagnosisDate, monthEnd),
+        ),
+        and(
+            gte(reportsRS.dischargeDate, monthStart),
+            lt(reportsRS.dischargeDate, monthEnd),
+        ),
+        sql`exists (
+            select 1 from reports_pe pe
+            where pe.report_rs_id = ${reportsRS.id}
+              and pe.status in ('SUBMITTED', 'VERIFIED')
+              and pe.pe_date >= ${monthStart}
+              and pe.pe_date < ${monthEnd}
+        )`,
+    )!;
 
-    if (actor.role === 'RUMAH_SAKIT' && scopedInstitutionId) {
-        conditions.push(eq(reportsRS.institutionId, scopedInstitutionId));
-    } else if (level === 'puskesmas' && puskesmasId) {
-        conditions.push(
-            or(
-                eq(reportsRS.assignedPuskesmasId, puskesmasId),
-                eq(reportsRS.institutionId, puskesmasId),
-            )!,
-        );
-    }
+    const records = await fetchNormalizedReports(ctx, dateCond, {
+        decryptAddressFallback: Boolean(ctx.selectedRwNum || ctx.selectedRtNum),
+    });
 
-    const reports = await db
-        .select({
-            id: reportsRS.id,
-            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
-            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
-            kelurahan: reportsRS.kelurahan,
-            rt: reportsRS.rt,
-            rw: reportsRS.rw,
-            peRt: reportsPE.rt,
-            peRw: reportsPE.rw,
-            rsName: institutions.name,
-            createdAt: reportsRS.createdAt,
-        })
-        .from(reportsRS)
-        .leftJoin(institutions, eq(institutions.id, reportsRS.institutionId))
-        .leftJoin(reportsPE, eq(reportsPE.reportRSId, reportsRS.id))
-        .where(and(...conditions));
+    const seedHospitals = ctx.isRs
+        ? [ctx.rsName ?? 'Rumah Sakit']
+        : ctx.allActiveInstitutions
+              .filter((i) => i.type === 'RUMAH_SAKIT')
+              .map((i) => i.name);
 
-    const groupMap = new Map<
-        string,
-        {
-            id: string;
-            name: string;
-            kelurahan?: string;
-            rw?: string;
-            rt?: string;
-            rsPenemuSet: Set<string>;
-            weeks: number[];
-            total: number;
-        }
-    >();
+    const seedPuskesmas = ctx.isRs
+        ? []
+        : ctx.effectivePuskesmasId && ctx.puskesmasName
+          ? [ctx.puskesmasName]
+          : ctx.allActiveInstitutions
+                .filter((i) => i.type === 'PUSKESMAS')
+                .map((i) => i.name);
 
-    const faskesPenemuMap = new Map<string, number>();
+    const titlePrefix = ctx.isRs
+        ? (ctx.rsName ?? 'RUMAH SAKIT').toUpperCase()
+        : ctx.puskesmasName
+          ? `PUSKESMAS ${ctx.puskesmasName.toUpperCase()}`
+          : 'KOTA CIREBON';
 
-    if (level === 'kota') {
-        for (const p of puskesmasList) {
-            groupMap.set(p.id, {
-                id: p.id,
-                name: p.name,
-                rsPenemuSet: new Set(),
-                weeks: new Array(52).fill(0),
-                total: 0,
-            });
-        }
-    }
-
-    for (const r of reports) {
-        const rsName = r.rsName || 'Faskes Luar / Mandiri';
-        faskesPenemuMap.set(rsName, (faskesPenemuMap.get(rsName) || 0) + 1);
-
-        let key = '';
-        let name = '';
-        let kel: string | undefined;
-        let rw: string | undefined;
-        let rt: string | undefined;
-
-        if (level === 'kota') {
-            key = r.assignedPuskesmasId ?? 'UNASSIGNED';
-            if (!groupMap.has(key)) {
-                groupMap.set(key, {
-                    id: key,
-                    name: 'Luar Wilayah / Belum Terpetakan',
-                    rsPenemuSet: new Set(),
-                    weeks: new Array(52).fill(0),
-                    total: 0,
-                });
-            }
-        } else {
-            let parsedRt = (r.peRt || r.rt || '').trim();
-            let parsedRw = (r.peRw || r.rw || '').trim();
-            if (!parsedRt || !parsedRw) {
-                let decryptedAddress = '';
-                try {
-                    decryptedAddress = decryptPii(r.patientAddressEncrypted);
-                } catch {
-                    decryptedAddress = '';
-                }
-                const parsed = extractRtRw(decryptedAddress);
-                if (!parsedRt && parsed.rt && parsed.rt !== '-')
-                    parsedRt = parsed.rt;
-                if (!parsedRw && parsed.rw && parsed.rw !== '-')
-                    parsedRw = parsed.rw;
-            }
-            kel = r.kelurahan || 'Kelurahan Lain';
-            rw = parsedRw
-                ? `RW ${parsedRw.replace(/\D/g, '').padStart(2, '0')}`
-                : 'RW -';
-            rt = parsedRt
-                ? `RT ${parsedRt.replace(/\D/g, '').padStart(2, '0')}`
-                : 'RT -';
-            key = `${rw}__${rt}__${kel}`;
-            name = `${kel} - ${rw} / ${rt}`;
-
-            if (!groupMap.has(key)) {
-                groupMap.set(key, {
-                    id: key,
-                    name,
-                    kelurahan: kel,
-                    rw,
-                    rt,
-                    rsPenemuSet: new Set(),
-                    weeks: new Array(52).fill(0),
-                    total: 0,
-                });
-            }
-        }
-
-        const createdAt =
-            r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt);
-        const week = Math.min(52, Math.max(1, getEpiWeek(createdAt)));
-        const entry = groupMap.get(key);
-        if (entry) {
-            entry.weeks[week - 1]++;
-            entry.total++;
-            if (r.rsName) {
-                entry.rsPenemuSet.add(r.rsName);
-            }
-        }
-    }
-
-    const rows: EpiWeekRow[] = Array.from(groupMap.values()).map((g, idx) => ({
-        id: g.id,
-        no: idx + 1,
-        name: g.name,
-        kelurahan: g.kelurahan,
-        rw: g.rw,
-        rt: g.rt,
-        rsPenemu: Array.from(g.rsPenemuSet).join(', ') || '-',
-        weeks: g.weeks,
-        total: g.total,
-    }));
-
-    const totalWeeks = new Array(52).fill(0);
-    let grandTotal = 0;
-    for (const row of rows) {
-        for (let w = 0; w < 52; w++) {
-            totalWeeks[w] += row.weeks[w];
-        }
-        grandTotal += row.total;
-    }
-
-    let pkmName: string | undefined;
-    if (level === 'puskesmas' && puskesmasId) {
-        const pkm = await db
-            .select({ name: institutions.name })
-            .from(institutions)
-            .where(eq(institutions.id, puskesmasId))
-            .limit(1);
-        pkmName = pkm[0]?.name;
-    }
-
-    const faskesPenemu = Array.from(faskesPenemuMap.entries())
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count);
-
-    return {
-        title: 'LAPORAN MINGGUAN EPIDEMIOLOGI SKDR (W1 - W52)',
-        subtitle:
-            level === 'kota'
-                ? `KOTA CIREBON — TAHUN ${year}`
-                : `PUSKESMAS ${(pkmName ?? '').toUpperCase()} — TAHUN ${year}`,
+    return buildDailyCaseReportsFromRecords({
+        records,
         year,
-        level,
-        puskesmasName: pkmName,
-        faskesPenemu,
-        rows,
-        totalWeeks,
-        grandTotal,
-    };
-
-    return {
-        title: 'LAPORAN KASUS DEMAM BERDARAH MINGGUAN (SKDR W1-W52)',
-        subtitle:
-            level === 'puskesmas'
-                ? `Puskesmas ${pkmName ?? ''} - Tahun ${year}`
-                : `Rekapitulasi Wilayah - Berdasarkan Puskesmas Tahun ${year}`,
-        year,
-        level,
-        puskesmasName: pkmName,
-        rows,
-        totalWeeks,
-        grandTotal,
-    };
+        month,
+        locationName: ctx.locationName,
+        titlePrefix,
+        isRs: ctx.isRs,
+        rsName: ctx.rsName,
+        seedHospitals,
+        seedPuskesmas,
+        genderFilter: params.gender,
+        ageBracketFilter: params.ageBracket,
+    });
 }
 
-// =========================================================================
-// 2. REKOMENDASI 2: STRATIFIKASI ENDEMISITAS 3-TAHUN (SHEET SOS)
-// =========================================================================
-
-export type EndemicityStatus = 'ENDEMIS' | 'SPORADIS' | 'POTENSIAL' | 'BEBAS';
-
-export type EndemicityRow = {
-    no: number;
-    kelurahan: string;
-    kecamatan: string;
-    casesN2: number;
-    casesN1: number;
-    casesN0: number;
-    total3Years: number;
-    avgAbj: number | null;
-    status: EndemicityStatus;
-    statusLabel: string;
-};
-
-export type EndemicityResult = {
-    title: string;
-    subtitle: string;
-    currentYear: number;
-    years: [number, number, number];
-    rows: EndemicityRow[];
-    summary: {
-        endemis: number;
-        sporadis: number;
-        potensial: number;
-        bebas: number;
-        totalKelurahan: number;
-    };
-};
+/* ── 4. Stratifikasi Endemisitas 3-Tahun (Termasuk 0 Kasus = Bebas) ────── */
 
 export async function getEndemicityStratification(
     actor: Actor,
-    currentYear: number = new Date().getFullYear(),
+    currentYear: number = todayJakartaParts().year,
+    scope: WilayahScope = {},
 ): Promise<EndemicityResult> {
-    const db = getDb();
+    const todayYear = todayJakartaParts().year;
     const safeYear =
         Number.isInteger(currentYear) &&
         currentYear >= 2000 &&
         currentYear <= 2100
             ? currentYear
-            : new Date().getFullYear();
+            : todayYear;
     const y0 = safeYear;
     const y1 = safeYear - 1;
     const y2 = safeYear - 2;
 
-    const start3Years = new Date(Date.UTC(y2, 0, 1));
-    const end3Years = new Date(Date.UTC(y0, 11, 31, 23, 59, 59, 999));
+    const start3Years = wibMidnight(y2, 1, 1);
+    const end3Years = wibMidnight(y0 + 1, 1, 1);
 
-    const scopedInstitutionId = validUuid(scopeToInstitution(actor));
-    const reportScopeCondition = scopedInstitutionId
-        ? actor.role === 'RUMAH_SAKIT'
-            ? eq(reportsRS.institutionId, scopedInstitutionId)
-            : or(
-                  eq(reportsRS.assignedPuskesmasId, scopedInstitutionId),
-                  eq(reportsRS.institutionId, scopedInstitutionId),
-              )!
-        : undefined;
-
-    const reports = await db
-        .select({
-            id: reportsRS.id,
-            kelurahan: reportsRS.kelurahan,
-            kecamatan: reportsRS.kecamatan,
-            createdAt: reportsRS.createdAt,
-        })
-        .from(reportsRS)
-        .where(
-            and(
-                gte(reportsRS.createdAt, start3Years),
-                lte(reportsRS.createdAt, end3Years),
-                ne(reportsRS.status, 'ARCHIVED_CROSS_BORDER'),
-                ...(reportScopeCondition ? [reportScopeCondition] : []),
-            ),
-        );
-
-    const peData = await db
-        .select({
-            abj: reportsPE.abj,
-            kelurahan: reportsRS.kelurahan,
-        })
-        .from(reportsPE)
-        .innerJoin(reportsRS, eq(reportsPE.reportRSId, reportsRS.id))
-        .where(
-            and(
-                gte(reportsPE.createdAt, start3Years),
-                ...(reportScopeCondition ? [reportScopeCondition] : []),
-            ),
-        );
+    const ctx = await resolveScopeContext(actor, scope);
+    const reports = await fetchNormalizedReports(
+        ctx,
+        and(
+            gte(reportsRS.admissionDate, start3Years),
+            lt(reportsRS.admissionDate, end3Years),
+        )!,
+        { decryptAddressFallback: false },
+    );
 
     const kelMap = new Map<
         string,
         {
+            kelurahanId?: string;
             kelurahan: string;
             kecamatan: string;
             n2: number;
@@ -1398,36 +1079,54 @@ export async function getEndemicityStratification(
         }
     >();
 
+    const seededKel = ctx.selectedKelurahan
+        ? [ctx.selectedKelurahan]
+        : ctx.resolvedScope.kecamatan
+          ? ctx.allowedKelurahan.filter(
+                (k) =>
+                    k.kecamatan.toLowerCase() ===
+                    ctx.resolvedScope.kecamatan!.toLowerCase(),
+            )
+          : ctx.allowedKelurahan;
+
+    for (const k of seededKel) {
+        kelMap.set(k.name.toLowerCase(), {
+            kelurahanId: k.id,
+            kelurahan: k.name,
+            kecamatan: k.kecamatan,
+            n2: 0,
+            n1: 0,
+            n0: 0,
+            abjSum: 0,
+            abjCount: 0,
+        });
+    }
+
     for (const r of reports) {
-        const kel = r.kelurahan?.trim() || 'Wilayah Lain';
-        const kec = r.kecamatan?.trim() || '-';
-        if (!kelMap.has(kel)) {
-            kelMap.set(kel, {
-                kelurahan: kel,
-                kecamatan: kec,
+        const kelName = r.kelurahan?.trim() || 'Wilayah Lain';
+        const key = kelName.toLowerCase();
+        let item = kelMap.get(key);
+        if (!item) {
+            item = {
+                kelurahan: kelName,
+                kecamatan: r.kecamatan?.trim() || '-',
                 n2: 0,
                 n1: 0,
                 n0: 0,
                 abjSum: 0,
                 abjCount: 0,
-            });
+            };
+            kelMap.set(key, item);
         }
-        const item = kelMap.get(kel)!;
-        const repYear = r.createdAt.getFullYear();
-        if (repYear === y2) item.n2++;
-        else if (repYear === y1) item.n1++;
-        else if (repYear === y0) item.n0++;
-    }
 
-    for (const p of peData) {
-        const kel = p.kelurahan?.trim() || 'Wilayah Lain';
-        if (p.abj !== null && kelMap.has(kel)) {
-            const item = kelMap.get(kel)!;
-            const num = parseFloat(p.abj);
-            if (!isNaN(num)) {
-                item.abjSum += num;
-                item.abjCount++;
-            }
+        const repYear = toWibParts(r.admissionDate).year;
+        if (repYear === y2) item.n2 += 1;
+        else if (repYear === y1) item.n1 += 1;
+        else if (repYear === y0) item.n0 += 1;
+
+        if (r.peValid && r.abj !== null) {
+            item.abjSum += r.abj;
+            item.abjCount += 1;
         }
     }
 
@@ -1439,16 +1138,16 @@ export async function getEndemicityStratification(
         totalKelurahan: kelMap.size,
     };
 
-    const rows: EndemicityRow[] = Array.from(kelMap.values())
-        .map((k, idx) => {
+    const sorted = Array.from(kelMap.values())
+        .map((k) => {
             const total3Years = k.n2 + k.n1 + k.n0;
             const avgAbj =
                 k.abjCount > 0
                     ? Math.round((k.abjSum / k.abjCount) * 10) / 10
                     : null;
 
-            let status: EndemicityStatus = 'BEBAS';
-            let statusLabel = 'Bebas Kasus DBD (3 Tahun Terakhir)';
+            let status: EndemicityStatus;
+            let statusLabel: string;
 
             if (k.n2 > 0 && k.n1 > 0 && k.n0 > 0) {
                 status = 'ENDEMIS';
@@ -1464,12 +1163,12 @@ export async function getEndemicityStratification(
                 summary.potensial++;
             } else {
                 status = 'BEBAS';
-                statusLabel = 'Bebas DBD (0 Kasus & ABJ >= 95%)';
+                statusLabel = 'Bebas DBD (0 Kasus)';
                 summary.bebas++;
             }
 
             return {
-                no: idx + 1,
+                kelurahanId: k.kelurahanId,
                 kelurahan: k.kelurahan,
                 kecamatan: k.kecamatan,
                 casesN2: k.n2,
@@ -1481,11 +1180,21 @@ export async function getEndemicityStratification(
                 statusLabel,
             };
         })
-        .sort((a, b) => b.total3Years - a.total3Years);
+        .sort(
+            (a, b) =>
+                b.total3Years - a.total3Years ||
+                a.kecamatan.localeCompare(b.kecamatan, 'id') ||
+                a.kelurahan.localeCompare(b.kelurahan, 'id'),
+        );
+
+    const rows: EndemicityRow[] = sorted.map((r, idx) => ({
+        no: idx + 1,
+        ...r,
+    }));
 
     return {
         title: 'STRATIFIKASI ENDEMISITAS DBD TINGKAT KELURAHAN (ANALISIS 3 TAHUN)',
-        subtitle: `Evaluasi Tren Kasus DBD ${y2}, ${y1}, dan ${y0}`,
+        subtitle: `${ctx.locationName} — Evaluasi Tren Kasus DBD ${y2}, ${y1}, dan ${y0}`,
         currentYear: y0,
         years: [y2, y1, y0],
         rows,
@@ -1493,135 +1202,51 @@ export async function getEndemicityStratification(
     };
 }
 
-// =========================================================================
-// 3. REKOMENDASI 3: REKAP KEPATUHAN WAKTU RESPON PE (SHEET LPESO)
-// =========================================================================
-
-export type PeComplianceRow = {
-    no: number;
-    puskesmasId: string;
-    puskesmasName: string;
-    totalCases: number;
-    investigatedCount: number;
-    under24h: number;
-    hours24to72: number;
-    over72h: number;
-    notInvestigated: number;
-    complianceRate: number;
-};
-
-export type PeComplianceResult = {
-    title: string;
-    subtitle: string;
-    periodLabel: string;
-    year: number;
-    month?: number;
-    rows: PeComplianceRow[];
-    totals: {
-        totalCases: number;
-        investigatedCount: number;
-        under24h: number;
-        hours24to72: number;
-        over72h: number;
-        notInvestigated: number;
-        avgComplianceRate: number;
-    };
-};
+/* ── 5. Kepatuhan Waktu Respon PE ──────────────────────────────────────── */
 
 export async function getPeComplianceReport(
     actor: Actor,
-    params: { year: number; month?: number },
+    params: {
+        period?: Partial<PeriodSpec>;
+        year?: number;
+        month?: number;
+        scope?: WilayahScope;
+    } = {},
 ): Promise<PeComplianceResult> {
     const db = getDb();
-    const now = new Date();
-    const year =
-        Number.isInteger(params.year) &&
-        params.year >= 2000 &&
-        params.year <= 2100
-            ? params.year
-            : now.getFullYear();
-    const month =
-        params.month &&
-        Number.isInteger(params.month) &&
-        params.month >= 1 &&
-        params.month <= 12
-            ? params.month
-            : undefined;
+    const resolved = resolvePeriod(
+        params.period ?? {
+            type: params.month ? 'bulanan' : 'tahunan',
+            year: params.year,
+            value: params.month,
+        },
+    );
 
-    let start: Date;
-    let end: Date;
-    let periodLabel = `Tahun ${year}`;
+    const ctx = await resolveScopeContext(actor, params.scope);
+    const reports = await fetchNormalizedReports(
+        ctx,
+        and(
+            gte(reportsRS.admissionDate, resolved.start),
+            lt(reportsRS.admissionDate, resolved.end),
+        )!,
+        { decryptAddressFallback: false },
+    );
 
-    if (month) {
-        start = new Date(Date.UTC(year, month - 1, 1));
-        end = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-        const monthNames = [
-            'Januari',
-            'Februari',
-            'Maret',
-            'April',
-            'Mei',
-            'Juni',
-            'Juli',
-            'Agustus',
-            'September',
-            'Oktober',
-            'November',
-            'Desember',
-        ];
-        periodLabel = `Bulan ${monthNames[month - 1]} ${year}`;
-    } else {
-        start = new Date(Date.UTC(year, 0, 1));
-        end = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
-    }
-
-    const scopedInstitutionId = validUuid(scopeToInstitution(actor));
     const puskesmasList = await db
         .select({ id: institutions.id, name: institutions.name })
         .from(institutions)
         .where(
-            scopedInstitutionId
+            ctx.effectivePuskesmasId
                 ? and(
                       eq(institutions.type, 'PUSKESMAS'),
-                      eq(institutions.id, scopedInstitutionId),
+                      eq(institutions.id, ctx.effectivePuskesmasId),
                   )
-                : eq(institutions.type, 'PUSKESMAS'),
+                : and(
+                      eq(institutions.type, 'PUSKESMAS'),
+                      eq(institutions.isActive, true),
+                  ),
         )
-        .orderBy(institutions.name);
-
-    const reports = await db
-        .select({
-            id: reportsRS.id,
-            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
-            createdAt: reportsRS.createdAt,
-            peDate: reportsPE.peDate,
-            peStatus: reportsPE.status,
-        })
-        .from(reportsRS)
-        .leftJoin(reportsPE, eq(reportsPE.reportRSId, reportsRS.id))
-        .where(
-            and(
-                gte(reportsRS.createdAt, start),
-                lte(reportsRS.createdAt, end),
-                ne(reportsRS.status, 'ARCHIVED_CROSS_BORDER'),
-                ...(scopedInstitutionId
-                    ? [
-                          actor.role === 'RUMAH_SAKIT'
-                              ? eq(reportsRS.institutionId, scopedInstitutionId)
-                              : or(
-                                    eq(
-                                        reportsRS.assignedPuskesmasId,
-                                        scopedInstitutionId,
-                                    ),
-                                    eq(
-                                        reportsRS.institutionId,
-                                        scopedInstitutionId,
-                                    ),
-                                )!,
-                      ]
-                    : []),
-            ),
-        );
+        .orderBy(asc(institutions.name));
 
     const pkmMap = new Map<
         string,
@@ -1666,45 +1291,44 @@ export async function getPeComplianceReport(
         }
 
         const item = pkmMap.get(key)!;
-        item.total++;
+        item.total += 1;
 
-        if (r.peDate) {
-            item.investigated++;
+        if (r.peValid && r.peDate) {
+            item.investigated += 1;
             const diffHours =
-                (r.peDate.getTime() - r.createdAt.getTime()) / (1000 * 60 * 60);
+                (r.peDate.getTime() - r.admissionDate.getTime()) /
+                (1000 * 60 * 60);
             if (diffHours <= 24) {
-                item.under24++;
+                item.under24 += 1;
             } else if (diffHours <= 72) {
-                item.h24to72++;
+                item.h24to72 += 1;
             } else {
-                item.over72++;
+                item.over72 += 1;
             }
         } else {
-            item.notInv++;
+            item.notInv += 1;
         }
     }
 
-    const rows: PeComplianceRow[] = Array.from(pkmMap.values()).map(
-        (p, idx) => {
-            const compliantCount = p.under24 + p.h24to72;
-            const rate =
-                p.total > 0
-                    ? Math.round((compliantCount / p.total) * 1000) / 10
-                    : 100;
-            return {
-                no: idx + 1,
-                puskesmasId: p.id,
-                puskesmasName: p.name,
-                totalCases: p.total,
-                investigatedCount: p.investigated,
-                under24h: p.under24,
-                hours24to72: p.h24to72,
-                over72h: p.over72,
-                notInvestigated: p.notInv,
-                complianceRate: rate,
-            };
-        },
-    );
+    const rows: PeComplianceRow[] = Array.from(pkmMap.values()).map((p, idx) => {
+        const compliantCount = p.under24 + p.h24to72;
+        const rate =
+            p.total > 0
+                ? Math.round((compliantCount / p.total) * 1000) / 10
+                : null;
+        return {
+            no: idx + 1,
+            puskesmasId: p.id,
+            puskesmasName: p.name,
+            totalCases: p.total,
+            investigatedCount: p.investigated,
+            under24h: p.under24,
+            hours24to72: p.h24to72,
+            over72h: p.over72,
+            notInvestigated: p.notInv,
+            complianceRate: rate,
+        };
+    });
 
     const totals = {
         totalCases: 0,
@@ -1713,7 +1337,7 @@ export async function getPeComplianceReport(
         hours24to72: 0,
         over72h: 0,
         notInvestigated: 0,
-        avgComplianceRate: 0,
+        avgComplianceRate: null as number | null,
     };
 
     for (const r of rows) {
@@ -1729,427 +1353,16 @@ export async function getPeComplianceReport(
     totals.avgComplianceRate =
         totals.totalCases > 0
             ? Math.round((totalCompliant / totals.totalCases) * 1000) / 10
-            : 100;
+            : null;
 
     return {
         title: 'LAPORAN REKAPITULASI KEPATUHAN WAKTU RESPON PE PUSKESMAS',
-        subtitle: `Standar Kemenkes RI: Maksimal 72 Jam dari Laporan Masuk (${periodLabel})`,
-        periodLabel,
-        year,
-        month,
+        subtitle: `Standar Kemenkes RI: Maksimal 72 Jam dari Tanggal Masuk RS (${resolved.shortLabel})`,
+        periodLabel: resolved.shortLabel,
+        periodFileSlug: resolved.fileSlug,
+        year: resolved.referenceYear,
+        month: resolved.referenceMonth,
         rows,
         totals,
     };
-}
-
-// =========================================================================
-// EXCEL EXPORTERS FOR RECOMMENDATIONS 1, 2, 3
-// =========================================================================
-
-export async function generateEpiWeekWorkbook(
-    data: EpiWeekReportResult,
-): Promise<ExcelJS.Workbook> {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
-    wb.created = new Date();
-
-    const ws = wb.addWorksheet('SKDR Mingguan W1-W52', {
-        pageSetup: { orientation: 'landscape', paperSize: 9 },
-    });
-
-    const isPuskesmas = data.level === 'puskesmas';
-    const locCols = isPuskesmas ? 2 : 1; // Kelurahan + RW or Puskesmas
-    const totalCols = 1 + locCols + 52 + 1; // NO + Location + W1..W52 + TOTAL
-
-    const headerFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF0D9488' }, // Teal 600
-    };
-
-    const thinBorder: Partial<ExcelJS.Borders> = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
-
-    // Title
-    ws.mergeCells(1, 1, 1, totalCols);
-    const r1 = ws.getCell(1, 1);
-    r1.value = data.title;
-    r1.font = {
-        name: 'Arial',
-        size: 12,
-        bold: true,
-        color: { argb: 'FF0F172A' },
-    };
-    r1.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    // Subtitle
-    ws.mergeCells(2, 1, 2, totalCols);
-    const r2 = ws.getCell(2, 1);
-    r2.value = data.subtitle;
-    r2.font = {
-        name: 'Arial',
-        size: 10,
-        bold: true,
-        color: { argb: 'FF334155' },
-    };
-    r2.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    // Header Row 4
-    ws.getRow(4).height = 22;
-    ws.getCell(4, 1).value = 'NO';
-    ws.getColumn(1).width = 5;
-
-    let col = 2;
-    if (isPuskesmas) {
-        ws.getCell(4, col).value = 'KELURAHAN';
-        ws.getColumn(col).width = 20;
-        col++;
-        ws.getCell(4, col).value = 'RW';
-        ws.getColumn(col).width = 12;
-        col++;
-    } else {
-        ws.getCell(4, col).value = 'PUSKESMAS';
-        ws.getColumn(col).width = 24;
-        col++;
-    }
-
-    for (let w = 1; w <= 52; w++) {
-        ws.getCell(4, col).value = `W${w}`;
-        ws.getColumn(col).width = 4.5;
-        col++;
-    }
-
-    ws.getCell(4, col).value = 'TOTAL';
-    ws.getColumn(col).width = 8;
-
-    for (let c = 1; c <= totalCols; c++) {
-        const cell = ws.getCell(4, c);
-        cell.fill = headerFill;
-        cell.font = {
-            name: 'Arial',
-            size: 8,
-            bold: true,
-            color: { argb: 'FFFFFFFF' },
-        };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.border = thinBorder;
-    }
-
-    let rIdx = 5;
-    for (const row of data.rows) {
-        ws.getCell(rIdx, 1).value = row.no;
-        ws.getCell(rIdx, 1).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-
-        let c = 2;
-        if (isPuskesmas) {
-            ws.getCell(rIdx, c).value = row.kelurahan || '-';
-            c++;
-            ws.getCell(rIdx, c).value = row.rw || '-';
-            ws.getCell(rIdx, c).alignment = {
-                horizontal: 'center',
-                vertical: 'middle',
-            };
-            c++;
-        } else {
-            ws.getCell(rIdx, c).value = row.name;
-            c++;
-        }
-
-        for (let w = 0; w < 52; w++) {
-            ws.getCell(rIdx, c).value = row.weeks[w] || 0;
-            ws.getCell(rIdx, c).alignment = {
-                horizontal: 'center',
-                vertical: 'middle',
-            };
-            c++;
-        }
-
-        ws.getCell(rIdx, c).value = row.total;
-        ws.getCell(rIdx, c).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-        ws.getCell(rIdx, c).font = { name: 'Arial', size: 9, bold: true };
-
-        for (let j = 1; j <= totalCols; j++) {
-            ws.getCell(rIdx, j).border = thinBorder;
-            if (j !== totalCols)
-                ws.getCell(rIdx, j).font = { name: 'Arial', size: 9 };
-        }
-        rIdx++;
-    }
-
-    // Grand Totals Row
-    ws.mergeCells(rIdx, 1, rIdx, isPuskesmas ? 3 : 2);
-    ws.getCell(rIdx, 1).value = 'TOTAL KASUS MINGGUAN';
-    ws.getCell(rIdx, 1).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    let c = isPuskesmas ? 4 : 3;
-    for (let w = 0; w < 52; w++) {
-        ws.getCell(rIdx, c).value = data.totalWeeks[w];
-        ws.getCell(rIdx, c).alignment = {
-            horizontal: 'center',
-            vertical: 'middle',
-        };
-        c++;
-    }
-
-    ws.getCell(rIdx, c).value = data.grandTotal;
-    ws.getCell(rIdx, c).alignment = {
-        horizontal: 'center',
-        vertical: 'middle',
-    };
-
-    const sumFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFCBD5E1' },
-    };
-
-    for (let j = 1; j <= totalCols; j++) {
-        const cell = ws.getCell(rIdx, j);
-        cell.fill = sumFill;
-        cell.font = { name: 'Arial', size: 9, bold: true };
-        cell.border = thinBorder;
-    }
-
-    return sanitizeWorkbookStrings(wb);
-}
-
-export async function generateEndemicityWorkbook(
-    data: EndemicityResult,
-): Promise<ExcelJS.Workbook> {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
-    const ws = wb.addWorksheet('Stratifikasi Endemisitas', {
-        pageSetup: { orientation: 'portrait', paperSize: 9 },
-    });
-
-    const totalCols = 9;
-
-    ws.mergeCells(1, 1, 1, totalCols);
-    ws.getCell(1, 1).value = data.title;
-    ws.getCell(1, 1).font = { name: 'Arial', size: 12, bold: true };
-    ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-    ws.mergeCells(2, 1, 2, totalCols);
-    ws.getCell(2, 1).value = data.subtitle;
-    ws.getCell(2, 1).font = {
-        name: 'Arial',
-        size: 10,
-        bold: true,
-        color: { argb: 'FF334155' },
-    };
-    ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-    const headerFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF0D9488' },
-    };
-
-    const headers = [
-        'NO',
-        'KELURAHAN',
-        'KECAMATAN',
-        `KASUS ${data.years[0]}`,
-        `KASUS ${data.years[1]}`,
-        `KASUS ${data.years[2]}`,
-        'TOTAL 3 TH',
-        'ABJ RATA2',
-        'STATUS STRATIFIKASI',
-    ];
-
-    ws.getRow(4).height = 24;
-    headers.forEach((h, i) => {
-        const cell = ws.getCell(4, i + 1);
-        cell.value = h;
-        cell.fill = headerFill;
-        cell.font = {
-            name: 'Arial',
-            size: 9,
-            bold: true,
-            color: { argb: 'FFFFFFFF' },
-        };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-    });
-
-    ws.getColumn(1).width = 5;
-    ws.getColumn(2).width = 24;
-    ws.getColumn(3).width = 20;
-    ws.getColumn(4).width = 12;
-    ws.getColumn(5).width = 12;
-    ws.getColumn(6).width = 12;
-    ws.getColumn(7).width = 12;
-    ws.getColumn(8).width = 12;
-    ws.getColumn(9).width = 32;
-
-    let rIdx = 5;
-    for (const r of data.rows) {
-        ws.getCell(rIdx, 1).value = r.no;
-        ws.getCell(rIdx, 2).value = r.kelurahan;
-        ws.getCell(rIdx, 3).value = r.kecamatan;
-        ws.getCell(rIdx, 4).value = r.casesN2;
-        ws.getCell(rIdx, 5).value = r.casesN1;
-        ws.getCell(rIdx, 6).value = r.casesN0;
-        ws.getCell(rIdx, 7).value = r.total3Years;
-        ws.getCell(rIdx, 8).value = r.avgAbj !== null ? `${r.avgAbj}%` : '-';
-        ws.getCell(rIdx, 9).value = r.statusLabel;
-
-        for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(rIdx, c);
-            cell.font = { name: 'Arial', size: 9 };
-            if (c === 1 || (c >= 4 && c <= 8)) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            }
-            cell.border = {
-                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-            };
-        }
-        rIdx++;
-    }
-
-    return sanitizeWorkbookStrings(wb);
-}
-
-export async function generatePeComplianceWorkbook(
-    data: PeComplianceResult,
-): Promise<ExcelJS.Workbook> {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
-    const ws = wb.addWorksheet('Kepatuhan Respon PE', {
-        pageSetup: { orientation: 'landscape', paperSize: 9 },
-    });
-
-    const totalCols = 9;
-
-    ws.mergeCells(1, 1, 1, totalCols);
-    ws.getCell(1, 1).value = data.title;
-    ws.getCell(1, 1).font = { name: 'Arial', size: 12, bold: true };
-    ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-    ws.mergeCells(2, 1, 2, totalCols);
-    ws.getCell(2, 1).value = data.subtitle;
-    ws.getCell(2, 1).font = {
-        name: 'Arial',
-        size: 10,
-        bold: true,
-        color: { argb: 'FF334155' },
-    };
-    ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-    const headerFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF0D9488' },
-    };
-
-    const headers = [
-        'NO',
-        'PUSKESMAS',
-        'TOTAL KASUS',
-        'SUDAH DI-PE',
-        '< 24 JAM (DINI)',
-        '24-72 JAM (STANDAR)',
-        '> 72 JAM (LEWAT SLA)',
-        'BELUM PE',
-        '% KEPATUHAN (<= 72 JAM)',
-    ];
-
-    ws.getRow(4).height = 24;
-    headers.forEach((h, i) => {
-        const cell = ws.getCell(4, i + 1);
-        cell.value = h;
-        cell.fill = headerFill;
-        cell.font = {
-            name: 'Arial',
-            size: 9,
-            bold: true,
-            color: { argb: 'FFFFFFFF' },
-        };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-    });
-
-    ws.getColumn(1).width = 5;
-    ws.getColumn(2).width = 26;
-    ws.getColumn(3).width = 14;
-    ws.getColumn(4).width = 14;
-    ws.getColumn(5).width = 16;
-    ws.getColumn(6).width = 18;
-    ws.getColumn(7).width = 18;
-    ws.getColumn(8).width = 14;
-    ws.getColumn(9).width = 24;
-
-    let rIdx = 5;
-    for (const r of data.rows) {
-        ws.getCell(rIdx, 1).value = r.no;
-        ws.getCell(rIdx, 2).value = r.puskesmasName;
-        ws.getCell(rIdx, 3).value = r.totalCases;
-        ws.getCell(rIdx, 4).value = r.investigatedCount;
-        ws.getCell(rIdx, 5).value = r.under24h;
-        ws.getCell(rIdx, 6).value = r.hours24to72;
-        ws.getCell(rIdx, 7).value = r.over72h;
-        ws.getCell(rIdx, 8).value = r.notInvestigated;
-        ws.getCell(rIdx, 9).value = `${r.complianceRate}%`;
-
-        for (let c = 1; c <= totalCols; c++) {
-            const cell = ws.getCell(rIdx, c);
-            cell.font = { name: 'Arial', size: 9 };
-            if (c === 1 || c >= 3) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            }
-            cell.border = {
-                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-                right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-            };
-        }
-        rIdx++;
-    }
-
-    // Totals
-    ws.mergeCells(rIdx, 1, rIdx, 2);
-    ws.getCell(rIdx, 1).value = 'TOTAL KOTA';
-    ws.getCell(rIdx, 3).value = data.totals.totalCases;
-    ws.getCell(rIdx, 4).value = data.totals.investigatedCount;
-    ws.getCell(rIdx, 5).value = data.totals.under24h;
-    ws.getCell(rIdx, 6).value = data.totals.hours24to72;
-    ws.getCell(rIdx, 7).value = data.totals.over72h;
-    ws.getCell(rIdx, 8).value = data.totals.notInvestigated;
-    ws.getCell(rIdx, 9).value = `${data.totals.avgComplianceRate}%`;
-
-    const sumFill: ExcelJS.Fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFCBD5E1' },
-    };
-
-    for (let c = 1; c <= totalCols; c++) {
-        const cell = ws.getCell(rIdx, c);
-        cell.fill = sumFill;
-        cell.font = { name: 'Arial', size: 9, bold: true };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.border = {
-            top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-            bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-            left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-            right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        };
-    }
-
-    return sanitizeWorkbookStrings(wb);
 }

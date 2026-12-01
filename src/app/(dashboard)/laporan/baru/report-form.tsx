@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { NumericFormat, PatternFormat } from 'react-number-format';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,6 +16,7 @@ import {
     Clock,
     Compass,
     Loader2,
+    Lock,
     MapPin,
     Paperclip,
     Phone,
@@ -27,7 +28,13 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { z } from 'zod';
-import { createReportSchema } from '@/lib/domain/form-contracts';
+import {
+    calculateAgeFromBirthDate,
+    createReportSchema,
+    DISCHARGE_STATUS_LABEL,
+    DISCHARGE_STATUSES,
+    toDateIsoJakarta,
+} from '@/lib/domain/form-contracts';
 import { Panel } from '@/components/shell/page';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
@@ -50,10 +57,13 @@ import {
     SummarySidebar,
     type ChecklistItem,
     type FormValues,
+    type HospitalOption,
     type KelurahanOption,
 } from './form-fields';
 
-export type { KelurahanOption };
+export type { KelurahanOption, HospitalOption };
+
+const BIRTH_START_MONTH = new Date(1900, 0);
 
 const PatientLocationMap = dynamic(
     () => import('@/components/reports/patient-location-map'),
@@ -74,11 +84,15 @@ const PatientLocationMap = dynamic(
 
 export function ReportForm({
     kelurahanOptions = [],
+    hospitalOptions = [],
+    actorInstitutionName,
     sourceType = 'RS',
     actorRole,
     defaultAdmissionDate,
 }: {
     kelurahanOptions?: KelurahanOption[];
+    hospitalOptions?: HospitalOption[];
+    actorInstitutionName?: string | null;
     sourceType?: 'RS' | 'PUSKESMAS_POLI';
     actorRole?: string;
     defaultAdmissionDate?: string;
@@ -96,11 +110,20 @@ export function ReportForm({
         StagedAttachment[]
     >([]);
 
+    const isHospitalActor = actorRole === 'RUMAH_SAKIT';
+    const [hospitalSelectValue, setHospitalSelectValue] = useState<string>(() =>
+        hospitalOptions.length === 0 ? 'MANUAL' : '',
+    );
+    const [manualRtRwOverride, setManualRtRwOverride] = useState(false);
+
+    const birthEndMonth = useMemo(() => new Date(), []);
+
     const {
         register,
         control,
         setValue,
         setError,
+        clearErrors,
         handleSubmit,
         formState: { errors },
     } = useForm<FormValues, unknown, z.output<typeof createReportSchema>>({
@@ -109,12 +132,12 @@ export function ReportForm({
         defaultValues: {
             patientGender: 'L',
             caseType: 'DENGUE',
-            sourceType,
+            sourceType: isHospitalActor ? 'RS' : sourceType,
             ns1Result: 'TIDAK_DIPERIKSA',
             igmResult: 'TIDAK_DIPERIKSA',
             iggResult: 'TIDAK_DIPERIKSA',
             admissionDate:
-                defaultAdmissionDate ?? new Date().toISOString().split('T')[0],
+                defaultAdmissionDate ?? toDateIsoJakarta(new Date()),
         },
     });
 
@@ -127,8 +150,131 @@ export function ReportForm({
         ? parseFloat(String(watched.longitude))
         : null;
 
+    // Auto-calculate patientAge whenever patientBirthDate changes
+    const calculatedAge = useMemo(() => {
+        const rawDob = watched.patientBirthDate;
+        if (!rawDob || (typeof rawDob === 'string' && !rawDob.trim())) {
+            return null;
+        }
+        return calculateAgeFromBirthDate(rawDob as Date | string);
+    }, [watched.patientBirthDate]);
+
+    useEffect(() => {
+        if (calculatedAge !== null) {
+            setValue('patientAge', calculatedAge.years, {
+                shouldValidate: true,
+            });
+        } else {
+            setValue('patientAge', undefined);
+        }
+    }, [calculatedAge, setValue]);
+
+    // Match selected/typed Kelurahan against master RT/RW configuration
+    const matchedKelurahan = useMemo(() => {
+        const norm = (watched.kelurahan ?? '').trim().toLowerCase();
+        if (!norm) return null;
+        return (
+            kelurahanOptions.find(
+                (k) => k.name.trim().toLowerCase() === norm,
+            ) ?? null
+        );
+    }, [kelurahanOptions, watched.kelurahan]);
+
+    const activeRtCounts = useMemo(() => {
+        const arr = matchedKelurahan?.rtCountsByRw;
+        return Array.isArray(arr) && arr.length > 0 ? arr : null;
+    }, [matchedKelurahan]);
+
+    const useStructuredRtRw = Boolean(activeRtCounts) && !manualRtRwOverride;
+
+    const selectedRwIndex = useMemo(() => {
+        const rawRw = (watched.rw ?? '').trim();
+        if (!rawRw || !/^\d+$/.test(rawRw)) return -1;
+        return parseInt(rawRw, 10) - 1;
+    }, [watched.rw]);
+
+    const maxRtForSelectedRw = useMemo(() => {
+        if (
+            !activeRtCounts ||
+            selectedRwIndex < 0 ||
+            selectedRwIndex >= activeRtCounts.length
+        ) {
+            return 0;
+        }
+        return activeRtCounts[selectedRwIndex] ?? 0;
+    }, [activeRtCounts, selectedRwIndex]);
+
+    // Reset out-of-range RW/RT when Kelurahan or RW changes in structured mode
+    useEffect(() => {
+        if (!useStructuredRtRw || !activeRtCounts) return;
+        const currentRw = (watched.rw ?? '').trim();
+        if (currentRw && /^\d+$/.test(currentRw)) {
+            const rwNum = parseInt(currentRw, 10);
+            if (rwNum < 1 || rwNum > activeRtCounts.length) {
+                setValue('rw', '');
+                setValue('rt', '');
+                return;
+            }
+            const maxRt = activeRtCounts[rwNum - 1] ?? 0;
+            const currentRt = (watched.rt ?? '').trim();
+            if (currentRt && /^\d+$/.test(currentRt)) {
+                const rtNum = parseInt(currentRt, 10);
+                if (rtNum < 1 || rtNum > maxRt) {
+                    setValue('rt', '');
+                }
+            }
+        }
+    }, [useStructuredRtRw, activeRtCounts, watched.rw, watched.rt, setValue]);
+
+    const isRsSourceForNonRsActor =
+        !isHospitalActor && watched.sourceType === 'RS';
+    const hasRsSourceValue = Boolean(
+        (watched.sourceInstitutionId &&
+            String(watched.sourceInstitutionId).trim()) ||
+            (watched.sourceFacilityName &&
+                String(watched.sourceFacilityName).trim()),
+    );
+
+    const activeFacilityLabel = useMemo(() => {
+        if (isHospitalActor) {
+            return actorInstitutionName ?? 'Rumah Sakit (KDRS)';
+        }
+        if (watched.sourceType === 'PUSKESMAS_POLI') {
+            return actorInstitutionName
+                ? `${actorInstitutionName} (Poli/IGD)`
+                : 'Poli / IGD Puskesmas';
+        }
+        if (watched.sourceInstitutionId) {
+            const found = hospitalOptions.find(
+                (h) => h.id === watched.sourceInstitutionId,
+            );
+            if (found) return found.name;
+        }
+        if (watched.sourceFacilityName?.trim()) {
+            return watched.sourceFacilityName.trim();
+        }
+        return 'KDRS Rumah Sakit';
+    }, [
+        isHospitalActor,
+        actorInstitutionName,
+        watched.sourceType,
+        watched.sourceInstitutionId,
+        watched.sourceFacilityName,
+        hospitalOptions,
+    ]);
+
     const checklist = useMemo(() => {
         const items: ChecklistItem[] = [
+            ...(isRsSourceForNonRsActor && actorRole === 'PUSKESMAS'
+                ? [
+                      {
+                          key: 'sourceRs',
+                          label: 'Rumah Sakit sumber dipilih/diisi',
+                          done: hasRsSourceValue,
+                          sectionId: 'sec-sumber',
+                      },
+                  ]
+                : []),
             {
                 key: 'name',
                 label: 'Nama lengkap pasien (min. 3)',
@@ -136,18 +282,9 @@ export function ReportForm({
                 sectionId: 'sec-identitas',
             },
             {
-                key: 'nik',
-                label: 'NIK 16 digit angka',
-                done: /^\d{16}$/.test((watched.patientNik ?? '').trim()),
-                sectionId: 'sec-identitas',
-            },
-            {
-                key: 'age',
-                label: 'Umur pasien terisi',
-                done:
-                    watched.patientAge !== undefined &&
-                    watched.patientAge !== '' &&
-                    !Number.isNaN(Number(watched.patientAge)),
+                key: 'birthDate',
+                label: 'Tanggal lahir & umur otomatis',
+                done: Boolean(watched.patientBirthDate) && calculatedAge !== null,
                 sectionId: 'sec-identitas',
             },
             {
@@ -161,19 +298,19 @@ export function ReportForm({
                 label: 'Kelurahan & kecamatan',
                 done: Boolean(
                     (watched.kelurahan ?? '').trim() &&
-                    (watched.kecamatan ?? '').trim(),
+                        (watched.kecamatan ?? '').trim(),
                 ),
                 sectionId: 'sec-domisili',
             },
             {
                 key: 'admission',
-                label: 'Tanggal masuk / dirawat',
+                label: 'Tanggal masuk RS',
                 done: Boolean(watched.admissionDate),
                 sectionId: 'sec-klinis',
             },
             {
                 key: 'caseType',
-                label: 'Jenis kasus klinis dipilih',
+                label: 'Klasifikasi kasus dipilih',
                 done: Boolean(watched.caseType),
                 sectionId: 'sec-klinis',
             },
@@ -182,9 +319,12 @@ export function ReportForm({
         const completed = items.filter((i) => i.done).length;
         return { items, completed, total: items.length };
     }, [
+        isRsSourceForNonRsActor,
+        actorRole,
+        hasRsSourceValue,
         watched.patientName,
-        watched.patientNik,
-        watched.patientAge,
+        watched.patientBirthDate,
+        calculatedAge,
         watched.patientAddress,
         watched.kelurahan,
         watched.kecamatan,
@@ -199,22 +339,27 @@ export function ReportForm({
                 id: 'sec-identitas',
                 num: 1,
                 label: 'Identitas Pasien',
-                done:
-                    checklist.items[0].done &&
-                    checklist.items[1].done &&
-                    checklist.items[2].done,
+                done: Boolean(
+                    (watched.patientName ?? '').trim().length >= 3 &&
+                        watched.patientBirthDate &&
+                        calculatedAge !== null,
+                ),
             },
             {
                 id: 'sec-domisili',
                 num: 2,
                 label: 'Domisili & Peta',
-                done: checklist.items[3].done && checklist.items[4].done,
+                done: Boolean(
+                    (watched.patientAddress ?? '').trim().length >= 5 &&
+                        (watched.kelurahan ?? '').trim() &&
+                        (watched.kecamatan ?? '').trim(),
+                ),
             },
             {
                 id: 'sec-klinis',
                 num: 3,
                 label: 'Klinis & Lab',
-                done: checklist.items[5].done && checklist.items[6].done,
+                done: Boolean(watched.admissionDate && watched.caseType),
             },
             {
                 id: 'sec-lampiran',
@@ -223,11 +368,22 @@ export function ReportForm({
                 done: stagedAttachments.length > 0,
             },
         ],
-        [checklist.items, stagedAttachments.length],
+        [
+            watched.patientName,
+            watched.patientBirthDate,
+            calculatedAge,
+            watched.patientAddress,
+            watched.kelurahan,
+            watched.kecamatan,
+            watched.admissionDate,
+            watched.caseType,
+            stagedAttachments.length,
+        ],
     );
 
     const applyKelurahanPreset = (idxStr: string) => {
         setSelectedPreset(idxStr);
+        setManualRtRwOverride(false);
         if (!idxStr) return;
         const opt = kelurahanOptions[Number(idxStr)];
         if (!opt) return;
@@ -235,6 +391,23 @@ export function ReportForm({
         setValue('kecamatan', opt.kecamatan, { shouldValidate: true });
         setValue('kota', opt.kota, { shouldValidate: true });
         setValue('provinsi', opt.provinsi, { shouldValidate: true });
+        setValue('rw', '');
+        setValue('rt', '');
+    };
+
+    const handleHospitalDropdownChange = (val: string) => {
+        setHospitalSelectValue(val);
+        clearErrors(['sourceInstitutionId', 'sourceFacilityName']);
+        if (!val) {
+            setValue('sourceInstitutionId', undefined);
+            setValue('sourceFacilityName', '');
+        } else if (val === 'MANUAL') {
+            setValue('sourceInstitutionId', undefined);
+        } else {
+            setValue('sourceInstitutionId', val, { shouldValidate: true });
+            const matched = hospitalOptions.find((h) => h.id === val);
+            setValue('sourceFacilityName', matched?.name ?? '');
+        }
     };
 
     const handleGetLocation = () => {
@@ -341,6 +514,27 @@ export function ReportForm({
         data: z.output<typeof createReportSchema>,
         isDraft = false,
     ) => {
+        if (
+            !isDraft &&
+            !isHospitalActor &&
+            actorRole === 'PUSKESMAS' &&
+            data.sourceType === 'RS' &&
+            !data.sourceInstitutionId &&
+            !data.sourceFacilityName
+        ) {
+            setError('sourceFacilityName', {
+                type: 'manual',
+                message:
+                    'Pilih Rumah Sakit dari daftar atau ketik nama Rumah Sakit sumber pelaporan.',
+            });
+            toast.error(
+                'Mohon pilih Rumah Sakit sumber atau ketik namanya terlebih dahulu.',
+            );
+            const el = document.getElementById('sec-sumber');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
+
         if (stagedAttachments.some((a) => a.status === 'compressing')) {
             toast.info(
                 'Mohon tunggu hingga kompresi gambar selesai sebelum mengirim.',
@@ -354,7 +548,7 @@ export function ReportForm({
             for (const [k, v] of Object.entries(data)) {
                 if (v !== undefined && v !== null && v !== '') {
                     if (v instanceof Date) {
-                        formData.set(k, v.toISOString().split('T')[0] ?? '');
+                        formData.set(k, toDateIsoJakarta(v));
                     } else {
                         formData.set(k, String(v));
                     }
@@ -501,6 +695,11 @@ export function ReportForm({
         !Number.isNaN(trombositNum) &&
         trombositNum < 100_000;
 
+    const selectedCaseInfo = useMemo(
+        () => CASE_TYPES.find((ct) => ct.value === watched.caseType),
+        [watched.caseType],
+    );
+
     return (
         <form
             onSubmit={handleSubmit((d) => executeSubmit(d, false), onInvalid)}
@@ -529,8 +728,9 @@ export function ReportForm({
                         </div>
                     )}
 
-                    {/* Sumber Pelaporan */}
+                    {/* Sumber Pelaporan Kasus */}
                     <Panel
+                        id="sec-sumber"
                         padded
                         title={
                             <span className="flex items-center gap-2.5">
@@ -548,77 +748,217 @@ export function ReportForm({
                             ) : undefined
                         }
                     >
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setValue('sourceType', 'RS', {
-                                        shouldValidate: true,
-                                    })
-                                }
-                                className={cn(
-                                    'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
-                                    watched.sourceType === 'RS'
-                                        ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
-                                        : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
-                                )}
-                            >
-                                <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                                    <Building2 className="size-4" aria-hidden />
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
-                                        Rumah Sakit (KDRS)
-                                        {watched.sourceType === 'RS' && (
-                                            <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                                                Aktif
+                        {isHospitalActor ? (
+                            <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/8 p-4">
+                                <div className="flex min-w-0 items-center gap-3.5">
+                                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                        <Building2
+                                            className="size-5"
+                                            aria-hidden
+                                        />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="truncate text-[14.5px] font-semibold text-foreground">
+                                                {actorInstitutionName ??
+                                                    'Rumah Sakit Pelapor'}
+                                            </p>
+                                            <span className="rounded-full border border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                                KDRS Rumah Sakit
                                             </span>
-                                        )}
-                                    </p>
-                                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                                        Rujukan rawat inap / IGD RS; menugaskan
-                                        Puskesmas wilayah pasien.
-                                    </p>
+                                        </div>
+                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                            Sumber pelaporan otomatis sesuai
+                                            akun Rumah Sakit Anda; kasus
+                                            diteruskan ke Puskesmas wilayah
+                                            domisili pasien.
+                                        </p>
+                                    </div>
                                 </div>
-                            </button>
+                                <Lock
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                    aria-hidden
+                                />
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setValue(
+                                                'sourceType',
+                                                'PUSKESMAS_POLI',
+                                                { shouldValidate: true },
+                                            );
+                                            setValue(
+                                                'sourceInstitutionId',
+                                                undefined,
+                                            );
+                                            setValue('sourceFacilityName', '');
+                                            clearErrors([
+                                                'sourceInstitutionId',
+                                                'sourceFacilityName',
+                                            ]);
+                                        }}
+                                        className={cn(
+                                            'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                            watched.sourceType ===
+                                                'PUSKESMAS_POLI'
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
+                                        )}
+                                    >
+                                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]">
+                                            <Stethoscope
+                                                className="size-4"
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                Puskesmas (Poli / IGD)
+                                                {watched.sourceType ===
+                                                    'PUSKESMAS_POLI' && (
+                                                    <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+                                                        Aktif
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                {actorInstitutionName
+                                                    ? `Temuan langsung ${actorInstitutionName} untuk alur PE terpadu.`
+                                                    : 'Temuan langsung Poli/IGD Puskesmas untuk alur PE terpadu.'}
+                                            </p>
+                                        </div>
+                                    </button>
 
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setValue('sourceType', 'PUSKESMAS_POLI', {
-                                        shouldValidate: true,
-                                    })
-                                }
-                                className={cn(
-                                    'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
-                                    watched.sourceType === 'PUSKESMAS_POLI'
-                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
-                                        : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
-                                )}
-                            >
-                                <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]">
-                                    <Stethoscope
-                                        className="size-4"
-                                        aria-hidden
-                                    />
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
-                                        Puskesmas (Poli / IGD)
-                                        {watched.sourceType ===
-                                            'PUSKESMAS_POLI' && (
-                                            <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-                                                Aktif
-                                            </span>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setValue('sourceType', 'RS', {
+                                                shouldValidate: true,
+                                            })
+                                        }
+                                        className={cn(
+                                            'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                            watched.sourceType === 'RS'
+                                                ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
                                         )}
-                                    </p>
-                                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                                        Temuan langsung Poli/IGD Puskesmas untuk
-                                        alur PE terpadu.
-                                    </p>
+                                    >
+                                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                            <Building2
+                                                className="size-4"
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                Sumber Rumah Sakit (RS)
+                                                {watched.sourceType ===
+                                                    'RS' && (
+                                                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                                        Aktif
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                Kasus rujukan/rawat dari Rumah
+                                                Sakit terdaftar atau ketik
+                                                manual bila belum ada.
+                                            </p>
+                                        </div>
+                                    </button>
                                 </div>
-                            </button>
-                        </div>
+
+                                {watched.sourceType === 'RS' && (
+                                    <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                        {hospitalOptions.length > 0 && (
+                                            <div>
+                                                <Label htmlFor="f-source-rs-select">
+                                                    Pilih Rumah Sakit Sumber{' '}
+                                                    <span className="text-[var(--negative)]">
+                                                        *
+                                                    </span>
+                                                </Label>
+                                                <div className="relative mt-1.5">
+                                                    <select
+                                                        id="f-source-rs-select"
+                                                        value={
+                                                            hospitalSelectValue
+                                                        }
+                                                        onChange={(e) =>
+                                                            handleHospitalDropdownChange(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
+                                                    >
+                                                        <option value="">
+                                                            — Pilih Rumah Sakit
+                                                            terdaftar —
+                                                        </option>
+                                                        {hospitalOptions.map(
+                                                            (rs) => (
+                                                                <option
+                                                                    key={rs.id}
+                                                                    value={
+                                                                        rs.id
+                                                                    }
+                                                                >
+                                                                    {rs.name}
+                                                                    {rs.city
+                                                                        ? ` (${rs.city})`
+                                                                        : ''}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                        <option value="MANUAL">
+                                                            Lainnya / Tidak ada
+                                                            di daftar (Ketik
+                                                            manual)
+                                                        </option>
+                                                    </select>
+                                                    <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {(hospitalSelectValue === 'MANUAL' ||
+                                            hospitalOptions.length === 0) && (
+                                            <Field
+                                                label="Nama Rumah Sakit (Ketik Manual)"
+                                                required
+                                                placeholder="Contoh: RS Mitra Plumbon / RS Luar Wilayah…"
+                                                error={
+                                                    errors.sourceFacilityName
+                                                        ?.message
+                                                }
+                                                reg={register(
+                                                    'sourceFacilityName',
+                                                )}
+                                            />
+                                        )}
+
+                                        {hospitalSelectValue !== 'MANUAL' &&
+                                            errors.sourceFacilityName
+                                                ?.message && (
+                                                <p
+                                                    role="alert"
+                                                    className="text-[12px] text-[var(--negative)]"
+                                                >
+                                                    {
+                                                        errors
+                                                            .sourceFacilityName
+                                                            .message
+                                                    }
+                                                </p>
+                                            )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </Panel>
 
                     {/* Section 1: Identitas Pasien */}
@@ -644,13 +984,7 @@ export function ReportForm({
                                 <div>
                                     <div className="flex items-center justify-between">
                                         <Label htmlFor="f-patientNik">
-                                            NIK (Nomor Induk Kependudukan){' '}
-                                            <span
-                                                className="text-[var(--negative)]"
-                                                aria-hidden
-                                            >
-                                                *
-                                            </span>
+                                            NIK (Opsional)
                                         </Label>
                                         <span
                                             className={cn(
@@ -660,7 +994,9 @@ export function ReportForm({
                                                     : 'text-muted-foreground',
                                             )}
                                         >
-                                            {nikDigits}/16 digit
+                                            {nikDigits > 0
+                                                ? `${nikDigits}/16 digit`
+                                                : 'Boleh dikosongkan'}
                                         </span>
                                     </div>
                                     <ControllerField
@@ -685,8 +1021,7 @@ export function ReportForm({
                                                     onChange(val.value)
                                                 }
                                                 format="#### #### #### ####"
-                                                mask="_"
-                                                placeholder="3274 0123 4567 8901"
+                                                placeholder="3274 0123 4567 8901 (opsional)"
                                                 className={cn(
                                                     'mt-1.5 h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 font-mono text-[13.5px] text-foreground transition-colors outline-none placeholder:text-faint focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
                                                     invalid &&
@@ -700,15 +1035,15 @@ export function ReportForm({
                                 <Field
                                     label="Nama Lengkap Pasien"
                                     required
-                                    placeholder="Sesuai KTP / KK"
+                                    placeholder="Sesuai KTP / KK / Rekam Medis"
                                     error={errors.patientName?.message}
                                     reg={register('patientName')}
                                 />
                             </div>
 
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <div>
-                                    <Label id="lbl-gender">
+                                    <Label htmlFor="f-patientGender">
                                         Jenis Kelamin{' '}
                                         <span
                                             className="text-[var(--negative)]"
@@ -717,71 +1052,105 @@ export function ReportForm({
                                             *
                                         </span>
                                     </Label>
-                                    <ControllerField
-                                        name="patientGender"
-                                        control={control}
-                                        error={errors.patientGender?.message}
-                                        render={({ value, onChange }) => (
-                                            <div
-                                                role="radiogroup"
-                                                aria-labelledby="lbl-gender"
-                                                className="mt-1.5 grid grid-cols-2 gap-2"
-                                            >
-                                                {[
-                                                    {
-                                                        value: 'L',
-                                                        label: 'Laki-laki',
-                                                    },
-                                                    {
-                                                        value: 'P',
-                                                        label: 'Perempuan',
-                                                    },
-                                                ].map((opt) => {
-                                                    const active =
-                                                        value === opt.value;
-                                                    return (
-                                                        <label
-                                                            key={opt.value}
-                                                            className={cn(
-                                                                'flex h-[var(--control-height)] cursor-pointer items-center justify-center rounded-[var(--radius-control)] border text-[13px] font-medium transition-colors',
-                                                                active
-                                                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                                                    : 'border-[var(--control)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
-                                                            )}
-                                                        >
-                                                            <input
-                                                                type="radio"
-                                                                className="sr-only"
-                                                                value={
-                                                                    opt.value
-                                                                }
-                                                                checked={active}
-                                                                onChange={() =>
-                                                                    onChange(
-                                                                        opt.value,
-                                                                    )
-                                                                }
-                                                            />
-                                                            {opt.label}
-                                                        </label>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    />
+                                    <div className="relative mt-1.5">
+                                        <select
+                                            id="f-patientGender"
+                                            aria-invalid={
+                                                errors.patientGender
+                                                    ? true
+                                                    : undefined
+                                            }
+                                            {...register('patientGender')}
+                                            className={cn(
+                                                'h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
+                                                errors.patientGender &&
+                                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                            )}
+                                        >
+                                            <option value="L">Laki-laki</option>
+                                            <option value="P">Perempuan</option>
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                    </div>
+                                    {errors.patientGender && (
+                                        <p
+                                            role="alert"
+                                            className="mt-1 text-[12px] text-[var(--negative)]"
+                                        >
+                                            {errors.patientGender.message}
+                                        </p>
+                                    )}
                                 </div>
 
-                                <Field
-                                    label="Umur"
+                                <ControllerField
+                                    name="patientBirthDate"
+                                    label="Tanggal Lahir"
                                     required
-                                    type="number"
-                                    min={0}
-                                    max={130}
-                                    suffix="Tahun"
-                                    placeholder="28"
-                                    error={errors.patientAge?.message}
-                                    reg={register('patientAge')}
+                                    control={control}
+                                    error={errors.patientBirthDate?.message}
+                                    render={({
+                                        id,
+                                        value,
+                                        onChange,
+                                        invalid,
+                                    }) => (
+                                        <DateField
+                                            id={id}
+                                            value={value as string | undefined}
+                                            onChange={onChange}
+                                            captionLayout="dropdown"
+                                            startMonth={BIRTH_START_MONTH}
+                                            endMonth={birthEndMonth}
+                                            placeholder="Pilih tgl lahir"
+                                            className="mt-1.5"
+                                            aria-invalid={
+                                                invalid ? true : undefined
+                                            }
+                                        />
+                                    )}
                                 />
+
+                                <div>
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="f-patientAge">
+                                            Umur (Otomatis)
+                                        </Label>
+                                        {calculatedAge !== null &&
+                                            calculatedAge.years === 0 && (
+                                                <span className="rounded bg-[var(--pill-info-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                                    Bayi ({calculatedAge.months}{' '}
+                                                    bln)
+                                                </span>
+                                            )}
+                                    </div>
+                                    <div className="relative mt-1.5">
+                                        <Input
+                                            id="f-patientAge"
+                                            readOnly
+                                            tabIndex={-1}
+                                            value={
+                                                calculatedAge !== null
+                                                    ? String(
+                                                          calculatedAge.years,
+                                                      )
+                                                    : ''
+                                            }
+                                            placeholder="Otomatis dari tgl lahir"
+                                            className="cursor-not-allowed bg-[var(--raised)]/65 pr-14 font-mono tabular-nums"
+                                        />
+                                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11.5px] font-medium text-muted-foreground">
+                                            Tahun
+                                        </span>
+                                    </div>
+                                    {errors.patientAge?.message && (
+                                        <p
+                                            role="alert"
+                                            className="mt-1 text-[12px] text-[var(--negative)]"
+                                        >
+                                            {errors.patientAge.message}
+                                        </p>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="space-y-1.5">
@@ -864,8 +1233,8 @@ export function ReportForm({
                                         >
                                             <option value="">
                                                 — Pilih kelurahan untuk
-                                                melengkapi kecamatan/kota
-                                                otomatis —
+                                                melengkapi kecamatan/kota &amp;
+                                                opsi RT/RW otomatis —
                                             </option>
                                             {kelurahanOptions.map(
                                                 (opt, idx) => (
@@ -884,48 +1253,6 @@ export function ReportForm({
                                     </div>
                                 </div>
                             )}
-
-                            <div>
-                                <Label htmlFor="f-address">
-                                    Alamat Lengkap Domisili{' '}
-                                    <span
-                                        className="text-[var(--negative)]"
-                                        aria-hidden
-                                    >
-                                        *
-                                    </span>
-                                </Label>
-                                <Textarea
-                                    id="f-address"
-                                    rows={2}
-                                    placeholder="Nama jalan, nomor rumah, blok, atau patokan terdekat…"
-                                    aria-invalid={Boolean(
-                                        errors.patientAddress,
-                                    )}
-                                    {...register('patientAddress')}
-                                    className="mt-1.5 resize-y text-[13.5px]"
-                                />
-                                {errors.patientAddress && (
-                                    <p className="mt-1 text-[12px] text-[var(--negative)]">
-                                        {errors.patientAddress.message}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <Field
-                                    label="RT"
-                                    placeholder="Contoh: 003"
-                                    error={errors.rt?.message}
-                                    reg={register('rt')}
-                                />
-                                <Field
-                                    label="RW"
-                                    placeholder="Contoh: 005"
-                                    error={errors.rw?.message}
-                                    reg={register('rw')}
-                                />
-                            </div>
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <Field
@@ -958,6 +1285,191 @@ export function ReportForm({
                                 />
                             </div>
 
+                            {useStructuredRtRw && activeRtCounts ? (
+                                <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-[12px] font-medium text-muted-foreground">
+                                            Daftar RW &amp; RT terdaftar untuk
+                                            Kelurahan{' '}
+                                            <strong className="text-foreground">
+                                                {matchedKelurahan?.name}
+                                            </strong>{' '}
+                                            ({activeRtCounts.length} RW)
+                                        </span>
+                                        {actorRole !== 'PUSKESMAS' && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setManualRtRwOverride(true)
+                                                }
+                                                className="text-[11.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                            >
+                                                Ketik manual / tidak tercatat
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <Label htmlFor="f-rw-select">
+                                                RW
+                                            </Label>
+                                            <div className="relative mt-1.5">
+                                                <select
+                                                    id="f-rw-select"
+                                                    value={watched.rw ?? ''}
+                                                    onChange={(e) => {
+                                                        setValue(
+                                                            'rw',
+                                                            e.target.value,
+                                                            {
+                                                                shouldValidate: true,
+                                                            },
+                                                        );
+                                                        setValue('rt', '', {
+                                                            shouldValidate: true,
+                                                        });
+                                                    }}
+                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] tabular-nums text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
+                                                >
+                                                    <option value="">
+                                                        — Pilih RW —
+                                                    </option>
+                                                    {activeRtCounts.map(
+                                                        (rtMax, i) => {
+                                                            const code = String(
+                                                                i + 1,
+                                                            ).padStart(3, '0');
+                                                            return (
+                                                                <option
+                                                                    key={code}
+                                                                    value={code}
+                                                                >
+                                                                    RW {code} (
+                                                                    {rtMax} RT)
+                                                                </option>
+                                                            );
+                                                        },
+                                                    )}
+                                                </select>
+                                                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <Label htmlFor="f-rt-select">
+                                                RT
+                                            </Label>
+                                            <div className="relative mt-1.5">
+                                                <select
+                                                    id="f-rt-select"
+                                                    value={watched.rt ?? ''}
+                                                    disabled={
+                                                        maxRtForSelectedRw <= 0
+                                                    }
+                                                    onChange={(e) =>
+                                                        setValue(
+                                                            'rt',
+                                                            e.target.value,
+                                                            {
+                                                                shouldValidate: true,
+                                                            },
+                                                        )
+                                                    }
+                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] tabular-nums text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--raised)]/60 disabled:text-muted-foreground"
+                                                >
+                                                    <option value="">
+                                                        {maxRtForSelectedRw > 0
+                                                            ? '— Pilih RT —'
+                                                            : '— Pilih RW terlebih dahulu —'}
+                                                    </option>
+                                                    {Array.from(
+                                                        {
+                                                            length: maxRtForSelectedRw,
+                                                        },
+                                                        (_, i) => {
+                                                            const code = String(
+                                                                i + 1,
+                                                            ).padStart(3, '0');
+                                                            return (
+                                                                <option
+                                                                    key={code}
+                                                                    value={code}
+                                                                >
+                                                                    RT {code}
+                                                                </option>
+                                                            );
+                                                        },
+                                                    )}
+                                                </select>
+                                                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    {activeRtCounts && manualRtRwOverride && (
+                                        <div className="flex justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setManualRtRwOverride(
+                                                        false,
+                                                    );
+                                                    setValue('rw', '');
+                                                    setValue('rt', '');
+                                                }}
+                                                className="text-[11.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                            >
+                                                Gunakan daftar dropdown RW/RT
+                                                kelurahan
+                                            </button>
+                                        </div>
+                                    )}
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <Field
+                                            label="RW (Opsional)"
+                                            placeholder="Contoh: 005"
+                                            error={errors.rw?.message}
+                                            reg={register('rw')}
+                                        />
+                                        <Field
+                                            label="RT (Opsional)"
+                                            placeholder="Contoh: 003"
+                                            error={errors.rt?.message}
+                                            reg={register('rt')}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <div>
+                                <Label htmlFor="f-address">
+                                    Alamat Lengkap Domisili{' '}
+                                    <span
+                                        className="text-[var(--negative)]"
+                                        aria-hidden
+                                    >
+                                        *
+                                    </span>
+                                </Label>
+                                <Textarea
+                                    id="f-address"
+                                    rows={2}
+                                    placeholder="Nama jalan, nomor rumah, blok, atau patokan terdekat…"
+                                    aria-invalid={Boolean(
+                                        errors.patientAddress,
+                                    )}
+                                    {...register('patientAddress')}
+                                    className="mt-1.5 resize-y text-[13.5px]"
+                                />
+                                {errors.patientAddress && (
+                                    <p className="mt-1 text-[12px] text-[var(--negative)]">
+                                        {errors.patientAddress.message}
+                                    </p>
+                                )}
+                            </div>
+
                             {/* Koordinat & Peta */}
                             <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--raised)]/35 p-4">
                                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -966,7 +1478,7 @@ export function ReportForm({
                                             Koordinat Geospasial Domisili Pasien
                                         </p>
                                         <p className="text-[11.5px] text-muted-foreground">
-                                            Untuk pemetaan klaster 100 m &
+                                            Untuk pemetaan klaster 100 m &amp;
                                             penentuan radius fokus PE.
                                         </p>
                                     </div>
@@ -1117,7 +1629,7 @@ export function ReportForm({
                     >
                         <div className="space-y-5">
                             <div>
-                                <Label id="lbl-casetype">
+                                <Label htmlFor="f-caseType">
                                     Klasifikasi Kasus Dengue{' '}
                                     <span
                                         className="text-[var(--negative)]"
@@ -1126,73 +1638,85 @@ export function ReportForm({
                                         *
                                     </span>
                                 </Label>
-                                <ControllerField
-                                    name="caseType"
-                                    control={control}
-                                    error={errors.caseType?.message}
-                                    render={({ value, onChange }) => (
-                                        <div
-                                            role="radiogroup"
-                                            aria-labelledby="lbl-casetype"
-                                            className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2"
+                                <div className="relative mt-1.5">
+                                    <select
+                                        id="f-caseType"
+                                        aria-invalid={
+                                            errors.caseType ? true : undefined
+                                        }
+                                        {...register('caseType')}
+                                        className={cn(
+                                            'h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] font-medium text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
+                                            errors.caseType &&
+                                                'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                        )}
+                                    >
+                                        {CASE_TYPES.map((ct) => (
+                                            <option
+                                                key={ct.value}
+                                                value={ct.value}
+                                            >
+                                                {ct.label} — {ct.badge}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                </div>
+                                {selectedCaseInfo && (
+                                    <p className="mt-1.5 text-[12px] text-muted-foreground">
+                                        <span
+                                            className={cn(
+                                                'mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10.5px] font-semibold',
+                                                selectedCaseInfo.tone === 'bad'
+                                                    ? 'bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                                    : selectedCaseInfo.tone ===
+                                                        'warn'
+                                                      ? 'bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                                      : 'bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]',
+                                            )}
                                         >
-                                            {CASE_TYPES.map((ct) => {
-                                                const active =
-                                                    value === ct.value;
-                                                return (
-                                                    <label
-                                                        key={ct.value}
-                                                        className={cn(
-                                                            'cursor-pointer rounded-xl border p-3.5 transition-all',
-                                                            active
-                                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
-                                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
-                                                        )}
-                                                    >
-                                                        <input
-                                                            type="radio"
-                                                            className="sr-only"
-                                                            checked={active}
-                                                            onChange={() =>
-                                                                onChange(
-                                                                    ct.value,
-                                                                )
-                                                            }
-                                                        />
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-[13px] font-semibold text-foreground">
-                                                                {ct.label}
-                                                            </span>
-                                                            <span
-                                                                className={cn(
-                                                                    'rounded px-1.5 py-0.5 text-[10.5px] font-semibold',
-                                                                    ct.tone ===
-                                                                        'bad'
-                                                                        ? 'bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
-                                                                        : ct.tone ===
-                                                                            'warn'
-                                                                          ? 'bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
-                                                                          : 'bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]',
-                                                                )}
-                                                            >
-                                                                {ct.badge}
-                                                            </span>
-                                                        </div>
-                                                        <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-                                                            {ct.hint}
-                                                        </p>
-                                                    </label>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                />
+                                            {selectedCaseInfo.badge}
+                                        </span>
+                                        {selectedCaseInfo.hint}
+                                    </p>
+                                )}
+                                {errors.caseType && (
+                                    <p
+                                        role="alert"
+                                        className="mt-1 text-[12px] text-[var(--negative)]"
+                                    >
+                                        {errors.caseType.message}
+                                    </p>
+                                )}
                             </div>
 
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <ControllerField
+                                    name="symptomOnsetDate"
+                                    label="Tanggal Mulai Sakit"
+                                    control={control}
+                                    error={errors.symptomOnsetDate?.message}
+                                    render={({
+                                        id,
+                                        value,
+                                        onChange,
+                                        invalid,
+                                    }) => (
+                                        <DateField
+                                            id={id}
+                                            value={value as string | undefined}
+                                            onChange={onChange}
+                                            placeholder="Pilih tanggal mulai gejala"
+                                            aria-invalid={
+                                                invalid ? true : undefined
+                                            }
+                                        />
+                                    )}
+                                />
+
                                 <ControllerField
                                     name="admissionDate"
-                                    label="Tanggal masuk RS / Faskes"
+                                    label="Tanggal Masuk RS"
                                     required
                                     control={control}
                                     error={errors.admissionDate?.message}
@@ -1206,30 +1730,7 @@ export function ReportForm({
                                             id={id}
                                             value={value as string | undefined}
                                             onChange={onChange}
-                                            placeholder="Pilih tanggal"
-                                            aria-invalid={
-                                                invalid ? true : undefined
-                                            }
-                                        />
-                                    )}
-                                />
-
-                                <ControllerField
-                                    name="symptomOnsetDate"
-                                    label="Tanggal Mulai Demam"
-                                    control={control}
-                                    error={errors.symptomOnsetDate?.message}
-                                    render={({
-                                        id,
-                                        value,
-                                        onChange,
-                                        invalid,
-                                    }) => (
-                                        <DateField
-                                            id={id}
-                                            value={value as string | undefined}
-                                            onChange={onChange}
-                                            placeholder="Pilih bila diketahui"
+                                            placeholder="Pilih tanggal masuk"
                                             aria-invalid={
                                                 invalid ? true : undefined
                                             }
@@ -1239,7 +1740,7 @@ export function ReportForm({
 
                                 <ControllerField
                                     name="diagnosisDate"
-                                    label="Tanggal Diagnosis"
+                                    label="Tanggal Tegak Diagnosa"
                                     control={control}
                                     error={errors.diagnosisDate?.message}
                                     render={({
@@ -1252,13 +1753,88 @@ export function ReportForm({
                                             id={id}
                                             value={value as string | undefined}
                                             onChange={onChange}
-                                            placeholder="Pilih bila ditegakkan"
+                                            placeholder="Pilih tanggal diagnosa"
                                             aria-invalid={
                                                 invalid ? true : undefined
                                             }
                                         />
                                     )}
                                 />
+
+                                <ControllerField
+                                    name="dischargeDate"
+                                    label="Tanggal Keluar RS"
+                                    control={control}
+                                    error={errors.dischargeDate?.message}
+                                    render={({
+                                        id,
+                                        value,
+                                        onChange,
+                                        invalid,
+                                    }) => (
+                                        <DateField
+                                            id={id}
+                                            value={value as string | undefined}
+                                            onChange={onChange}
+                                            disabled={
+                                                watched.dischargeStatus ===
+                                                'MASIH_DIRAWAT'
+                                            }
+                                            placeholder="Kosongkan bila masih dirawat"
+                                            aria-invalid={
+                                                invalid ? true : undefined
+                                            }
+                                        />
+                                    )}
+                                />
+
+                                <div className="sm:col-span-2">
+                                    <Label htmlFor="f-dischargeStatus">
+                                        Status Keluar RS (Kepulangan)
+                                    </Label>
+                                    <div className="relative mt-1.5">
+                                        <select
+                                            id="f-dischargeStatus"
+                                            {...register('dischargeStatus', {
+                                                onChange: (e) => {
+                                                    if (
+                                                        e.target.value ===
+                                                        'MASIH_DIRAWAT'
+                                                    ) {
+                                                        setValue(
+                                                            'dischargeDate',
+                                                            '',
+                                                            {
+                                                                shouldValidate: true,
+                                                            },
+                                                        );
+                                                    }
+                                                },
+                                            })}
+                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25"
+                                        >
+                                            <option value="">
+                                                — Belum ditentukan / Tidak diketahui —
+                                            </option>
+                                            {DISCHARGE_STATUSES.map((st) => (
+                                                <option key={st} value={st}>
+                                                    {DISCHARGE_STATUS_LABEL[st]}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                    </div>
+                                    {watched.dischargeStatus &&
+                                        watched.dischargeStatus !==
+                                            'MASIH_DIRAWAT' &&
+                                        !watched.dischargeDate && (
+                                            <p className="mt-1 text-[11.5px] text-[var(--warning)]">
+                                                Disarankan mengisi Tanggal Keluar
+                                                RS agar terekap akurat pada
+                                                Laporan Harian Kepulangan.
+                                            </p>
+                                        )}
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1534,6 +2110,7 @@ export function ReportForm({
                     kelurahan={watched.kelurahan}
                     caseType={watched.caseType}
                     sourceType={watched.sourceType}
+                    facilityLabel={activeFacilityLabel}
                 />
             </div>
         </form>

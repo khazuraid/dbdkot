@@ -12,7 +12,8 @@ import {
 } from '@/db/schema';
 import type { Actor } from '@/lib/session';
 import { audit } from '@/lib/audit';
-import { assignReportByKelurahan } from './assignment';
+import { enqueueSla } from '@/lib/queue';
+import { assignReportByKelurahan, findPuskesmasByKelurahan } from './assignment';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { transitionReport } from './report-detail';
 
@@ -179,10 +180,15 @@ export async function reassignReport(
             'PUSKESMAS_REJECTED',
             'CROSS_BORDER_PENDING',
         ] as const;
+        const isOrphanAssigned =
+            state?.status === 'ASSIGNED' && !state.assignedPuskesmasId;
 
         if (
             !state ||
-            !(reassignableStatuses as readonly string[]).includes(state.status)
+            (!(reassignableStatuses as readonly string[]).includes(
+                state.status,
+            ) &&
+                !isOrphanAssigned)
         ) {
             return {
                 ok: false,
@@ -191,102 +197,112 @@ export async function reassignReport(
             };
         }
 
-        if (report.kelurahan && state.status === 'SUBMITTED') {
-            const already = (target.kelurahanList ?? []).some(
-                (k) => k.toLowerCase() === report.kelurahan!.toLowerCase(),
+        if (
+            report.kelurahan &&
+            (state.status === 'SUBMITTED' || isOrphanAssigned)
+        ) {
+            const currentOwner = await findPuskesmasByKelurahan(
+                report.kelurahan,
             );
-            if (!already) {
+            const already = (target.kelurahanList ?? []).some(
+                (k) =>
+                    k.trim().toLowerCase() ===
+                    report.kelurahan!.trim().toLowerCase(),
+            );
+            if (!currentOwner && !already) {
                 await db
                     .update(institutions)
                     .set({
                         kelurahanList: [
                             ...(target.kelurahanList ?? []),
-                            report.kelurahan,
+                            report.kelurahan.trim(),
                         ],
                     })
                     .where(eq(institutions.id, puskesmasId));
             }
         }
 
-        if (state.status !== 'SUBMITTED') {
-            const [officer] = await db
-                .select({ id: users.id })
-                .from(users)
-                .where(
-                    and(
-                        eq(users.institutionId, puskesmasId),
-                        eq(users.role, 'PUSKESMAS'),
-                        eq(users.isActive, true),
-                    ),
-                )
-                .limit(1);
+        const [officer] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(
+                and(
+                    eq(users.institutionId, puskesmasId),
+                    eq(users.role, 'PUSKESMAS'),
+                    eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
+                ),
+            )
+            .limit(1);
 
-            const now = new Date();
-            const [updated] = await db
-                .update(reportsRS)
-                .set({
-                    assignedPuskesmasId: puskesmasId,
-                    assignedToId: officer?.id ?? null,
-                    assignedAt: now,
-                    status: 'ASSIGNED',
-                    rejectionReason: null,
-                    rejectedBy: null,
-                    puskesmasReviewedAt: null,
-                    updatedById: actor.userId,
-                    updatedAt: now,
-                })
-                .where(
-                    and(
-                        eq(reportsRS.id, reportId),
-                        eq(reportsRS.status, state.status),
-                    ),
-                )
-                .returning({ id: reportsRS.id });
+        const now = new Date();
+        const [updated] = await db
+            .update(reportsRS)
+            .set({
+                assignedPuskesmasId: puskesmasId,
+                assignedToId: officer?.id ?? null,
+                assignedAt: now,
+                status: 'ASSIGNED',
+                rejectionReason: null,
+                rejectedBy: null,
+                puskesmasReviewedAt: null,
+                updatedById: actor.userId,
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(reportsRS.id, reportId),
+                    eq(reportsRS.status, state.status),
+                ),
+            )
+            .returning({ id: reportsRS.id });
 
-            if (!updated) {
-                return {
-                    ok: false,
-                    error: 'CONFLICT',
-                    message: 'Status laporan sudah berubah.',
-                };
-            }
+        if (!updated) {
+            return {
+                ok: false,
+                error: 'CONFLICT',
+                message: 'Status laporan sudah berubah.',
+            };
+        }
 
-            await Promise.all([
-                audit({
-                    actor,
-                    action: 'UPDATE',
+        await Promise.all([
+            audit({
+                actor,
+                action: 'UPDATE',
+                entityType: 'REPORT_RS',
+                entityId: reportId,
+                changes: {
+                    status: { from: state.status, to: 'ASSIGNED' },
+                    assignedPuskesmasId: {
+                        from: state.assignedPuskesmasId,
+                        to: puskesmasId,
+                    },
+                },
+            }),
+            insertNotifications(
+                { kind: 'INSTITUTION', institutionId: puskesmasId },
+                {
+                    title: 'Disposisi kasus dari Dinkes',
+                    message: `Laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi (SLA 24 jam).`,
+                    type: 'ASSIGNMENT',
                     entityType: 'REPORT_RS',
                     entityId: reportId,
-                    changes: {
-                        status: { from: state.status, to: 'ASSIGNED' },
-                        assignedPuskesmasId: {
-                            from: state.assignedPuskesmasId,
-                            to: puskesmasId,
-                        },
-                    },
-                }),
-                insertNotifications(
-                    { kind: 'INSTITUTION', institutionId: puskesmasId },
-                    {
-                        title: 'Disposisi ulang kasus dari Dinkes',
-                        message: `Laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi.`,
-                        type: 'ASSIGNMENT',
-                        entityType: 'REPORT_RS',
-                        entityId: reportId,
-                    },
-                ),
-                enqueueWaSafe({
-                    recipientPhone: '',
-                    recipientRole: 'PUSKESMAS',
-                    institutionId: puskesmasId,
-                    reportRSId: reportId,
-                    eventKind: 'ASSIGNMENT',
-                    message: `[WALI-EPI] Disposisi ulang dari Dinkes: laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi.`,
-                }),
-            ]);
+                },
+            ),
+            enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: puskesmasId,
+                reportRSId: reportId,
+                eventKind: 'ASSIGNMENT',
+                message: `[WALI-EPI] Disposisi Dinkes: laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi.`,
+            }),
+            enqueueSla(reportId).catch((err) => {
+                console.error('[reassign] gagal enqueue SLA:', err);
+            }),
+        ]);
 
-            return { ok: true, puskesmasId };
-        }
+        return { ok: true, puskesmasId };
     }
 
     const result = await assignReportByKelurahan(reportId);

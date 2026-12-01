@@ -10,7 +10,7 @@ import {
     updateDraftReport,
     type Transition,
 } from '@/lib/domain/report-detail';
-import { createReportSchema } from '@/lib/domain/form-contracts';
+import { updateReportSchema } from '@/lib/domain/form-contracts';
 
 const inputSchema = z.object({
     id: z.uuid(),
@@ -84,18 +84,31 @@ export async function submitDraftReportAction(id: string) {
 export async function updateDraftReportAction(id: string, formData: FormData) {
     const actor = await requireActor();
     const entries = Object.fromEntries(formData);
-    const parsed = createReportSchema.partial().safeParse(entries);
+    const clearedFields = new Set<string>();
+    for (const [k, v] of Object.entries(entries)) {
+        if (typeof v === 'string' && v.trim() === '') {
+            clearedFields.add(k);
+        }
+    }
+    const parsed = updateReportSchema.safeParse(entries);
 
     if (!parsed.success) {
         const error = parsed.error.issues[0]?.message ?? 'Data tidak valid';
         return { ok: false as const, error };
     }
 
-    const result = await updateDraftReport(actor, id, parsed.data);
+    const result = await updateDraftReport(
+        actor,
+        id,
+        parsed.data,
+        clearedFields,
+    );
 
     if (result.ok) {
         revalidatePath(`/laporan/${id}`);
         revalidatePath('/laporan');
+        revalidatePath('/laporan/perlu-action');
+        revalidatePath('/dasbor');
     }
 
     return result;

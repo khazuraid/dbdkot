@@ -3,6 +3,7 @@ import {
     count,
     eq,
     ilike,
+    inArray,
     ne,
     or,
     sql,
@@ -19,6 +20,7 @@ import type {
     AssetInput,
     InstitutionInput,
     KelurahanInput,
+    PuskesmasKelurahanRtRwInput,
 } from './form-contracts';
 
 /**
@@ -111,50 +113,93 @@ export async function listInstitutionsPaged(
     const where: SQL | undefined =
         conditions.length > 0 ? and(...conditions) : undefined;
 
-    const [rows, [totals], [summaryRow]] = await Promise.all([
-        db
-            .select({
-                id: institutions.id,
-                name: institutions.name,
-                type: institutions.type,
-                city: institutions.city,
-                province: institutions.province,
-                // Selected because the edit dialog seeds from these: a form
-                // field with no stored value in the row it seeds from saves
-                // blank, which is how an edit used to erase them.
-                address: institutions.address,
-                phoneNumber: institutions.phoneNumber,
-                latitude: institutions.latitude,
-                longitude: institutions.longitude,
-                kelurahanList: institutions.kelurahanList,
-                isActive: institutions.isActive,
-                userCount:
-                    sql<number>`(select count(*) from ${users} where ${users.institutionId} = ${institutions.id})`.mapWith(
-                        Number,
+    const [rawRows, [totals], [summaryRow], [noActiveUserRow]] =
+        await Promise.all([
+            db
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    type: institutions.type,
+                    city: institutions.city,
+                    province: institutions.province,
+                    // Selected because the edit dialog seeds from these: a form
+                    // field with no stored value in the row it seeds from saves
+                    // blank, which is how an edit used to erase them.
+                    address: institutions.address,
+                    phoneNumber: institutions.phoneNumber,
+                    latitude: institutions.latitude,
+                    longitude: institutions.longitude,
+                    kelurahanList: institutions.kelurahanList,
+                    isActive: institutions.isActive,
+                })
+                .from(institutions)
+                .where(where)
+                .orderBy(institutions.name)
+                .limit(size)
+                .offset(offset),
+            db.select({ n: count() }).from(institutions).where(where),
+            db
+                .select({
+                    total: count(),
+                    puskesmas:
+                        sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS')`.mapWith(
+                            Number,
+                        ),
+                    rumahSakit:
+                        sql<number>`count(*) filter (where ${institutions.type} = 'RUMAH_SAKIT')`.mapWith(
+                            Number,
+                        ),
+                    uncoveredPuskesmas:
+                        sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true and coalesce(array_length(${institutions.kelurahanList}, 1), 0) = 0)`.mapWith(
+                            Number,
+                        ),
+                })
+                .from(institutions),
+            db
+                .select({
+                    n: sql<number>`count(*)`.mapWith(Number),
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                        sql`not exists (
+                            select 1 from users u
+                            where u.institution_id = ${institutions.id}
+                              and u.is_active = true
+                              and u.status = 'APPROVED'
+                        )`,
                     ),
-            })
-            .from(institutions)
-            .where(where)
-            .orderBy(institutions.name)
-            .limit(size)
-            .offset(offset),
-        db.select({ n: count() }).from(institutions).where(where),
-        db
-            .select({
-                total: count(),
-                puskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS')`.mapWith(
-                    Number,
                 ),
-                rumahSakit: sql<number>`count(*) filter (where ${institutions.type} = 'RUMAH_SAKIT')`.mapWith(
-                    Number,
-                ),
-                uncoveredPuskesmas:
-                    sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true and coalesce(array_length(${institutions.kelurahanList}, 1), 0) = 0)`.mapWith(
-                        Number,
-                    ),
-            })
-            .from(institutions),
-    ]);
+        ]);
+
+    // Aggregate account counts in a dedicated GROUP BY query rather than a
+    // correlated subquery: Drizzle omits the table prefix on single-table
+    // columns, which previously bound `id` to `users.id` and returned 0.
+    const instIds = rawRows.map((r) => r.id);
+    const userCountRows =
+        instIds.length > 0
+            ? await db
+                  .select({
+                      institutionId: users.institutionId,
+                      n: count(),
+                  })
+                  .from(users)
+                  .where(inArray(users.institutionId, instIds))
+                  .groupBy(users.institutionId)
+            : [];
+    const userCountByInst = new Map<string, number>();
+    for (const u of userCountRows) {
+        if (u.institutionId) {
+            userCountByInst.set(u.institutionId, Number(u.n));
+        }
+    }
+
+    const rows = rawRows.map((r) => ({
+        ...r,
+        userCount: userCountByInst.get(r.id) ?? 0,
+    }));
 
     return {
         rows,
@@ -166,6 +211,7 @@ export async function listInstitutionsPaged(
             puskesmas: Number(summaryRow?.puskesmas ?? 0),
             rumahSakit: Number(summaryRow?.rumahSakit ?? 0),
             uncoveredPuskesmas: Number(summaryRow?.uncoveredPuskesmas ?? 0),
+            puskesmasWithoutActiveUsers: Number(noActiveUserRow?.n ?? 0),
         },
     };
 }
@@ -513,16 +559,243 @@ export async function deleteInstitution(
 
 /* ── kelurahan ─────────────────────────────────────────────────────────── */
 
-export async function listKelurahanOptions() {
-    return getDb()
+export type KelurahanOptionWithRtRw = {
+    id: string;
+    name: string;
+    kecamatan: string;
+    kota: string;
+    provinsi: string;
+    rtCountsByRw: number[] | null;
+};
+
+export async function listKelurahanOptions(): Promise<KelurahanOptionWithRtRw[]> {
+    const rows = await getDb()
         .select({
+            id: kelurahan.id,
             name: kelurahan.name,
             kecamatan: kelurahan.kecamatan,
             kota: kelurahan.kota,
             provinsi: kelurahan.provinsi,
+            rtCountsByRw: kelurahan.rtCountsByRw,
         })
         .from(kelurahan)
         .orderBy(kelurahan.name, kelurahan.kecamatan);
+
+    return rows.map((r) => ({
+        ...r,
+        rtCountsByRw: Array.isArray(r.rtCountsByRw)
+            ? r.rtCountsByRw.filter((n) => Number.isInteger(n) && n >= 1)
+            : null,
+    }));
+}
+
+export type HospitalOption = {
+    id: string;
+    name: string;
+    city: string | null;
+};
+
+export async function listHospitalOptions(): Promise<HospitalOption[]> {
+    return getDb()
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            city: institutions.city,
+        })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.type, 'RUMAH_SAKIT'),
+                eq(institutions.isActive, true),
+            ),
+        )
+        .orderBy(institutions.name);
+}
+
+export type PuskesmasKelurahanRtRwItem = {
+    id: string;
+    name: string;
+    kecamatan: string;
+    kota: string;
+    rtCountsByRw: number[];
+    isConfigured: boolean;
+};
+
+export type PuskesmasRtRwStatus = {
+    institutionName: string | null;
+    hasCoverage: boolean;
+    isComplete: boolean;
+    unmatchedNames: string[];
+    kelurahanItems: PuskesmasKelurahanRtRwItem[];
+};
+
+function isValidRtCounts(arr: unknown): arr is number[] {
+    return (
+        Array.isArray(arr) &&
+        arr.length >= 1 &&
+        arr.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 1)
+    );
+}
+
+export async function getPuskesmasRtRwStatus(
+    institutionId: string | null | undefined,
+): Promise<PuskesmasRtRwStatus> {
+    if (!institutionId) {
+        return {
+            institutionName: null,
+            hasCoverage: false,
+            isComplete: false,
+            unmatchedNames: [],
+            kelurahanItems: [],
+        };
+    }
+
+    const db = getDb();
+    const [[inst], allKel] = await Promise.all([
+        db
+            .select({
+                id: institutions.id,
+                name: institutions.name,
+                type: institutions.type,
+                kelurahanList: institutions.kelurahanList,
+            })
+            .from(institutions)
+            .where(eq(institutions.id, institutionId))
+            .limit(1),
+        db
+            .select({
+                id: kelurahan.id,
+                name: kelurahan.name,
+                kecamatan: kelurahan.kecamatan,
+                kota: kelurahan.kota,
+                rtCountsByRw: kelurahan.rtCountsByRw,
+            })
+            .from(kelurahan)
+            .orderBy(kelurahan.name),
+    ]);
+
+    if (!inst || inst.type !== 'PUSKESMAS') {
+        return {
+            institutionName: inst?.name ?? null,
+            hasCoverage: false,
+            isComplete: false,
+            unmatchedNames: [],
+            kelurahanItems: [],
+        };
+    }
+
+    const coverageNames = (inst.kelurahanList ?? [])
+        .map((n) => n.trim())
+        .filter(Boolean);
+    if (coverageNames.length === 0) {
+        return {
+            institutionName: inst.name,
+            hasCoverage: false,
+            isComplete: false,
+            unmatchedNames: [],
+            kelurahanItems: [],
+        };
+    }
+
+    const kelByNormName = new Map(
+        allKel.map((k) => [k.name.trim().toLowerCase(), k]),
+    );
+    const unmatchedNames: string[] = [];
+    const kelurahanItems: PuskesmasKelurahanRtRwItem[] = [];
+
+    for (const rawName of coverageNames) {
+        const match = kelByNormName.get(rawName.toLowerCase());
+        if (!match) {
+            unmatchedNames.push(rawName);
+            continue;
+        }
+        const rawCounts = match.rtCountsByRw;
+        const valid = isValidRtCounts(rawCounts);
+        kelurahanItems.push({
+            id: match.id,
+            name: match.name,
+            kecamatan: match.kecamatan,
+            kota: match.kota,
+            rtCountsByRw: valid ? rawCounts : [],
+            isConfigured: valid,
+        });
+    }
+
+    const isComplete =
+        kelurahanItems.length > 0 &&
+        unmatchedNames.length === 0 &&
+        kelurahanItems.every((item) => item.isConfigured);
+
+    return {
+        institutionName: inst.name,
+        hasCoverage: kelurahanItems.length > 0,
+        isComplete,
+        unmatchedNames,
+        kelurahanItems,
+    };
+}
+
+export async function savePuskesmasRtRwConfig(
+    actor: Actor,
+    input: PuskesmasKelurahanRtRwInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+    const isPrivileged = actor.role === 'ADMIN' || actor.role === 'DINKES';
+    if (actor.role !== 'PUSKESMAS' && !isPrivileged) {
+        return {
+            ok: false,
+            error: 'Hanya akun Puskesmas, Dinkes, atau Admin yang dapat mengatur data RT/RW.',
+        };
+    }
+
+    const db = getDb();
+    let allowedKelurahanIds: Set<string> | null = null;
+
+    if (actor.role === 'PUSKESMAS') {
+        const instId = scopeToInstitution(actor) ?? actor.institutionId;
+        const status = await getPuskesmasRtRwStatus(instId);
+        if (!status.hasCoverage) {
+            return {
+                ok: false,
+                error: 'Wilayah kerja kelurahan Puskesmas Anda belum diatur oleh Admin/Dinkes.',
+            };
+        }
+        allowedKelurahanIds = new Set(status.kelurahanItems.map((k) => k.id));
+        for (const item of input.items) {
+            if (!allowedKelurahanIds.has(item.kelurahanId)) {
+                return {
+                    ok: false,
+                    error: 'Terdapat kelurahan di luar wilayah kerja Puskesmas Anda.',
+                };
+            }
+        }
+    }
+
+    await db.transaction(async (tx) => {
+        for (const item of input.items) {
+            await tx
+                .update(kelurahan)
+                .set({
+                    rtCountsByRw: item.rtCountsByRw,
+                    updatedAt: new Date(),
+                })
+                .where(eq(kelurahan.id, item.kelurahanId));
+        }
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'INSTITUTION',
+        entityId: actor.institutionId ?? actor.userId,
+        changes: {
+            rtCountsByRw: {
+                from: null,
+                to: input.items,
+            },
+        },
+    });
+
+    return { ok: true };
 }
 
 export async function listKelurahanOptionsWithCoverage(

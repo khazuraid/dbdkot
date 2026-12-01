@@ -79,6 +79,7 @@ export async function assignReportByKelurahan(
             and(
                 eq(users.institutionId, puskesmas.id),
                 eq(users.isActive, true),
+                eq(users.status, 'APPROVED'),
                 eq(users.role, 'PUSKESMAS'),
             ),
         )
@@ -101,9 +102,9 @@ export async function assignReportByKelurahan(
                 eq(reportsRS.id, reportId),
                 sql`${reportsRS.assignedPuskesmasId} is null`,
                 // Only a report still waiting for a puskesmas may be
-                // assigned; a draft or an already-verified row must not be
-                // dragged back into the queue by an orphan-sweep.
-                eq(reportsRS.status, 'SUBMITTED'),
+                // assigned (including legacy ASSIGNED rows with null puskesmas);
+                // a draft or an already-verified row must not be dragged back.
+                sql`${reportsRS.status} in ('SUBMITTED', 'ASSIGNED')`,
             ),
         )
         .returning({ id: reportsRS.id });

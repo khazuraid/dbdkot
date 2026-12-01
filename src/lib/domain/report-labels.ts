@@ -89,16 +89,75 @@ export const NEED_ACTION_STATUSES: Record<string, readonly ReportStatus[]> = {
         'ASSIGNED',
         'ASSIGNED_ACCEPTED',
         'PE_IN_PROGRESS',
+        'REJECTED',
         'FOGGING_REQUIRED',
         'SIKLUS_1_DONE',
         'SIKLUS_2_SCHEDULED',
     ],
-    DINKES: ['CROSS_BORDER_PENDING', 'PUSKESMAS_REJECTED', 'PE_COMPLETED'],
-    ADMIN: ['SUBMITTED'],
+    DINKES: [
+        'SUBMITTED',
+        'CROSS_BORDER_PENDING',
+        'PUSKESMAS_REJECTED',
+        'PE_COMPLETED',
+    ],
+    ADMIN: ['SUBMITTED', 'PUSKESMAS_REJECTED'],
 };
 
 export function needActionStatusesFor(role: string): readonly ReportStatus[] {
     return NEED_ACTION_STATUSES[role] ?? ['SUBMITTED', 'ASSIGNED'];
+}
+
+/** Clamps a 1-based page number to the valid range [1, lastPage]. */
+export function clampPage(
+    requestedPage: number,
+    totalItems: number,
+    perPage: number,
+): { page: number; lastPage: number; wasClamped: boolean } {
+    const safePerPage = Math.max(1, perPage);
+    const lastPage = Math.max(
+        1,
+        Math.ceil(Math.max(0, totalItems) / safePerPage),
+    );
+    const requested = Math.max(1, Math.floor(requestedPage || 1));
+    const page = Math.min(requested, lastPage);
+    return { page, lastPage, wasClamped: page !== requested };
+}
+
+/** Pure helper describing why a report is stuck in the Koreksi Wilayah queue. */
+export function classifyReassignReason(params: {
+    status: ReportStatus;
+    kelurahan: string | null;
+    kota: string | null;
+    crossBorderTargetCity: string | null;
+    rejectionReason: string | null;
+    matchedPuskesmasId: string | null;
+    puskesmasHasActiveOfficer: boolean;
+}): string {
+    if (params.status === 'CROSS_BORDER_PENDING') {
+        const target = (
+            params.crossBorderTargetCity ||
+            params.kota ||
+            ''
+        ).trim();
+        return target
+            ? `Domisili luar kota (${target})`
+            : 'Domisili di luar wilayah Kota Cirebon';
+    }
+    if (params.status === 'PUSKESMAS_REJECTED') {
+        return params.rejectionReason?.trim()
+            ? `Ditolak Puskesmas: ${params.rejectionReason.trim()}`
+            : 'Ditolak Puskesmas (tanpa catatan)';
+    }
+    if (!params.kelurahan?.trim()) {
+        return 'Kelurahan pasien kosong';
+    }
+    if (!params.matchedPuskesmasId) {
+        return 'Kelurahan belum masuk cakupan Puskesmas mana pun';
+    }
+    if (!params.puskesmasHasActiveOfficer) {
+        return 'Puskesmas cakupan belum memiliki petugas aktif';
+    }
+    return 'Menunggu pencocokan atau penugasan ulang';
 }
 
 /** One report as a list screen shows it. No PII: name and NIK are absent. */

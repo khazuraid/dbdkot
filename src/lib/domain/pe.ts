@@ -13,7 +13,7 @@ export {
     createPeSchema,
     type CreatePeInput,
 } from './form-contracts';
-import type { CreatePeInput } from './form-contracts';
+import { normalizeRtRw, type CreatePeInput } from './form-contracts';
 
 export type CreatePeResult =
     { ok: true; id: string } | { ok: false; error: string };
@@ -282,11 +282,11 @@ export async function createPe(
                     breteauIndex: String(metrics.bi),
                     transmissionRisk: metrics.transmissionRisk,
                     foggingRecommended: metrics.foggingRecommended,
-                    rt: input.rt ?? null,
-                    rw: input.rw ?? null,
+                    rt: normalizeRtRw(input.rt) ?? null,
+                    rw: normalizeRtRw(input.rw) ?? null,
                     formData: {
-                        rt: input.rt ?? null,
-                        rw: input.rw ?? null,
+                        rt: normalizeRtRw(input.rt) ?? null,
+                        rw: normalizeRtRw(input.rw) ?? null,
                         clinicalSymptoms: input.clinicalSymptoms ?? [],
                         labRdtNs1: input.labRdtNs1 ?? 'TIDAK_DIPERIKSA',
                         labIgm: input.labIgm ?? 'TIDAK_DIPERIKSA',
@@ -339,8 +339,8 @@ export async function createPe(
                 .update(reportsRS)
                 .set({
                     status: 'PE_COMPLETED',
-                    ...(input.rt ? { rt: input.rt } : {}),
-                    ...(input.rw ? { rw: input.rw } : {}),
+                    ...(input.rt ? { rt: normalizeRtRw(input.rt) ?? input.rt } : {}),
+                    ...(input.rw ? { rw: normalizeRtRw(input.rw) ?? input.rw } : {}),
                     updatedById: actor.userId,
                     updatedAt: new Date(),
                 })
@@ -556,10 +556,12 @@ export async function updatePe(
         return { ok: false, error: 'ID data PE tidak valid.' };
     }
     const db = getDb();
-    const [row] = await db
+        const [row] = await db
         .select({
             id: reportsPE.id,
             reportRSId: reportsPE.reportRSId,
+            reportNumber: reportsRS.reportNumber,
+            kelurahan: reportsRS.kelurahan,
             institutionId: reportsPE.institutionId,
             formData: reportsPE.formData,
             peStatus: reportsPE.status,
@@ -697,6 +699,13 @@ export async function updatePe(
             : {}),
     };
 
+    const normRt =
+        input.rt !== undefined ? (normalizeRtRw(input.rt) ?? null) : undefined;
+    const normRw =
+        input.rw !== undefined ? (normalizeRtRw(input.rw) ?? null) : undefined;
+    const isResubmittingRejectedPe =
+        row.peStatus === 'REJECTED' || row.reportStatus === 'REJECTED';
+
     await db.transaction(async (tx) => {
         await tx
             .update(reportsPE)
@@ -726,8 +735,8 @@ export async function updatePe(
                 ...(input.otherFeverCasesCount !== undefined
                     ? { otherFeverCasesCount: input.otherFeverCasesCount }
                     : {}),
-                ...(input.rt !== undefined ? { rt: input.rt || null } : {}),
-                ...(input.rw !== undefined ? { rw: input.rw || null } : {}),
+                ...(normRt !== undefined ? { rt: normRt } : {}),
+                ...(normRw !== undefined ? { rw: normRw } : {}),
                 ...(input.sourceLocation !== undefined
                     ? {
                           sourceLocation: input.sourceLocation || null,
@@ -736,6 +745,7 @@ export async function updatePe(
                           ),
                       }
                     : {}),
+                ...(isResubmittingRejectedPe ? { status: 'SUBMITTED' } : {}),
                 ...metricsUpdates,
                 formData: updatedFormData,
                 updatedById: actor.userId,
@@ -760,18 +770,48 @@ export async function updatePe(
             );
         }
 
-        if (input.rt || input.rw) {
+        if (normRt !== undefined || normRw !== undefined || isResubmittingRejectedPe) {
             await tx
                 .update(reportsRS)
                 .set({
-                    ...(input.rt ? { rt: input.rt } : {}),
-                    ...(input.rw ? { rw: input.rw } : {}),
+                    ...(normRt !== undefined ? { rt: normRt } : {}),
+                    ...(normRw !== undefined ? { rw: normRw } : {}),
+                    ...(isResubmittingRejectedPe
+                        ? {
+                              status: 'PE_COMPLETED',
+                              rejectionReason: null,
+                          }
+                        : {}),
                     updatedById: actor.userId,
                     updatedAt: new Date(),
                 })
                 .where(eq(reportsRS.id, row.reportRSId));
         }
     });
+
+    if (isResubmittingRejectedPe) {
+        try {
+            await insertNotifications(
+                { kind: 'ROLE', role: 'DINKES' },
+                {
+                    title: 'Revisi PE dikirim ulang',
+                    message: `Berkas PE ${row.reportNumber} (Kel. ${row.kelurahan ?? '-'}) telah diperbaiki oleh Puskesmas dan menunggu verifikasi ulang Dinkes.`,
+                    type: 'PE_COMPLETED',
+                    entityType: 'REPORT_RS',
+                    entityId: row.reportRSId,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'DINKES',
+                reportRSId: row.reportRSId,
+                eventKind: 'PE_COMPLETED',
+                message: `[WALI-EPI] Revisi PE ${row.reportNumber} (Kel. ${row.kelurahan ?? '-'}) telah diperbaiki Puskesmas dan menunggu verifikasi ulang Dinkes.`,
+            });
+        } catch (err) {
+            console.error('[pe] notify dinkes revision error:', err);
+        }
+    }
 
     await audit({
         actor,

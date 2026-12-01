@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { requireActor } from '@/lib/session';
 import { getReport } from '@/lib/domain/report-detail';
-import { listKelurahanOptions } from '@/lib/domain/master';
+import { listHospitalOptions, listKelurahanOptions } from '@/lib/domain/master';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { EditReportForm } from './edit-form';
@@ -17,9 +17,12 @@ export default async function EditLaporanPage({
 }) {
     const { id } = await params;
     const actor = await requireActor();
-    const [report, kelurahanOptions] = await Promise.all([
+    const [report, kelurahanOptions, hospitalOptions] = await Promise.all([
         getReport(actor, id),
         listKelurahanOptions(),
+        actor.role !== 'RUMAH_SAKIT'
+            ? listHospitalOptions()
+            : Promise.resolve([]),
     ]);
 
     if (!report) notFound();
@@ -38,7 +41,7 @@ export default async function EditLaporanPage({
         <PageBody>
             <PageHeader
                 title={`Edit Laporan ${report.reportNumber}`}
-                context="Perbarui informasi klinis, data pasien, RT/RW, titik lokasi domisili, atau ubah status laporan."
+                context="Perbarui sumber pelaporan, identitas pasien, RT/RW, tanggal klinis, hasil laboratorium, atau status laporan."
                 aside={
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/laporan/${id}`}>
@@ -50,7 +53,12 @@ export default async function EditLaporanPage({
             />
 
             <PageContent className="space-y-6">
-                <EditReportForm report={report} kelurahanOptions={kelurahanOptions} />
+                <EditReportForm
+                    report={report}
+                    kelurahanOptions={kelurahanOptions}
+                    hospitalOptions={hospitalOptions}
+                    actorRole={actor.role}
+                />
             </PageContent>
         </PageBody>
     );

@@ -3,7 +3,63 @@ import {
     boundaryGeoJsonSchema,
     MAX_BOUNDARY_JSON_BYTES,
     type BoundaryGeoJson,
-} from '@/lib/geo/boundary-schema';
+} from '../geo/boundary-schema';
+
+const JAKARTA_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+});
+
+/** Current calendar date (`YYYY-MM-DD`) in WIB (`Asia/Jakarta`). */
+export function todayJakartaIso(): string {
+    return JAKARTA_DATE_FMT.format(new Date());
+}
+
+/** Formats a Date or date-string into `YYYY-MM-DD` in WIB (`Asia/Jakarta`). */
+export function toDateIsoJakarta(value: Date | string): string {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+        return value.trim();
+    }
+    const d = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    return JAKARTA_DATE_FMT.format(d);
+}
+
+/** Pure calendar age calculation from birth date to a reference date. */
+export function calculateAgeFromBirthDate(
+    birthDate: Date | string,
+    referenceDate: Date = new Date(),
+): { years: number; months: number } {
+    const birthIso = toDateIsoJakarta(birthDate);
+    const refIso = toDateIsoJakarta(referenceDate);
+    if (!birthIso || !refIso) return { years: 0, months: 0 };
+
+    const [bY, bM, bD] = birthIso.split('-').map(Number);
+    const [rY, rM, rD] = refIso.split('-').map(Number);
+    let totalMonths = (rY - bY) * 12 + (rM - bM);
+    if (rD < bD) totalMonths -= 1;
+    if (totalMonths < 0) return { years: 0, months: 0 };
+
+    return {
+        years: Math.min(130, Math.floor(totalMonths / 12)),
+        months: totalMonths % 12,
+    };
+}
+
+/** Canonicalizes numeric RT/RW values so "3", "03", and "003" all store as "003". */
+export function normalizeRtRw(val?: string | null): string | undefined {
+    if (val === undefined || val === null) return undefined;
+    const trimmed = val.trim();
+    if (!trimmed) return undefined;
+    if (/^\d+$/.test(trimmed)) {
+        const parsed = parseInt(trimmed, 10);
+        if (Number.isNaN(parsed) || parsed < 0) return undefined;
+        return String(parsed).padStart(3, '0');
+    }
+    return trimmed.slice(0, 10);
+}
 
 /**
  * Field contracts shared by the server domain modules and the client forms.
@@ -66,33 +122,87 @@ const optionalDate = z.preprocess(
     z.coerce.date({ error: 'Tanggal tidak valid' }).optional(),
 );
 
-export const createReportSchema = z.object({
+export const DISCHARGE_STATUSES = [
+    'PULANG_SEMBUH',
+    'MENINGGAL',
+    'DIRUJUK',
+    'PULANG_PAKSA',
+    'MASIH_DIRAWAT',
+] as const;
+
+export type DischargeStatus = (typeof DISCHARGE_STATUSES)[number];
+
+export const DISCHARGE_STATUS_LABEL: Record<DischargeStatus, string> = {
+    PULANG_SEMBUH: 'Pulang / Sembuh',
+    MENINGGAL: 'Meninggal',
+    DIRUJUK: 'Dirujuk',
+    PULANG_PAKSA: 'Pulang Paksa (APS)',
+    MASIH_DIRAWAT: 'Masih Dirawat',
+};
+
+const optionalDischargeStatus = z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : v),
+    z.enum(DISCHARGE_STATUSES).optional(),
+);
+
+const createReportObjectSchema = z.object({
     patientName: z.string().trim().min(3, 'Nama minimal 3 karakter'),
     patientNik: z
         .string()
-        .trim()
-        .transform((v) => v.replace(/[\s-]/g, ''))
-        .refine((v) => /^\d{16}$/.test(v), 'NIK harus 16 digit angka'),
+        .optional()
+        .transform((v) => {
+            const cleaned = (v ?? '').trim().replace(/[\s_-]/g, '');
+            return cleaned === '' ? undefined : cleaned;
+        })
+        .refine(
+            (v) => v === undefined || /^\d{16}$/.test(v),
+            'NIK harus 16 digit angka (atau kosongkan bila belum ada)',
+        ),
+    patientBirthDate: requiredDate('Tanggal lahir').refine(
+        (d) => toDateIsoJakarta(d) <= todayJakartaIso(),
+        'Tanggal lahir tidak boleh di masa depan',
+    ),
     patientAddress: z.string().trim().min(5, 'Alamat minimal 5 karakter'),
-    patientAge: requiredInt(0, 130, 'Umur'),
+    patientAge: optionalInt(0, 130, 'Umur'),
     patientGender: z.enum(['L', 'P'], {
         error: 'Jenis kelamin wajib dipilih',
     }),
     caseType: z.enum(['DENGUE', 'SUSPECTED_DENGUE', 'DHF', 'DSS'], {
-        error: 'Jenis kasus wajib dipilih',
+        error: 'Klasifikasi kasus wajib dipilih',
     }),
     kelurahan: z.string().trim().min(2, 'Kelurahan wajib diisi'),
     kecamatan: z.string().trim().min(2, 'Kecamatan wajib diisi'),
     kota: z.string().trim().min(2, 'Kota wajib diisi'),
     provinsi: z.string().trim().min(2, 'Provinsi wajib diisi'),
-    rt: z.string().trim().max(10).optional(),
-    rw: z.string().trim().max(10).optional(),
-    admissionDate: requiredDate('Tanggal masuk').refine(
-        (d) => d.getTime() <= Date.now(),
-        'Tanggal masuk tidak boleh di masa depan',
+    rt: z
+        .string()
+        .trim()
+        .max(10)
+        .optional()
+        .transform((v) => normalizeRtRw(v)),
+    rw: z
+        .string()
+        .trim()
+        .max(10)
+        .optional()
+        .transform((v) => normalizeRtRw(v)),
+    symptomOnsetDate: optionalDate.refine(
+        (d) => !d || toDateIsoJakarta(d) <= todayJakartaIso(),
+        'Tanggal mulai sakit tidak boleh di masa depan',
     ),
-    symptomOnsetDate: optionalDate,
-    diagnosisDate: optionalDate,
+    admissionDate: requiredDate('Tanggal masuk RS').refine(
+        (d) => toDateIsoJakarta(d) <= todayJakartaIso(),
+        'Tanggal masuk RS tidak boleh di masa depan',
+    ),
+    diagnosisDate: optionalDate.refine(
+        (d) => !d || toDateIsoJakarta(d) <= todayJakartaIso(),
+        'Tanggal tegak diagnosa tidak boleh di masa depan',
+    ),
+    dischargeDate: optionalDate.refine(
+        (d) => !d || toDateIsoJakarta(d) <= todayJakartaIso(),
+        'Tanggal keluar RS tidak boleh di masa depan',
+    ),
+    dischargeStatus: optionalDischargeStatus,
     phoneNumber: z
         .string()
         .trim()
@@ -122,6 +232,17 @@ export const createReportSchema = z.object({
         z.number().min(-180).max(180).optional(),
     ),
     sourceType: z.enum(['RS', 'PUSKESMAS_POLI']).optional(),
+    sourceInstitutionId: z.preprocess(
+        (v) =>
+            v === '' || v === null || v === undefined || v === 'MANUAL'
+                ? undefined
+                : v,
+        z.uuid({ error: 'Rumah sakit sumber tidak valid' }).optional(),
+    ),
+    sourceFacilityName: z
+        .union([z.string().trim().max(160), z.literal('')])
+        .optional()
+        .transform((v) => (v ? v : undefined)),
     diagnosis: z.string().trim().max(500).optional(),
     isDraft: z.preprocess(
         (v) => v === true || v === 'true' || v === '1',
@@ -129,7 +250,80 @@ export const createReportSchema = z.object({
     ),
 });
 
+export const createReportSchema = createReportObjectSchema.superRefine(
+    (val, ctx) => {
+        const admIso = toDateIsoJakarta(val.admissionDate);
+        const birthIso = toDateIsoJakarta(val.patientBirthDate);
+        if (birthIso && admIso && birthIso > admIso) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['patientBirthDate'],
+                message: 'Tanggal lahir tidak boleh setelah tanggal masuk RS',
+            });
+        }
+        if (val.dischargeDate) {
+            const disIso = toDateIsoJakarta(val.dischargeDate);
+            if (disIso && admIso && disIso < admIso) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['dischargeDate'],
+                    message:
+                        'Tanggal keluar RS tidak boleh sebelum tanggal masuk RS',
+                });
+            }
+        }
+    },
+);
+
+export const updateReportSchema = createReportObjectSchema
+    .partial()
+    .superRefine((val, ctx) => {
+        if (val.patientBirthDate && val.admissionDate) {
+            const birthIso = toDateIsoJakarta(val.patientBirthDate);
+            const admIso = toDateIsoJakarta(val.admissionDate);
+            if (birthIso && admIso && birthIso > admIso) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['patientBirthDate'],
+                    message:
+                        'Tanggal lahir tidak boleh setelah tanggal masuk RS',
+                });
+            }
+        }
+        if (val.dischargeDate && val.admissionDate) {
+            const disIso = toDateIsoJakarta(val.dischargeDate);
+            const admIso = toDateIsoJakarta(val.admissionDate);
+            if (disIso && admIso && disIso < admIso) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['dischargeDate'],
+                    message:
+                        'Tanggal keluar RS tidak boleh sebelum tanggal masuk RS',
+                });
+            }
+        }
+    });
+
 export type CreateReportInput = z.infer<typeof createReportSchema>;
+export type UpdateReportInput = z.infer<typeof updateReportSchema>;
+
+export const puskesmasKelurahanRtRwSchema = z.object({
+    items: z
+        .array(
+            z.object({
+                kelurahanId: z.uuid('Kelurahan tidak valid'),
+                rtCountsByRw: z
+                    .array(requiredInt(1, 200, 'Jumlah RT'))
+                    .min(1, 'Minimal 1 RW wajib diisi')
+                    .max(100, 'Maksimal 100 RW per kelurahan'),
+            }),
+        )
+        .min(1, 'Minimal 1 kelurahan wilayah kerja'),
+});
+
+export type PuskesmasKelurahanRtRwInput = z.infer<
+    typeof puskesmasKelurahanRtRwSchema
+>;
 
 export const householdSchema = z
     .object({

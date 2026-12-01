@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-    Activity,
+    Building2,
     CheckCircle2,
     ChevronDown,
     Loader2,
+    Lock,
     MapPin,
     Save,
     Send,
@@ -15,43 +16,146 @@ import {
     User,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+    calculateAgeFromBirthDate,
+    DISCHARGE_STATUS_LABEL,
+    DISCHARGE_STATUSES,
+    normalizeRtRw,
+    toDateIsoJakarta,
+} from '@/lib/domain/form-contracts';
 import { Panel } from '@/components/shell/page';
+import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { updateDraftReportAction, submitDraftReportAction } from '../actions';
+import { updateDraftReportAction } from '../actions';
 import type { ReportDetail } from '@/lib/domain/report-detail';
-import type { KelurahanOption } from '@/app/(dashboard)/laporan/baru/report-form';
+import type {
+    HospitalOption,
+    KelurahanOption,
+} from '@/app/(dashboard)/laporan/baru/report-form';
 import { cn } from '@/lib/utils';
+
+const BIRTH_START_MONTH = new Date(1900, 0);
+
+function toSafeIsoDate(d: Date | string | null | undefined): string {
+    if (!d) return '';
+    return toDateIsoJakarta(d);
+}
 
 export function EditReportForm({
     report,
     kelurahanOptions,
+    hospitalOptions = [],
+    actorRole,
 }: {
     report: ReportDetail;
     kelurahanOptions: KelurahanOption[];
+    hospitalOptions?: HospitalOption[];
+    actorRole?: string;
 }) {
     const router = useRouter();
     const [isSaving, startSave] = useTransition();
     const [formError, setFormError] = useState<string | null>(null);
     const [isDraftState, setIsDraftState] = useState(report.status === 'DRAFT');
 
+    const isHospitalActor = actorRole === 'RUMAH_SAKIT';
+    const [sourceType, setSourceType] = useState<'RS' | 'PUSKESMAS_POLI'>(
+        report.sourceType === 'PUSKESMAS_POLI' ? 'PUSKESMAS_POLI' : 'RS',
+    );
+    const [hospitalSelect, setHospitalSelect] = useState<string>(() => {
+        if (report.sourceInstitutionId) return report.sourceInstitutionId;
+        if (report.sourceFacilityName) return 'MANUAL';
+        return hospitalOptions.length === 0 ? 'MANUAL' : '';
+    });
+    const [manualFacilityName, setManualFacilityName] = useState(
+        report.sourceFacilityName ?? '',
+    );
+
+    const [birthDate, setBirthDate] = useState<string>(() =>
+        toSafeIsoDate(report.patient.birthDate),
+    );
+    const [symptomOnsetDate, setSymptomOnsetDate] = useState<string>(() =>
+        toSafeIsoDate(report.symptomOnsetDate),
+    );
+    const [admissionDate, setAdmissionDate] = useState<string>(() =>
+        toSafeIsoDate(report.admissionDate),
+    );
+    const [diagnosisDate, setDiagnosisDate] = useState<string>(() =>
+        toSafeIsoDate(report.diagnosisDate),
+    );
+    const [dischargeDate, setDischargeDate] = useState<string>(() =>
+        toSafeIsoDate(report.dischargeDate),
+    );
+    const [dischargeStatus, setDischargeStatus] = useState<string>(() => {
+        const raw = (report.dischargeStatus ?? '').trim();
+        if ((DISCHARGE_STATUSES as readonly string[]).includes(raw)) return raw;
+        const lower = raw.toLowerCase();
+        if (lower.includes('meninggal') || lower.includes('wafat') || lower.includes('dead')) {
+            return 'MENINGGAL';
+        }
+        if (lower.includes('rujuk')) return 'DIRUJUK';
+        if (lower.includes('paksa') || lower.includes('aps')) return 'PULANG_PAKSA';
+        if (lower.includes('dirawat')) return 'MASIH_DIRAWAT';
+        if (lower.includes('sembuh') || lower.includes('pulang')) return 'PULANG_SEMBUH';
+        return '';
+    });
+
     const [kelurahan, setKelurahan] = useState(report.kelurahan ?? '');
     const [kecamatan, setKecamatan] = useState(report.kecamatan ?? '');
     const [kota, setKota] = useState(report.kota ?? 'Kota Cirebon');
     const [provinsi, setProvinsi] = useState(report.provinsi ?? 'Jawa Barat');
+    const [rw, setRw] = useState(
+        normalizeRtRw(report.rw) ?? report.rw ?? '',
+    );
+    const [rt, setRt] = useState(
+        normalizeRtRw(report.rt) ?? report.rt ?? '',
+    );
+    const [manualRtRw, setManualRtRw] = useState(false);
 
-    const handleKelurahanChange = (val: string) => {
-        setKelurahan(val);
-        const match = kelurahanOptions.find(
-            (k) => k.name.toLowerCase() === val.toLowerCase(),
+    const birthEndMonth = useMemo(() => new Date(), []);
+
+    const computedAge = useMemo(() => {
+        if (!birthDate) return report.patient.age;
+        return calculateAgeFromBirthDate(birthDate).years;
+    }, [birthDate, report.patient.age]);
+
+    const matchedKelurahan = useMemo(() => {
+        const norm = kelurahan.trim().toLowerCase();
+        if (!norm) return null;
+        return (
+            kelurahanOptions.find(
+                (k) => k.name.trim().toLowerCase() === norm,
+            ) ?? null
         );
-        if (match) {
-            setKecamatan(match.kecamatan);
-            setKota(match.kota);
-            setProvinsi(match.provinsi);
-        }
+    }, [kelurahan, kelurahanOptions]);
+
+    const activeRtCounts = useMemo(() => {
+        const arr = matchedKelurahan?.rtCountsByRw;
+        return Array.isArray(arr) && arr.length > 0 ? arr : null;
+    }, [matchedKelurahan]);
+
+    const useStructuredRtRw = Boolean(activeRtCounts) && !manualRtRw;
+    const maxRtForSelectedRw = useMemo(() => {
+        if (!activeRtCounts || !/^\d+$/.test(rw.trim())) return 0;
+        const idx = parseInt(rw.trim(), 10) - 1;
+        return idx >= 0 && idx < activeRtCounts.length
+            ? (activeRtCounts[idx] ?? 0)
+            : 0;
+    }, [activeRtCounts, rw]);
+
+    const handleApplyPreset = (idxStr: string) => {
+        if (!idxStr) return;
+        const opt = kelurahanOptions[Number(idxStr)];
+        if (!opt) return;
+        setKelurahan(opt.name);
+        setKecamatan(opt.kecamatan);
+        setKota(opt.kota);
+        setProvinsi(opt.provinsi);
+        setRw('');
+        setRt('');
+        setManualRtRw(false);
     };
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -59,6 +163,40 @@ export function EditReportForm({
         const formEl = e.currentTarget;
         const formData = new FormData(formEl);
         formData.set('isDraft', isDraftState ? 'true' : 'false');
+        formData.set('patientBirthDate', birthDate);
+        formData.set('patientAge', String(computedAge));
+        formData.set('symptomOnsetDate', symptomOnsetDate);
+        formData.set('admissionDate', admissionDate);
+        formData.set('diagnosisDate', diagnosisDate);
+        formData.set(
+            'dischargeDate',
+            dischargeStatus === 'MASIH_DIRAWAT' ? '' : dischargeDate,
+        );
+        formData.set('dischargeStatus', dischargeStatus);
+        formData.set('rw', rw);
+        formData.set('rt', rt);
+
+        if (!isHospitalActor) {
+            formData.set('sourceType', sourceType);
+            if (sourceType === 'RS') {
+                if (hospitalSelect && hospitalSelect !== 'MANUAL') {
+                    formData.set('sourceInstitutionId', hospitalSelect);
+                    const found = hospitalOptions.find(
+                        (h) => h.id === hospitalSelect,
+                    );
+                    formData.set('sourceFacilityName', found?.name ?? '');
+                } else {
+                    formData.set('sourceInstitutionId', '');
+                    formData.set(
+                        'sourceFacilityName',
+                        manualFacilityName.trim(),
+                    );
+                }
+            } else {
+                formData.set('sourceInstitutionId', '');
+                formData.set('sourceFacilityName', '');
+            }
+        }
 
         setFormError(null);
         startSave(async () => {
@@ -77,14 +215,11 @@ export function EditReportForm({
         });
     };
 
-    const toInputDate = (d: Date | null | undefined) => {
-        if (!d) return '';
-        try {
-            return new Date(d).toISOString().split('T')[0] ?? '';
-        } catch {
-            return '';
-        }
-    };
+    const initialNik =
+        report.patient.nik === '—' ||
+        report.patient.nik === '[TIDAK DAPAT DIDEKRIPSI]'
+            ? ''
+            : report.patient.nik;
 
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -93,6 +228,124 @@ export function EditReportForm({
                     {formError}
                 </div>
             )}
+
+            {/* Sumber Pelaporan Kasus */}
+            <Panel
+                padded
+                title={
+                    <span className="flex items-center gap-2">
+                        <Building2 className="size-4 text-[var(--accent)]" />
+                        <span>Sumber Pelaporan Kasus</span>
+                    </span>
+                }
+            >
+                {isHospitalActor ? (
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/8 p-3.5">
+                        <div className="flex items-center gap-3">
+                            <Building2 className="size-5 text-sky-600 dark:text-sky-400" />
+                            <div>
+                                <p className="text-[13.5px] font-semibold text-foreground">
+                                    {report.sourceFacilityName ??
+                                        report.institutionName ??
+                                        'Rumah Sakit'}
+                                </p>
+                                <p className="text-[11.5px] text-muted-foreground">
+                                    KDRS Rumah Sakit (terkunci sesuai akun RS)
+                                </p>
+                            </div>
+                        </div>
+                        <Lock className="size-4 text-muted-foreground" />
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="sourceTypeSelect">
+                                Jenis Sumber Pelaporan
+                            </Label>
+                            <div className="relative">
+                                <select
+                                    id="sourceTypeSelect"
+                                    value={sourceType}
+                                    onChange={(e) =>
+                                        setSourceType(
+                                            e.target.value as
+                                                | 'RS'
+                                                | 'PUSKESMAS_POLI',
+                                        )
+                                    }
+                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                >
+                                    <option value="PUSKESMAS_POLI">
+                                        Puskesmas (Poli / IGD)
+                                    </option>
+                                    <option value="RS">
+                                        Sumber Rumah Sakit (RS)
+                                    </option>
+                                </select>
+                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            </div>
+                        </div>
+
+                        {sourceType === 'RS' && (
+                            <div className="space-y-2">
+                                {hospitalOptions.length > 0 && (
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="hospitalSelect">
+                                            Pilih Rumah Sakit Sumber
+                                        </Label>
+                                        <div className="relative">
+                                            <select
+                                                id="hospitalSelect"
+                                                value={hospitalSelect}
+                                                onChange={(e) =>
+                                                    setHospitalSelect(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                            >
+                                                <option value="">
+                                                    — Pilih Rumah Sakit —
+                                                </option>
+                                                {hospitalOptions.map((h) => (
+                                                    <option
+                                                        key={h.id}
+                                                        value={h.id}
+                                                    >
+                                                        {h.name}
+                                                    </option>
+                                                ))}
+                                                <option value="MANUAL">
+                                                    Lainnya / Ketik manual
+                                                </option>
+                                            </select>
+                                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                        </div>
+                                    </div>
+                                )}
+                                {(hospitalSelect === 'MANUAL' ||
+                                    hospitalOptions.length === 0) && (
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="manualFacilityName">
+                                            Nama Rumah Sakit (Ketik Manual)
+                                        </Label>
+                                        <Input
+                                            id="manualFacilityName"
+                                            value={manualFacilityName}
+                                            onChange={(e) =>
+                                                setManualFacilityName(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="Contoh: RS Mitra Plumbon"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Panel>
 
             {/* Bagian 1: Identitas Pasien */}
             <Panel
@@ -119,41 +372,14 @@ export function EditReportForm({
 
                     <div className="space-y-1.5">
                         <Label htmlFor="patientNik">
-                            NIK Pasien (16 digit) *
+                            NIK Pasien (Opsional, 16 digit)
                         </Label>
                         <Input
                             id="patientNik"
                             name="patientNik"
-                            defaultValue={report.patient.nik}
-                            maxLength={16}
-                            required
-                        />
-                    </div>
-
-                    <div className="space-y-1.5 sm:col-span-3">
-                        <Label htmlFor="patientAddress">
-                            Alamat Lengkap Domisili *
-                        </Label>
-                        <Input
-                            id="patientAddress"
-                            name="patientAddress"
-                            defaultValue={report.patient.address}
-                            required
-                        />
-                    </div>
-
-                    <div className="space-y-1.5">
-                        <Label htmlFor="patientAge">
-                            Usia Pasien (Tahun) *
-                        </Label>
-                        <Input
-                            id="patientAge"
-                            name="patientAge"
-                            type="number"
-                            min={0}
-                            max={130}
-                            defaultValue={report.patient.age}
-                            required
+                            defaultValue={initialNik}
+                            maxLength={20}
+                            placeholder="Kosongkan bila belum ada"
                         />
                     </div>
 
@@ -164,13 +390,53 @@ export function EditReportForm({
                                 id="patientGender"
                                 name="patientGender"
                                 defaultValue={report.patient.gender}
-                                className="h-9 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="L">Laki-laki (L)</option>
                                 <option value="P">Perempuan (P)</option>
                             </select>
                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="patientBirthDate">
+                            Tanggal Lahir
+                        </Label>
+                        <DateField
+                            id="patientBirthDate"
+                            value={birthDate}
+                            onChange={setBirthDate}
+                            captionLayout="dropdown"
+                            startMonth={BIRTH_START_MONTH}
+                            endMonth={birthEndMonth}
+                            placeholder="Pilih tanggal lahir"
+                        />
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="patientAge">
+                            Umur (Otomatis Tahun)
+                        </Label>
+                        <Input
+                            id="patientAge"
+                            readOnly
+                            tabIndex={-1}
+                            value={String(computedAge)}
+                            className="cursor-not-allowed bg-[var(--raised)]/65 font-mono tabular-nums"
+                        />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="patientAddress">
+                            Alamat Lengkap Domisili *
+                        </Label>
+                        <Input
+                            id="patientAddress"
+                            name="patientAddress"
+                            defaultValue={report.patient.address}
+                            required
+                        />
                     </div>
 
                     <div className="space-y-1.5">
@@ -197,105 +463,222 @@ export function EditReportForm({
                 title={
                     <span className="flex items-center gap-2">
                         <MapPin className="size-4 text-[var(--accent)]" />
-                        <span>Wilayah & Domisili Penugasan PE</span>
+                        <span>Domisili & Wilayah Penugasan PE</span>
                     </span>
                 }
             >
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="kelurahan">Kelurahan *</Label>
-                        <div className="relative">
-                            <select
+                <div className="space-y-4">
+                    {kelurahanOptions.length > 0 && (
+                        <div className="space-y-1.5">
+                            <Label htmlFor="kelurahanPreset">
+                                Isi Cepat dari Daftar Kelurahan Terdaftar
+                            </Label>
+                            <div className="relative">
+                                <select
+                                    id="kelurahanPreset"
+                                    defaultValue=""
+                                    onChange={(e) =>
+                                        handleApplyPreset(e.target.value)
+                                    }
+                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                >
+                                    <option value="">
+                                        — Pilih kelurahan terdaftar bila ingin
+                                        mengisi cepat —
+                                    </option>
+                                    {kelurahanOptions.map((k, idx) => (
+                                        <option
+                                            key={`${k.name}-${k.kecamatan}`}
+                                            value={idx}
+                                        >
+                                            {k.name} · Kec. {k.kecamatan} (
+                                            {k.kota})
+                                        </option>
+                                    ))}
+                                </select>
+                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="kelurahan">Kelurahan *</Label>
+                            <Input
                                 id="kelurahan"
                                 name="kelurahan"
                                 value={kelurahan}
-                                onChange={(e) =>
-                                    handleKelurahanChange(e.target.value)
-                                }
-                                className="h-9 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
-                            >
-                                <option value="">Pilih Kelurahan...</option>
-                                {kelurahanOptions.map((k) => (
-                                    <option key={k.name} value={k.name}>
-                                        {k.name} ({k.kecamatan})
-                                    </option>
-                                ))}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                onChange={(e) => setKelurahan(e.target.value)}
+                                required
+                            />
                         </div>
-                    </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="kecamatan">Kecamatan *</Label>
-                        <Input
-                            id="kecamatan"
-                            name="kecamatan"
-                            value={kecamatan}
-                            onChange={(e) => setKecamatan(e.target.value)}
-                            required
-                        />
-                    </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="kecamatan">Kecamatan *</Label>
+                            <Input
+                                id="kecamatan"
+                                name="kecamatan"
+                                value={kecamatan}
+                                onChange={(e) => setKecamatan(e.target.value)}
+                                required
+                            />
+                        </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="kota">Kota / Kabupaten *</Label>
-                        <Input
-                            id="kota"
-                            name="kota"
-                            value={kota}
-                            onChange={(e) => setKota(e.target.value)}
-                            required
-                        />
-                    </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="kota">Kota / Kabupaten *</Label>
+                            <Input
+                                id="kota"
+                                name="kota"
+                                value={kota}
+                                onChange={(e) => setKota(e.target.value)}
+                                required
+                            />
+                        </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="provinsi">Provinsi *</Label>
-                        <Input
-                            id="provinsi"
-                            name="provinsi"
-                            value={provinsi}
-                            onChange={(e) => setProvinsi(e.target.value)}
-                            required
-                        />
-                    </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="provinsi">Provinsi *</Label>
+                            <Input
+                                id="provinsi"
+                                name="provinsi"
+                                value={provinsi}
+                                onChange={(e) => setProvinsi(e.target.value)}
+                                required
+                            />
+                        </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="rt">RT</Label>
-                        <Input
-                            id="rt"
-                            name="rt"
-                            defaultValue={report.rt ?? ''}
-                            placeholder="Contoh: 003"
-                        />
-                    </div>
+                        {useStructuredRtRw && activeRtCounts ? (
+                            <>
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="rwSelect">RW</Label>
+                                        {actorRole !== 'PUSKESMAS' && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setManualRtRw(true)
+                                                }
+                                                className="text-[11px] text-[var(--accent)] hover:underline"
+                                            >
+                                                Manual
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="relative">
+                                        <select
+                                            id="rwSelect"
+                                            value={rw}
+                                            onChange={(e) => {
+                                                setRw(e.target.value);
+                                                setRt('');
+                                            }}
+                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] tabular-nums text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                        >
+                                            <option value="">
+                                                — Pilih RW —
+                                            </option>
+                                            {activeRtCounts.map((rtMax, i) => {
+                                                const code = String(
+                                                    i + 1,
+                                                ).padStart(3, '0');
+                                                return (
+                                                    <option
+                                                        key={code}
+                                                        value={code}
+                                                    >
+                                                        RW {code} ({rtMax} RT)
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                    </div>
+                                </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="rw">RW</Label>
-                        <Input
-                            id="rw"
-                            name="rw"
-                            defaultValue={report.rw ?? ''}
-                            placeholder="Contoh: 005"
-                        />
-                    </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="rtSelect">RT</Label>
+                                    <div className="relative">
+                                        <select
+                                            id="rtSelect"
+                                            value={rt}
+                                            disabled={maxRtForSelectedRw <= 0}
+                                            onChange={(e) =>
+                                                setRt(e.target.value)
+                                            }
+                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] tabular-nums text-foreground outline-none focus-visible:border-[var(--accent)] disabled:bg-[var(--raised)]/60"
+                                        >
+                                            <option value="">
+                                                {maxRtForSelectedRw > 0
+                                                    ? '— Pilih RT —'
+                                                    : '— Pilih RW dahulu —'}
+                                            </option>
+                                            {Array.from(
+                                                { length: maxRtForSelectedRw },
+                                                (_, i) => {
+                                                    const code = String(
+                                                        i + 1,
+                                                    ).padStart(3, '0');
+                                                    return (
+                                                        <option
+                                                            key={code}
+                                                            value={code}
+                                                        >
+                                                            RT {code}
+                                                        </option>
+                                                    );
+                                                },
+                                            )}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="rw">RW</Label>
+                                    <Input
+                                        id="rw"
+                                        value={rw}
+                                        onChange={(e) => setRw(e.target.value)}
+                                        placeholder="Contoh: 005"
+                                    />
+                                </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="latitude">Latitude (Opsional)</Label>
-                        <Input
-                            id="latitude"
-                            name="latitude"
-                            defaultValue={report.latitude ?? ''}
-                            placeholder="-6.72145"
-                        />
-                    </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="rt">RT</Label>
+                                    <Input
+                                        id="rt"
+                                        value={rt}
+                                        onChange={(e) => setRt(e.target.value)}
+                                        placeholder="Contoh: 003"
+                                    />
+                                </div>
+                            </>
+                        )}
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor="longitude">Longitude (Opsional)</Label>
-                        <Input
-                            id="longitude"
-                            name="longitude"
-                            defaultValue={report.longitude ?? ''}
-                            placeholder="108.556"
-                        />
+                        <div className="space-y-1.5">
+                            <Label htmlFor="latitude">
+                                Latitude (Opsional)
+                            </Label>
+                            <Input
+                                id="latitude"
+                                name="latitude"
+                                defaultValue={report.latitude ?? ''}
+                                placeholder="-6.72145"
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="longitude">
+                                Longitude (Opsional)
+                            </Label>
+                            <Input
+                                id="longitude"
+                                name="longitude"
+                                defaultValue={report.longitude ?? ''}
+                                placeholder="108.556"
+                            />
+                        </div>
                     </div>
                 </div>
             </Panel>
@@ -306,31 +689,33 @@ export function EditReportForm({
                 title={
                     <span className="flex items-center gap-2">
                         <Stethoscope className="size-4 text-[var(--accent)]" />
-                        <span>Klinis & Parameter Laboratorium</span>
+                        <span>Diagnosis Klinis & Hasil Lab</span>
                     </span>
                 }
             >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="caseType">Diagnosis Kasus *</Label>
-                        <div className="relative">
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                        <Label htmlFor="caseType">
+                            Klasifikasi Kasus Dengue *
+                        </Label>
+                        <div className="relative max-w-md">
                             <select
                                 id="caseType"
                                 name="caseType"
                                 defaultValue={report.caseType}
-                                className="h-9 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="DENGUE">
-                                    Dengue Fever (DF / Demam Dengue)
-                                </option>
-                                <option value="DHF">
-                                    DHF (Demam Berdarah Dengue / DBD)
-                                </option>
-                                <option value="DSS">
-                                    DSS (Dengue Shock Syndrome)
+                                    DBD (Dengue) — Terkonfirmasi
                                 </option>
                                 <option value="SUSPECTED_DENGUE">
-                                    Suspek Dengue
+                                    Suspek DBD — Observasi
+                                </option>
+                                <option value="DHF">
+                                    DHF (Grade I-II) — Serius
+                                </option>
+                                <option value="DSS">
+                                    DSS (Dengue Shock) — Kritis
                                 </option>
                             </select>
                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -338,38 +723,94 @@ export function EditReportForm({
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor="admissionDate">
-                            Tanggal Masuk Rawat *
-                        </Label>
-                        <Input
-                            id="admissionDate"
-                            name="admissionDate"
-                            type="date"
-                            defaultValue={toInputDate(report.admissionDate)}
-                            required
-                        />
-                    </div>
-
-                    <div className="space-y-1.5">
                         <Label htmlFor="symptomOnsetDate">
-                            Tanggal Onset Gejala
+                            Tanggal Mulai Sakit
                         </Label>
-                        <Input
+                        <DateField
                             id="symptomOnsetDate"
-                            name="symptomOnsetDate"
-                            type="date"
-                            defaultValue={toInputDate(report.symptomOnsetDate)}
+                            value={symptomOnsetDate}
+                            onChange={setSymptomOnsetDate}
+                            placeholder="Pilih tanggal mulai"
                         />
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor="diagnosisDate">Tanggal Diagnosis</Label>
-                        <Input
-                            id="diagnosisDate"
-                            name="diagnosisDate"
-                            type="date"
-                            defaultValue={toInputDate(report.diagnosisDate)}
+                        <Label htmlFor="admissionDate">
+                            Tanggal Masuk RS *
+                        </Label>
+                        <DateField
+                            id="admissionDate"
+                            value={admissionDate}
+                            onChange={setAdmissionDate}
+                            placeholder="Pilih tanggal masuk"
                         />
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="diagnosisDate">
+                            Tanggal Tegak Diagnosa
+                        </Label>
+                        <DateField
+                            id="diagnosisDate"
+                            value={diagnosisDate}
+                            onChange={setDiagnosisDate}
+                            placeholder="Pilih tanggal diagnosa"
+                        />
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <Label htmlFor="dischargeDate">
+                            Tanggal Keluar RS
+                        </Label>
+                        <DateField
+                            id="dischargeDate"
+                            value={
+                                dischargeStatus === 'MASIH_DIRAWAT'
+                                    ? ''
+                                    : dischargeDate
+                            }
+                            onChange={setDischargeDate}
+                            disabled={dischargeStatus === 'MASIH_DIRAWAT'}
+                            placeholder="Kosongkan bila dirawat"
+                        />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
+                        <Label htmlFor="dischargeStatus">
+                            Status Keluar RS (Kepulangan)
+                        </Label>
+                        <div className="relative">
+                            <select
+                                id="dischargeStatus"
+                                value={dischargeStatus}
+                                onChange={(e) => {
+                                    const next = e.target.value;
+                                    setDischargeStatus(next);
+                                    if (next === 'MASIH_DIRAWAT') {
+                                        setDischargeDate('');
+                                    }
+                                }}
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                            >
+                                <option value="">
+                                    — Belum ditentukan / Tidak diketahui —
+                                </option>
+                                {DISCHARGE_STATUSES.map((st) => (
+                                    <option key={st} value={st}>
+                                        {DISCHARGE_STATUS_LABEL[st]}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        </div>
+                        {dischargeStatus &&
+                            dischargeStatus !== 'MASIH_DIRAWAT' &&
+                            !dischargeDate && (
+                                <p className="text-[11.5px] text-[var(--warning)]">
+                                    Disarankan mengisi Tanggal Keluar RS agar
+                                    terekap pada Laporan Harian Kepulangan.
+                                </p>
+                            )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -410,7 +851,7 @@ export function EditReportForm({
                                 defaultValue={
                                     report.dengueBlot ?? 'TIDAK_DIPERIKSA'
                                 }
-                                className="h-9 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="TIDAK_DIPERIKSA">
                                     Tidak Diperiksa
@@ -429,7 +870,7 @@ export function EditReportForm({
                                 id="igmResult"
                                 name="igmResult"
                                 defaultValue={report.igm ?? 'TIDAK_DIPERIKSA'}
-                                className="h-9 w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="TIDAK_DIPERIKSA">
                                     Tidak Diperiksa
@@ -441,7 +882,26 @@ export function EditReportForm({
                         </div>
                     </div>
 
-                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="iggResult">Serologi IgG</Label>
+                        <div className="relative">
+                            <select
+                                id="iggResult"
+                                name="iggResult"
+                                defaultValue={report.igg ?? 'TIDAK_DIPERIKSA'}
+                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                            >
+                                <option value="TIDAK_DIPERIKSA">
+                                    Tidak Diperiksa
+                                </option>
+                                <option value="POSITIF">Positif (+)</option>
+                                <option value="NEGATIF">Negatif (-)</option>
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        </div>
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                         <Label htmlFor="diagnosis">
                             Catatan Diagnosis / Komplikasi
                         </Label>

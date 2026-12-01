@@ -1,0 +1,195 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+    calculateAgeFromBirthDate,
+    createReportSchema,
+    normalizeRtRw,
+    puskesmasKelurahanRtRwSchema,
+    toDateIsoJakarta,
+    todayJakartaIso,
+} from '../domain/form-contracts';
+import { NEED_ACTION_STATUSES } from '../domain/report-labels';
+
+describe('report form contracts & helpers', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const validBase = {
+        patientName: 'Budi Santoso',
+        patientNik: '',
+        patientBirthDate: '1998-05-15',
+        patientAge: '28',
+        patientGender: 'L',
+        patientAddress: 'Jl. Kartini No. 12',
+        kelurahan: 'Kesambi',
+        kecamatan: 'Kesambi',
+        kota: 'Kota Cirebon',
+        provinsi: 'Jawa Barat',
+        rt: '3',
+        rw: '05',
+        caseType: 'DBD' in ({} as Record<string, never>) ? 'DENGUE' : 'DENGUE',
+        symptomOnsetDate: '2026-11-26',
+        admissionDate: '2026-11-28',
+        diagnosisDate: '2026-11-29',
+        dischargeDate: '2026-11-30',
+    };
+
+    it('allows empty NIK and validates 16-digit NIK when filled', () => {
+        const emptyNik = createReportSchema.safeParse({
+            ...validBase,
+            patientNik: '   ',
+        });
+        expect(emptyNik.success).toBe(true);
+        if (emptyNik.success) {
+            expect(emptyNik.data.patientNik).toBeUndefined();
+        }
+
+        const partialNik = createReportSchema.safeParse({
+            ...validBase,
+            patientNik: '32740123',
+        });
+        expect(partialNik.success).toBe(false);
+
+        const fullNik = createReportSchema.safeParse({
+            ...validBase,
+            patientNik: '3274 0123 4567 8901',
+        });
+        expect(fullNik.success).toBe(true);
+        if (fullNik.success) {
+            expect(fullNik.data.patientNik).toBe('3274012345678901');
+        }
+    });
+
+    it('requires patientBirthDate and calculates age accurately', () => {
+        const missingDob = createReportSchema.safeParse({
+            ...validBase,
+            patientBirthDate: '',
+        });
+        expect(missingDob.success).toBe(false);
+
+        // Reference date: 2026-11-30
+        const ref = new Date('2026-11-30T05:00:00Z');
+        expect(calculateAgeFromBirthDate('1998-05-15', ref)).toEqual({
+            years: 28,
+            months: 6,
+        });
+        // Birthday not yet reached in 2026
+        expect(calculateAgeFromBirthDate('1998-12-10', ref)).toEqual({
+            years: 27,
+            months: 11,
+        });
+        // Infant < 1 year old
+        expect(calculateAgeFromBirthDate('2026-08-10', ref)).toEqual({
+            years: 0,
+            months: 3,
+        });
+    });
+
+    it('accepts today admissionDate during 00:00-07:00 WIB night shift', () => {
+        // 2026-11-30 00:30:00 WIB == 2026-11-29 17:30:00 UTC
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-29T17:30:00.000Z'));
+
+        expect(todayJakartaIso()).toBe('2026-11-30');
+        expect(toDateIsoJakarta(new Date('2026-11-30T00:00:00.000Z'))).toBe(
+            '2026-11-30',
+        );
+
+        const nightShiftToday = createReportSchema.safeParse({
+            ...validBase,
+            admissionDate: '2026-11-30',
+            dischargeDate: '2026-11-30',
+        });
+        expect(nightShiftToday.success).toBe(true);
+
+        const futureTomorrow = createReportSchema.safeParse({
+            ...validBase,
+            admissionDate: '2026-12-01',
+            dischargeDate: '',
+        });
+        expect(futureTomorrow.success).toBe(false);
+    });
+
+    it('validates dischargeDate >= admissionDate and patientBirthDate <= admissionDate', () => {
+        const dischargeBeforeAdmission = createReportSchema.safeParse({
+            ...validBase,
+            admissionDate: '2026-11-28',
+            dischargeDate: '2026-11-25',
+        });
+        expect(dischargeBeforeAdmission.success).toBe(false);
+
+        const birthAfterAdmission = createReportSchema.safeParse({
+            ...validBase,
+            patientBirthDate: '2026-11-29',
+            admissionDate: '2026-11-28',
+            dischargeDate: '',
+        });
+        expect(birthAfterAdmission.success).toBe(false);
+    });
+
+    it('supports RS source fields (registered hospital UUID or manual name)', () => {
+        const withHospitalId = createReportSchema.safeParse({
+            ...validBase,
+            sourceType: 'RS',
+            sourceInstitutionId: '550e8400-e29b-41d4-a716-446655440000',
+            sourceFacilityName: '',
+        });
+        expect(withHospitalId.success).toBe(true);
+
+        const withManualHospital = createReportSchema.safeParse({
+            ...validBase,
+            sourceType: 'RS',
+            sourceInstitutionId: '',
+            sourceFacilityName: 'RS Mitra Plumbon',
+        });
+        expect(withManualHospital.success).toBe(true);
+        if (withManualHospital.success) {
+            expect(withManualHospital.data.sourceInstitutionId).toBeUndefined();
+            expect(withManualHospital.data.sourceFacilityName).toBe(
+                'RS Mitra Plumbon',
+            );
+        }
+    });
+
+    it('normalizes RT/RW codes consistently and validates Puskesmas RT/RW config', () => {
+        expect(normalizeRtRw('3')).toBe('003');
+        expect(normalizeRtRw('03')).toBe('003');
+        expect(normalizeRtRw('003')).toBe('003');
+        expect(normalizeRtRw('  ')).toBeUndefined();
+
+        const validCfg = puskesmasKelurahanRtRwSchema.safeParse({
+            items: [
+                {
+                    kelurahanId: '550e8400-e29b-41d4-a716-446655440000',
+                    rtCountsByRw: [5, 8, 6],
+                },
+            ],
+        });
+        expect(validCfg.success).toBe(true);
+
+        const emptyRw = puskesmasKelurahanRtRwSchema.safeParse({
+            items: [
+                {
+                    kelurahanId: '550e8400-e29b-41d4-a716-446655440000',
+                    rtCountsByRw: [],
+                },
+            ],
+        });
+        expect(emptyRw.success).toBe(false);
+
+        const zeroRt = puskesmasKelurahanRtRwSchema.safeParse({
+            items: [
+                {
+                    kelurahanId: '550e8400-e29b-41d4-a716-446655440000',
+                    rtCountsByRw: [5, 0],
+                },
+            ],
+        });
+        expect(zeroRt.success).toBe(false);
+    });
+
+    it('includes SUBMITTED in DINKES action queue and REJECTED in PUSKESMAS action queue', () => {
+        expect(NEED_ACTION_STATUSES.DINKES).toContain('SUBMITTED');
+        expect(NEED_ACTION_STATUSES.PUSKESMAS).toContain('REJECTED');
+    });
+});

@@ -63,16 +63,23 @@ export default async function LaporanDetailPage({
     if (!report) notFound();
 
     const isPuskesmasSource =
-        report.institutionType === 'PUSKESMAS' ||
-        report.sourceType === 'PUSKESMAS_POLI';
-    const isDinkesSource =
-        report.institutionType === 'DINAS_KESEHATAN' ||
-        report.sourceType === 'DINKES';
+        report.sourceType === 'PUSKESMAS_POLI' ||
+        report.sourceType === 'PUSKESMAS';
+    const isDinkesSource = report.sourceType === 'DINKES';
     const sourceLabel = isPuskesmasSource
         ? 'Puskesmas'
         : isDinkesSource
           ? 'Dinas Kesehatan'
           : 'Rumah Sakit';
+    const primarySourceFacility =
+        report.sourceFacilityName ?? report.institutionName ?? '-';
+    const recordedByOtherFacility =
+        report.sourceFacilityName &&
+        report.institutionName &&
+        report.sourceFacilityName.trim().toLowerCase() !==
+            report.institutionName.trim().toLowerCase()
+            ? report.institutionName
+            : null;
 
     const canReview =
         actor.role === 'PUSKESMAS' &&
@@ -601,7 +608,16 @@ export default async function LaporanDetailPage({
                             />
                             <Field
                                 label="NIK"
-                                value={report.patient.nik}
+                                value={report.patient.nik || '—'}
+                                numeric
+                            />
+                            <Field
+                                label="Tanggal Lahir"
+                                value={
+                                    report.patient.birthDate
+                                        ? formatDate(report.patient.birthDate)
+                                        : '—'
+                                }
                                 numeric
                             />
                             <Field
@@ -649,17 +665,24 @@ export default async function LaporanDetailPage({
                                 <dt className="text-[12px] text-muted-foreground">
                                     Fasilitas Pelapor (Sumber)
                                 </dt>
-                                <dd className="mt-1 flex items-center gap-1.5 text-[13.5px] font-medium text-foreground">
-                                    <span
-                                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                                            isPuskesmasSource
-                                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                                : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
-                                        }`}
-                                    >
-                                        {sourceLabel}
-                                    </span>
-                                    <span>{report.institutionName ?? '-'}</span>
+                                <dd className="mt-1 space-y-0.5 text-[13.5px] font-medium text-foreground">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span
+                                            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                                isPuskesmasSource
+                                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                                    : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                                            }`}
+                                        >
+                                            {sourceLabel}
+                                        </span>
+                                        <span>{primarySourceFacility}</span>
+                                    </div>
+                                    {recordedByOtherFacility && (
+                                        <p className="text-[11.5px] font-normal text-muted-foreground">
+                                            Dicatat oleh {recordedByOtherFacility}
+                                        </p>
+                                    )}
                                 </dd>
                             </div>
                             <Field
@@ -672,6 +695,15 @@ export default async function LaporanDetailPage({
                             <Field
                                 label="Kelurahan"
                                 value={report.kelurahan ?? '-'}
+                            />
+                            <Field
+                                label="RW / RT"
+                                value={
+                                    report.rw || report.rt
+                                        ? `RW ${report.rw ?? '-'} / RT ${report.rt ?? '-'}`
+                                        : 'Belum diisi'
+                                }
+                                numeric
                             />
                             <Field
                                 label="Kecamatan"
@@ -761,14 +793,9 @@ export default async function LaporanDetailPage({
                     }
                     subtitle="Pemeriksaan darah, onset gejala, dan diagnosis Kemenkes"
                 >
-                    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
                         <Field
-                            label="Tanggal Masuk Faskes"
-                            value={formatDate(report.admissionDate)}
-                            numeric
-                        />
-                        <Field
-                            label="Mulai Onset Gejala"
+                            label="Tanggal Mulai Sakit"
                             value={
                                 report.symptomOnsetDate
                                     ? formatDate(report.symptomOnsetDate)
@@ -777,10 +804,24 @@ export default async function LaporanDetailPage({
                             numeric
                         />
                         <Field
-                            label="Tanggal Diagnosis"
+                            label="Tanggal Masuk RS"
+                            value={formatDate(report.admissionDate)}
+                            numeric
+                        />
+                        <Field
+                            label="Tanggal Tegak Diagnosa"
                             value={
                                 report.diagnosisDate
                                     ? formatDate(report.diagnosisDate)
+                                    : '-'
+                            }
+                            numeric
+                        />
+                        <Field
+                            label="Tanggal Keluar RS"
+                            value={
+                                report.dischargeDate
+                                    ? formatDate(report.dischargeDate)
                                     : '-'
                             }
                             numeric

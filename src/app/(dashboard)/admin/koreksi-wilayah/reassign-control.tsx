@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, RotateCcw } from 'lucide-react';
+import { Archive, MapPin, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,31 +20,44 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { reassignReportAction } from '@/app/(dashboard)/actions';
+import { Textarea } from '@/components/ui/textarea';
+import {
+    disposeCrossBorderQueueAction,
+    reassignReportAction,
+} from '@/app/(dashboard)/actions';
+import type { ReportStatus } from '@/lib/domain/report-labels';
 
 export type PuskesmasOption = { id: string; name: string };
 
 /**
- * One report stuck without a puskesmas, and the two ways out: name the
- * puskesmas directly (which grants it coverage of that kelurahan, so a later
- * sweep agrees), or retry the automatic match after someone fixed the
- * kelurahan. The dialog is the confirmation step — this re-routes patient data.
+ * Control for a report in the Koreksi Wilayah queue:
+ * - Auto-match by stored kelurahan coverage
+ * - Assign manually to a chosen Puskesmas
+ * - For CROSS_BORDER_PENDING: archive as out-of-region with mandatory notes
  */
 export function ReassignControl({
     reportId,
     reportNumber,
+    status,
     kelurahan,
+    kota,
     options,
 }: {
     reportId: string;
     reportNumber: string;
+    status?: ReportStatus;
     kelurahan: string | null;
+    kota?: string | null;
     options: PuskesmasOption[];
 }) {
     const router = useRouter();
     const [open, setOpen] = useState(false);
+    const [archiveOpen, setArchiveOpen] = useState(false);
     const [target, setTarget] = useState('');
+    const [archiveNotes, setArchiveNotes] = useState('');
     const [pending, startTransition] = useTransition();
+
+    const isCrossBorder = status === 'CROSS_BORDER_PENDING';
 
     function submit(puskesmasId: string) {
         startTransition(async () => {
@@ -55,25 +68,60 @@ export function ReassignControl({
             }
             toast.success(
                 puskesmasId
-                    ? `${reportNumber} ditugaskan ulang.`
-                    : 'Pencocokan otomatis dijalankan.',
+                    ? `${reportNumber} berhasil ditugaskan ke Puskesmas.`
+                    : `Pencocokan otomatis ${reportNumber} berhasil.`,
+                {
+                    action: {
+                        label: 'Lihat laporan',
+                        onClick: () => router.push(`/laporan/${reportId}`),
+                    },
+                },
             );
             setOpen(false);
             router.refresh();
         });
     }
 
+    function submitArchive() {
+        const clean = archiveNotes.trim();
+        if (clean.length < 5) {
+            toast.error('Alasan arsip wajib diisi minimal 5 karakter.');
+            return;
+        }
+        startTransition(async () => {
+            const result = await disposeCrossBorderQueueAction(reportId, clean);
+            if (!result.ok) {
+                toast.error(result.error ?? 'Gagal mengarsipkan laporan.');
+                return;
+            }
+            toast.success(
+                `${reportNumber} diarsipkan sebagai kasus luar wilayah.`,
+                {
+                    action: {
+                        label: 'Lihat laporan',
+                        onClick: () => router.push(`/laporan/${reportId}`),
+                    },
+                },
+            );
+            setArchiveOpen(false);
+            setArchiveNotes('');
+            router.refresh();
+        });
+    }
+
     return (
         <>
-            <div className="flex justify-end gap-1.5">
-                <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => submit('')}
-                >
-                    <RotateCcw aria-hidden /> Cocokkan otomatis
-                </Button>
+            <div className="flex flex-wrap justify-end gap-1.5">
+                {!isCrossBorder && (
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => submit('')}
+                    >
+                        <RotateCcw aria-hidden /> Cocokkan
+                    </Button>
+                )}
                 <Button
                     size="xs"
                     disabled={pending || options.length === 0}
@@ -81,6 +129,16 @@ export function ReassignControl({
                 >
                     <MapPin aria-hidden /> Pilih puskesmas
                 </Button>
+                {isCrossBorder && (
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => setArchiveOpen(true)}
+                    >
+                        <Archive aria-hidden /> Arsipkan
+                    </Button>
+                )}
             </div>
 
             <Dialog open={open} onOpenChange={setOpen}>
@@ -90,8 +148,9 @@ export function ReassignControl({
                             Tugaskan {reportNumber}
                         </DialogTitle>
                         <DialogDescription className="text-[12.5px]">
-                            Puskesmas terpilih akan mendapat cakupan kelurahan
-                            ini, lalu laporan langsung dialihkan ke sana.
+                            {isCrossBorder
+                                ? 'Laporan lintas batas ini akan dialihkan langsung ke Puskesmas terpilih di Kota Cirebon.'
+                                : 'Puskesmas terpilih akan mendapat cakupan kelurahan ini bila belum dimiliki Puskesmas lain, lalu laporan langsung dialihkan ke sana.'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -107,10 +166,11 @@ export function ReassignControl({
                             </div>
                             <div>
                                 <dt className="text-muted-foreground">
-                                    Kelurahan
+                                    Kelurahan / Kota
                                 </dt>
                                 <dd className="mt-0.5 font-medium text-foreground">
                                     {kelurahan ?? '—'}
+                                    {kota ? ` · ${kota}` : ''}
                                 </dd>
                             </div>
                         </dl>
@@ -158,6 +218,64 @@ export function ReassignControl({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {isCrossBorder && (
+                <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+                    <DialogContent className="sm:max-w-[460px]">
+                        <DialogHeader>
+                            <DialogTitle className="text-[16px]">
+                                Arsipkan kasus luar wilayah
+                            </DialogTitle>
+                            <DialogDescription className="text-[12.5px]">
+                                Kasus {reportNumber} ({kota ?? 'luar kota'}) akan
+                                ditandai selesai diteruskan ke Dinas Kesehatan
+                                daerah asal dan dikeluarkan dari antrean aktif.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="space-y-2">
+                            <label
+                                htmlFor={`archive-notes-${reportId}`}
+                                className="block text-[12.5px] font-medium text-foreground"
+                            >
+                                Catatan / alasan arsip{' '}
+                                <span className="text-rose-600">*</span>
+                            </label>
+                            <Textarea
+                                id={`archive-notes-${reportId}`}
+                                value={archiveNotes}
+                                onChange={(e) =>
+                                    setArchiveNotes(e.target.value)
+                                }
+                                placeholder="Contoh: Diteruskan ke Dinkes Kabupaten Cirebon via WA/surat resmi tanggal …"
+                                rows={3}
+                            />
+                            <p className="text-[11.5px] text-muted-foreground">
+                                Minimal 5 karakter. Dicatat ke audit log sistem.
+                            </p>
+                        </div>
+
+                        <DialogFooter>
+                            <Button
+                                variant="outline"
+                                onClick={() => setArchiveOpen(false)}
+                                disabled={pending}
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                variant="destructive"
+                                disabled={
+                                    pending || archiveNotes.trim().length < 5
+                                }
+                                onClick={submitArchive}
+                            >
+                                {pending ? 'Mengarsipkan…' : 'Arsipkan kasus'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
         </>
     );
 }

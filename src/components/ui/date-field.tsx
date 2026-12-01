@@ -23,6 +23,10 @@ export function DateField({
     onChange,
     className,
     placeholder = 'Pilih tanggal',
+    captionLayout = 'label',
+    startMonth,
+    endMonth,
+    disabled = false,
     'aria-invalid': ariaInvalid,
     'aria-describedby': ariaDescribedBy,
 }: {
@@ -31,6 +35,10 @@ export function DateField({
     onChange: (value: string) => void;
     className?: string;
     placeholder?: string;
+    captionLayout?: 'label' | 'dropdown';
+    startMonth?: Date;
+    endMonth?: Date;
+    disabled?: boolean;
     'aria-invalid'?: true;
     'aria-describedby'?: string;
 }) {
@@ -64,12 +72,15 @@ export function DateField({
             <button
                 id={fieldId}
                 type="button"
+                disabled={disabled}
                 aria-haspopup="dialog"
-                aria-expanded={open}
+                aria-expanded={open && !disabled}
                 aria-describedby={ariaDescribedBy}
-                onClick={() => setOpen((v) => !v)}
+                onClick={() => {
+                    if (!disabled) setOpen((v) => !v);
+                }}
                 className={cn(
-                    'flex h-[var(--control-height)] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--surface)] px-3 text-left text-[13.5px] transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
+                    'flex h-[var(--control-height)] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border bg-[var(--surface)] px-3 text-left text-[13.5px] transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 disabled:cursor-not-allowed disabled:bg-[var(--raised)] disabled:opacity-65',
                     ariaInvalid
                         ? 'border-[var(--negative)] ring-2 ring-[var(--negative)]/20'
                         : 'border-[var(--control)]',
@@ -88,7 +99,7 @@ export function DateField({
                 />
             </button>
 
-            {open && (
+            {open && !disabled && (
                 <div
                     role="dialog"
                     aria-label="Pilih tanggal"
@@ -101,8 +112,11 @@ export function DateField({
                     <DayPicker
                         mode="single"
                         locale={id as Partial<DayPickerLocale>}
+                        captionLayout={captionLayout}
+                        startMonth={startMonth}
+                        endMonth={endMonth}
                         selected={selected}
-                        defaultMonth={selected}
+                        defaultMonth={selected ?? endMonth}
                         onSelect={(day) => {
                             onChange(toISODate(day));
                             setOpen(false);
