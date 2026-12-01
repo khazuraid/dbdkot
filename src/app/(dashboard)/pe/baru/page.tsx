@@ -21,7 +21,7 @@ export default async function PeBaruPage({
     searchParams: Promise<{ reportId?: string }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('PUSKESMAS');
+    const actor = await requireRole('ADMIN', 'PUSKESMAS');
     const { rows, total } = await peCandidates(actor, sp.reportId);
     const leftOut = Math.max(0, total - rows.length);
 

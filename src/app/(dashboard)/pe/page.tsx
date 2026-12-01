@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, FileDown } from 'lucide-react';
-import { requireActor } from '@/lib/session';
+import { requireRole } from '@/lib/session';
 import { listReportsPE } from '@/lib/domain/queries';
+import { canManagePeRow } from '@/lib/domain/report-labels';
 import { formatDate } from '@/lib/format';
 import {
     PageBody,
@@ -39,7 +40,7 @@ export default async function PePage({
     searchParams: Promise<{ page?: string }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireActor();
+    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
     const { rows, page, perPage, total } = await listReportsPE(
         actor,
         readPage(sp.page),
@@ -228,6 +229,14 @@ export default async function PePage({
                                             peId={r.id}
                                             reportNumber={r.reportNumber}
                                             showDetail={true}
+                                            canManage={canManagePeRow({
+                                                actorRole: actor.role,
+                                                actorInstitutionId:
+                                                    actor.institutionId,
+                                                peInstitutionId: r.institutionId,
+                                                peStatus: r.status,
+                                                reportStatus: r.reportStatus,
+                                            })}
                                         />
                                     </div>
                                 ),

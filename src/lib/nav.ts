@@ -131,13 +131,25 @@ export const NAV: Record<Role, NavGroup[]> = {
             ],
         },
         {
-            label: 'Pengawasan Sistem',
+            label: 'Pengawasan Surveilans',
             items: [
                 { href: '/laporan', label: 'Semua Laporan' },
+                { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
+                { href: '/laporan/perlu-action', label: 'Perlu Tindakan' },
+                { href: '/laporan/lintas-wilayah', label: 'Lintas Wilayah' },
+                { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
                 { href: '/laporan/rekap', label: 'Rekap Laporan' },
+            ],
+        },
+        {
+            label: 'Penyelidikan & Vektor',
+            items: [
                 { href: '/pe', label: 'Laporan PE' },
                 { href: '/pe/verifikasi', label: 'Verifikasi PE' },
-                { href: '/tindak-lanjut', label: 'Tindak Lanjut' },
+                { href: '/pe/analitik', label: 'Analitik Entomologi' },
+                { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
+                { href: '/logistik', label: 'Logistik Vektor' },
+                { href: '/aset', label: 'Aset & Alat' },
             ],
         },
         {
@@ -152,10 +164,10 @@ export const NAV: Record<Role, NavGroup[]> = {
             ],
         },
         {
-            label: 'Logistik & Sistem',
+            label: 'Akun & Komunikasi',
             items: [
-                { href: '/logistik', label: 'Logistik' },
-                { href: '/aset', label: 'Aset & Alat' },
+                { href: '/notifikasi', label: 'Notifikasi' },
+                { href: '/pesan', label: 'Pesan' },
                 { href: '/pengaturan', label: 'Pengaturan & API Wilayah' },
             ],
         },

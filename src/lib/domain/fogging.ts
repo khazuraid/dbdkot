@@ -9,11 +9,13 @@ import {
     reportsRS,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
+import { decryptPii } from '@/lib/crypto';
 import { enqueueFoggingReminders } from '@/lib/queue';
 import { isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { FoggingCycleInput } from './form-contracts';
 import { enqueueWaSafe, insertNotifications } from './notify';
+import { buildWaReportMessage } from './wa-templates';
 
 export type FoggingQueueItem = {
     reportId: string;
@@ -136,10 +138,14 @@ export async function executeFoggingCycle(
     actor: Actor,
     input: FoggingCycleInput,
 ): Promise<ExecuteFoggingResult> {
-    if (actor.role !== 'PUSKESMAS' && actor.role !== 'DINKES') {
+    if (
+        actor.role !== 'PUSKESMAS' &&
+        actor.role !== 'DINKES' &&
+        actor.role !== 'ADMIN'
+    ) {
         return {
             ok: false,
-            error: 'Hanya Puskesmas atau Dinkes yang dapat mencatat pelaksanaan fogging.',
+            error: 'Hanya Puskesmas, Dinkes, atau Admin yang dapat mencatat pelaksanaan fogging.',
         };
     }
 
@@ -155,8 +161,14 @@ export async function executeFoggingCycle(
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
             status: reportsRS.status,
+            institutionId: reportsRS.institutionId,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             kelurahan: reportsRS.kelurahan,
+            kecamatan: reportsRS.kecamatan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            caseType: reportsRS.caseType,
+            patientNameEncrypted: reportsRS.patientNameEncrypted,
         })
         .from(reportsRS)
         .where(eq(reportsRS.id, input.reportRSId))
@@ -195,7 +207,7 @@ export async function executeFoggingCycle(
     }
 
     const targetInstitutionId =
-        report.assignedPuskesmasId ?? institutionId ?? '';
+        report.assignedPuskesmasId ?? institutionId ?? report.institutionId ?? '';
     if (!targetInstitutionId) {
         return { ok: false, error: 'Puskesmas pelaksana belum ditetapkan.' };
     }
@@ -348,6 +360,14 @@ export async function executeFoggingCycle(
 
     const kelLabel = report.kelurahan ?? '-';
     const cycle2DateLabel = cycle2ScheduledDate.toLocaleDateString('id-ID');
+    let patientName: string | null = null;
+    if (report.patientNameEncrypted) {
+        try {
+            patientName = decryptPii(report.patientNameEncrypted).trim() || null;
+        } catch {
+            patientName = null;
+        }
+    }
 
     if (input.cycleNumber === 1) {
         try {
@@ -358,6 +378,19 @@ export async function executeFoggingCycle(
         } catch (err) {
             console.error('[fogging] gagal enqueue pengingat Siklus 2', err);
         }
+        const cycle1WaMessage = buildWaReportMessage({
+            eventKind: 'FOGGING_SCHEDULED',
+            reportId: input.reportRSId,
+            reportNumber: report.reportNumber,
+            patientName,
+            caseType: report.caseType,
+            kelurahan: report.kelurahan,
+            kecamatan: report.kecamatan,
+            rt: report.rt,
+            rw: report.rw,
+            statusOrSla: `Fogging Siklus 1 selesai · Siklus 2 dijadwalkan ${cycle2DateLabel}`,
+            pathOverride: '/tindak-lanjut',
+        });
         await Promise.all([
             insertNotifications(
                 { kind: 'INSTITUTION', institutionId: targetInstitutionId },
@@ -375,7 +408,7 @@ export async function executeFoggingCycle(
                 institutionId: targetInstitutionId,
                 reportRSId: input.reportRSId,
                 eventKind: 'FOGGING_SCHEDULED',
-                message: `[WALI-EPI] Fogging Siklus 1 kasus ${report.reportNumber} (Kel. ${kelLabel}) selesai. Siklus 2 dijadwalkan pada ${cycle2DateLabel}.`,
+                message: cycle1WaMessage,
             }),
             insertNotifications(
                 { kind: 'ROLE', role: 'DINKES' },
@@ -392,10 +425,22 @@ export async function executeFoggingCycle(
                 recipientRole: 'DINKES',
                 reportRSId: input.reportRSId,
                 eventKind: 'FOGGING_SCHEDULED',
-                message: `[WALI-EPI] Fogging Siklus 1 kasus ${report.reportNumber} (Kel. ${kelLabel}) selesai. Siklus 2 dijadwalkan ${cycle2DateLabel}.`,
+                message: cycle1WaMessage,
             }),
         ]);
     } else {
+        const cycle2WaMessage = buildWaReportMessage({
+            eventKind: 'FOGGING_COMPLETED',
+            reportId: input.reportRSId,
+            reportNumber: report.reportNumber,
+            patientName,
+            caseType: report.caseType,
+            kelurahan: report.kelurahan,
+            kecamatan: report.kecamatan,
+            rt: report.rt,
+            rw: report.rw,
+            statusOrSla: 'Fogging Siklus 2 selesai — penanggulangan fokus tuntas & kasus ditutup',
+        });
         await Promise.all([
             insertNotifications(
                 { kind: 'ROLE', role: 'DINKES' },
@@ -412,7 +457,7 @@ export async function executeFoggingCycle(
                 recipientRole: 'DINKES',
                 reportRSId: input.reportRSId,
                 eventKind: 'FOGGING_COMPLETED',
-                message: `[WALI-EPI] Fogging Siklus 2 kasus ${report.reportNumber} (Kel. ${kelLabel}) selesai dan kasus ditutup.`,
+                message: cycle2WaMessage,
             }),
             ...(actor.role !== 'PUSKESMAS'
                 ? [
@@ -435,7 +480,7 @@ export async function executeFoggingCycle(
                           institutionId: targetInstitutionId,
                           reportRSId: input.reportRSId,
                           eventKind: 'FOGGING_COMPLETED',
-                          message: `[WALI-EPI] Fogging Siklus 2 kasus ${report.reportNumber} (Kel. ${kelLabel}) telah dicatat selesai dan kasus ditutup.`,
+                          message: cycle2WaMessage,
                       }),
                   ]
                 : []),

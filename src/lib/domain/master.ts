@@ -22,6 +22,7 @@ import type {
     KelurahanInput,
     PuskesmasKelurahanRtRwInput,
 } from './form-contracts';
+import { canRoleWriteAssets } from './report-labels';
 
 /**
  * Reads and writes for the screens an administrator keeps by hand: institutions
@@ -1267,12 +1268,12 @@ function assetValues(input: AssetInput) {
     };
 }
 
-/** Stocks a storekeeper owns; an administrator may seed it for any institution. */
-function mayWriteAssets(actor: Actor, institutionId: string) {
-    if (actor.role === 'ADMIN') return true;
-    return (
-        actor.role === 'PUSKESMAS' &&
-        scopeToInstitution(actor) === institutionId
+/** Stocks a storekeeper owns; Admin & Dinkes may manage assets for any institution. */
+export function mayWriteAssets(actor: Actor, institutionId: string) {
+    return canRoleWriteAssets(
+        actor.role,
+        scopeToInstitution(actor),
+        institutionId,
     );
 }
 

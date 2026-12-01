@@ -210,23 +210,18 @@ export function ReportDossierContent({
         ? detail.patient.phone.replace(/\D/g, '').replace(/^0/, '62')
         : null;
 
-    // ADMIN is strictly read-only per transitionReport domain invariant
-    const isAdminReadOnly = role === 'ADMIN';
     const canPuskesmasAccept =
-        !isAdminReadOnly &&
-        role === 'PUSKESMAS' &&
-        detail.status === 'ASSIGNED';
+        (role === 'PUSKESMAS' || role === 'ADMIN') &&
+        detail.status === 'ASSIGNED' &&
+        Boolean(detail.assignedPuskesmasId);
     const canPuskesmasStartPe =
-        !isAdminReadOnly &&
-        role === 'PUSKESMAS' &&
+        (role === 'PUSKESMAS' || role === 'ADMIN') &&
         detail.status === 'ASSIGNED_ACCEPTED';
     const canDinkesVerify =
-        !isAdminReadOnly &&
-        role === 'DINKES' &&
+        (role === 'DINKES' || role === 'ADMIN') &&
         detail.status === 'PE_COMPLETED';
     const canDinkesClose =
-        !isAdminReadOnly &&
-        role === 'DINKES' &&
+        (role === 'DINKES' || role === 'ADMIN' || role === 'PUSKESMAS') &&
         (detail.status === 'VERIFIED' || detail.status === 'SIKLUS_2_DONE');
     const needsFogging =
         detail.status === 'FOGGING_REQUIRED' ||
@@ -383,7 +378,7 @@ export function ReportDossierContent({
                 </div>
             )}
 
-            {needsFogging && !isAdminReadOnly && (
+            {needsFogging && role !== 'RUMAH_SAKIT' && (
                 <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3">
                     <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2">

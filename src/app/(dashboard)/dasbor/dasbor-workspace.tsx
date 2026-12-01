@@ -658,7 +658,8 @@ export function DasborWorkspace({
                         className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]"
                     >
                         <div className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                            {uncoveredCount > 0 && role === 'DINKES' ? (
+                            {uncoveredCount > 0 &&
+                            (role === 'DINKES' || role === 'ADMIN') ? (
                                 <div className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-l-2 border-[var(--border)] border-l-[var(--warning)] bg-[var(--ground)] px-3 py-2 text-[12px]">
                                     <AlertCircle
                                         className="mt-0.5 size-4 shrink-0 text-[var(--warning)]"
@@ -891,7 +892,8 @@ export function DasborWorkspace({
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[13px] font-medium text-foreground select-none">
                             <span className="flex items-center gap-2">
                                 Tren laporan 14 hari &amp; cakupan wilayah
-                                {uncoveredCount > 0 && role === 'DINKES' ? (
+                                {uncoveredCount > 0 &&
+                            (role === 'DINKES' || role === 'ADMIN') ? (
                                     <span className="rounded-[6px] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 font-mono text-[11px] text-[var(--pill-warning-ink)] tabular-nums">
                                         {formatNumber(uncoveredCount)} kelurahan
                                         tanpa pembinaan
@@ -905,7 +907,8 @@ export function DasborWorkspace({
                             />
                         </summary>
                         <div className="space-y-4 border-t border-[var(--border)] p-4">
-                            {uncoveredCount > 0 && role === 'DINKES' ? (
+                            {uncoveredCount > 0 &&
+                            (role === 'DINKES' || role === 'ADMIN') ? (
                                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-l-2 border-[var(--border)] border-l-[var(--warning)] bg-[var(--ground)] px-3 py-2.5 text-[12px]">
                                     <div className="flex items-center gap-2">
                                         <AlertCircle

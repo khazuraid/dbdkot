@@ -24,17 +24,35 @@ import {
     notInArray,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { foggingCycles, reportsRS, users } from '@/db/schema';
+import { foggingCycles, reportsRS } from '@/db/schema';
+import { decryptPii } from '@/lib/crypto';
 import {
     assignReportByKelurahan,
     findOverdueReportIds,
     findUnassignedReportIds,
 } from '@/lib/domain/assignment';
-import { insertNotifications } from '@/lib/domain/notify';
+import {
+    dispatchWaJobDirect,
+    insertNotifications,
+} from '@/lib/domain/notify';
 import { buildReportExport, type ExportRow } from '@/lib/domain/export';
+import { buildWaReportMessage } from '@/lib/domain/wa-templates';
 import { findSpatialClusterMatches } from '@/lib/spatial-cluster';
-import { dispatchWhatsApp, normalizeIndonesianPhone } from '@/lib/whatsapp';
-import { enqueueWhatsAppDispatch } from '@/lib/queue';
+import {
+    clearWaWorkerHeartbeat,
+    enqueueWhatsAppDispatch,
+    publishWaWorkerHeartbeat,
+} from '@/lib/queue';
+
+function decryptPatientNameSafe(encrypted: string | null | undefined): string | null {
+    if (!encrypted) return null;
+    try {
+        const plain = decryptPii(encrypted).trim();
+        return plain || null;
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Worker process. Started with `npm run worker`, never inside the Next server.
@@ -51,7 +69,13 @@ async function handleAssign(job: Job<AssignJob>) {
         const [rep] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNameEncrypted: reportsRS.patientNameEncrypted,
+                caseType: reportsRS.caseType,
                 kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
+                sourceFacilityName: reportsRS.sourceFacilityName,
             })
             .from(reportsRS)
             .where(eq(reportsRS.id, job.data.reportId))
@@ -70,33 +94,27 @@ async function handleAssign(job: Job<AssignJob>) {
             },
         );
 
-        const officers = await getDb()
-            .select({
-                phone: users.whatsappPhone,
-                optIn: users.whatsappOptIn,
-            })
-            .from(users)
-            .where(
-                and(
-                    eq(users.institutionId, result.puskesmasId),
-                    eq(users.role, 'PUSKESMAS'),
-                    eq(users.isActive, true),
-                    eq(users.status, 'APPROVED'),
-                ),
-            );
-
-        for (const officer of officers) {
-            if (officer.optIn && officer.phone) {
-                await enqueueWhatsAppDispatch({
-                    recipientPhone: officer.phone,
-                    recipientRole: 'PUSKESMAS',
-                    institutionId: result.puskesmasId,
-                    reportRSId: job.data.reportId,
-                    eventKind: 'ASSIGNMENT',
-                    message: `[WALI-EPI] Kasus DBD baru ${reportLabel}${kelNote} ditugaskan ke Puskesmas Anda. Mohon verifikasi sebelum batas SLA 24 jam.`,
-                });
-            }
-        }
+        await enqueueWhatsAppDispatch({
+            recipientPhone: '',
+            recipientRole: 'PUSKESMAS',
+            institutionId: result.puskesmasId,
+            reportRSId: job.data.reportId,
+            eventKind: 'ASSIGNMENT',
+            message: buildWaReportMessage({
+                eventKind: 'ASSIGNMENT',
+                reportId: job.data.reportId,
+                reportNumber: reportLabel,
+                patientName: decryptPatientNameSafe(rep?.patientNameEncrypted),
+                caseType: rep?.caseType,
+                kelurahan: rep?.kelurahan,
+                kecamatan: rep?.kecamatan,
+                rt: rep?.rt,
+                rw: rep?.rw,
+                sourceFacilityName: rep?.sourceFacilityName,
+                statusOrSla:
+                    'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
+            }),
+        });
     }
 
     return result;
@@ -109,6 +127,13 @@ async function handleSla(job: Job<SlaJob>) {
         const [row] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNameEncrypted: reportsRS.patientNameEncrypted,
+                caseType: reportsRS.caseType,
+                kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
+                sourceFacilityName: reportsRS.sourceFacilityName,
                 status: reportsRS.status,
                 assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             })
@@ -123,6 +148,8 @@ async function handleSla(job: Job<SlaJob>) {
         ) {
             return { checked: 1, reminded: 0 };
         }
+
+        const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
 
         if (row.assignedPuskesmasId) {
             await insertNotifications(
@@ -142,7 +169,20 @@ async function handleSla(job: Job<SlaJob>) {
                     institutionId: row.assignedPuskesmasId,
                     reportRSId: job.data.reportId,
                     eventKind: 'PE_SLA_WARNING',
-                    message: `[WALI-EPI] Investigasi PE untuk ${row.reportNumber} melewati batas SLA 72 jam. Mohon segera lengkapi laporan PE.`,
+                    message: buildWaReportMessage({
+                        eventKind: 'PE_SLA_WARNING',
+                        reportId: job.data.reportId,
+                        reportNumber: row.reportNumber,
+                        patientName,
+                        caseType: row.caseType,
+                        kelurahan: row.kelurahan,
+                        kecamatan: row.kecamatan,
+                        rt: row.rt,
+                        rw: row.rw,
+                        sourceFacilityName: row.sourceFacilityName,
+                        statusOrSla:
+                            'Investigasi PE melewati batas SLA 72 jam — mohon segera lengkapi laporan PE',
+                    }),
                 });
             } catch {
                 // Non-blocking WA dispatch
@@ -164,7 +204,20 @@ async function handleSla(job: Job<SlaJob>) {
                 recipientRole: 'DINKES',
                 reportRSId: job.data.reportId,
                 eventKind: 'PE_SLA_WARNING',
-                message: `[WALI-EPI] Eskalasi PE SLA 72 jam: kasus ${row.reportNumber} belum disubmit Puskesmas.`,
+                message: buildWaReportMessage({
+                    eventKind: 'PE_SLA_WARNING',
+                    reportId: job.data.reportId,
+                    reportNumber: row.reportNumber,
+                    patientName,
+                    caseType: row.caseType,
+                    kelurahan: row.kelurahan,
+                    kecamatan: row.kecamatan,
+                    rt: row.rt,
+                    rw: row.rw,
+                    sourceFacilityName: row.sourceFacilityName,
+                    statusOrSla:
+                        'Eskalasi Dinkes: laporan PE belum disubmit Puskesmas (>72 jam)',
+                }),
             });
         } catch {
             // Non-blocking WA dispatch
@@ -181,6 +234,13 @@ async function handleSla(job: Job<SlaJob>) {
         const [row] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNameEncrypted: reportsRS.patientNameEncrypted,
+                caseType: reportsRS.caseType,
+                kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
+                sourceFacilityName: reportsRS.sourceFacilityName,
                 status: reportsRS.status,
                 reviewedAt: reportsRS.puskesmasReviewedAt,
                 assignedPuskesmasId: reportsRS.assignedPuskesmasId,
@@ -192,6 +252,8 @@ async function handleSla(job: Job<SlaJob>) {
         if (!row || row.status !== 'ASSIGNED' || row.reviewedAt) {
             continue;
         }
+
+        const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
 
         if (phase === 'ASSIGN_WARNING_6H') {
             if (row.assignedPuskesmasId) {
@@ -215,7 +277,20 @@ async function handleSla(job: Job<SlaJob>) {
                         institutionId: row.assignedPuskesmasId,
                         reportRSId: reportId,
                         eventKind: 'SLA_WARNING_6H',
-                        message: `[WALI-EPI] Peringatan SLA: laporan ${row.reportNumber} tersisa 6 jam sebelum batas verifikasi 24 jam.`,
+                        message: buildWaReportMessage({
+                            eventKind: 'SLA_WARNING_6H',
+                            reportId,
+                            reportNumber: row.reportNumber,
+                            patientName,
+                            caseType: row.caseType,
+                            kelurahan: row.kelurahan,
+                            kecamatan: row.kecamatan,
+                            rt: row.rt,
+                            rw: row.rw,
+                            sourceFacilityName: row.sourceFacilityName,
+                            statusOrSla:
+                                'Tersisa 6 jam sebelum batas verifikasi SLA 24 jam',
+                        }),
                     });
                 } catch {
                     // Non-blocking WA dispatch
@@ -243,7 +318,20 @@ async function handleSla(job: Job<SlaJob>) {
                     institutionId: row.assignedPuskesmasId,
                     reportRSId: reportId,
                     eventKind: 'SLA_ESCALATION_24H',
-                    message: `[WALI-EPI] Laporan ${row.reportNumber} melewati batas SLA 24 jam dan dieskalasikan ke Dinkes.`,
+                    message: buildWaReportMessage({
+                        eventKind: 'SLA_ESCALATION_24H',
+                        reportId,
+                        reportNumber: row.reportNumber,
+                        patientName,
+                        caseType: row.caseType,
+                        kelurahan: row.kelurahan,
+                        kecamatan: row.kecamatan,
+                        rt: row.rt,
+                        rw: row.rw,
+                        sourceFacilityName: row.sourceFacilityName,
+                        statusOrSla:
+                            'Melewati batas SLA 24 jam dan dieskalasikan ke Dinkes',
+                    }),
                 });
             } catch {
                 // Non-blocking WA dispatch
@@ -266,7 +354,20 @@ async function handleSla(job: Job<SlaJob>) {
                 recipientRole: 'DINKES',
                 reportRSId: reportId,
                 eventKind: 'SLA_ESCALATION_24H',
-                message: `[WALI-EPI] Eskalasi SLA 24 jam: laporan ${row.reportNumber} belum diterima Puskesmas.`,
+                message: buildWaReportMessage({
+                    eventKind: 'SLA_ESCALATION_24H',
+                    reportId,
+                    reportNumber: row.reportNumber,
+                    patientName,
+                    caseType: row.caseType,
+                    kelurahan: row.kelurahan,
+                    kecamatan: row.kecamatan,
+                    rt: row.rt,
+                    rw: row.rw,
+                    sourceFacilityName: row.sourceFacilityName,
+                    statusOrSla:
+                        'Eskalasi SLA 24 jam: laporan belum diterima Puskesmas',
+                }),
             });
         } catch {
             // Non-blocking WA dispatch
@@ -311,82 +412,22 @@ async function handleNotify(job: Job<NotifyJob>) {
 }
 
 async function handleWhatsAppDispatch(job: Job<WhatsAppDispatchJob>) {
-    const {
-        recipientPhone,
-        recipientRole,
-        institutionId,
-        reportRSId,
-        eventKind,
-        message,
-    } = job.data;
+    const res = await dispatchWaJobDirect(job.data);
 
-    let phones: string[] = recipientPhone ? [recipientPhone] : [];
-    if (phones.length === 0 && recipientRole) {
-        const recipients = await getDb()
-            .select({ phone: users.whatsappPhone })
-            .from(users)
-            .where(
-                and(
-                    eq(
-                        users.role,
-                        recipientRole as
-                            'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
-                    ),
-                    ...(institutionId
-                        ? [eq(users.institutionId, institutionId)]
-                        : []),
-                    eq(users.whatsappOptIn, true),
-                    eq(users.isActive, true),
-                    eq(users.status, 'APPROVED'),
-                    isNotNull(users.whatsappPhone),
-                ),
-            )
-            .limit(10);
-        phones = recipients
-            .map((r) => r.phone)
-            .filter((p): p is string => Boolean(p));
+    // Surface retryable gateway failures (429, 5xx, network/timeout) to BullMQ
+    // so the 3x exponential backoff policy executes. Recipients that already
+    // succeeded are automatically deduplicated via cooldown on retry.
+    if (res.retryableError) {
+        throw new Error(`Retryable WA gateway failure: ${res.retryableError}`);
     }
 
-    if (phones.length === 0 && recipientRole === 'DINKES') {
-        const fallbackDinkes = process.env.DINKES_ALERT_PHONE?.trim();
-        if (fallbackDinkes) phones = [fallbackDinkes];
-    }
-
-    const uniquePhones = Array.from(
-        new Set(phones.map((p) => normalizeIndonesianPhone(p)).filter(Boolean)),
-    );
-
-    if (uniquePhones.length === 0) {
-        // Still record a SKIPPED audit row so admin/detail page sees the dispatch intent.
-        return dispatchWhatsApp({
-            recipientPhone: 'UNCONFIGURED',
-            recipientRole,
-            institutionId: institutionId ?? null,
-            reportRSId,
-            eventKind,
-            message,
-        });
-    }
-
-    const results = [];
-    for (let i = 0; i < uniquePhones.length; i++) {
-        if (i > 0 && results[i - 1]?.providerMode === 'WEBHOOK') {
-            const jitterMs = 2_000 + Math.floor(Math.random() * 2_500);
-            await new Promise((resolve) => setTimeout(resolve, jitterMs));
-        }
-        results.push(
-            await dispatchWhatsApp({
-                recipientPhone: uniquePhones[i],
-                recipientRole,
-                institutionId: institutionId ?? null,
-                reportRSId,
-                eventKind,
-                message,
-            }),
-        );
-    }
-
-    return { sent: results.length, results };
+    return {
+        sent: res.sentCount,
+        failed: res.failedCount,
+        fallback: res.fallbackCount,
+        skipped: res.skippedCount,
+        results: res.results,
+    };
 }
 
 async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
@@ -401,10 +442,17 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            patientNameEncrypted: reportsRS.patientNameEncrypted,
+            caseType: reportsRS.caseType,
             latitude: reportsRS.latitude,
             longitude: reportsRS.longitude,
             clusterId: reportsRS.clusterId,
             kelurahan: reportsRS.kelurahan,
+            kecamatan: reportsRS.kecamatan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            sourceFacilityName: reportsRS.sourceFacilityName,
+            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             status: reportsRS.status,
             createdAt: reportsRS.createdAt,
         })
@@ -474,6 +522,22 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         .set({ clusterId, updatedAt: new Date() })
         .where(inArray(reportsRS.id, idsToLink));
 
+    const clusterMessage = buildWaReportMessage({
+        eventKind: 'CLUSTER_ALERT',
+        reportId: target.id,
+        reportNumber: target.reportNumber,
+        patientName: decryptPatientNameSafe(target.patientNameEncrypted),
+        caseType: target.caseType,
+        kelurahan: target.kelurahan,
+        kecamatan: target.kecamatan,
+        rt: target.rt,
+        rw: target.rw,
+        sourceFacilityName: target.sourceFacilityName,
+        clusterId,
+        clusterNeighborCount: matches.neighbors.length,
+        statusOrSla: `Terdeteksi klaster spasial <=100m (${matches.neighbors.length} kasus lain dalam 14 hari)`,
+    });
+
     await insertNotifications(
         { kind: 'ROLE', role: 'DINKES' },
         {
@@ -485,6 +549,43 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         },
     );
 
+    try {
+        await enqueueWhatsAppDispatch({
+            recipientPhone: '',
+            recipientRole: 'DINKES',
+            reportRSId: target.id,
+            eventKind: 'CLUSTER_ALERT',
+            message: clusterMessage,
+        });
+    } catch {
+        // Non-blocking WA dispatch
+    }
+
+    if (target.assignedPuskesmasId) {
+        await insertNotifications(
+            { kind: 'INSTITUTION', institutionId: target.assignedPuskesmasId },
+            {
+                title: 'Klaster spasial <=100m terdeteksi',
+                message: `Kasus ${target.reportNumber} (${target.kelurahan ?? '-'}) berada dalam radius <=100m dengan ${matches.neighbors.length} kasus lain (Klaster ${clusterId}).`,
+                type: 'CLUSTER_ALERT',
+                entityType: 'REPORT_RS',
+                entityId: target.id,
+            },
+        );
+        try {
+            await enqueueWhatsAppDispatch({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: target.assignedPuskesmasId,
+                reportRSId: target.id,
+                eventKind: 'CLUSTER_ALERT',
+                message: clusterMessage,
+            });
+        } catch {
+            // Non-blocking WA dispatch
+        }
+    }
+
     return { matched: matches.neighbors.length, clusterId };
 }
 
@@ -494,7 +595,13 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            patientNameEncrypted: reportsRS.patientNameEncrypted,
+            caseType: reportsRS.caseType,
             kelurahan: reportsRS.kelurahan,
+            kecamatan: reportsRS.kecamatan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            sourceFacilityName: reportsRS.sourceFacilityName,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             status: reportsRS.status,
         })
@@ -522,6 +629,7 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
     }
 
     const isReminder = job.data.phase === 'H_MINUS_1';
+    const eventKind = isReminder ? 'FOGGING_H_MINUS_1' : 'FOGGING_DAY_0';
     const title = isReminder
         ? 'Pengingat H-1 Fogging Siklus 2'
         : 'Jatuh Tempo Fogging Siklus 2 (H+7)';
@@ -546,8 +654,24 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
             recipientRole: 'PUSKESMAS',
             institutionId: report.assignedPuskesmasId,
             reportRSId: report.id,
-            eventKind: isReminder ? 'FOGGING_H_MINUS_1' : 'FOGGING_DAY_0',
-            message: `[WALI-EPI] ${title}: ${message}`,
+            eventKind,
+            message: buildWaReportMessage({
+                eventKind,
+                reportId: report.id,
+                reportNumber: report.reportNumber,
+                patientName: decryptPatientNameSafe(
+                    report.patientNameEncrypted,
+                ),
+                caseType: report.caseType,
+                kelurahan: report.kelurahan,
+                kecamatan: report.kecamatan,
+                rt: report.rt,
+                rw: report.rw,
+                sourceFacilityName: report.sourceFacilityName,
+                statusOrSla: isReminder
+                    ? 'Besok jadwal Fogging Siklus 2 — siapkan tim & logistik'
+                    : 'Hari ini jatuh tempo Fogging Siklus 2 (H+7)',
+            }),
         });
     }
 
@@ -731,6 +855,13 @@ async function main() {
     ];
 
     await scheduleRecurring();
+    await publishWaWorkerHeartbeat();
+    const heartbeatTimer = setInterval(
+        () => void publishWaWorkerHeartbeat(),
+        15_000,
+    );
+    heartbeatTimer.unref();
+
     void cleanupStaleExports();
     const exportCleanupTimer = setInterval(
         () => void cleanupStaleExports(),
@@ -754,6 +885,8 @@ async function main() {
                 msg: `received ${signal}, draining`,
             }),
         );
+        clearInterval(heartbeatTimer);
+        await clearWaWorkerHeartbeat();
         await Promise.all(workers.map((w) => w.close()));
         process.exit(0);
     };

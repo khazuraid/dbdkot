@@ -29,13 +29,16 @@ import { Button } from '@/components/ui/button';
 import { getReport } from '@/lib/domain/report-detail';
 import {
     buildManualNotifyTargets,
+    canManagePeRow,
     CASE_TYPE_LABEL,
     STATUS_LABEL,
     STATUS_TONE,
 } from '@/lib/domain/report-labels';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
+import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import { formatDate, formatNumber } from '@/lib/format';
 import { ReportAction } from './report-action';
 import { Field } from './field';
@@ -82,23 +85,31 @@ export default async function LaporanDetailPage({
             : null;
 
     const canReview =
-        actor.role === 'PUSKESMAS' &&
         report.status === 'ASSIGNED' &&
-        report.assignedPuskesmasId === actor.institutionId;
+        Boolean(report.assignedPuskesmasId) &&
+        (actor.role === 'ADMIN' ||
+            (actor.role === 'PUSKESMAS' &&
+                report.assignedPuskesmasId === actor.institutionId));
     const canStartPe =
-        actor.role === 'PUSKESMAS' &&
         report.status === 'ASSIGNED_ACCEPTED' &&
-        report.assignedPuskesmasId === actor.institutionId;
+        (actor.role === 'ADMIN' ||
+            (actor.role === 'PUSKESMAS' &&
+                report.assignedPuskesmasId === actor.institutionId));
     const canVerify =
-        actor.role === 'DINKES' && report.status === 'PE_COMPLETED';
+        (actor.role === 'ADMIN' || actor.role === 'DINKES') &&
+        report.status === 'PE_COMPLETED';
     const canClose =
-        (actor.role === 'DINKES' || actor.role === 'PUSKESMAS') &&
-        (report.status === 'VERIFIED' || report.status === 'SIKLUS_2_DONE');
+        (report.status === 'VERIFIED' || report.status === 'SIKLUS_2_DONE') &&
+        (actor.role === 'ADMIN' ||
+            actor.role === 'DINKES' ||
+            (actor.role === 'PUSKESMAS' &&
+                report.assignedPuskesmasId === actor.institutionId));
     const canReassign =
         (actor.role === 'DINKES' || actor.role === 'ADMIN') &&
         (report.status === 'SUBMITTED' ||
             report.status === 'PUSKESMAS_REJECTED' ||
-            report.status === 'CROSS_BORDER_PENDING');
+            report.status === 'CROSS_BORDER_PENDING' ||
+            (report.status === 'ASSIGNED' && !report.assignedPuskesmasId));
 
     const puskesmasOptions = canReassign
         ? (await institutionChoices())
@@ -119,9 +130,12 @@ export default async function LaporanDetailPage({
         report.assignedPuskesmasId ?? fallbackPuskesmas?.id ?? null;
     const resolvedPuskesmasName =
         report.assignedPuskesmasName ?? fallbackPuskesmas?.name ?? null;
-    const officersByPkm = resolvedPuskesmasId
-        ? await listPuskesmasWaOfficers([resolvedPuskesmasId])
-        : {};
+    const [officersByPkm, waGateway] = await Promise.all([
+        resolvedPuskesmasId
+            ? listPuskesmasWaOfficers([resolvedPuskesmasId])
+            : Promise.resolve({} as Record<string, { id: string; name: string; phone: string }[]>),
+        getWhatsAppGatewaySummary(),
+    ]);
     const puskesmasOfficers = resolvedPuskesmasId
         ? (officersByPkm[resolvedPuskesmasId] ?? [])
         : [];
@@ -183,12 +197,19 @@ export default async function LaporanDetailPage({
                         <ManualNotifyButton
                             reportId={id}
                             reportNumber={report.reportNumber}
+                            patientName={report.patient.name}
+                            caseType={report.caseType}
                             kelurahan={report.kelurahan}
+                            kecamatan={report.kecamatan}
+                            rt={report.rt}
+                            rw={report.rw}
+                            sourceFacilityName={primarySourceFacility}
                             context="REPORT"
                             targets={manualNotifyTargets}
                             puskesmasName={resolvedPuskesmasName}
                             puskesmasOfficers={puskesmasOfficers}
                             locationUnconfirmed={locationUnconfirmed}
+                            gatewayEnabled={waGateway.enabled}
                         />
                         {canManageReport && (
                             <DraftActionToolbar
@@ -501,7 +522,8 @@ export default async function LaporanDetailPage({
                                     report.kota ??
                                     '-'}
                                 ).{' '}
-                                {actor.role === 'DINKES' && (
+                                {(actor.role === 'DINKES' ||
+                                    actor.role === 'ADMIN') && (
                                     <Link
                                         href="/laporan/lintas-wilayah"
                                         className="font-medium text-[var(--accent)] underline underline-offset-4"
@@ -912,16 +934,32 @@ export default async function LaporanDetailPage({
                                         peId={report.pe.id}
                                         reportNumber={report.reportNumber}
                                         showDetail={true}
+                                        canManage={canManagePeRow({
+                                            actorRole: actor.role,
+                                            actorInstitutionId:
+                                                actor.institutionId,
+                                            peInstitutionId:
+                                                report.assignedPuskesmasId,
+                                            peStatus: report.pe.status,
+                                            reportStatus: report.status,
+                                        })}
                                     />
                                 )}
                                 <ManualNotifyButton
                                     reportId={id}
                                     reportNumber={report.reportNumber}
+                                    patientName={report.patient.name}
+                                    caseType={report.caseType}
                                     kelurahan={report.kelurahan}
+                                    kecamatan={report.kecamatan}
+                                    rt={report.rt}
+                                    rw={report.rw}
+                                    sourceFacilityName={primarySourceFacility}
                                     context="PE"
                                     targets={manualNotifyTargets}
                                     puskesmasName={resolvedPuskesmasName}
                                     puskesmasOfficers={puskesmasOfficers}
+                                    gatewayEnabled={waGateway.enabled}
                                     label="Kirim Notif PE"
                                     size="xs"
                                 />
@@ -1085,11 +1123,18 @@ export default async function LaporanDetailPage({
                                 <ManualNotifyButton
                                     reportId={id}
                                     reportNumber={report.reportNumber}
+                                    patientName={report.patient.name}
+                                    caseType={report.caseType}
                                     kelurahan={report.kelurahan}
+                                    kecamatan={report.kecamatan}
+                                    rt={report.rt}
+                                    rw={report.rw}
+                                    sourceFacilityName={primarySourceFacility}
                                     context="FOGGING"
                                     targets={manualNotifyTargets}
                                     puskesmasName={resolvedPuskesmasName}
                                     puskesmasOfficers={puskesmasOfficers}
+                                    gatewayEnabled={waGateway.enabled}
                                     label="Kirim Notif Fogging"
                                     size="xs"
                                 />
@@ -1156,57 +1201,28 @@ export default async function LaporanDetailPage({
                             <ManualNotifyButton
                                 reportId={id}
                                 reportNumber={report.reportNumber}
+                                patientName={report.patient.name}
+                                caseType={report.caseType}
                                 kelurahan={report.kelurahan}
+                                kecamatan={report.kecamatan}
+                                rt={report.rt}
+                                rw={report.rw}
+                                sourceFacilityName={primarySourceFacility}
                                 context="REPORT"
                                 targets={manualNotifyTargets}
                                 puskesmasName={resolvedPuskesmasName}
                                 puskesmasOfficers={puskesmasOfficers}
                                 locationUnconfirmed={locationUnconfirmed}
+                                gatewayEnabled={waGateway.enabled}
                                 size="xs"
                             />
                         }
                     >
-                        {report.waDispatches.length === 0 ? (
-                            <p className="text-[12.5px] text-muted-foreground">
-                                Belum ada riwayat pengiriman WhatsApp untuk
-                                laporan ini. Gunakan tombol Kirim WA &amp; Notif
-                                untuk mengirim pemberitahuan manual.
-                            </p>
-                        ) : (
-                            <ul className="flex flex-col gap-2 text-[12.5px]">
-                                {report.waDispatches.map((w) => (
-                                    <li
-                                        key={w.id}
-                                        className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--surface)] px-3 py-2"
-                                    >
-                                        <span className="flex items-center gap-2">
-                                            <MessageSquare
-                                                className="size-3.5 text-[var(--accent)]"
-                                                aria-hidden
-                                            />
-                                            <span className="font-medium text-foreground">
-                                                {w.eventKind}
-                                            </span>
-                                            <span className="font-mono text-muted-foreground">
-                                                {w.recipientPhone}
-                                            </span>
-                                        </span>
-                                        <StatusText
-                                            tone={
-                                                w.status === 'SENT'
-                                                    ? 'good'
-                                                    : w.status ===
-                                                        'FALLBACK_LOGGED'
-                                                      ? 'warn'
-                                                      : 'bad'
-                                            }
-                                        >
-                                            {w.status}
-                                        </StatusText>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <WaDispatchLog
+                            reportId={id}
+                            entries={report.waDispatches}
+                            gatewayEnabled={waGateway.enabled}
+                        />
                     </Panel>
                 )}
 

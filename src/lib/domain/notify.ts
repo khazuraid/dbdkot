@@ -1,17 +1,30 @@
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { institutions, notifications, reportsRS, users } from '@/db/schema';
+import {
+    institutions,
+    notifications,
+    reportsRS,
+    users,
+    waDispatches,
+} from '@/db/schema';
 import { audit } from '@/lib/audit';
+import { decryptPii } from '@/lib/crypto';
 import {
     enqueueClusterDetector,
     enqueuePeSla,
     enqueueSla,
     enqueueWhatsAppDispatch,
+    isWaWorkerAlive,
     type WhatsAppDispatchJob,
 } from '@/lib/queue';
 import { isValidUuid } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
-import { dispatchWhatsApp, normalizeIndonesianPhone } from '@/lib/whatsapp';
+import { type Actor } from '@/lib/session';
+import {
+    dispatchWhatsApp,
+    normalizeIndonesianPhone,
+    type DispatchWhatsAppResult,
+    type WaEventKind,
+} from '@/lib/whatsapp';
 import {
     assignReportByKelurahan,
     findPuskesmasByKelurahan,
@@ -24,6 +37,8 @@ import {
     type ManualNotifyTargetOption,
     type PuskesmasOfficerOption,
 } from './report-labels';
+import { reportTenantScopeSql } from './reports';
+import { buildManualWaTemplate, buildWaReportMessage } from './wa-templates';
 
 export type {
     ManualNotifyContext,
@@ -32,6 +47,16 @@ export type {
     PuskesmasOfficerOption,
 };
 export { buildDefaultManualNotifyMessage, buildManualNotifyTargets };
+
+function decryptPatientNameSafe(encrypted: string | null | undefined): string | null {
+    if (!encrypted) return null;
+    try {
+        const plain = decryptPii(encrypted).trim();
+        return plain || null;
+    } catch {
+        return null;
+    }
+}
 
 export type NotifyTarget =
     | { kind: 'USER'; userId: string }
@@ -45,9 +70,24 @@ export type ManualNotifyResult =
           waOptInCount: number;
           waQueuedCount: number;
           waDirectCount: number;
+          waSentCount: number;
+          waFailedCount: number;
+          waFallbackCount: number;
+          waSkippedCount: number;
+          waErrorSummary: string | null;
           targetLabel: string;
       }
     | { ok: false; error: string };
+
+export type DirectWaJobResult = {
+    results: DispatchWhatsAppResult[];
+    sentCount: number;
+    failedCount: number;
+    fallbackCount: number;
+    skippedCount: number;
+    retryableError: string | null;
+    errorSummary: string | null;
+};
 
 /**
  * In-app notification fan-out. C8 in the audit: the prototype's realtime
@@ -122,8 +162,177 @@ export async function insertNotifications(
 }
 
 /**
- * Enqueues a WhatsApp dispatch safely: never broadcasts PUSKESMAS/RUMAH_SAKIT
- * without an institutionId or explicit phone, and never throws on Redis outage.
+ * Resolves deduplicated Indonesian WhatsApp recipient numbers for a dispatch job.
+ * - Explicit `recipientPhone` is normalized and returned directly.
+ * - Role-based resolution queries active approved opt-in users.
+ * - For `DINKES` without an explicit phone, merges all opt-in DINKES users WITH
+ *   `DINKES_ALERT_PHONE` (never overwriting opt-in officers).
+ */
+export async function resolveWaRecipients(params: {
+    recipientPhone?: string | null;
+    recipientRole?: string | null;
+    institutionId?: string | null;
+}): Promise<string[]> {
+    const explicit = normalizeIndonesianPhone(params.recipientPhone ?? '');
+    if (explicit) {
+        return [explicit];
+    }
+
+    const phones: string[] = [];
+    if (params.recipientRole) {
+        const recipients = await getDb()
+            .select({ phone: users.whatsappPhone })
+            .from(users)
+            .where(
+                and(
+                    eq(
+                        users.role,
+                        params.recipientRole as
+                            | 'ADMIN'
+                            | 'DINKES'
+                            | 'PUSKESMAS'
+                            | 'RUMAH_SAKIT',
+                    ),
+                    ...(params.institutionId
+                        ? [eq(users.institutionId, params.institutionId)]
+                        : []),
+                    eq(users.whatsappOptIn, true),
+                    eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
+                    isNotNull(users.whatsappPhone),
+                ),
+            )
+            .limit(20);
+
+        for (const r of recipients) {
+            if (r.phone) phones.push(r.phone);
+        }
+    }
+
+    if (params.recipientRole === 'DINKES') {
+        const fallbackDinkes = process.env.DINKES_ALERT_PHONE?.trim();
+        if (fallbackDinkes) {
+            phones.push(fallbackDinkes);
+        }
+    }
+
+    return Array.from(
+        new Set(phones.map((p) => normalizeIndonesianPhone(p)).filter(Boolean)),
+    );
+}
+
+/**
+ * Executes a WhatsApp dispatch job immediately (used by both the BullMQ worker
+ * and smart hybrid direct fallback / manual notifications).
+ */
+export async function dispatchWaJobDirect(
+    job: WhatsAppDispatchJob,
+): Promise<DirectWaJobResult> {
+    const uniquePhones = await resolveWaRecipients({
+        recipientPhone: job.recipientPhone,
+        recipientRole: job.recipientRole,
+        institutionId: job.institutionId,
+    });
+
+    if (uniquePhones.length === 0) {
+        const reasonText =
+            'Belum ada petugas tujuan yang mengaktifkan nomor WhatsApp.';
+        const [row] = await getDb()
+            .insert(waDispatches)
+            .values({
+                recipientPhone: '-',
+                recipientRole: job.recipientRole ?? null,
+                institutionId: job.institutionId ?? null,
+                reportRSId: job.reportRSId ?? null,
+                eventKind: job.eventKind,
+                message: job.message,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FALLBACK_LOGGED',
+                responseMeta: {
+                    reason: 'NO_RECIPIENT_PHONE',
+                    note: reasonText,
+                },
+            })
+            .returning({ id: waDispatches.id });
+
+        return {
+            results: [
+                {
+                    id: row.id,
+                    providerMode: 'LOCAL_FALLBACK',
+                    deliveryStatus: 'FALLBACK_LOGGED',
+                    detail: reasonText,
+                    retryable: false,
+                },
+            ],
+            sentCount: 0,
+            failedCount: 0,
+            fallbackCount: 1,
+            skippedCount: 0,
+            retryableError: null,
+            errorSummary: reasonText,
+        };
+    }
+
+    const results: DispatchWhatsAppResult[] = [];
+    let sentCount = 0;
+    let failedCount = 0;
+    let fallbackCount = 0;
+    let skippedCount = 0;
+    let retryableError: string | null = null;
+    let errorSummary: string | null = null;
+
+    for (let i = 0; i < uniquePhones.length; i++) {
+        if (i > 0 && results[i - 1]?.providerMode === 'WEBHOOK') {
+            const jitterMs = 2_000 + Math.floor(Math.random() * 2_500);
+            await new Promise((resolve) => setTimeout(resolve, jitterMs));
+        }
+
+        const res = await dispatchWhatsApp({
+            recipientPhone: uniquePhones[i],
+            recipientRole: job.recipientRole,
+            institutionId: job.institutionId ?? null,
+            reportRSId: job.reportRSId,
+            eventKind: job.eventKind,
+            message: job.message,
+            bypassCooldown: job.bypassCooldown,
+        });
+        results.push(res);
+
+        if (res.deliveryStatus === 'SENT') {
+            sentCount += 1;
+        } else if (res.deliveryStatus === 'FAILED') {
+            failedCount += 1;
+            const detail = res.errorDetail ?? res.detail ?? 'Pengiriman WA gagal';
+            errorSummary ??= detail;
+            if (res.retryable && !retryableError) {
+                retryableError = detail;
+            }
+        } else if (res.detail?.toLowerCase().includes('cooldown')) {
+            skippedCount += 1;
+        } else {
+            fallbackCount += 1;
+            if (res.detail) errorSummary ??= res.detail;
+        }
+    }
+
+    return {
+        results,
+        sentCount,
+        failedCount,
+        fallbackCount,
+        skippedCount,
+        retryableError,
+        errorSummary,
+    };
+}
+
+/**
+ * Smart Hybrid WhatsApp dispatcher:
+ * - Never broadcasts PUSKESMAS/RUMAH_SAKIT without an institutionId or phone.
+ * - If the dedicated BullMQ worker heartbeat is alive, enqueues onto Redis/BullMQ.
+ * - If Redis is unavailable or the worker is offline, falls back immediately to
+ *   `dispatchWaJobDirect()` so notifications are never silently dropped or stuck.
  */
 export async function enqueueWaSafe(
     job: WhatsAppDispatchJob,
@@ -141,11 +350,22 @@ export async function enqueueWaSafe(
         });
         return false;
     }
+
     try {
-        await enqueueWhatsAppDispatch(job);
+        const workerAlive = await isWaWorkerAlive();
+        if (workerAlive) {
+            await enqueueWhatsAppDispatch(job);
+            return true;
+        }
+    } catch (err) {
+        console.error('[wa] gagal enqueue ke BullMQ, fallback kirim langsung:', err);
+    }
+
+    try {
+        await dispatchWaJobDirect(job);
         return true;
     } catch (err) {
-        console.error('[wa] gagal enqueue WhatsApp dispatch:', err);
+        console.error('[wa] gagal kirim langsung WhatsApp dispatch:', err);
         return false;
     }
 }
@@ -158,9 +378,12 @@ export async function enqueueWaSafe(
 export async function notifySubmittedReport(params: {
     reportId: string;
     reportNumber: string;
+    patientName?: string | null;
     caseType: string;
     kelurahan: string | null;
     kecamatan: string | null;
+    rt?: string | null;
+    rw?: string | null;
     kota: string | null;
     isCrossBorder: boolean;
     isPuskesmasPoli: boolean;
@@ -184,11 +407,24 @@ export async function notifySubmittedReport(params: {
             },
         );
         await enqueueWaSafe({
-            recipientPhone: process.env.DINKES_ALERT_PHONE ?? '',
+            recipientPhone: '',
             recipientRole: 'DINKES',
             reportRSId: params.reportId,
             eventKind: 'CROSS_BORDER',
-            message: `[WALI-EPI] Kasus luar wilayah ${params.reportNumber} (${kelLabel}, ${params.kota ?? '-'}) menunggu disposisi Dinkes di /laporan/lintas-wilayah.`,
+            message: buildWaReportMessage({
+                eventKind: 'CROSS_BORDER',
+                reportId: params.reportId,
+                reportNumber: params.reportNumber,
+                patientName: params.patientName,
+                caseType: params.caseType,
+                kelurahan: params.kelurahan,
+                kecamatan: params.kecamatan,
+                rt: params.rt,
+                rw: params.rw,
+                kota: params.kota,
+                sourceFacilityName: params.sourceFacilityName,
+                statusOrSla: `Domisili luar wilayah (${params.kota ?? '-'}) — menunggu disposisi Dinkes`,
+            }),
         });
     } else if (!directAccepted) {
         try {
@@ -213,7 +449,20 @@ export async function notifySubmittedReport(params: {
                     institutionId: assignRes.puskesmasId,
                     reportRSId: params.reportId,
                     eventKind: 'ASSIGNMENT',
-                    message: `[WALI-EPI] Kasus DBD baru ${params.reportNumber} (${params.caseType}) di Kel. ${kelLabel} ditugaskan ke Puskesmas Anda. Mohon verifikasi sebelum batas SLA 24 jam.`,
+                    message: buildWaReportMessage({
+                        eventKind: 'ASSIGNMENT',
+                        reportId: params.reportId,
+                        reportNumber: params.reportNumber,
+                        patientName: params.patientName,
+                        caseType: params.caseType,
+                        kelurahan: params.kelurahan,
+                        kecamatan: params.kecamatan,
+                        rt: params.rt,
+                        rw: params.rw,
+                        sourceFacilityName: params.sourceFacilityName,
+                        statusOrSla:
+                            'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
+                    }),
                 });
             } else if (assignRes.reason !== 'ALREADY_ASSIGNED') {
                 await insertNotifications(
@@ -231,7 +480,21 @@ export async function notifySubmittedReport(params: {
                     recipientRole: 'DINKES',
                     reportRSId: params.reportId,
                     eventKind: 'ASSIGNMENT',
-                    message: `[WALI-EPI] Laporan ${params.reportNumber} (Kel. ${kelLabel}) belum terpetakan ke Puskesmas aktif dan perlu disposisi Dinkes.`,
+                    message: buildWaReportMessage({
+                        eventKind: 'ASSIGNMENT',
+                        reportId: params.reportId,
+                        reportNumber: params.reportNumber,
+                        patientName: params.patientName,
+                        caseType: params.caseType,
+                        kelurahan: params.kelurahan,
+                        kecamatan: params.kecamatan,
+                        rt: params.rt,
+                        rw: params.rw,
+                        sourceFacilityName: params.sourceFacilityName,
+                        statusOrSla:
+                            'Belum terpetakan ke Puskesmas aktif — perlu disposisi manual Dinkes',
+                        pathOverride: '/admin/koreksi-wilayah',
+                    }),
                 });
             }
         } catch (err) {
@@ -281,7 +544,19 @@ export async function notifySubmittedReport(params: {
                 recipientRole: 'DINKES',
                 reportRSId: params.reportId,
                 eventKind: 'NEW_REPORT',
-                message: `[WALI-EPI] Laporan kasus baru ${params.reportNumber} (${params.caseType}) dicatat (${originNote}) di Kel. ${kelLabel}.`,
+                message: buildWaReportMessage({
+                    eventKind: 'NEW_REPORT',
+                    reportId: params.reportId,
+                    reportNumber: params.reportNumber,
+                    patientName: params.patientName,
+                    caseType: params.caseType,
+                    kelurahan: params.kelurahan,
+                    kecamatan: params.kecamatan,
+                    rt: params.rt,
+                    rw: params.rw,
+                    sourceFacilityName: params.sourceFacilityName ?? originNote,
+                    statusOrSla: `Dicatat (${originNote}) — siap investigasi PE (SLA 72 jam)`,
+                }),
             });
         } catch (err) {
             console.error('[laporan] poli dinkes notification error:', err);
@@ -377,13 +652,19 @@ export async function sendManualNotification(
     }
 
     const db = getDb();
-    const institutionId = scopeToInstitution(actor);
+    const tenantScope = reportTenantScopeSql(actor);
 
     const [row] = await db
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            patientNameEncrypted: reportsRS.patientNameEncrypted,
+            caseType: reportsRS.caseType,
             kelurahan: reportsRS.kelurahan,
+            kecamatan: reportsRS.kecamatan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            sourceFacilityName: reportsRS.sourceFacilityName,
             latitude: reportsRS.latitude,
             longitude: reportsRS.longitude,
             institutionId: reportsRS.institutionId,
@@ -394,11 +675,8 @@ export async function sendManualNotification(
         .from(reportsRS)
         .leftJoin(institutions, eq(institutions.id, reportsRS.institutionId))
         .where(
-            institutionId
-                ? and(
-                      eq(reportsRS.id, input.reportId),
-                      sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`,
-                  )
+            tenantScope
+                ? and(eq(reportsRS.id, input.reportId), tenantScope)
                 : eq(reportsRS.id, input.reportId),
         )
         .limit(1);
@@ -440,11 +718,18 @@ export async function sendManualNotification(
     }
 
     const locationUnconfirmed = row.latitude === null || row.longitude === null;
-    const defaultMessage = buildDefaultManualNotifyMessage({
+    const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
+    const defaultMessage = buildManualWaTemplate({
         context: input.context,
         reportId: row.id,
         reportNumber: row.reportNumber,
+        patientName,
+        caseType: row.caseType,
         kelurahan: row.kelurahan,
+        kecamatan: row.kecamatan,
+        rt: row.rt,
+        rw: row.rw,
+        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
         locationUnconfirmed,
     });
 
@@ -561,8 +846,13 @@ export async function sendManualNotification(
 
     let inAppCount = 0;
     let waOptInCount = 0;
-    let waQueuedCount = 0;
+    const waQueuedCount = 0;
     let waDirectCount = 0;
+    let waSentCount = 0;
+    let waFailedCount = 0;
+    let waFallbackCount = 0;
+    let waSkippedCount = 0;
+    let waErrorSummary: string | null = null;
 
     for (const t of targets) {
         if (sendInApp) {
@@ -576,90 +866,30 @@ export async function sendManualNotification(
         }
 
         if (sendWhatsApp) {
-            if (t.waPhoneOverride) {
-                waOptInCount += 1;
-                const queued = await enqueueWaSafe({
-                    recipientPhone: t.waPhoneOverride,
-                    recipientRole: t.waRole,
-                    institutionId: t.waInstitutionId,
-                    reportRSId: row.id,
-                    eventKind: 'MANUAL_ALERT',
-                    message: finalMessage,
-                });
-                if (queued) {
-                    waQueuedCount += 1;
-                } else {
-                    await dispatchWhatsApp({
-                        recipientPhone: t.waPhoneOverride,
-                        recipientRole: t.waRole,
-                        institutionId: t.waInstitutionId,
-                        reportRSId: row.id,
-                        eventKind: 'MANUAL_ALERT',
-                        message: finalMessage,
-                    });
-                    waDirectCount += 1;
-                }
-                continue;
-            }
+            const resolvedPhones = await resolveWaRecipients({
+                recipientPhone: t.waPhoneOverride ?? '',
+                recipientRole: t.waRole,
+                institutionId: t.waInstitutionId,
+            });
+            waOptInCount += resolvedPhones.length;
 
-            const phoneRows = await db
-                .select({ phone: users.whatsappPhone })
-                .from(users)
-                .where(
-                    and(
-                        eq(users.role, t.waRole),
-                        ...(t.waInstitutionId
-                            ? [eq(users.institutionId, t.waInstitutionId)]
-                            : []),
-                        eq(users.whatsappOptIn, true),
-                        eq(users.isActive, true),
-                        eq(users.status, 'APPROVED'),
-                        isNotNull(users.whatsappPhone),
-                    ),
-                )
-                .limit(10);
-
-            let phones = phoneRows
-                .map((r) => r.phone)
-                .filter((p): p is string => Boolean(p));
-            if (phones.length === 0 && t.waRole === 'DINKES') {
-                const fallbackDinkes = process.env.DINKES_ALERT_PHONE?.trim();
-                if (fallbackDinkes) phones = [fallbackDinkes];
-            }
-            const uniquePhones = Array.from(
-                new Set(
-                    phones
-                        .map((p) => normalizeIndonesianPhone(p))
-                        .filter(Boolean),
-                ),
-            );
-            waOptInCount += uniquePhones.length;
-
-            const queued = await enqueueWaSafe({
-                recipientPhone: '',
+            const directRes = await dispatchWaJobDirect({
+                recipientPhone: t.waPhoneOverride ?? '',
                 recipientRole: t.waRole,
                 institutionId: t.waInstitutionId,
                 reportRSId: row.id,
                 eventKind: 'MANUAL_ALERT',
                 message: finalMessage,
+                bypassCooldown: true,
             });
 
-            if (queued) {
-                waQueuedCount += 1;
-            } else {
-                const directTargets =
-                    uniquePhones.length > 0 ? uniquePhones : ['UNCONFIGURED'];
-                for (const phone of directTargets) {
-                    await dispatchWhatsApp({
-                        recipientPhone: phone,
-                        recipientRole: t.waRole,
-                        institutionId: t.waInstitutionId,
-                        reportRSId: row.id,
-                        eventKind: 'MANUAL_ALERT',
-                        message: finalMessage,
-                    });
-                    waDirectCount += 1;
-                }
+            waDirectCount += directRes.results.length;
+            waSentCount += directRes.sentCount;
+            waFailedCount += directRes.failedCount;
+            waFallbackCount += directRes.fallbackCount;
+            waSkippedCount += directRes.skippedCount;
+            if (directRes.errorSummary) {
+                waErrorSummary ??= directRes.errorSummary;
             }
         }
     }
@@ -680,6 +910,10 @@ export async function sendManualNotification(
                     waOptInCount,
                     waQueuedCount,
                     waDirectCount,
+                    waSentCount,
+                    waFailedCount,
+                    waFallbackCount,
+                    waSkippedCount,
                 },
             },
         },
@@ -691,8 +925,123 @@ export async function sendManualNotification(
         waOptInCount,
         waQueuedCount,
         waDirectCount,
+        waSentCount,
+        waFailedCount,
+        waFallbackCount,
+        waSkippedCount,
+        waErrorSummary,
         targetLabel: selectedOfficer
             ? `${selectedOption.label} · ${selectedOfficer.name}`
             : selectedOption.label,
     };
+}
+
+export type RetryWaDispatchResult =
+    | { ok: true; result: DispatchWhatsAppResult }
+    | { ok: false; error: string };
+
+/**
+ * Retries a FAILED or FALLBACK_LOGGED WhatsApp dispatch row with tenant
+ * authorization and cooldown bypass.
+ */
+export async function retryWaDispatch(
+    actor: Actor,
+    dispatchId: string,
+): Promise<RetryWaDispatchResult> {
+    if (!isValidUuid(dispatchId)) {
+        return { ok: false, error: 'ID riwayat WhatsApp tidak valid.' };
+    }
+
+    const db = getDb();
+    const [entry] = await db
+        .select()
+        .from(waDispatches)
+        .where(eq(waDispatches.id, dispatchId))
+        .limit(1);
+
+    if (!entry) {
+        return { ok: false, error: 'Riwayat pengiriman WhatsApp tidak ditemukan.' };
+    }
+
+    if (
+        entry.deliveryStatus !== 'FAILED' &&
+        entry.deliveryStatus !== 'FALLBACK_LOGGED'
+    ) {
+        return {
+            ok: false,
+            error: 'Hanya pesan berstatus Gagal atau Log Lokal yang dapat dikirim ulang.',
+        };
+    }
+
+    if (entry.reportRSId) {
+        const tenantScope = reportTenantScopeSql(actor);
+        const [accessible] = await db
+            .select({ id: reportsRS.id })
+            .from(reportsRS)
+            .where(
+                tenantScope
+                    ? and(eq(reportsRS.id, entry.reportRSId), tenantScope)
+                    : eq(reportsRS.id, entry.reportRSId),
+            )
+            .limit(1);
+
+        if (!accessible) {
+            return {
+                ok: false,
+                error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan ini.',
+            };
+        }
+    } else if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
+        return {
+            ok: false,
+            error: 'Anda tidak berwenang mengirim ulang notifikasi ini.',
+        };
+    }
+
+    const rawPhone = entry.recipientPhone?.trim() ?? '';
+    const isUnresolvedPhone =
+        !rawPhone || rawPhone === '-' || rawPhone === 'UNCONFIGURED';
+
+    let result: DispatchWhatsAppResult;
+    if (isUnresolvedPhone) {
+        const direct = await dispatchWaJobDirect({
+            recipientPhone: '',
+            recipientRole: entry.recipientRole,
+            institutionId: entry.institutionId,
+            reportRSId: entry.reportRSId,
+            eventKind: entry.eventKind as WaEventKind,
+            message: entry.message,
+            bypassCooldown: true,
+        });
+        result = direct.results[0];
+    } else {
+        result = await dispatchWhatsApp({
+            recipientPhone: rawPhone,
+            recipientRole: entry.recipientRole,
+            institutionId: entry.institutionId,
+            reportRSId: entry.reportRSId,
+            eventKind: entry.eventKind as WaEventKind,
+            message: entry.message,
+            bypassCooldown: true,
+        });
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: entry.reportRSId ? 'REPORT_RS' : 'WA_DISPATCH',
+        entityId: entry.reportRSId ?? entry.id,
+        changes: {
+            waRetry: {
+                from: entry.id,
+                to: {
+                    newDispatchId: result.id,
+                    status: result.deliveryStatus,
+                    providerMode: result.providerMode,
+                },
+            },
+        },
+    });
+
+    return { ok: true, result };
 }

@@ -103,7 +103,7 @@ export default async function DasborPage({
             queueCounts(actor),
             listReports(actor, listFilters),
             selectedId ? getReport(actor, selectedId) : Promise.resolve(null),
-            actor.role === 'DINKES'
+            actor.role === 'DINKES' || actor.role === 'ADMIN'
                 ? uncoveredKelurahan(actor)
                 : Promise.resolve({ rows: [], total: 0 }),
             view === 'map'

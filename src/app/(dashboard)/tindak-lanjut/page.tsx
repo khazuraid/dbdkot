@@ -23,7 +23,10 @@ export default async function TindakLanjutPage() {
             .filter((id): id is string => Boolean(id)),
     );
 
-    const canExecute = actor.role === 'DINKES' || actor.role === 'PUSKESMAS';
+    const canExecute =
+        actor.role === 'ADMIN' ||
+        actor.role === 'DINKES' ||
+        actor.role === 'PUSKESMAS';
 
     const waitingCycle1 = items.filter((i) => {
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);

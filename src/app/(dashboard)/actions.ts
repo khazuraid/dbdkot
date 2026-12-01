@@ -16,10 +16,12 @@ import {
     decideVerification,
 } from '@/lib/domain/actions';
 import {
+    retryWaDispatch,
     sendManualNotification,
     type ManualNotifyContext,
     type ManualNotifyResult,
     type ManualNotifyTarget,
+    type RetryWaDispatchResult,
 } from '@/lib/domain/notify';
 import { disposeCrossBorder } from '@/lib/domain/report-detail';
 
@@ -310,6 +312,22 @@ export async function sendManualNotificationAction(input: {
             revalidatePath('/notifikasi');
             revalidatePath('/pe/verifikasi');
             revalidatePath('/tindak-lanjut');
+        }
+        return result;
+    } catch {
+        return { ok: false, error: 'Sesi berakhir. Masuk ulang.' };
+    }
+}
+
+export async function retryWaDispatchAction(
+    dispatchId: string,
+    reportId?: string,
+): Promise<RetryWaDispatchResult> {
+    try {
+        const actor = await requireActor();
+        const result = await retryWaDispatch(actor, dispatchId);
+        if (result.ok && reportId) {
+            revalidatePath(`/laporan/${reportId}`);
         }
         return result;
     } catch {

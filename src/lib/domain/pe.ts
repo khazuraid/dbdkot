@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys, reportsPE, reportsRS } from '@/db/schema';
 import { audit } from '@/lib/audit';
@@ -7,6 +7,8 @@ import { scopeToInstitution, type Actor } from '@/lib/session';
 import { decryptPii } from '@/lib/crypto';
 import { isValidUuid } from '@/lib/security';
 import { enqueueWaSafe, insertNotifications } from './notify';
+import { reportTenantScopeSql } from './reports';
+import { buildWaReportMessage } from './wa-templates';
 
 export {
     householdSchema,
@@ -192,15 +194,16 @@ export async function createPe(
     actor: Actor,
     input: CreatePeInput,
 ): Promise<CreatePeResult> {
-    // scopeToInstitution returns null for Admin/Dinkes; a PE is performed by
-    // the puskesmas, so the role is checked before anything else.
-    if (actor.role !== 'PUSKESMAS') {
-        return { ok: false, error: 'Hanya puskesmas yang dapat mengisi PE.' };
+    if (actor.role !== 'PUSKESMAS' && actor.role !== 'ADMIN') {
+        return {
+            ok: false,
+            error: 'Hanya puskesmas atau admin yang dapat mengisi PE.',
+        };
     }
 
-    const institutionId = scopeToInstitution(actor);
+    const actorInstitutionId = scopeToInstitution(actor);
 
-    if (!institutionId) {
+    if (actor.role === 'PUSKESMAS' && !actorInstitutionId) {
         return { ok: false, error: 'Akun Anda belum terhubung ke puskesmas.' };
     }
 
@@ -209,19 +212,34 @@ export async function createPe(
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
             kelurahan: reportsRS.kelurahan,
+            kecamatan: reportsRS.kecamatan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            caseType: reportsRS.caseType,
+            patientNameEncrypted: reportsRS.patientNameEncrypted,
             status: reportsRS.status,
+            institutionId: reportsRS.institutionId,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
         })
         .from(reportsRS)
         .where(eq(reportsRS.id, input.reportRSId))
         .limit(1);
 
-    if (!report || report.assignedPuskesmasId !== institutionId) {
+    if (
+        !report ||
+        (actor.role === 'PUSKESMAS' &&
+            report.assignedPuskesmasId !== actorInstitutionId)
+    ) {
         return {
             ok: false,
             error: 'Laporan tidak ditemukan di puskesmas Anda.',
         };
     }
+
+    const institutionId =
+        actor.role === 'ADMIN'
+            ? (report.assignedPuskesmasId ?? report.institutionId)
+            : actorInstitutionId!;
 
     if (
         report.status !== 'ASSIGNED_ACCEPTED' &&
@@ -404,7 +422,18 @@ export async function createPe(
             recipientRole: 'DINKES',
             reportRSId: input.reportRSId,
             eventKind: 'PE_COMPLETED',
-            message: `[WALI-EPI] Hasil PE ${report.reportNumber} (Kel. ${report.kelurahan ?? '-'}) selesai dilaporkan (${riskLabel}) dan menunggu verifikasi Dinkes.`,
+            message: buildWaReportMessage({
+                eventKind: 'PE_COMPLETED',
+                reportId: input.reportRSId,
+                reportNumber: report.reportNumber,
+                patientName: decryptOrDash(report.patientNameEncrypted),
+                caseType: report.caseType,
+                kelurahan: report.kelurahan,
+                kecamatan: report.kecamatan,
+                rt: normalizeRtRw(input.rt) ?? report.rt,
+                rw: normalizeRtRw(input.rw) ?? report.rw,
+                statusOrSla: `Hasil PE selesai (${riskLabel}) — menunggu verifikasi Dinkes`,
+            }),
         });
     } catch (err) {
         console.error('[pe] notify dinkes error:', err);
@@ -416,6 +445,7 @@ export async function createPe(
 export async function peDetail(actor: Actor, id: string) {
     if (!isValidUuid(id)) return null;
     const institutionId = scopeToInstitution(actor);
+    const tenantScope = reportTenantScopeSql(actor);
 
     const rows = await getDb()
         .select({
@@ -429,14 +459,10 @@ export async function peDetail(actor: Actor, id: string) {
         .from(reportsPE)
         .innerJoin(reportsRS, eq(reportsRS.id, reportsPE.reportRSId))
         .where(
-            institutionId
+            institutionId && tenantScope
                 ? and(
                       eq(reportsPE.id, id),
-                      or(
-                          eq(reportsPE.institutionId, institutionId),
-                          eq(reportsRS.institutionId, institutionId),
-                          eq(reportsRS.assignedPuskesmasId, institutionId),
-                      ),
+                      sql`(${reportsPE.institutionId} = ${institutionId} or ${tenantScope})`,
                   )
                 : eq(reportsPE.id, id),
         )

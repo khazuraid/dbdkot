@@ -1,6 +1,10 @@
 import { Queue } from 'bullmq';
+import Redis from 'ioredis';
 import type { WaEventKind } from '../whatsapp';
 import { QUEUE_NAMES, redisConnection, type QueueName } from './connection';
+
+export const WA_WORKER_HEARTBEAT_KEY = 'wali-epi:worker:wa:heartbeat';
+export const WA_WORKER_HEARTBEAT_TTL_SEC = 35;
 
 /**
  * Producers used by the Next.js app. Lazily instantiated so `next build` (which
@@ -8,7 +12,75 @@ import { QUEUE_NAMES, redisConnection, type QueueName } from './connection';
  */
 const globalForQueues = globalThis as unknown as {
     queues?: Map<QueueName, Queue>;
+    heartbeatRedis?: Redis;
 };
+
+function getHeartbeatRedis(): Redis | null {
+    const url = process.env.REDIS_URL?.trim();
+    if (!url) return null;
+    if (!globalForQueues.heartbeatRedis) {
+        globalForQueues.heartbeatRedis = new Redis(url, {
+            maxRetriesPerRequest: 1,
+            enableOfflineQueue: false,
+            connectTimeout: 1_500,
+            lazyConnect: true,
+        });
+        globalForQueues.heartbeatRedis.on('error', () => {
+            // Suppress unhandled error events; callers handle fallback cleanly.
+        });
+    }
+    return globalForQueues.heartbeatRedis;
+}
+
+/**
+ * Checks whether the dedicated BullMQ WhatsApp worker process has updated its
+ * Redis heartbeat within the last TTL window. Never throws.
+ */
+export async function isWaWorkerAlive(): Promise<boolean> {
+    const client = getHeartbeatRedis();
+    if (!client) return false;
+    try {
+        if (client.status === 'wait') {
+            await client.connect();
+        }
+        const value = await Promise.race([
+            client.get(WA_WORKER_HEARTBEAT_KEY),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500)),
+        ]);
+        return Boolean(value);
+    } catch {
+        return false;
+    }
+}
+
+export async function publishWaWorkerHeartbeat(): Promise<void> {
+    const client = getHeartbeatRedis();
+    if (!client) return;
+    try {
+        if (client.status === 'wait') {
+            await client.connect();
+        }
+        await client.set(
+            WA_WORKER_HEARTBEAT_KEY,
+            String(Date.now()),
+            'EX',
+            WA_WORKER_HEARTBEAT_TTL_SEC,
+        );
+    } catch {
+        // Non-fatal: worker continues processing jobs.
+    }
+}
+
+export async function clearWaWorkerHeartbeat(): Promise<void> {
+    const client = getHeartbeatRedis();
+    if (!client) return;
+    try {
+        await client.del(WA_WORKER_HEARTBEAT_KEY);
+        await client.quit();
+    } catch {
+        // Ignore shutdown errors.
+    }
+}
 
 function registry(): Map<QueueName, Queue> {
     globalForQueues.queues ??= new Map();
@@ -52,6 +124,7 @@ export type WhatsAppDispatchJob = {
     reportRSId?: string | null;
     eventKind: WaEventKind;
     message: string;
+    bypassCooldown?: boolean;
 };
 export type ClusterDetectorJob = { reportId: string };
 export type FoggingSchedulerJob = {

@@ -393,7 +393,8 @@ export default async function LaporanPage({
                     title={`${formatNumber(total)} Kasus Terdata`}
                     aside={
                         <div className="flex items-center gap-4">
-                            {actor.role === 'DINKES' && (
+                            {(actor.role === 'DINKES' ||
+                                actor.role === 'ADMIN') && (
                                 <Link
                                     href="/laporan/lintas-wilayah"
                                     className="text-[12.5px] font-medium text-[var(--warning)] underline-offset-4 hover:underline"

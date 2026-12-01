@@ -21,7 +21,8 @@ export type AuditEntity =
     | 'KELURAHAN'
     | 'ASSET'
     | 'ATTACHMENT'
-    | 'KOREKSI_WILAYAH';
+    | 'KOREKSI_WILAYAH'
+    | 'WA_DISPATCH';
 
 type AuditInput = {
     actor: Actor;

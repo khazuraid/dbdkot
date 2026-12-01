@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
     buildWhatsAppRequest,
     extractGatewayErrorDetail,
+    extractWaErrorSummary,
     getCooldownMs,
+    isRetryableGatewayFailure,
     matchOpenWaSessionId,
     normalizeIndonesianPhone,
     parseRateLimitMeta,
@@ -92,6 +94,7 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
         expect(getCooldownMs('TEST')).toBe(0);
         expect(getCooldownMs('MANUAL_ALERT')).toBe(0);
         expect(getCooldownMs('ASSIGNMENT')).toBe(10 * 60 * 1000);
+        expect(getCooldownMs('CLUSTER_ALERT')).toBe(60 * 60 * 1000);
         expect(getCooldownMs('PE_COMPLETED')).toBe(10 * 60 * 1000);
         expect(getCooldownMs('FOGGING_COMPLETED')).toBe(10 * 60 * 1000);
         expect(getCooldownMs('SLA_WARNING_6H')).toBe(6 * 60 * 60 * 1000);
@@ -164,5 +167,45 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
             '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a',
         );
         expect(matchOpenWaSessionId(sessions, '8f3c2b1a')).toBeUndefined();
+    });
+
+    it('classifies transient gateway errors as retryable and permanent 4xx/config errors as non-retryable', () => {
+        expect(isRetryableGatewayFailure(429, 'SEND_PACING_LIMITED')).toBe(true);
+        expect(isRetryableGatewayFailure(408)).toBe(true);
+        expect(isRetryableGatewayFailure(500)).toBe(true);
+        expect(isRetryableGatewayFailure(502)).toBe(true);
+        expect(isRetryableGatewayFailure(503)).toBe(true);
+        expect(isRetryableGatewayFailure(null, 'NETWORK_ERROR')).toBe(true);
+
+        expect(isRetryableGatewayFailure(400)).toBe(false);
+        expect(isRetryableGatewayFailure(401)).toBe(false);
+        expect(isRetryableGatewayFailure(403)).toBe(false);
+        expect(isRetryableGatewayFailure(404)).toBe(false);
+        expect(isRetryableGatewayFailure(null, 'CONFIG_ERROR')).toBe(false);
+        expect(isRetryableGatewayFailure(null, 'SESSION_NOT_FOUND')).toBe(false);
+    });
+
+    it('extracts human-readable error summaries from wa_dispatches responseMeta', () => {
+        expect(
+            extractWaErrorSummary({ reason: 'NO_RECIPIENT_PHONE' }),
+        ).toContain('belum ada petugas tujuan'.replace('b', 'B'));
+        expect(
+            extractWaErrorSummary({ skipped: 'duplicate_cooldown' }),
+        ).toContain('cooldown');
+        expect(
+            extractWaErrorSummary({
+                rateLimited: true,
+                code: 'SEND_PACING_LIMITED',
+                retryAfterSeconds: 30,
+            }),
+        ).toBe('Rate limit gateway (SEND_PACING_LIMITED) (coba lagi 30 dtk)');
+        expect(
+            extractWaErrorSummary({
+                httpStatus: 400,
+                body: JSON.stringify({ message: 'Session disconnected' }),
+            }),
+        ).toBe('HTTP 400: Session disconnected');
+        expect(extractWaErrorSummary({ httpStatus: 200 })).toBeNull();
+        expect(extractWaErrorSummary(null)).toBeNull();
     });
 });

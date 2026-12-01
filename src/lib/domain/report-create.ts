@@ -360,9 +360,12 @@ export async function createReport(
         await notifySubmittedReport({
             reportId: inserted.id,
             reportNumber,
+            patientName: input.patientName,
             caseType: input.caseType,
             kelurahan: input.kelurahan,
             kecamatan: input.kecamatan,
+            rt: values.rt,
+            rw: values.rw,
             kota: input.kota,
             isCrossBorder,
             isPuskesmasPoli: sourceType === 'PUSKESMAS_POLI',

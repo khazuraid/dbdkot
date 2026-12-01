@@ -9,6 +9,7 @@ import {
     users,
 } from '@/db/schema';
 import { scopeToInstitution, type Actor } from '@/lib/session';
+import { reportTenantScopeSql } from './reports';
 
 /** Offset paging shared by every server-paginated list on this module. */
 export const PER_PAGE = 25;
@@ -29,10 +30,8 @@ export type Paged<T> = {
 /** Queue counts the sidebar and the "perlu action" pages both need. */
 export async function queueCounts(actor: Actor) {
     const db = getDb();
-    const institutionId = scopeToInstitution(actor);
-    const scope = institutionId
-        ? sql`and (${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql``;
+    const tenantScope = reportTenantScopeSql(actor);
+    const scope = tenantScope ? sql`and ${tenantScope}` : sql``;
 
     const [row] = await db
         .select({
@@ -123,11 +122,13 @@ export async function listReportsPE(
 ) {
     const db = getDb();
     const institutionId = scopeToInstitution(actor);
+    const tenantScope = reportTenantScopeSql(actor);
     const { current, size, offset } = pageSlice(page, perPage);
 
-    const scope = institutionId
-        ? sql`(${reportsPE.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql`true`;
+    const scope =
+        institutionId && tenantScope
+            ? sql`(${reportsPE.institutionId} = ${institutionId} or ${tenantScope})`
+            : sql`true`;
 
     const [rows, [totals]] = await Promise.all([
         db
@@ -135,6 +136,8 @@ export async function listReportsPE(
                 id: reportsPE.id,
                 reportRSId: reportsPE.reportRSId,
                 reportNumber: reportsRS.reportNumber,
+                reportStatus: reportsRS.status,
+                institutionId: reportsPE.institutionId,
                 peDate: reportsPE.peDate,
                 officerName: reportsPE.officerName,
                 houseIndex: reportsPE.houseIndex,
@@ -180,9 +183,11 @@ export async function listReportsPE(
  */
 export async function peOfficerStats(actor: Actor) {
     const institutionId = scopeToInstitution(actor);
-    const scope = institutionId
-        ? sql`(${reportsPE.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql`true`;
+    const tenantScope = reportTenantScopeSql(actor);
+    const scope =
+        institutionId && tenantScope
+            ? sql`(${reportsPE.institutionId} = ${institutionId} or ${tenantScope})`
+            : sql`true`;
 
     const rows = await getDb()
         .select({

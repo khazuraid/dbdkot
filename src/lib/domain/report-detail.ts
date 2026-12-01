@@ -10,16 +10,22 @@ import {
 import { decryptPii, encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
 import { isValidUuid, maskPhone } from '@/lib/security';
+import { extractWaErrorSummary } from '@/lib/whatsapp';
 import { enqueuePeSla } from '@/lib/queue';
 import {
     enqueueWaSafe,
     insertNotifications,
     notifySubmittedReport,
 } from './notify';
-import { scopeToInstitution, type Actor } from '@/lib/session';
-import type { ReportStatus } from './reports';
-import { validateTransitionNote, type Transition } from './report-labels';
-export { validateTransitionNote, type Transition };
+import { buildWaReportMessage } from './wa-templates';
+import { type Actor } from '@/lib/session';
+import { reportTenantScopeSql, type ReportStatus } from './reports';
+import {
+    ALLOWED_TRANSITIONS,
+    validateTransitionNote,
+    type Transition,
+} from './report-labels';
+export { ALLOWED_TRANSITIONS, validateTransitionNote, type Transition };
 import {
     calculateAgeFromBirthDate,
     normalizeRtRw,
@@ -122,7 +128,11 @@ export type ReportDetail = {
         id: string;
         eventKind: string;
         recipientPhone: string;
+        recipientRole: string | null;
+        providerMode: string;
         status: string;
+        message: string;
+        errorSummary: string | null;
         createdAt: Date;
     }>;
 };
@@ -145,7 +155,7 @@ export async function getReport(
 ): Promise<ReportDetail | null> {
     const db = getDb();
     if (!isValidUuid(id)) return null;
-    const institutionId = scopeToInstitution(actor);
+    const tenantScope = reportTenantScopeSql(actor);
 
     const rows = await db
         .select({
@@ -156,11 +166,8 @@ export async function getReport(
         .from(reportsRS)
         .leftJoin(institutions, eq(institutions.id, reportsRS.institutionId))
         .where(
-            institutionId
-                ? and(
-                      eq(reportsRS.id, id),
-                      sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`,
-                  )
+            tenantScope
+                ? and(eq(reportsRS.id, id), tenantScope)
                 : eq(reportsRS.id, id),
         )
         .limit(1);
@@ -223,9 +230,7 @@ export async function getReport(
                   and(
                       eq(reportsRS.clusterId, row.r.clusterId),
                       ne(reportsRS.id, id),
-                      institutionId
-                          ? sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-                          : sql`true`,
+                      tenantScope ?? sql`true`,
                   ),
               )
               .orderBy(desc(reportsRS.createdAt))
@@ -249,13 +254,17 @@ export async function getReport(
                 id: waDispatches.id,
                 eventKind: waDispatches.eventKind,
                 recipientPhone: waDispatches.recipientPhone,
+                recipientRole: waDispatches.recipientRole,
+                providerMode: waDispatches.providerMode,
                 status: waDispatches.deliveryStatus,
+                message: waDispatches.message,
+                responseMeta: waDispatches.responseMeta,
                 createdAt: waDispatches.createdAt,
             })
             .from(waDispatches)
             .where(eq(waDispatches.reportRSId, id))
             .orderBy(desc(waDispatches.createdAt))
-            .limit(10),
+            .limit(20),
     ]);
 
     await audit({
@@ -324,13 +333,20 @@ export async function getReport(
             : null,
         clusterSiblings,
         foggingCycles: cycles.sort((a, b) => a.cycleNumber - b.cycleNumber),
-        waDispatches:
-            actor.role === 'ADMIN' || actor.role === 'DINKES'
-                ? waLogs
-                : waLogs.map((w) => ({
-                      ...w,
-                      recipientPhone: maskPhone(w.recipientPhone),
-                  })),
+        waDispatches: waLogs.map((w) => ({
+            id: w.id,
+            eventKind: w.eventKind,
+            recipientPhone:
+                actor.role === 'ADMIN' || actor.role === 'DINKES'
+                    ? w.recipientPhone
+                    : maskPhone(w.recipientPhone),
+            recipientRole: w.recipientRole,
+            providerMode: w.providerMode,
+            status: w.status,
+            message: w.message,
+            errorSummary: extractWaErrorSummary(w.responseMeta),
+            createdAt: w.createdAt,
+        })),
     };
 }
 
@@ -341,49 +357,13 @@ export type TransitionResult =
           reason: 'FORBIDDEN' | 'NOT_FOUND' | 'ILLEGAL_STATE' | 'NOTE_REQUIRED';
       };
 
-const ALLOWED: Record<
-    Transition,
-    { from: ReportStatus[]; to: ReportStatus; roles: Actor['role'][] }
-> = {
-    ACCEPT: {
-        from: ['ASSIGNED'],
-        to: 'ASSIGNED_ACCEPTED',
-        roles: ['PUSKESMAS'],
-    },
-    START_PE: {
-        from: ['ASSIGNED_ACCEPTED'],
-        to: 'PE_IN_PROGRESS',
-        roles: ['PUSKESMAS'],
-    },
-    REJECT: {
-        from: ['ASSIGNED'],
-        to: 'PUSKESMAS_REJECTED',
-        roles: ['PUSKESMAS'],
-    },
-    VERIFY: {
-        from: ['PE_COMPLETED'],
-        to: 'VERIFIED',
-        roles: ['DINKES'],
-    },
-    REJECT_BY_DINKES: {
-        from: ['PE_COMPLETED'],
-        to: 'REJECTED',
-        roles: ['DINKES'],
-    },
-    MARK_CLOSED: {
-        from: ['VERIFIED', 'SIKLUS_2_DONE'],
-        to: 'CLOSED',
-        roles: ['DINKES', 'PUSKESMAS'],
-    },
-};
-
 export async function transitionReport(
     actor: Actor,
     id: string,
     transition: Transition,
     note?: string,
 ): Promise<TransitionResult> {
-    const rule = ALLOWED[transition];
+    const rule = ALLOWED_TRANSITIONS[transition];
 
     if (!rule.roles.includes(actor.role)) {
         return { ok: false, reason: 'FORBIDDEN' };
@@ -459,6 +439,19 @@ export async function transitionReport(
         }
     }
 
+    const waCommon = {
+        reportId: id,
+        reportNumber: current.reportNumber,
+        patientName: current.patient.name,
+        caseType: current.caseType,
+        kelurahan: current.kelurahan,
+        kecamatan: current.kecamatan,
+        rt: current.rt,
+        rw: current.rw,
+        sourceFacilityName:
+            current.sourceFacilityName ?? current.institutionName,
+    };
+
     if (transition === 'REJECT') {
         const rejectReasonText = noteCheck.note
             ? ` Alasan: ${noteCheck.note}`
@@ -496,14 +489,27 @@ export async function transitionReport(
                 institutionId: current.institutionId,
                 reportRSId: id,
                 eventKind: 'REPORT_REJECTED',
-                message: `[WALI-EPI] Laporan ${current.reportNumber} ditolak Puskesmas.${rejectReasonText}`,
+                message: buildWaReportMessage({
+                    ...waCommon,
+                    eventKind: 'REPORT_REJECTED',
+                    statusOrSla:
+                        'Laporan ditolak Puskesmas — mohon periksa kembali data wilayah/laporan',
+                    note: noteCheck.note,
+                }),
             }),
             enqueueWaSafe({
                 recipientPhone: '',
                 recipientRole: 'DINKES',
                 reportRSId: id,
                 eventKind: 'REPORT_REJECTED',
-                message: `[WALI-EPI] Laporan ${current.reportNumber} (Kel. ${current.kelurahan ?? '-'}) ditolak Puskesmas dan perlu disposisi ulang.${rejectReasonText}`,
+                message: buildWaReportMessage({
+                    ...waCommon,
+                    eventKind: 'REPORT_REJECTED',
+                    statusOrSla:
+                        'Laporan ditolak Puskesmas — perlu disposisi ulang di Koreksi Wilayah',
+                    note: noteCheck.note,
+                    pathOverride: '/admin/koreksi-wilayah',
+                }),
             }),
         ]);
     }
@@ -528,7 +534,13 @@ export async function transitionReport(
                 institutionId: current.assignedPuskesmasId,
                 reportRSId: id,
                 eventKind: 'PE_REJECTED',
-                message: `[WALI-EPI] Hasil PE ${current.reportNumber} (${current.kelurahan ?? '-'}) ditolak Dinkes.${noteCheck.note ? ` Alasan: ${noteCheck.note}` : ''}`,
+                message: buildWaReportMessage({
+                    ...waCommon,
+                    eventKind: 'PE_REJECTED',
+                    statusOrSla:
+                        'Hasil PE dikembalikan Dinkes — mohon perbaiki/lengkapi PE',
+                    note: noteCheck.note,
+                }),
             });
         }
     }
@@ -568,7 +580,12 @@ export async function transitionReport(
             institutionId: current.assignedPuskesmasId,
             reportRSId: id,
             eventKind: 'PE_VERIFIED',
-            message: `[WALI-EPI] Hasil PE ${current.reportNumber} (${current.kelurahan ?? '-'}) telah diverifikasi Dinkes (negatif penularan / tanpa fogging).`,
+            message: buildWaReportMessage({
+                ...waCommon,
+                eventKind: 'PE_VERIFIED',
+                statusOrSla:
+                    'Hasil PE terverifikasi Dinkes (negatif penularan / tanpa fogging fokus)',
+            }),
         });
     }
 
@@ -610,7 +627,13 @@ export async function transitionReport(
             institutionId: current.assignedPuskesmasId,
             reportRSId: id,
             eventKind: 'FOGGING_REQUIRED',
-            message: `[WALI-EPI] PE ${current.reportNumber} (${current.kelurahan ?? '-'}) terverifikasi POSITIF PENULARAN. Segera laksanakan Fogging Fokus Siklus 1.`,
+            message: buildWaReportMessage({
+                ...waCommon,
+                eventKind: 'FOGGING_REQUIRED',
+                statusOrSla:
+                    'PE terverifikasi POSITIF PENULARAN — segera laksanakan Fogging Fokus Siklus 1',
+                pathOverride: '/tindak-lanjut',
+            }),
         });
     }
 
@@ -847,9 +870,12 @@ export async function submitDraftReport(
     await notifySubmittedReport({
         reportId: id,
         reportNumber: row.reportNumber,
+        patientName: decryptOrHide(row.patientNameEncrypted),
         caseType: row.caseType,
         kelurahan: row.kelurahan,
         kecamatan: row.kecamatan,
+        rt: row.rt,
+        rw: row.rw,
         kota: row.kota,
         isCrossBorder,
         isPuskesmasPoli,
@@ -1101,9 +1127,18 @@ export async function updateReport(
     });
 
     if (promotedSubmission) {
+        const nextPatientName =
+            input.patientName?.trim() || decryptOrHide(row.patientNameEncrypted);
+        const nextRt =
+            updates.rt !== undefined ? (updates.rt as string | null) : row.rt;
+        const nextRw =
+            updates.rw !== undefined ? (updates.rw as string | null) : row.rw;
         await notifySubmittedReport({
             reportId: id,
             reportNumber: row.reportNumber,
+            patientName: nextPatientName,
+            rt: nextRt,
+            rw: nextRw,
             ...promotedSubmission,
         });
     }

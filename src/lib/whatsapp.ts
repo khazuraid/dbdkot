@@ -14,6 +14,7 @@ export type WaEventKind =
     | 'ASSIGNMENT'
     | 'NEW_REPORT'
     | 'REPORT_REJECTED'
+    | 'CLUSTER_ALERT'
     | 'SLA_WARNING_6H'
     | 'SLA_ESCALATION_24H'
     | 'PE_SLA_WARNING'
@@ -36,6 +37,7 @@ export type DispatchWhatsAppInput = {
     reportRSId?: string | null;
     eventKind: WaEventKind;
     message: string;
+    bypassCooldown?: boolean;
 };
 
 export type DispatchWhatsAppResult = {
@@ -43,6 +45,9 @@ export type DispatchWhatsAppResult = {
     providerMode: 'WEBHOOK' | 'LOCAL_FALLBACK';
     deliveryStatus: 'SENT' | 'FALLBACK_LOGGED' | 'FAILED';
     detail?: string;
+    retryable?: boolean;
+    retryAfterSeconds?: number;
+    errorDetail?: string;
 };
 
 export type GatewayConfig = {
@@ -77,6 +82,9 @@ export function normalizeIndonesianPhone(raw: string): string {
 
 export function getCooldownMs(eventKind: WaEventKind): number {
     if (eventKind === 'TEST' || eventKind === 'MANUAL_ALERT') return 0;
+    if (eventKind === 'CLUSTER_ALERT') {
+        return 60 * 60 * 1000;
+    }
     if (
         eventKind === 'SLA_WARNING_6H' ||
         eventKind === 'SLA_ESCALATION_24H' ||
@@ -85,6 +93,85 @@ export function getCooldownMs(eventKind: WaEventKind): number {
         return 6 * 60 * 60 * 1000;
     }
     return 10 * 60 * 1000;
+}
+
+const NON_RETRYABLE_ERROR_CODES = new Set([
+    'INVALID_PHONE',
+    'INVALID_SESSION',
+    'SESSION_NOT_FOUND',
+    'SESSION_DISCONNECTED',
+    'CONFIG_ERROR',
+    'SSRF_BLOCKED',
+    'BAD_REQUEST',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+]);
+
+/**
+ * Determines whether a WhatsApp gateway failure should be retried by BullMQ.
+ * 429 / 408 / 5xx / transient network/timeout errors are retryable;
+ * 400 / 401 / 403 / 404 / dead session / config errors are permanent failures.
+ */
+export function isRetryableGatewayFailure(
+    httpStatus?: number | null,
+    errorCode?: string | null,
+): boolean {
+    const normalizedCode = errorCode?.trim().toUpperCase() ?? '';
+    if (normalizedCode && NON_RETRYABLE_ERROR_CODES.has(normalizedCode)) {
+        return false;
+    }
+    if (typeof httpStatus === 'number' && Number.isFinite(httpStatus)) {
+        if (httpStatus === 429 || httpStatus === 408) return true;
+        if (httpStatus >= 500 && httpStatus < 600) return true;
+        if (httpStatus >= 400 && httpStatus < 500) return false;
+    }
+    return true;
+}
+
+/**
+ * Extracts a concise human-readable failure or fallback summary from
+ * `wa_dispatches.response_meta` for UI display and toast notifications.
+ */
+export function extractWaErrorSummary(responseMeta: unknown): string | null {
+    if (!responseMeta || typeof responseMeta !== 'object') return null;
+    const meta = responseMeta as Record<string, unknown>;
+
+    if (meta.reason === 'NO_RECIPIENT_PHONE') {
+        return 'Belum ada petugas tujuan yang mengaktifkan nomor WhatsApp.';
+    }
+    if (meta.skipped === 'duplicate_cooldown') {
+        return 'Dilewati karena cooldown pesan duplikat.';
+    }
+    if (meta.rateLimited === true) {
+        const code =
+            typeof meta.code === 'string' && meta.code.trim()
+                ? meta.code.trim()
+                : 'HTTP 429';
+        const retrySec =
+            typeof meta.retryAfterSeconds === 'number' &&
+            Number.isFinite(meta.retryAfterSeconds)
+                ? ` (coba lagi ${meta.retryAfterSeconds} dtk)`
+                : '';
+        return `Rate limit gateway (${code})${retrySec}`;
+    }
+    if (typeof meta.error === 'string' && meta.error.trim()) {
+        return meta.error.trim();
+    }
+    if (typeof meta.reason === 'string' && meta.reason.trim()) {
+        return meta.reason.trim();
+    }
+    if (
+        typeof meta.httpStatus === 'number' &&
+        meta.httpStatus >= 400
+    ) {
+        const body = typeof meta.body === 'string' ? meta.body : '';
+        return extractGatewayErrorDetail(meta.httpStatus, body);
+    }
+    if (typeof meta.note === 'string' && meta.note.trim()) {
+        return meta.note.trim();
+    }
+    return null;
 }
 
 export function parseRateLimitMeta(
@@ -363,6 +450,8 @@ export async function dispatchWhatsApp(
             providerMode: 'LOCAL_FALLBACK',
             deliveryStatus: 'FAILED',
             detail: 'Nomor WhatsApp kosong/tidak valid',
+            errorDetail: 'Nomor WhatsApp kosong/tidak valid',
+            retryable: false,
         };
     }
 
@@ -389,10 +478,14 @@ export async function dispatchWhatsApp(
             id: row.id,
             providerMode: 'LOCAL_FALLBACK',
             deliveryStatus: 'FALLBACK_LOGGED',
+            detail: 'Gateway WA belum aktif; dicatat pada log lokal.',
+            retryable: false,
         };
     }
 
-    const cooldownMs = getCooldownMs(input.eventKind);
+    const cooldownMs = input.bypassCooldown
+        ? 0
+        : getCooldownMs(input.eventKind);
     if (cooldownMs > 0) {
         const since = new Date(Date.now() - cooldownMs);
         const [recent] = await db
@@ -489,18 +582,33 @@ export async function dispatchWhatsApp(
             })
             .returning({ id: waDispatches.id });
 
+        const detail = res.ok
+            ? undefined
+            : rateLimit.rateLimited
+              ? `Rate limited (${rateLimit.code ?? 'HTTP 429'})`
+              : extractGatewayErrorDetail(res.status, bodyText);
+        const retryable = res.ok
+            ? false
+            : isRetryableGatewayFailure(res.status, rateLimit.code);
+
         return {
             id: row.id,
             providerMode: 'WEBHOOK',
             deliveryStatus: status,
-            detail: res.ok
-                ? undefined
-                : rateLimit.rateLimited
-                  ? `Rate limited (${rateLimit.code ?? 'HTTP 429'})`
-                  : extractGatewayErrorDetail(res.status, bodyText),
+            detail,
+            errorDetail: detail,
+            retryable,
+            retryAfterSeconds: rateLimit.retryAfterSeconds,
         };
     } catch (err) {
         const reason = err instanceof Error ? err.message : 'Network error';
+        const isConfigError =
+            reason.includes('Session ID OpenWA tidak valid') ||
+            reason.includes('tidak diizinkan');
+        const retryable = isRetryableGatewayFailure(
+            null,
+            isConfigError ? 'CONFIG_ERROR' : 'NETWORK_ERROR',
+        );
         const [row] = await db
             .insert(waDispatches)
             .values({
@@ -521,6 +629,8 @@ export async function dispatchWhatsApp(
             providerMode: 'WEBHOOK',
             deliveryStatus: 'FAILED',
             detail: reason,
+            errorDetail: reason,
+            retryable,
         };
     }
 }

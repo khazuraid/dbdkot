@@ -12,7 +12,7 @@ import { DispositionCard } from './disposition-card';
 export const instant = false;
 
 export default async function LintasWilayahPage() {
-    const actor = await requireRole('DINKES');
+    const actor = await requireRole('ADMIN', 'DINKES');
     const rows = await listCrossBorderReports(actor);
 
     return (

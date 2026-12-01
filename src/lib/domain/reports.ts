@@ -48,18 +48,29 @@ export type ReportListFilters = {
 };
 
 /**
+ * Single source of truth for institution-level report visibility across lists,
+ * KPI counts, charts, queues, and PE lookups.
+ * - ADMIN / DINKES: returns null (city-wide visibility).
+ * - RUMAH_SAKIT / PUSKESMAS: own reports, assigned reports, or non-DRAFT
+ *   referral reports citing this institution as sourceInstitutionId.
+ */
+export function reportTenantScopeSql(actor: Actor): SQL | null {
+    const institutionId = scopeToInstitution(actor);
+    if (!institutionId) return null;
+    return sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`;
+}
+
+/**
  * Every list query on reports goes through here and starts with the tenant
  * scope. That is the C6 fix: `findOne(id)` in the prototype had no scoping, so
  * any Puskesmas could read any hospital's patient data.
  */
 function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
     const conditions: SQL[] = [];
-    const institutionId = scopeToInstitution(actor);
+    const tenantScope = reportTenantScopeSql(actor);
 
-    if (institutionId) {
-        conditions.push(
-            sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`,
-        );
+    if (tenantScope) {
+        conditions.push(tenantScope);
     }
 
     if (filters.status) {
@@ -243,10 +254,8 @@ export type ReportCounts = {
  */
 export async function reportCounts(actor: Actor): Promise<ReportCounts> {
     const db = getDb();
-    const institutionId = scopeToInstitution(actor);
-    const scope = institutionId
-        ? sql`and (${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql``;
+    const tenantScope = reportTenantScopeSql(actor);
+    const scope = tenantScope ? sql`and ${tenantScope}` : sql``;
     const actionStatuses = needActionStatusesFor(actor.role);
     const actionList = sql.join(
         actionStatuses.map((s) => sql`${s}`),
@@ -282,10 +291,8 @@ export async function reportCounts(actor: Actor): Promise<ReportCounts> {
 export async function caseCounts(
     actor: Actor,
 ): Promise<{ caseType: string; n: number }[]> {
-    const institutionId = scopeToInstitution(actor);
-    const scope = institutionId
-        ? sql`and (${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql``;
+    const tenantScope = reportTenantScopeSql(actor);
+    const scope = tenantScope ? sql`and ${tenantScope}` : sql``;
 
     const rows = await getDb()
         .select({ caseType: reportsRS.caseType, n: sql<number>`count(*)` })
@@ -301,10 +308,8 @@ export async function caseCounts(
 export async function dailySeries(
     actor: Actor,
 ): Promise<{ day: string; n: number }[]> {
-    const institutionId = scopeToInstitution(actor);
-    const scope = institutionId
-        ? sql`and (${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId})`
-        : sql``;
+    const tenantScope = reportTenantScopeSql(actor);
+    const scope = tenantScope ? sql`and ${tenantScope}` : sql``;
 
     const rows = await getDb()
         .select({

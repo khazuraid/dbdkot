@@ -100,7 +100,12 @@ export const NEED_ACTION_STATUSES: Record<string, readonly ReportStatus[]> = {
         'PUSKESMAS_REJECTED',
         'PE_COMPLETED',
     ],
-    ADMIN: ['SUBMITTED', 'PUSKESMAS_REJECTED'],
+    ADMIN: [
+        'SUBMITTED',
+        'CROSS_BORDER_PENDING',
+        'PUSKESMAS_REJECTED',
+        'PE_COMPLETED',
+    ],
 };
 
 export function needActionStatusesFor(role: string): readonly ReportStatus[] {
@@ -187,6 +192,88 @@ export type Transition =
     | 'VERIFY'
     | 'REJECT_BY_DINKES'
     | 'MARK_CLOSED';
+
+export const ALLOWED_TRANSITIONS: Record<
+    Transition,
+    { from: ReportStatus[]; to: ReportStatus; roles: Role[] }
+> = {
+    ACCEPT: {
+        from: ['ASSIGNED'],
+        to: 'ASSIGNED_ACCEPTED',
+        roles: ['ADMIN', 'PUSKESMAS'],
+    },
+    START_PE: {
+        from: ['ASSIGNED_ACCEPTED'],
+        to: 'PE_IN_PROGRESS',
+        roles: ['ADMIN', 'PUSKESMAS'],
+    },
+    REJECT: {
+        from: ['ASSIGNED'],
+        to: 'PUSKESMAS_REJECTED',
+        roles: ['ADMIN', 'PUSKESMAS'],
+    },
+    VERIFY: {
+        from: ['PE_COMPLETED'],
+        to: 'VERIFIED',
+        roles: ['ADMIN', 'DINKES'],
+    },
+    REJECT_BY_DINKES: {
+        from: ['PE_COMPLETED'],
+        to: 'REJECTED',
+        roles: ['ADMIN', 'DINKES'],
+    },
+    MARK_CLOSED: {
+        from: ['VERIFIED', 'SIKLUS_2_DONE'],
+        to: 'CLOSED',
+        roles: ['ADMIN', 'DINKES', 'PUSKESMAS'],
+    },
+};
+
+export function canRoleTransition(role: Role, transition: Transition): boolean {
+    return ALLOWED_TRANSITIONS[transition].roles.includes(role);
+}
+
+export const LOCKED_PE_REPORT_STATUSES = new Set<string>([
+    'VERIFIED',
+    'FOGGING_REQUIRED',
+    'SIKLUS_1_DONE',
+    'SIKLUS_2_DONE',
+    'CLOSED',
+]);
+
+export function canManagePeRow(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    peInstitutionId: string | null;
+    peStatus: string;
+    reportStatus: string;
+}): boolean {
+    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+        return true;
+    }
+    if (params.actorRole !== 'PUSKESMAS') {
+        return false;
+    }
+    if (!params.actorInstitutionId || params.actorInstitutionId !== params.peInstitutionId) {
+        return false;
+    }
+    if (
+        params.peStatus === 'VERIFIED' ||
+        LOCKED_PE_REPORT_STATUSES.has(params.reportStatus)
+    ) {
+        return false;
+    }
+    return true;
+}
+
+export function canRoleWriteAssets(
+    actorRole: Role,
+    actorInstitutionId: string | null,
+    targetInstitutionId: string,
+): boolean {
+    if (actorRole === 'ADMIN' || actorRole === 'DINKES') return true;
+    return actorRole === 'PUSKESMAS' && actorInstitutionId === targetInstitutionId;
+}
 
 export function validateTransitionNote(
     transition: Transition,

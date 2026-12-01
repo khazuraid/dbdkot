@@ -12,10 +12,12 @@ import {
 } from '@/db/schema';
 import type { Actor } from '@/lib/session';
 import { audit } from '@/lib/audit';
+import { decryptPii } from '@/lib/crypto';
 import { enqueueSla } from '@/lib/queue';
 import { assignReportByKelurahan, findPuskesmasByKelurahan } from './assignment';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { transitionReport } from './report-detail';
+import { buildWaReportMessage } from './wa-templates';
 
 /**
  * Writes for the screens that had a list but no way to act on it: a
@@ -169,6 +171,13 @@ export async function reassignReport(
             .select({
                 status: reportsRS.status,
                 reportNumber: reportsRS.reportNumber,
+                patientNameEncrypted: reportsRS.patientNameEncrypted,
+                caseType: reportsRS.caseType,
+                kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
+                sourceFacilityName: reportsRS.sourceFacilityName,
                 assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             })
             .from(reportsRS)
@@ -265,6 +274,16 @@ export async function reassignReport(
             };
         }
 
+        let patientName: string | null = null;
+        if (state.patientNameEncrypted) {
+            try {
+                patientName =
+                    decryptPii(state.patientNameEncrypted).trim() || null;
+            } catch {
+                patientName = null;
+            }
+        }
+
         await Promise.all([
             audit({
                 actor,
@@ -295,7 +314,20 @@ export async function reassignReport(
                 institutionId: puskesmasId,
                 reportRSId: reportId,
                 eventKind: 'ASSIGNMENT',
-                message: `[WALI-EPI] Disposisi Dinkes: laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi.`,
+                message: buildWaReportMessage({
+                    eventKind: 'ASSIGNMENT',
+                    reportId,
+                    reportNumber: state.reportNumber,
+                    patientName,
+                    caseType: state.caseType,
+                    kelurahan: state.kelurahan,
+                    kecamatan: state.kecamatan,
+                    rt: state.rt,
+                    rw: state.rw,
+                    sourceFacilityName: state.sourceFacilityName,
+                    statusOrSla:
+                        'Disposisi Dinkes — mohon terima tugas & lakukan PE (SLA 24 jam)',
+                }),
             }),
             enqueueSla(reportId).catch((err) => {
                 console.error('[reassign] gagal enqueue SLA:', err);
@@ -309,11 +341,30 @@ export async function reassignReport(
 
     if (result.assigned) {
         const [assignedReport] = await db
-            .select({ reportNumber: reportsRS.reportNumber })
+            .select({
+                reportNumber: reportsRS.reportNumber,
+                patientNameEncrypted: reportsRS.patientNameEncrypted,
+                caseType: reportsRS.caseType,
+                kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
+                sourceFacilityName: reportsRS.sourceFacilityName,
+            })
             .from(reportsRS)
             .where(eq(reportsRS.id, reportId))
             .limit(1);
         const reportLabel = assignedReport?.reportNumber ?? reportId;
+        let autoPatientName: string | null = null;
+        if (assignedReport?.patientNameEncrypted) {
+            try {
+                autoPatientName =
+                    decryptPii(assignedReport.patientNameEncrypted).trim() ||
+                    null;
+            } catch {
+                autoPatientName = null;
+            }
+        }
 
         await Promise.all([
             insertNotifications(
@@ -332,7 +383,20 @@ export async function reassignReport(
                 institutionId: result.puskesmasId,
                 reportRSId: reportId,
                 eventKind: 'ASSIGNMENT',
-                message: `[WALI-EPI] Laporan ${reportLabel} ditugaskan ke Puskesmas Anda untuk verifikasi dan Penyelidikan Epidemiologi.`,
+                message: buildWaReportMessage({
+                    eventKind: 'ASSIGNMENT',
+                    reportId,
+                    reportNumber: reportLabel,
+                    patientName: autoPatientName,
+                    caseType: assignedReport?.caseType,
+                    kelurahan: assignedReport?.kelurahan,
+                    kecamatan: assignedReport?.kecamatan,
+                    rt: assignedReport?.rt,
+                    rw: assignedReport?.rw,
+                    sourceFacilityName: assignedReport?.sourceFacilityName,
+                    statusOrSla:
+                        'Ditugaskan ke Puskesmas — mohon verifikasi & lakukan PE (SLA 24 jam)',
+                }),
             }),
         ]);
         return { ok: true, puskesmasId: result.puskesmasId };

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, MessageSquare, Send } from 'lucide-react';
+import { AlertTriangle, Loader2, MessageSquare, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,12 +24,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { sendManualNotificationAction } from '@/app/(dashboard)/actions';
 import {
-    buildDefaultManualNotifyMessage,
     type ManualNotifyContext,
     type ManualNotifyTarget,
     type ManualNotifyTargetOption,
     type PuskesmasOfficerOption,
 } from '@/lib/domain/report-labels';
+import { buildManualWaTemplate } from '@/lib/domain/wa-templates';
 
 const CONTEXT_TITLE: Record<ManualNotifyContext, string> = {
     REPORT: 'Kirim Notifikasi Laporan',
@@ -40,12 +40,19 @@ const CONTEXT_TITLE: Record<ManualNotifyContext, string> = {
 export function ManualNotifyButton({
     reportId,
     reportNumber,
+    patientName,
+    caseType,
     kelurahan,
+    kecamatan,
+    rt,
+    rw,
+    sourceFacilityName,
     context,
     targets,
     puskesmasName,
     puskesmasOfficers = [],
     locationUnconfirmed = false,
+    gatewayEnabled = true,
     label = 'Kirim WA & Notif',
     size = 'sm',
     variant = 'outline',
@@ -53,12 +60,19 @@ export function ManualNotifyButton({
 }: {
     reportId: string;
     reportNumber: string;
+    patientName?: string | null;
+    caseType?: string | null;
     kelurahan: string | null;
+    kecamatan?: string | null;
+    rt?: string | null;
+    rw?: string | null;
+    sourceFacilityName?: string | null;
     context: ManualNotifyContext;
     targets: ManualNotifyTargetOption[];
     puskesmasName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
     locationUnconfirmed?: boolean;
+    gatewayEnabled?: boolean;
     label?: string;
     size?: 'xs' | 'sm' | 'default';
     variant?: 'outline' | 'default' | 'secondary' | 'ghost';
@@ -70,15 +84,25 @@ export function ManualNotifyButton({
         targets[0]?.value ?? 'DINKES',
     );
     const [officerId, setOfficerId] = useState<string>('ALL');
-    const [message, setMessage] = useState(() =>
-        buildDefaultManualNotifyMessage({
+    const buildInitialMessage = () =>
+        buildManualWaTemplate({
             context,
             reportId,
             reportNumber,
+            patientName,
+            caseType,
             kelurahan,
+            kecamatan,
+            rt,
+            rw,
+            sourceFacilityName,
             locationUnconfirmed,
-        }),
-    );
+            origin:
+                typeof window !== 'undefined'
+                    ? window.location.origin
+                    : undefined,
+        });
+    const [message, setMessage] = useState(buildInitialMessage);
     const [sendInApp, setSendInApp] = useState(true);
     const [sendWhatsApp, setSendWhatsApp] = useState(true);
     const [pending, startTransition] = useTransition();
@@ -92,15 +116,7 @@ export function ManualNotifyButton({
         if (next) {
             setTarget(targets[0]?.value ?? 'DINKES');
             setOfficerId('ALL');
-            setMessage(
-                buildDefaultManualNotifyMessage({
-                    context,
-                    reportId,
-                    reportNumber,
-                    kelurahan,
-                    locationUnconfirmed,
-                }),
-            );
+            setMessage(buildInitialMessage());
             setSendInApp(true);
             setSendWhatsApp(true);
         }
@@ -136,22 +152,40 @@ export function ManualNotifyButton({
             const parts: string[] = [];
             if (sendInApp) parts.push(`${res.inAppCount} notifikasi in-app`);
             if (sendWhatsApp) {
-                if (res.waOptInCount === 0) {
-                    parts.push('WA dicatat (belum ada nomor opt-in aktif)');
-                } else if (res.waQueuedCount > 0) {
+                if (res.waSentCount > 0) {
+                    parts.push(`WA terkirim (${res.waSentCount} nomor)`);
+                }
+                if (res.waFailedCount > 0) {
                     parts.push(
-                        `WA diantrekan (${res.waOptInCount} nomor opt-in)`,
+                        `WA gagal (${res.waFailedCount}${res.waErrorSummary ? `: ${res.waErrorSummary}` : ''})`,
                     );
-                } else {
+                }
+                if (res.waFallbackCount > 0) {
                     parts.push(
-                        `WA diproses (${res.waOptInCount} nomor opt-in)`,
+                        res.waOptInCount === 0
+                            ? 'WA dicatat (belum ada nomor opt-in aktif)'
+                            : `WA log lokal (${res.waFallbackCount}${res.waErrorSummary ? `: ${res.waErrorSummary}` : ''})`,
                     );
+                }
+                if (res.waSkippedCount > 0) {
+                    parts.push(`WA cooldown (${res.waSkippedCount})`);
                 }
             }
 
-            toast.success(`Notifikasi dikirim ke ${res.targetLabel}`, {
-                description: parts.join(' · '),
-            });
+            const waHadIssues =
+                sendWhatsApp &&
+                res.waSentCount === 0 &&
+                (res.waFailedCount > 0 || res.waFallbackCount > 0);
+
+            if (waHadIssues) {
+                toast.warning(`Notifikasi diproses ke ${res.targetLabel}`, {
+                    description: parts.join(' · '),
+                });
+            } else {
+                toast.success(`Notifikasi dikirim ke ${res.targetLabel}`, {
+                    description: parts.join(' · '),
+                });
+            }
             setOpen(false);
             router.refresh();
         });
@@ -183,6 +217,20 @@ export function ManualNotifyButton({
                                 (Kel. {kelurahan ?? '-'}).
                             </DialogDescription>
                         </DialogHeader>
+
+                        {!gatewayEnabled && sendWhatsApp && (
+                            <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
+                                <AlertTriangle
+                                    className="mt-0.5 size-3.5 shrink-0"
+                                    aria-hidden
+                                />
+                                <span>
+                                    Gateway WhatsApp sedang nonaktif (mode log
+                                    lokal). Pesan WA akan disimpan ke riwayat
+                                    tanpa dikirim ke jaringan luar.
+                                </span>
+                            </div>
+                        )}
 
                         {locationUnconfirmed && context === 'REPORT' && (
                             <div className="rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">

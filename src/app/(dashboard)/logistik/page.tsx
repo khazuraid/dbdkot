@@ -26,7 +26,9 @@ export default async function LogistikPage() {
                 title="Logistik Pengendalian Vektor"
                 context="Pantauan stok Abate, Insektisida, dan Mesin Fogger (berkurang otomatis saat Siklus Fogging dicatat)."
                 aside={
-                    (actor.role === 'ADMIN' || actor.role === 'PUSKESMAS') && (
+                    (actor.role === 'ADMIN' ||
+                        actor.role === 'DINKES' ||
+                        actor.role === 'PUSKESMAS') && (
                         <Button asChild variant="outline" size="sm">
                             <Link href="/aset">Kelola Master Aset</Link>
                         </Button>
