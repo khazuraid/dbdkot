@@ -149,9 +149,9 @@ export default async function RekapLaporanPage({
         puskesmasId?: string;
     }>;
 }) {
-    await ensureDatabaseSchema();
     const actor = await requireActor();
     const sp = await searchParams;
+    await ensureDatabaseSchema();
 
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';

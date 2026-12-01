@@ -93,6 +93,9 @@ async function applyIdempotentColumnGuards(): Promise<boolean> {
  * request can retry once PostgreSQL is ready.
  */
 export function ensureDatabaseSchema(): Promise<void> {
+    if (process.env.NEXT_PHASE === 'phase-production-build') {
+        return Promise.resolve();
+    }
     if (globalForSchemaGuard.__waliEpiEnsureSchemaPromise) {
         return globalForSchemaGuard.__waliEpiEnsureSchemaPromise;
     }
