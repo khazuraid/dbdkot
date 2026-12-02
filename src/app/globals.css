@@ -318,11 +318,6 @@
         border-right: 1px solid var(--border);
     }
 
-    /* Dark mode filter for OpenStreetMap tiles: keeps markers/overlays intact while dark-theming base tiles */
-    .dark .leaflet-tile-pane {
-        filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
-    }
-
     .surface {
         background: var(--surface);
         border: 1px solid var(--border);

@@ -226,7 +226,7 @@ export function SurveillanceReportView({
         },
         {
             id: 'epiweek',
-            label: `Epiweek SKDR (W1–W${epiWeekData.weekCount})`,
+            label: `Mingguan SKDR`,
             icon: Calendar,
         },
         {
@@ -243,7 +243,7 @@ export function SurveillanceReportView({
                   },
                   {
                       id: 'pe_compliance' as const,
-                      label: 'Kepatuhan PE (72 Jam)',
+                      label: 'Kepatuhan PE',
                       icon: Clock,
                   },
               ]
@@ -253,13 +253,60 @@ export function SurveillanceReportView({
     return (
         <div
             className={cn(
-                'space-y-4 transition-opacity duration-150',
-                isPending && 'opacity-75',
+                'min-w-0 space-y-4 transition-opacity duration-150',
+                isPending && 'opacity-70',
             )}
         >
             <style>{`@media print { @page { size: landscape; margin: 10mm; } }`}</style>
 
-            {/* Sticky Filter Toolbar */}
+            {/* Primary Navigation Tabs (Top-Level View Switcher) */}
+            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+                <div
+                    role="tablist"
+                    aria-label="Jenis tabel rekapitulasi"
+                    className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-1"
+                >
+                    {tabs.map((tab) => {
+                        const Icon = tab.icon;
+                        const active = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                onClick={() => navigate({ tab: tab.id })}
+                                className={cn(
+                                    'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] px-3 text-xs font-medium whitespace-nowrap transition-all active:scale-[0.98]',
+                                    active
+                                        ? 'bg-[var(--surface)] font-semibold text-foreground shadow-xs ring-1 ring-[var(--border)]'
+                                        : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                <Icon
+                                    className={cn(
+                                        'size-3.5',
+                                        active
+                                            ? 'text-[var(--accent)]'
+                                            : 'opacity-75',
+                                    )}
+                                    aria-hidden
+                                />
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {isPending && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="size-3 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" />
+                        Memuat data…
+                    </span>
+                )}
+            </div>
+
+            {/* Clean Single-Row Command Filter Bar */}
             <RekapToolbar
                 periodSpec={initialData.periodSpec}
                 periodShortLabel={initialData.periodShortLabel}
@@ -278,46 +325,16 @@ export function SurveillanceReportView({
                 onExportExcel={() => handleExportExcel()}
             />
 
-            {/* Breadcrumb Drill-Down (Dinkes/Admin/Puskesmas) */}
+            {/* Unified Compact 4-Metric Strip */}
+            <RekapSummaryCards totals={initialData.totals} />
+
+            {/* Contextual Drill-Down Breadcrumb (only rendered when drilled down) */}
             {!isRs && (
                 <RekapBreadcrumb
                     items={initialData.breadcrumbs}
                     onNavigate={handleDrillDown}
                 />
             )}
-
-            {/* 4 Summary KPI Cards */}
-            <RekapSummaryCards totals={initialData.totals} />
-
-            {/* Underline Tab Navigation (URL-backed) */}
-            <div
-                role="tablist"
-                aria-label="Jenis tabel rekapitulasi"
-                className="print:hidden flex items-center gap-1 overflow-x-auto border-b border-[var(--border)]"
-            >
-                {tabs.map((tab) => {
-                    const Icon = tab.icon;
-                    const active = activeTab === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={active}
-                            onClick={() => navigate({ tab: tab.id })}
-                            className={cn(
-                                'relative inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition-colors active:scale-[0.98]',
-                                active
-                                    ? 'border-[var(--accent)] font-semibold text-[var(--accent)]'
-                                    : 'border-transparent text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
-                            )}
-                        >
-                            <Icon className="size-3.5" aria-hidden />
-                            {tab.label}
-                        </button>
-                    );
-                })}
-            </div>
 
             {/* Active Tab Content */}
             {activeTab === 'age' && (

@@ -3,7 +3,10 @@
 import React, { Component, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { AlertCircle, MapPin } from 'lucide-react';
-import type { PublicCaseGeoPoint } from '@/lib/domain/map-data';
+import type {
+    PublicCaseGeoPoint,
+    PublicKelurahanZone,
+} from '@/lib/domain/map-data';
 import type { PublicMapFocusMode } from './public-case-map-inner';
 
 export type { PublicMapFocusMode };
@@ -86,6 +89,7 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
 
 export function PublicCaseMap({
     cases,
+    zones = [],
     height = 440,
     fill = false,
     focusMode = 'all',
@@ -93,6 +97,7 @@ export function PublicCaseMap({
     onResetFocus,
 }: {
     cases: PublicCaseGeoPoint[];
+    zones?: PublicKelurahanZone[];
     height?: number;
     fill?: boolean;
     focusMode?: PublicMapFocusMode;
@@ -110,6 +115,7 @@ export function PublicCaseMap({
             <PublicMapErrorBoundary height={height}>
                 <PublicCaseMapInner
                     cases={cases}
+                    zones={zones}
                     height={height}
                     fill={fill}
                     focusMode={focusMode}

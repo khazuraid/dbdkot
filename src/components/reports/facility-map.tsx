@@ -255,35 +255,22 @@ export default function FacilityMap({
         };
     }, [view]);
 
-    // Sync basemap tiles smoothly without recreating map instance
+    // Initialize tile layer once over our API-key-free OSM proxy; monochrome
+    // Positron vs full-color OSM styling switches instantaneously via CSS.
     useEffect(() => {
         if (view !== 'map') return;
         const map = mapRef.current;
-        if (!map) return;
+        if (!map || tileLayerRef.current) return;
 
-        if (tileLayerRef.current) {
-            map.removeLayer(tileLayerRef.current);
-            tileLayerRef.current = null;
-        }
-
-        const styleParam =
-            basemap === 'osm' ? 'osm' : isDark ? 'dark_matter' : 'positron';
-        const attribution =
-            basemap === 'osm'
-                ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
-                : '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>';
-
-        const layer = L.tileLayer(
-            `/api/tiles/{z}/{x}/{y}?style=${styleParam}`,
-            {
-                maxZoom: 19,
-                attribution,
-            },
-        );
+        const layer = L.tileLayer('/api/tiles/{z}/{x}/{y}', {
+            maxZoom: 19,
+            attribution:
+                '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+        });
         layer.addTo(map);
         layer.bringToBack();
         tileLayerRef.current = layer;
-    }, [view, basemap, isDark]);
+    }, [view]);
 
     // Sync layers & auto-fit bounds
     useEffect(() => {
@@ -578,7 +565,10 @@ export default function FacilityMap({
 
     const mapCanvas = (
         <div
-            className="relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]"
+            className={cn(
+                'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
+                basemap === 'carto' ? 'map-basemap-positron' : 'map-basemap-osm',
+            )}
             style={{ height }}
         >
             <div ref={containerRef} className="z-0 h-full w-full" />
@@ -1363,6 +1353,38 @@ export default function FacilityMap({
 
                     {view === 'map' && (
                         <>
+                            <div
+                                role="group"
+                                aria-label="Pilih gaya peta dasar"
+                                className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-0.5 text-[11px]"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => setBasemap('carto')}
+                                    aria-pressed={basemap === 'carto'}
+                                    className={cn(
+                                        'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
+                                        basemap === 'carto'
+                                            ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    Monokrom
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setBasemap('osm')}
+                                    aria-pressed={basemap === 'osm'}
+                                    className={cn(
+                                        'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
+                                        basemap === 'osm'
+                                            ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    OSM
+                                </button>
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => setFilterSheetOpen(true)}
@@ -1436,9 +1458,12 @@ export default function FacilityMap({
 
             {view === 'map' ? mapCanvas : tableSection}
 
-            <figcaption className="sr-only">
-                Peta sebaran {points.length} fasilitas kesehatan aktif,{' '}
-                {cases.length} titik kasus, dan {zones.length} zonasi kelurahan.
+            <figcaption className="text-[11.5px] text-muted-foreground">
+                {formatNumber(totalCasesInZones)} kasus tersebar di{' '}
+                {formatNumber(zonesWithCasesCount)} dari{' '}
+                {formatNumber(zones.length)} kelurahan berpoligon ·{' '}
+                {formatNumber(cases.length)} titik kasus GPS ·{' '}
+                {formatNumber(points.length)} faskes aktif.
             </figcaption>
         </figure>
     );

@@ -245,7 +245,39 @@ export type ReportListRow = {
     createdAt: Date;
 };
 
+export type ReportPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export type ReportAgeGroup = 'under_5' | '5_14' | '15_44' | '45_plus';
 export type ReportStageKey = 'all' | 'kdrs' | 'pe' | 'fogging' | 'closed';
+
+export type ActiveReportFilters = {
+    search?: string;
+    period?: ReportPeriod;
+    caseType?: string;
+    gender?: 'L' | 'P';
+    ageGroup?: ReportAgeGroup;
+    sourceType?: 'RS' | 'PUSKESMAS';
+    status?: ReportStatus;
+    stage?: ReportStageKey;
+    clusterOnly?: boolean;
+    slaOverdueOnly?: boolean;
+};
+
+export function buildLaporanQuery(filters: ActiveReportFilters): string {
+    const params = new URLSearchParams();
+    if (filters.period) params.set('period', filters.period);
+    if (filters.caseType) params.set('caseType', filters.caseType);
+    if (filters.gender) params.set('gender', filters.gender);
+    if (filters.ageGroup) params.set('ageGroup', filters.ageGroup);
+    if (filters.sourceType) params.set('sourceType', filters.sourceType);
+    if (filters.status) params.set('status', filters.status);
+    if (filters.stage && filters.stage !== 'all') {
+        params.set('stage', filters.stage);
+    }
+    if (filters.clusterOnly) params.set('clusterOnly', '1');
+    if (filters.slaOverdueOnly) params.set('slaOverdueOnly', '1');
+    if (filters.search?.trim()) params.set('search', filters.search.trim());
+    return params.toString();
+}
 
 export const REPORT_STAGE_TABS: ReadonlyArray<{
     key: ReportStageKey;

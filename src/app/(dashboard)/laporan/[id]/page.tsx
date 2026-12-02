@@ -525,10 +525,10 @@ export default async function LaporanDetailPage({
                                 {(actor.role === 'DINKES' ||
                                     actor.role === 'ADMIN') && (
                                     <Link
-                                        href="/laporan/lintas-wilayah"
+                                        href="/admin/koreksi-wilayah?tab=cross_border"
                                         className="font-medium text-[var(--accent)] underline underline-offset-4"
                                     >
-                                        Buka panel disposisi Lintas Wilayah →
+                                        Buka panel Koreksi &amp; Lintas Wilayah →
                                     </Link>
                                 )}
                             </p>

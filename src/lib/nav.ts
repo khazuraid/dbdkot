@@ -89,7 +89,10 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/laporan', label: 'Semua Laporan' },
                 { href: '/laporan/perlu-action', label: 'Perlu Verifikasi' },
-                { href: '/laporan/lintas-wilayah', label: 'Lintas Wilayah' },
+                {
+                    href: '/admin/koreksi-wilayah',
+                    label: 'Koreksi & Lintas Wilayah',
+                },
                 { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
                 { href: '/laporan/rekap', label: 'Rekap Laporan Kemenkes' },
             ],
@@ -110,7 +113,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/admin/institusi', label: 'Institusi (RS & Puskesmas)' },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Zonasi' },
-                { href: '/admin/koreksi-wilayah', label: 'Koreksi Wilayah' },
             ],
         },
         {
@@ -136,7 +138,10 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/laporan', label: 'Semua Laporan' },
                 { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
                 { href: '/laporan/perlu-action', label: 'Perlu Tindakan' },
-                { href: '/laporan/lintas-wilayah', label: 'Lintas Wilayah' },
+                {
+                    href: '/admin/koreksi-wilayah',
+                    label: 'Koreksi & Lintas Wilayah',
+                },
                 { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
                 { href: '/laporan/rekap', label: 'Rekap Laporan' },
             ],
@@ -158,7 +163,6 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/admin/pengguna', label: 'Pengguna & Hak Akses' },
                 { href: '/admin/institusi', label: 'Institusi Faskes' },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Batas' },
-                { href: '/admin/koreksi-wilayah', label: 'Koreksi Wilayah' },
                 { href: '/admin/audit-log', label: 'Audit Log Keamanan' },
                 { href: '/admin/berkas', label: 'Berkas Unggahan' },
             ],

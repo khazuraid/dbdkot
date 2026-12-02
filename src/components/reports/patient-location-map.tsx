@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@/app/map.css';
 import { MapPin } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface PatientLocationMapProps {
     lat: number | null;
@@ -24,6 +25,7 @@ export default function PatientLocationMap({
     height = '280px',
     interactive = true,
 }: PatientLocationMapProps) {
+    const [basemap, setBasemap] = useState<'carto' | 'osm'>('carto');
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<L.Map | null>(null);
     const layersRef = useRef<{
@@ -56,15 +58,14 @@ export default function PatientLocationMap({
         const el = containerRef.current;
         if (!el) return;
 
-        // Ensure previous map instance is cleanly removed before recreating
         if (mapRef.current) {
             try {
                 mapRef.current.remove();
             } catch {}
             mapRef.current = null;
         }
-        if ((el as any)._leaflet_id) {
-            delete (el as any)._leaflet_id;
+        if ((el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
         }
 
         const init = initialCoordsRef.current;
@@ -81,17 +82,16 @@ export default function PatientLocationMap({
         });
         mapRef.current = map;
 
-        // Internal CSP-compliant tile proxy
+        // Internal CSP-compliant, API-key-free tile proxy
         L.tileLayer('/api/tiles/{z}/{x}/{y}', {
             maxZoom: 19,
             attribution:
-                '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+                '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
         }).addTo(map);
 
-        // Zoom control at top right so it does not collide with the coordinate pill
-        L.control.zoom({ position: 'topright' }).addTo(map);
+        // Zoom control at bottom-right matching /laporan/analitik
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-        // Handle click event if interactive
         map.on('click', (e: L.LeafletMouseEvent) => {
             if (interactiveRef.current && onLocationSelectRef.current) {
                 onLocationSelectRef.current(e.latlng.lat, e.latlng.lng);
@@ -105,18 +105,17 @@ export default function PatientLocationMap({
                 } catch {}
                 mapRef.current = null;
             }
-            if (el && (el as any)._leaflet_id) {
-                delete (el as any)._leaflet_id;
+            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+                delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
-    }, []); // Run once on mount
+    }, []);
 
     // Update markers and circle when lat/lng change
     useEffect(() => {
         const map = mapRef.current;
         if (!map) return;
 
-        // Remove old layers
         if (layersRef.current.circle) {
             map.removeLayer(layersRef.current.circle);
             layersRef.current.circle = null;
@@ -133,34 +132,32 @@ export default function PatientLocationMap({
         if (hasValidCoords) {
             const coords: [number, number] = [lat as number, lng as number];
 
-            // 100m Investigation Radius
+            // 100m Investigation Radius in NAR Kesling blue/slate palette
             const circle = L.circle(coords, {
                 radius: 100,
-                color: '#0d9488',
-                fillColor: '#0d9488',
-                fillOpacity: 0.12,
-                weight: 2,
-                dashArray: '5, 5',
+                color: '#29618a',
+                fillColor: '#4895c7',
+                fillOpacity: 0.16,
+                weight: 1.8,
+                dashArray: '5, 4',
             }).addTo(map);
             circle.bindTooltip(
                 '<span style="font-size:11px;font-weight:600;">Radius Penyelidikan PE 100m</span>',
                 { direction: 'top', opacity: 0.95 },
             );
 
-            // Outer ring
             const outerDot = L.circleMarker(coords, {
                 radius: 8,
                 color: '#ffffff',
-                fillColor: '#0d9488',
+                fillColor: '#163a59',
                 fillOpacity: 1,
                 weight: 2.5,
             }).addTo(map);
             outerDot.bindTooltip(
-                '<span style="font-size:11px;font-weight:700;color:#0d9488;">Domisili Pasien</span>',
+                '<span style="font-size:11px;font-weight:700;color:#163a59;">Domisili Pasien</span>',
                 { direction: 'top', offset: [0, -8], permanent: true },
             );
 
-            // Inner white dot
             const innerDot = L.circleMarker(coords, {
                 radius: 3,
                 color: '#ffffff',
@@ -171,21 +168,31 @@ export default function PatientLocationMap({
 
             layersRef.current = { circle, outerDot, innerDot };
 
-            // Recenter map smoothly
             map.setView(coords, 16, { animate: true });
         }
     }, [lat, lng, hasValidCoords]);
 
     return (
-        <div className="relative w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] shadow-2xs">
+        <div
+            className={cn(
+                'relative w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] shadow-2xs dark:bg-[#0f172a]',
+                basemap === 'carto'
+                    ? 'map-basemap-positron'
+                    : 'map-basemap-osm',
+            )}
+        >
             {/* Map Canvas */}
-            <div ref={containerRef} style={{ height }} className="h-full w-full z-0" />
+            <div
+                ref={containerRef}
+                style={{ height }}
+                className="z-0 h-full w-full"
+            />
 
             {/* Top-left Coordinate Badge */}
             <div className="absolute top-2 left-2 z-[400] flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 py-1 text-[11.5px] font-medium text-foreground shadow-xs backdrop-blur-sm">
-                <MapPin className="size-3.5 text-[var(--accent)]" aria-hidden />
+                <MapPin className="size-3.5 text-[#29618a]" aria-hidden />
                 {hasValidCoords ? (
-                    <span className="font-mono tabular-nums text-[11px]">
+                    <span className="font-mono text-[11px] tabular-nums">
                         {lat?.toFixed(6)}, {lng?.toFixed(6)}
                     </span>
                 ) : (
@@ -195,14 +202,48 @@ export default function PatientLocationMap({
                 )}
             </div>
 
-            {/* Bottom-left Legend Badge (uncovers attribution at bottomright) */}
-            <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex max-w-[calc(100%-190px)] flex-wrap items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-xs backdrop-blur-sm">
+            {/* Top-right Basemap Toggle */}
+            <div
+                role="group"
+                aria-label="Pilih gaya peta dasar"
+                className="absolute top-2 right-2 z-[400] inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]/95 p-0.5 text-[10.5px] shadow-xs backdrop-blur-sm"
+            >
+                <button
+                    type="button"
+                    onClick={() => setBasemap('carto')}
+                    aria-pressed={basemap === 'carto'}
+                    className={cn(
+                        'h-5 cursor-pointer rounded-[4px] px-1.5 font-medium transition-colors',
+                        basemap === 'carto'
+                            ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                            : 'text-muted-foreground hover:text-foreground',
+                    )}
+                >
+                    Monokrom
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setBasemap('osm')}
+                    aria-pressed={basemap === 'osm'}
+                    className={cn(
+                        'h-5 cursor-pointer rounded-[4px] px-1.5 font-medium transition-colors',
+                        basemap === 'osm'
+                            ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                            : 'text-muted-foreground hover:text-foreground',
+                    )}
+                >
+                    OSM
+                </button>
+            </div>
+
+            {/* Bottom-left Legend Badge */}
+            <div className="pointer-events-none absolute bottom-2 left-2 z-[400] flex max-w-[calc(100%-170px)] flex-wrap items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-xs backdrop-blur-sm">
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                    <span className="size-2 rounded-full bg-[var(--accent)]" />
+                    <span className="size-2 rounded-full bg-[#163a59]" />
                     Domisili
                 </span>
                 <span className="inline-flex items-center gap-1">
-                    <span className="size-2 rounded-full border border-dashed border-[var(--accent)] bg-[var(--accent)]/20" />
+                    <span className="size-2 rounded-full border border-dashed border-[#29618a] bg-[#4895c7]/25" />
                     Radius PE 100m
                 </span>
                 {interactive && (

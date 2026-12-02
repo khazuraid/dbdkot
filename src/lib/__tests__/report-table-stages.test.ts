@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    buildLaporanQuery,
     isReportSlaOverdue,
     isReportStageKey,
     REPORT_STAGE_TABS,
@@ -35,6 +36,21 @@ describe('Report stage mapping', () => {
         expect(statusesForStage('all')).toBeNull();
         expect(statusesForStage('closed')).toEqual(['CLOSED']);
         expect(statusesForStage('pe')).toContain('PE_IN_PROGRESS');
+    });
+
+    it('builds server-safe laporan query strings cleanly', () => {
+        expect(buildLaporanQuery({ stage: 'all' })).toBe('');
+        expect(
+            buildLaporanQuery({
+                stage: 'pe',
+                period: 'monthly',
+                search: '  Kesambi ',
+                clusterOnly: true,
+                slaOverdueOnly: true,
+            }),
+        ).toBe(
+            'period=monthly&stage=pe&clusterOnly=1&slaOverdueOnly=1&search=Kesambi',
+        );
     });
 });
 

@@ -38,21 +38,27 @@ const DEFAULT_ZOOM = 6;
 const SELECT_CONTROL =
     'h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[13px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
 
-/** Red dashed boundary style matching maps administrative zone highlight. */
+/** Solid NAR Kesling blue/slate choropleth polygon styles. */
 const ACTIVE_ZONE_STYLE: L.PathOptions = {
-    color: '#dc2626',
-    weight: 2.5,
-    dashArray: '7 5',
-    fillColor: '#dc2626',
-    fillOpacity: 0.08,
+    color: '#163a59',
+    weight: 2.2,
+    fillColor: '#29618a',
+    fillOpacity: 0.82,
+};
+
+const CANDIDATE_ZONE_STYLE: L.PathOptions = {
+    color: '#163a59',
+    weight: 2.4,
+    dashArray: '6 4',
+    fillColor: '#4895c7',
+    fillOpacity: 0.45,
 };
 
 const SAVED_ZONE_STYLE: L.PathOptions = {
-    color: '#0f766e',
-    weight: 1.75,
-    dashArray: '4 4',
-    fillColor: '#0f766e',
-    fillOpacity: 0.06,
+    color: '#ffffff',
+    weight: 1.3,
+    fillColor: '#7dd3fc',
+    fillOpacity: 0.78,
 };
 
 function mergeBounds(boxes: (LatLngBoundsPair | null)[]): LatLngBoundsPair | null {
@@ -101,8 +107,8 @@ export function BoundaryPreviewMap({
             } catch {}
             mapRef.current = null;
         }
-        if ((el as any)._leaflet_id) {
-            delete (el as any)._leaflet_id;
+        if ((el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
         }
 
         const map = L.map(el, {
@@ -138,8 +144,8 @@ export function BoundaryPreviewMap({
                 } catch {}
                 mapRef.current = null;
             }
-            if (el && (el as any)._leaflet_id) {
-                delete (el as any)._leaflet_id;
+            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+                delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
     }, [boundary]);
@@ -147,7 +153,7 @@ export function BoundaryPreviewMap({
     return (
         <div
             ref={containerRef}
-            className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]"
+            className="map-basemap-positron overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]"
             style={{ height }}
         />
     );
@@ -178,6 +184,7 @@ export default function KelurahanZoneMap({
     const [targetKelurahanId, setTargetKelurahanId] = useState<string>(
         initialFocusId ?? '',
     );
+    const [basemap, setBasemap] = useState<'carto' | 'osm'>('carto');
     const [saving, startTransition] = useTransition();
 
     const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -227,24 +234,26 @@ export default function KelurahanZoneMap({
             } catch {}
             mapRef.current = null;
         }
-        if ((el as any)._leaflet_id) {
-            delete (el as any)._leaflet_id;
+        if ((el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
         }
 
         const map = L.map(el, {
             center: DEFAULT_CENTER,
             zoom: DEFAULT_ZOOM,
+            zoomControl: false,
             scrollWheelZoom: false,
             attributionControl: true,
         });
         mapRef.current = map;
 
         L.tileLayer('/api/tiles/{z}/{x}/{y}', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            attribution:
+                '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
             maxZoom: 19,
         }).addTo(map);
 
-        L.control.zoom({ position: 'topright' }).addTo(map);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
 
         const layerGroup = L.layerGroup().addTo(map);
         layersGroupRef.current = layerGroup;
@@ -257,8 +266,8 @@ export default function KelurahanZoneMap({
                 mapRef.current = null;
             }
             layersGroupRef.current = null;
-            if (el && (el as any)._leaflet_id) {
-                delete (el as any)._leaflet_id;
+            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+                delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
     }, []);
@@ -273,9 +282,27 @@ export default function KelurahanZoneMap({
 
         savedZones.forEach((z) => {
             const highlighted = !activeCandidate && z.id === selectedZoneId;
-            const geoLayer = L.geoJSON(z.boundaryGeojson as unknown as GeoJsonObject, {
-                style: () => (highlighted ? ACTIVE_ZONE_STYLE : SAVED_ZONE_STYLE),
-            });
+            const baseStyle = highlighted ? ACTIVE_ZONE_STYLE : SAVED_ZONE_STYLE;
+            const geoLayer = L.geoJSON(
+                z.boundaryGeojson as unknown as GeoJsonObject,
+                {
+                    style: () => baseStyle,
+                    onEachFeature: (_feature, featureLayer) => {
+                        const path = featureLayer as L.Path;
+                        path.on('mouseover', () => {
+                            path.setStyle({
+                                color: '#0f172a',
+                                weight: 2.2,
+                                fillOpacity: 0.92,
+                            });
+                            path.bringToFront();
+                        });
+                        path.on('mouseout', () => {
+                            path.setStyle(baseStyle);
+                        });
+                    },
+                },
+            );
 
             const tooltipContent = `
                 <div class="space-y-0.5 text-left text-xs">
@@ -303,7 +330,7 @@ export default function KelurahanZoneMap({
             const candidateLayer = L.geoJSON(
                 activeCandidate.geojson as unknown as GeoJsonObject,
                 {
-                    style: () => ACTIVE_ZONE_STYLE,
+                    style: () => CANDIDATE_ZONE_STYLE,
                 },
             );
             const candTooltip = `
@@ -568,13 +595,48 @@ export default function KelurahanZoneMap({
 
             {/* Main Interactive Map Canvas */}
             <div
-                className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]"
-                style={{ height: 340 }}
+                className={cn(
+                    'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
+                    basemap === 'carto'
+                        ? 'map-basemap-positron'
+                        : 'map-basemap-osm',
+                )}
+                style={{ height: 380 }}
             >
+                <div ref={mapContainerRef} className="h-full w-full" />
+
                 <div
-                    ref={mapContainerRef}
-                    className="h-full w-full"
-                />
+                    role="group"
+                    aria-label="Pilih gaya peta dasar"
+                    className="absolute top-2.5 right-2.5 z-[400] inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]/95 p-0.5 text-[11px] shadow-xs backdrop-blur-sm"
+                >
+                    <button
+                        type="button"
+                        onClick={() => setBasemap('carto')}
+                        aria-pressed={basemap === 'carto'}
+                        className={cn(
+                            'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
+                            basemap === 'carto'
+                                ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                                : 'text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        Monokrom
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setBasemap('osm')}
+                        aria-pressed={basemap === 'osm'}
+                        className={cn(
+                            'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
+                            basemap === 'osm'
+                                ? 'bg-[var(--raised)] text-foreground shadow-2xs'
+                                : 'text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        OSM
+                    </button>
+                </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
@@ -582,14 +644,14 @@ export default function KelurahanZoneMap({
                     <span className="inline-flex items-center gap-1.5">
                         <span
                             aria-hidden
-                            className="inline-block w-4 border-t-2 border-dashed border-[#dc2626]"
+                            className="size-3 rounded-full border border-black/15 bg-[#29618a]"
                         />
-                        Zonasi aktif / pencarian
+                        Zonasi terpilih / kandidat
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <span
                             aria-hidden
-                            className="inline-block w-4 border-t-2 border-dashed border-[#0f766e]"
+                            className="size-3 rounded-full border border-black/15 bg-[#7dd3fc]"
                         />
                         Zonasi tersimpan ({savedZones.length})
                     </span>

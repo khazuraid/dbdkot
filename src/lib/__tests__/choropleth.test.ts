@@ -51,16 +51,29 @@ describe('Choropleth 7-step scale', () => {
 });
 
 describe('Tile upstream routing', () => {
-    it('maps positron, dark_matter, and osm to distinct basemap hosts', () => {
+    it('defaults all styles to API-key-free OpenStreetMap (never cartocdn)', () => {
         const pos = resolveTileUpstream('positron');
         const dark = resolveTileUpstream('dark_matter');
         const osm = resolveTileUpstream('osm');
 
-        expect(pos).toContain('cartocdn.com/light_all');
-        expect(dark).toContain('cartocdn.com/dark_all');
+        expect(pos).toContain('openstreetmap.org');
+        expect(dark).toContain('openstreetmap.org');
         expect(osm).toContain('openstreetmap.org');
-        expect(pos).not.toBe(osm);
-        expect(dark).not.toBe(pos);
+        expect(pos).not.toContain('cartocdn.com');
+        expect(dark).not.toContain('cartocdn.com');
+    });
+
+    it('honors explicit TILE_UPSTREAM_POSITRON env override when configured', () => {
+        const prev = process.env.TILE_UPSTREAM_POSITRON;
+        process.env.TILE_UPSTREAM_POSITRON = 'https://tiles.example.internal/light/';
+        try {
+            expect(resolveTileUpstream('positron')).toBe(
+                'https://tiles.example.internal/light',
+            );
+        } finally {
+            if (prev === undefined) delete process.env.TILE_UPSTREAM_POSITRON;
+            else process.env.TILE_UPSTREAM_POSITRON = prev;
+        }
     });
 });
 

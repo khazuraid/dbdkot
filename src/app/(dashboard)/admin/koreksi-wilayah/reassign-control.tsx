@@ -20,6 +20,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
     disposeCrossBorderQueueAction,
@@ -54,10 +55,18 @@ export function ReassignControl({
     const [open, setOpen] = useState(false);
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [target, setTarget] = useState('');
+    const [targetCity, setTargetCity] = useState(kota ?? '');
     const [archiveNotes, setArchiveNotes] = useState('');
     const [pending, startTransition] = useTransition();
 
+    const isArchived = status === 'ARCHIVED_CROSS_BORDER';
     const isCrossBorder = status === 'CROSS_BORDER_PENDING';
+    const canDisposeCrossBorder =
+        !isArchived &&
+        (status === 'CROSS_BORDER_PENDING' ||
+            status === 'PUSKESMAS_REJECTED' ||
+            status === 'SUBMITTED' ||
+            status === 'ASSIGNED');
 
     function submit(puskesmasId: string) {
         startTransition(async () => {
@@ -89,13 +98,17 @@ export function ReassignControl({
             return;
         }
         startTransition(async () => {
-            const result = await disposeCrossBorderQueueAction(reportId, clean);
+            const result = await disposeCrossBorderQueueAction(
+                reportId,
+                clean,
+                targetCity.trim() || undefined,
+            );
             if (!result.ok) {
                 toast.error(result.error ?? 'Gagal mengarsipkan laporan.');
                 return;
             }
             toast.success(
-                `${reportNumber} diarsipkan sebagai kasus luar wilayah.`,
+                `${reportNumber} didisposisikan & diarsipkan sebagai kasus luar wilayah.`,
                 {
                     action: {
                         label: 'Lihat laporan',
@@ -107,6 +120,14 @@ export function ReassignControl({
             setArchiveNotes('');
             router.refresh();
         });
+    }
+
+    if (isArchived) {
+        return (
+            <span className="text-[12px] text-muted-foreground">
+                Diarsipkan
+            </span>
+        );
     }
 
     return (
@@ -129,14 +150,14 @@ export function ReassignControl({
                 >
                     <MapPin aria-hidden /> Pilih puskesmas
                 </Button>
-                {isCrossBorder && (
+                {canDisposeCrossBorder && (
                     <Button
                         size="xs"
                         variant="outline"
                         disabled={pending}
                         onClick={() => setArchiveOpen(true)}
                     >
-                        <Archive aria-hidden /> Arsipkan
+                        <Archive aria-hidden /> Disposisi luar kota
                     </Button>
                 )}
             </div>
@@ -219,40 +240,60 @@ export function ReassignControl({
                 </DialogContent>
             </Dialog>
 
-            {isCrossBorder && (
+            {canDisposeCrossBorder && (
                 <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
                     <DialogContent className="sm:max-w-[460px]">
                         <DialogHeader>
                             <DialogTitle className="text-[16px]">
-                                Arsipkan kasus luar wilayah
+                                Disposisi &amp; arsipkan kasus luar wilayah
                             </DialogTitle>
                             <DialogDescription className="text-[12.5px]">
                                 Kasus {reportNumber} ({kota ?? 'luar kota'}) akan
                                 ditandai selesai diteruskan ke Dinas Kesehatan
-                                daerah asal dan dikeluarkan dari antrean aktif.
+                                Kota/Kabupaten tujuan dan dipindahkan ke tab
+                                Diarsipkan.
                             </DialogDescription>
                         </DialogHeader>
 
-                        <div className="space-y-2">
-                            <label
-                                htmlFor={`archive-notes-${reportId}`}
-                                className="block text-[12.5px] font-medium text-foreground"
-                            >
-                                Catatan / alasan arsip{' '}
-                                <span className="text-rose-600">*</span>
-                            </label>
-                            <Textarea
-                                id={`archive-notes-${reportId}`}
-                                value={archiveNotes}
-                                onChange={(e) =>
-                                    setArchiveNotes(e.target.value)
-                                }
-                                placeholder="Contoh: Diteruskan ke Dinkes Kabupaten Cirebon via WA/surat resmi tanggal …"
-                                rows={3}
-                            />
-                            <p className="text-[11.5px] text-muted-foreground">
-                                Minimal 5 karakter. Dicatat ke audit log sistem.
-                            </p>
+                        <div className="space-y-3">
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor={`archive-city-${reportId}`}
+                                    className="block text-[12.5px] font-medium text-foreground"
+                                >
+                                    Dinkes Kota / Kabupaten tujuan
+                                </label>
+                                <Input
+                                    id={`archive-city-${reportId}`}
+                                    value={targetCity}
+                                    onChange={(e) =>
+                                        setTargetCity(e.target.value)
+                                    }
+                                    placeholder="Contoh: Kabupaten Cirebon"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor={`archive-notes-${reportId}`}
+                                    className="block text-[12.5px] font-medium text-foreground"
+                                >
+                                    Catatan disposisi / nomor surat rujukan{' '}
+                                    <span className="text-rose-600">*</span>
+                                </label>
+                                <Textarea
+                                    id={`archive-notes-${reportId}`}
+                                    value={archiveNotes}
+                                    onChange={(e) =>
+                                        setArchiveNotes(e.target.value)
+                                    }
+                                    placeholder="Contoh: Diteruskan ke Dinkes Kabupaten Cirebon via WA/surat resmi tanggal …"
+                                    rows={3}
+                                />
+                                <p className="text-[11.5px] text-muted-foreground">
+                                    Minimal 5 karakter. Dicatat ke audit log
+                                    sistem.
+                                </p>
+                            </div>
                         </div>
 
                         <DialogFooter>

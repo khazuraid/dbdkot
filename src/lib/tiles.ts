@@ -16,22 +16,24 @@ import { NextResponse } from 'next/server';
 
 const UPSTREAM_OSM =
     process.env.TILE_UPSTREAM ?? 'https://tile.openstreetmap.org';
-const UPSTREAM_POSITRON =
-    process.env.TILE_UPSTREAM_POSITRON ??
-    'https://a.basemaps.cartocdn.com/light_all';
-const UPSTREAM_DARK_MATTER =
-    process.env.TILE_UPSTREAM_DARK_MATTER ??
-    'https://a.basemaps.cartocdn.com/dark_all';
 const MAX_ZOOM = 19;
 
 export type TileStyle = 'osm' | 'positron' | 'dark_matter';
 
+/**
+ * Resolves the tile upstream host.
+ * Defaults to OpenStreetMap for all styles (zero API key required; monochrome
+ * Positron & Dark Matter styling is rendered client-side via `.map-basemap-positron`
+ * CSS filters on `.leaflet-tile-pane`), while still honoring explicit custom
+ * `TILE_UPSTREAM_POSITRON` / `TILE_UPSTREAM_DARK_MATTER` env overrides when
+ * an operator supplies their own tile server.
+ */
 export function resolveTileUpstream(style: TileStyle = 'osm'): string {
     const raw =
         style === 'positron'
-            ? UPSTREAM_POSITRON
+            ? (process.env.TILE_UPSTREAM_POSITRON?.trim() || UPSTREAM_OSM)
             : style === 'dark_matter'
-              ? UPSTREAM_DARK_MATTER
+              ? (process.env.TILE_UPSTREAM_DARK_MATTER?.trim() || UPSTREAM_OSM)
               : UPSTREAM_OSM;
     return raw.replace(/\/+$/, '');
 }

@@ -45,6 +45,7 @@ const VALID_TABS: ReadonlySet<ReassignQueueTab> = new Set([
     'unmapped',
     'rejected',
     'cross_border',
+    'archived',
 ]);
 
 function parseTab(raw: string | undefined): ReassignQueueTab {
@@ -118,10 +119,15 @@ export default async function KoreksiWilayahPage({
         label: string;
         count: number;
     }> = [
-        { value: 'all', label: 'Semua', count: stats.total },
+        { value: 'all', label: 'Semua Aktif', count: stats.total },
         { value: 'unmapped', label: 'Belum terpetakan', count: stats.unmapped },
         { value: 'rejected', label: 'Ditolak Puskesmas', count: stats.rejected },
-        { value: 'cross_border', label: 'Lintas batas', count: stats.crossBorder },
+        {
+            value: 'cross_border',
+            label: 'Luar kota / Lintas batas',
+            count: stats.crossBorder,
+        },
+        { value: 'archived', label: 'Diarsipkan', count: stats.archived },
     ];
 
     const hasActiveFilter = tab !== 'all' || Boolean(q);
@@ -129,8 +135,8 @@ export default async function KoreksiWilayahPage({
     return (
         <PageBody>
             <PageHeader
-                title="Koreksi wilayah & pelaporan silang"
-                context="Antrean laporan yang belum terpetakan ke Puskesmas, ditolak Puskesmas, atau berdomisili di luar wilayah kota. Diurutkan dari yang terlama."
+                title="Koreksi & Lintas Wilayah"
+                context="Pusat penugasan ulang laporan belum terpetakan, ditolak Puskesmas, serta disposisi kasus domisili luar kota/kabupaten."
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <AutoFilterForm
@@ -344,7 +350,11 @@ export default async function KoreksiWilayahPage({
                                 key: 'status',
                                 header: 'Kondisi',
                                 cell: (r) =>
-                                    r.status === 'PUSKESMAS_REJECTED' ? (
+                                    r.status === 'ARCHIVED_CROSS_BORDER' ? (
+                                        <StatusText tone="good">
+                                            Diarsipkan Luar Wilayah
+                                        </StatusText>
+                                    ) : r.status === 'PUSKESMAS_REJECTED' ? (
                                         <StatusText tone="bad">
                                             Ditolak Puskesmas
                                         </StatusText>
@@ -392,15 +402,22 @@ export default async function KoreksiWilayahPage({
                             },
                             {
                                 key: 'reason',
-                                header: 'Alasan / Keterangan',
-                                cell: (r) => (
-                                    <p
-                                        className="max-w-[240px] text-[12px] leading-snug text-muted-foreground"
-                                        title={r.unmappedReason}
-                                    >
-                                        {r.unmappedReason}
-                                    </p>
-                                ),
+                                header: 'Alasan / Catatan Disposisi',
+                                cell: (r) => {
+                                    const text =
+                                        r.status === 'ARCHIVED_CROSS_BORDER' &&
+                                        r.crossBorderNotes
+                                            ? r.crossBorderNotes
+                                            : r.unmappedReason;
+                                    return (
+                                        <p
+                                            className="max-w-[260px] text-[12px] leading-snug text-muted-foreground"
+                                            title={text}
+                                        >
+                                            {text}
+                                        </p>
+                                    );
+                                },
                             },
                             {
                                 key: 'age',

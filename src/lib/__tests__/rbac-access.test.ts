@@ -138,7 +138,6 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         for (const requiredHref of [
             '/laporan/baru',
             '/laporan/perlu-action',
-            '/laporan/lintas-wilayah',
             '/laporan/analitik',
             '/pe/analitik',
             '/notifikasi',
@@ -147,6 +146,11 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         ]) {
             expect(adminHrefs).toContain(requiredHref);
         }
+        // Unified menu: Lintas Wilayah and Koreksi Wilayah are merged into a single nav entry
+        expect(
+            adminHrefs.filter((h) => h === '/admin/koreksi-wilayah'),
+        ).toHaveLength(1);
+        expect(adminHrefs).not.toContain('/laporan/lintas-wilayah');
 
         const rsHrefs = NAV.RUMAH_SAKIT.flatMap((g) =>
             g.items.map((i) => i.href),

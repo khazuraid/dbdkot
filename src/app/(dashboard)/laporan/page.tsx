@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { requireActor } from '@/lib/session';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
+    buildLaporanQuery,
     isReportStageKey,
     listReports,
     listReportStageCounts,
     STATUSES,
     STATUS_LABEL,
+    type ActiveReportFilters,
     type ReportAgeGroup,
     type ReportPeriod,
     type ReportStageKey,
@@ -20,11 +23,7 @@ import {
 } from '@/components/shell/page';
 import { LiveData } from '@/components/shell/live-data';
 import { Pager, readPage } from '@/components/shell/pager-view';
-import {
-    buildLaporanQuery,
-    ReportFilterBar,
-    type ActiveReportFilters,
-} from '@/components/reports/report-filter-bar';
+import { ReportFilterBar } from '@/components/reports/report-filter-bar';
 import { ReportTable } from '@/components/reports/report-table';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
@@ -51,6 +50,7 @@ export default async function LaporanPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
+    await ensureDatabaseSchema();
 
     const status = STATUSES.includes(sp.status as ReportStatus)
         ? (sp.status as ReportStatus)
@@ -194,10 +194,10 @@ export default async function LaporanPage({
                             {(actor.role === 'DINKES' ||
                                 actor.role === 'ADMIN') && (
                                 <Link
-                                    href="/laporan/lintas-wilayah"
+                                    href="/admin/koreksi-wilayah"
                                     className="text-[12.5px] font-medium text-[var(--warning)] underline-offset-4 hover:underline"
                                 >
-                                    Lintas wilayah
+                                    Koreksi &amp; lintas wilayah
                                 </Link>
                             )}
                             <Link

@@ -1,6 +1,7 @@
 'use client';
 
-import { Download, Printer } from 'lucide-react';
+import { useState } from 'react';
+import { Download, Layers, MoveHorizontal, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MONTH_NAMES_ID, type PeriodType } from '@/lib/domain/report-period';
 import {
@@ -12,7 +13,12 @@ import {
 import { cn } from '@/lib/utils';
 
 const selectCls =
-    'h-8 rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-2.5 text-xs text-foreground outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25';
+    'h-9 rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-2.5 text-xs text-foreground outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25';
+
+const STICKY_RIGHT_SHADOW =
+    'shadow-[4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[4px_0_12px_-4px_rgb(0_0_0/0.45)]';
+const STICKY_LEFT_SHADOW =
+    'shadow-[-4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[-4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
 export function DailyTables({
     data,
@@ -30,24 +36,69 @@ export function DailyTables({
     onExportSingleTable: (tableId: DailyTableId) => void;
 }) {
     const weekendSet = new Set(data.weekendDays);
+    const [selectedTableId, setSelectedTableId] = useState<
+        DailyTableId | 'all'
+    >(data.tables[0]?.id ?? 'all');
+
+    const visibleTables =
+        selectedTableId === 'all'
+            ? data.tables
+            : data.tables.filter((t) => t.id === selectedTableId);
+    const tablesToRender =
+        visibleTables.length > 0 ? visibleTables : data.tables;
 
     return (
-        <div className="space-y-5">
-            {/* Control Strip for Daily Tab: Quick Jump + Month Picker (if non-monthly) + JK/Umur Filters + Print */}
+        <div className="min-w-0 space-y-4">
+            {/* Control Strip for Daily Tab: Focused Matrix Switcher + Month/JK/Umur Filters + Print */}
             <div className="print:hidden flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {data.tables.map((t) => (
-                        <a
-                            key={t.id}
-                            href={`#daily-${t.id}`}
-                            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--ground)] px-2.5 text-[11.5px] font-medium text-foreground transition-colors active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--accent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]"
-                        >
-                            <span>{t.shortTitle}</span>
-                            <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                                {t.grandTotal}
-                            </span>
-                        </a>
-                    ))}
+                <div
+                    role="group"
+                    aria-label="Pilih tabel harian"
+                    className="flex flex-wrap items-center gap-1.5"
+                >
+                    {data.tables.map((t) => {
+                        const active = selectedTableId === t.id;
+                        return (
+                            <button
+                                key={t.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setSelectedTableId(t.id)}
+                                className={cn(
+                                    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors active:scale-[0.97]',
+                                    active
+                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                        : 'border-[var(--border)] bg-[var(--ground)] text-foreground hover:border-[var(--accent)]/60',
+                                )}
+                            >
+                                <span>{t.shortTitle}</span>
+                                <span
+                                    className={cn(
+                                        'font-mono text-[10.5px] tabular-nums',
+                                        active
+                                            ? 'text-[var(--accent)]'
+                                            : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {t.grandTotal}
+                                </span>
+                            </button>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        aria-pressed={selectedTableId === 'all'}
+                        onClick={() => setSelectedTableId('all')}
+                        className={cn(
+                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors active:scale-[0.97]',
+                            selectedTableId === 'all'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'border-[var(--border)] bg-[var(--ground)] text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        <Layers className="size-3" aria-hidden />
+                        Semua ({data.tables.length})
+                    </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -108,7 +159,7 @@ export function DailyTables({
                         size="sm"
                         variant="outline"
                         onClick={() => window.print()}
-                        className="h-8 gap-1.5 text-xs active:scale-[0.97]"
+                        className="h-9 gap-1.5 text-xs active:scale-[0.97]"
                     >
                         <Printer className="size-3.5" aria-hidden />
                         Cetak
@@ -116,48 +167,67 @@ export function DailyTables({
                 </div>
             </div>
 
-            {/* 5 Official Daily Matrix Cards */}
-            {data.tables.map((table) => (
+            {/* Official Daily Matrix Cards (focused on selected matrix, or all 5 when 'Semua' / printing) */}
+            {data.tables.map((table) => {
+                const isVisibleOnScreen = tablesToRender.some(
+                    (t) => t.id === table.id,
+                );
+                return (
                 <section
                     key={table.id}
                     id={`daily-${table.id}`}
-                    className="break-inside-avoid overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] print:rounded-none print:border-black print:shadow-none"
+                    className={cn(
+                        'min-w-0 break-inside-avoid overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] print:block print:rounded-none print:border-black print:shadow-none',
+                        !isVisibleOnScreen && 'hidden',
+                    )}
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3 print:bg-white">
-                        <div className="min-w-0 flex-1 text-center sm:text-left">
-                            <h3 className="text-xs font-bold tracking-tight text-foreground uppercase sm:text-[13px]">
+                        <div className="min-w-0 flex-1 text-left">
+                            <h3 className="text-xs font-semibold tracking-tight text-foreground sm:text-[13px]">
                                 {table.title}
                             </h3>
                             <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 {data.locationName} · {table.dateBasisNote}
                             </p>
                         </div>
-                        <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            onClick={() => onExportSingleTable(table.id)}
-                            className="print:hidden shrink-0 gap-1 active:scale-[0.97]"
-                        >
-                            <Download className="size-3" aria-hidden />
-                            Excel ({table.shortTitle})
-                        </Button>
+                        <div className="print:hidden flex flex-wrap items-center gap-2">
+                            <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
+                                <MoveHorizontal
+                                    className="size-3"
+                                    aria-hidden
+                                />
+                                Tgl 1–{data.daysInMonth}
+                            </span>
+                            <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                onClick={() => onExportSingleTable(table.id)}
+                                className="shrink-0 gap-1 active:scale-[0.97]"
+                            >
+                                <Download className="size-3" aria-hidden />
+                                Excel ({table.shortTitle})
+                            </Button>
+                        </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full border-collapse text-center text-[11px]">
-                            <thead className="bg-[var(--raised)] text-foreground">
-                                <tr className="border-b border-[var(--border)] font-semibold">
+                    <div className="relative w-full overflow-x-auto">
+                        <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
+                            <thead className="text-foreground">
+                                <tr className="font-semibold">
                                     <th
                                         scope="col"
                                         rowSpan={2}
-                                        className="sticky left-0 z-20 min-w-[190px] border-r-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left"
+                                        className={cn(
+                                            'sticky left-0 z-30 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
+                                            STICKY_RIGHT_SHADOW,
+                                        )}
                                     >
                                         KATEGORI
                                     </th>
                                     <th
                                         colSpan={data.daysInMonth}
-                                        className="border-r-2 border-[var(--border)] bg-[var(--raised)] py-1 text-[10.5px]"
+                                        className="border-r border-b border-[var(--border)] bg-[var(--raised)] py-1.5 text-[10.5px] whitespace-nowrap"
                                     >
                                         TANGGAL ({data.monthLabel.toUpperCase()}{' '}
                                         {data.year})
@@ -165,12 +235,15 @@ export function DailyTables({
                                     <th
                                         scope="col"
                                         rowSpan={2}
-                                        className="sticky right-0 z-20 min-w-[58px] bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)]"
+                                        className={cn(
+                                            'sticky right-0 z-30 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)] whitespace-nowrap',
+                                            STICKY_LEFT_SHADOW,
+                                        )}
                                     >
                                         {data.mmYyLabel}
                                     </th>
                                 </tr>
-                                <tr className="border-b border-[var(--border)] font-mono text-[10px]">
+                                <tr className="font-mono text-[10px]">
                                     {Array.from(
                                         { length: data.daysInMonth },
                                         (_, i) => {
@@ -181,13 +254,10 @@ export function DailyTables({
                                                     key={day}
                                                     scope="col"
                                                     className={cn(
-                                                        'min-w-[28px] border-r border-[var(--border)] px-1 py-1',
-                                                        day ===
-                                                            data.daysInMonth &&
-                                                            'border-r-2',
+                                                        'w-[34px] min-w-[34px] border-r border-b border-[var(--border)] px-1 py-1.5 whitespace-nowrap',
                                                         isWknd
                                                             ? 'bg-[var(--ground)] text-muted-foreground'
-                                                            : 'bg-[var(--raised)]',
+                                                            : 'bg-[var(--raised)] text-muted-foreground',
                                                     )}
                                                 >
                                                     {day}
@@ -198,7 +268,7 @@ export function DailyTables({
                                 </tr>
                             </thead>
 
-                            <tbody className="divide-y divide-[var(--border)]">
+                            <tbody>
                                 {table.rows.map((row, idx) => {
                                     const isGroup =
                                         row.kind === 'group_subtotal';
@@ -218,7 +288,8 @@ export function DailyTables({
                                         >
                                             <td
                                                 className={cn(
-                                                    'sticky left-0 z-10 border-r-2 border-[var(--border)] px-3 py-1.5 text-left',
+                                                    'sticky left-0 z-20 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                    STICKY_RIGHT_SHADOW,
                                                     rowBg,
                                                     isChild &&
                                                         'pl-6 text-muted-foreground',
@@ -226,7 +297,9 @@ export function DailyTables({
                                                         'font-semibold text-foreground',
                                                 )}
                                             >
-                                                {row.label}
+                                                <span className="block truncate">
+                                                    {row.label}
+                                                </span>
                                             </td>
                                             {row.days.map((val, dIdx) => {
                                                 const day = dIdx + 1;
@@ -236,16 +309,13 @@ export function DailyTables({
                                                     <td
                                                         key={day}
                                                         className={cn(
-                                                            'border-r border-[var(--border)] px-1 py-1.5 font-mono tabular-nums',
-                                                            day ===
-                                                                data.daysInMonth &&
-                                                                'border-r-2',
+                                                            'w-[34px] min-w-[34px] border-r border-b border-[var(--border)] px-1 py-2 font-mono tabular-nums whitespace-nowrap',
                                                             isWknd &&
                                                                 !isGroup &&
                                                                 'bg-[var(--ground)]',
                                                             val > 0
-                                                                ? 'font-semibold text-foreground'
-                                                                : 'text-muted-foreground/70',
+                                                                ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                                : 'text-muted-foreground/45',
                                                         )}
                                                     >
                                                         {val}
@@ -254,8 +324,12 @@ export function DailyTables({
                                             })}
                                             <td
                                                 className={cn(
-                                                    'sticky right-0 z-10 px-2 py-1.5 font-mono font-semibold text-foreground tabular-nums',
+                                                    'sticky right-0 z-20 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] px-2 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
+                                                    STICKY_LEFT_SHADOW,
                                                     rowBg,
+                                                    row.total > 0
+                                                        ? 'text-foreground'
+                                                        : 'text-muted-foreground/60',
                                                 )}
                                             >
                                                 {row.total}
@@ -265,24 +339,35 @@ export function DailyTables({
                                 })}
                             </tbody>
 
-                            <tfoot className="border-t-2 border-[var(--border)] bg-[var(--raised)] font-bold text-foreground">
+                            <tfoot className="font-bold text-foreground">
                                 <tr>
-                                    <td className="sticky left-0 z-20 border-r-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left">
+                                    <td
+                                        className={cn(
+                                            'sticky left-0 z-30 w-[210px] min-w-[210px] max-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                            STICKY_RIGHT_SHADOW,
+                                        )}
+                                    >
                                         TOTAL KASUS HARIAN
                                     </td>
                                     {table.dailyTotals.map((val, dIdx) => (
                                         <td
                                             key={dIdx}
                                             className={cn(
-                                                'border-r border-[var(--border)] bg-[var(--raised)] px-1 py-2 font-mono tabular-nums',
-                                                dIdx + 1 === data.daysInMonth &&
-                                                    'border-r-2',
+                                                'w-[34px] min-w-[34px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1 py-2.5 font-mono tabular-nums whitespace-nowrap',
+                                                val > 0
+                                                    ? 'text-foreground'
+                                                    : 'text-muted-foreground/55',
                                             )}
                                         >
                                             {val}
                                         </td>
                                     ))}
-                                    <td className="sticky right-0 z-20 bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)] tabular-nums">
+                                    <td
+                                        className={cn(
+                                            'sticky right-0 z-30 w-[64px] min-w-[64px] max-w-[64px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
+                                            STICKY_LEFT_SHADOW,
+                                        )}
+                                    >
                                         {table.grandTotal}
                                     </td>
                                 </tr>
@@ -290,8 +375,8 @@ export function DailyTables({
                         </table>
                     </div>
 
-                    {/* Signature block (visible on screen subtly and full-size in print) */}
-                    <div className="grid grid-cols-2 gap-6 border-t border-[var(--border)] bg-[var(--surface)] px-8 py-5 text-center text-xs text-foreground">
+                    {/* Signature block (hidden on screen to reduce clutter, shown in print) */}
+                    <div className="hidden grid-cols-2 gap-6 border-t border-[var(--border)] bg-[var(--surface)] px-8 py-5 text-center text-xs text-foreground print:grid">
                         <div className="space-y-12">
                             <div>
                                 <p>Mengetahui,</p>
@@ -327,7 +412,8 @@ export function DailyTables({
                         </div>
                     </div>
                 </section>
-            ))}
+                );
+            })}
         </div>
     );
 }

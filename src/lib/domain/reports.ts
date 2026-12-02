@@ -14,11 +14,14 @@ import {
     statusesForStage,
     needActionStatusesFor,
     type CrossBorderCategory,
+    type ReportAgeGroup,
     type ReportListRow,
+    type ReportPeriod,
     type ReportStageKey,
 } from './report-labels';
 
 export {
+    buildLaporanQuery,
     clampPage,
     classifyCrossBorderCategory,
     classifyReassignReason,
@@ -28,7 +31,13 @@ export {
     statusesForStage,
     CASE_TYPE_BADGE_CLASS,
 } from './report-labels';
-export type { CrossBorderCategory, ReportStageKey } from './report-labels';
+export type {
+    ActiveReportFilters,
+    CrossBorderCategory,
+    ReportAgeGroup,
+    ReportPeriod,
+    ReportStageKey,
+} from './report-labels';
 
 export type ReportStatus = (typeof STATUSES)[number];
 
@@ -42,9 +51,6 @@ export {
     needActionStatusesFor,
     type ReportListRow,
 } from './report-labels';
-
-export type ReportPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
-export type ReportAgeGroup = 'under_5' | '5_14' | '15_44' | '45_plus';
 
 export type ReportListFilters = {
     status?: ReportStatus;
@@ -282,37 +288,35 @@ export async function listReportStageCounts(
     const where = baseConditions(actor, { ...filters, stage: undefined });
     const clause = where.length ? and(...where) : undefined;
 
-    const kdrsStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'kdrs')!.statuses!;
-    const peStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'pe')!.statuses!;
-    const foggingStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'fogging')!.statuses!;
-    const closedStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'closed')!.statuses!;
-
-    const [row] = await db
+    const grouped = await db
         .select({
-            all: count(),
-            kdrs: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...kdrsStatuses])})`.mapWith(
-                Number,
-            ),
-            pe: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...peStatuses])})`.mapWith(
-                Number,
-            ),
-            fogging: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...foggingStatuses])})`.mapWith(
-                Number,
-            ),
-            closed: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...closedStatuses])})`.mapWith(
-                Number,
-            ),
+            status: reportsRS.status,
+            n: count(),
         })
         .from(reportsRS)
-        .where(clause);
+        .where(clause)
+        .groupBy(reportsRS.status);
 
-    return {
-        all: Number(row?.all ?? 0),
-        kdrs: Number(row?.kdrs ?? 0),
-        pe: Number(row?.pe ?? 0),
-        fogging: Number(row?.fogging ?? 0),
-        closed: Number(row?.closed ?? 0),
+    const counts: Record<ReportStageKey, number> = {
+        all: 0,
+        kdrs: 0,
+        pe: 0,
+        fogging: 0,
+        closed: 0,
     };
+
+    for (const row of grouped) {
+        const n = Number(row.n ?? 0);
+        counts.all += n;
+        for (const tab of REPORT_STAGE_TABS) {
+            if (tab.statuses && tab.statuses.includes(row.status)) {
+                counts[tab.key] += n;
+                break;
+            }
+        }
+    }
+
+    return counts;
 }
 
 export async function getReportsForExport(
@@ -625,7 +629,12 @@ export async function getPublicSurveillanceSummary() {
 
 /* ── koreksi wilayah (antrean penugasan & lintas batas) ─────────────────── */
 
-export type ReassignQueueTab = 'all' | 'unmapped' | 'rejected' | 'cross_border';
+export type ReassignQueueTab =
+    | 'all'
+    | 'unmapped'
+    | 'rejected'
+    | 'cross_border'
+    | 'archived';
 
 export type ReassignQueueRow = {
     id: string;
@@ -647,6 +656,7 @@ export type ReassignQueueStats = {
     unmapped: number;
     rejected: number;
     crossBorder: number;
+    archived: number;
     distinctKelurahan: number;
     withoutKelurahan: number;
     activePuskesmas: number;
@@ -663,6 +673,9 @@ function reassignTabCondition(tab: ReassignQueueTab): SQL {
     if (tab === 'cross_border') {
         return eq(reportsRS.status, 'CROSS_BORDER_PENDING');
     }
+    if (tab === 'archived') {
+        return eq(reportsRS.status, 'ARCHIVED_CROSS_BORDER');
+    }
     return sql`(
         ${reportsRS.status} = 'SUBMITTED'
         or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null)
@@ -674,7 +687,7 @@ export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
     const db = getDb();
     const allQueueWhere = reassignTabCondition('all');
 
-    const [[queueRow], [pkmRow]] = await Promise.all([
+    const [[queueRow], [archivedRow], [pkmRow]] = await Promise.all([
         db
             .select({
                 total: count(),
@@ -697,6 +710,10 @@ export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
             .from(reportsRS)
             .where(allQueueWhere),
         db
+            .select({ n: count() })
+            .from(reportsRS)
+            .where(eq(reportsRS.status, 'ARCHIVED_CROSS_BORDER')),
+        db
             .select({
                 activePuskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true)`.mapWith(
                     Number,
@@ -713,6 +730,7 @@ export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
         unmapped: Number(queueRow?.unmapped ?? 0),
         rejected: Number(queueRow?.rejected ?? 0),
         crossBorder: Number(queueRow?.crossBorder ?? 0),
+        archived: Number(archivedRow?.n ?? 0),
         distinctKelurahan: Number(queueRow?.distinctKelurahan ?? 0),
         withoutKelurahan: Number(queueRow?.withoutKelurahan ?? 0),
         activePuskesmas: Number(pkmRow?.activePuskesmas ?? 0),

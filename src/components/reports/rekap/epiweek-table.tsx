@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, MoveHorizontal } from 'lucide-react';
 import type {
     DrillKey,
     EpiWeekReportResult,
@@ -23,6 +23,11 @@ function locHeader(level: EpiWeekReportResult['level']): string {
             return 'RUMAH SAKIT';
     }
 }
+
+const STICKY_RIGHT_SHADOW =
+    'shadow-[4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[4px_0_12px_-4px_rgb(0_0_0/0.45)]';
+const STICKY_LEFT_SHADOW =
+    'shadow-[-4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[-4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
 export function EpiweekTable({
     data,
@@ -63,30 +68,44 @@ export function EpiweekTable({
     const totalCols = 2 + data.weekCount + 1;
 
     return (
-        <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
-            <div className="border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3 text-center">
-                <h2 className="text-sm font-semibold tracking-tight text-foreground uppercase">
-                    {data.title}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                    {data.subtitle} · Minggu ISO Senin–Minggu ({data.weekCount}{' '}
-                    minggu) · Total: {grandTotal} Kasus
-                </p>
+        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3">
+                <div className="min-w-0">
+                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                        {data.title}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                        {data.subtitle} · Minggu ISO Senin–Minggu (
+                        {data.weekCount} minggu)
+                    </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground">
+                        <MoveHorizontal className="size-3" aria-hidden />
+                        Geser kanan untuk W1–W{data.weekCount}
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--accent)] tabular-nums">
+                        Total: {grandTotal} Kasus
+                    </span>
+                </div>
             </div>
 
-            <div className="relative max-h-[68vh] overflow-auto">
-                <table className="w-full border-collapse text-center text-[11px]">
-                    <thead className="sticky top-0 z-20 bg-[var(--raised)] text-foreground">
-                        <tr className="border-b border-[var(--border)] font-semibold">
+            <div className="relative max-h-[68vh] w-full overflow-auto">
+                <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
+                    <thead className="sticky top-0 z-30 text-foreground">
+                        <tr className="font-semibold">
                             <th
                                 scope="col"
-                                className="sticky left-0 z-30 w-10 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2"
+                                className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap"
                             >
                                 NO
                             </th>
                             <th
                                 scope="col"
-                                className="sticky left-10 z-30 min-w-[180px] border-r-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left"
+                                className={cn(
+                                    'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                    STICKY_RIGHT_SHADOW,
+                                )}
                             >
                                 {locHeader(data.level)}
                             </th>
@@ -98,10 +117,10 @@ export function EpiweekTable({
                                         key={wNum}
                                         scope="col"
                                         className={cn(
-                                            'min-w-[36px] border-r border-[var(--border)] px-1.5 py-2 font-mono text-[10px]',
+                                            'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2.5 font-mono text-[10.5px] whitespace-nowrap',
                                             isActive
                                                 ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                                : 'bg-[var(--raised)]',
+                                                : 'bg-[var(--raised)] text-muted-foreground',
                                         )}
                                     >
                                         W{wNum}
@@ -110,19 +129,22 @@ export function EpiweekTable({
                             })}
                             <th
                                 scope="col"
-                                className="sticky right-0 z-30 min-w-[56px] border-l-2 border-[var(--border)] bg-[var(--raised)] px-2.5 py-2 text-[var(--accent)]"
+                                className={cn(
+                                    'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-[var(--accent)] whitespace-nowrap',
+                                    STICKY_LEFT_SHADOW,
+                                )}
                             >
                                 TOTAL
                             </th>
                         </tr>
                     </thead>
 
-                    <tbody className="divide-y divide-[var(--border)]">
+                    <tbody>
                         {filteredRows.length === 0 ? (
                             <tr>
                                 <td
                                     colSpan={totalCols}
-                                    className="py-10 text-center text-xs text-muted-foreground"
+                                    className="border-b border-[var(--border)] py-10 text-center text-xs text-muted-foreground"
                                 >
                                     Tidak ada data SKDR mingguan yang cocok
                                     dengan filter saat ini.
@@ -139,7 +161,7 @@ export function EpiweekTable({
                                     <tr key={row.id} className={rowBg}>
                                         <td
                                             className={cn(
-                                                'sticky left-0 z-10 border-r border-[var(--border)] px-2 py-1.5 font-mono text-[10.5px] tabular-nums',
+                                                'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] text-muted-foreground tabular-nums whitespace-nowrap',
                                                 rowBg,
                                             )}
                                         >
@@ -147,7 +169,8 @@ export function EpiweekTable({
                                         </td>
                                         <td
                                             className={cn(
-                                                'sticky left-10 z-10 border-r-2 border-[var(--border)] px-3 py-1.5 text-left',
+                                                'sticky left-[44px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                STICKY_RIGHT_SHADOW,
                                                 rowBg,
                                             )}
                                         >
@@ -167,41 +190,51 @@ export function EpiweekTable({
                                                         '[@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]',
                                                     )}
                                                 >
-                                                    <span className="truncate">
+                                                    <span className="min-w-0 truncate">
                                                         {row.name}
                                                     </span>
                                                     <ChevronRight
-                                                        className="size-3.5 shrink-0 text-muted-foreground/70 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
+                                                        className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
                                                         aria-hidden
                                                     />
                                                 </button>
                                             ) : (
-                                                <span className="font-medium text-foreground">
+                                                <span className="block truncate font-medium text-foreground">
                                                     {row.name}
                                                 </span>
                                             )}
                                         </td>
 
-                                        {row.weeks.map((count, wIdx) => (
-                                            <td
-                                                key={wIdx}
-                                                className={cn(
-                                                    'border-r border-[var(--border)] px-1 py-1.5 font-mono tabular-nums',
-                                                    count >= 5
-                                                        ? 'bg-[var(--pill-negative-bg)] font-semibold text-[var(--pill-negative-ink)]'
-                                                        : count > 0
-                                                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                                          : 'text-muted-foreground/70',
-                                                )}
-                                            >
-                                                {count}
-                                            </td>
-                                        ))}
+                                        {row.weeks.map((count, wIdx) => {
+                                            const isActive =
+                                                activeWeek === wIdx + 1;
+                                            return (
+                                                <td
+                                                    key={wIdx}
+                                                    className={cn(
+                                                        'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap',
+                                                        count >= 5
+                                                            ? 'bg-[var(--pill-negative-bg)] font-semibold text-[var(--pill-negative-ink)]'
+                                                            : count > 0
+                                                              ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                              : isActive
+                                                                ? 'bg-[var(--accent-soft)]/40 text-muted-foreground/60'
+                                                                : 'text-muted-foreground/45',
+                                                    )}
+                                                >
+                                                    {count}
+                                                </td>
+                                            );
+                                        })}
 
                                         <td
                                             className={cn(
-                                                'sticky right-0 z-10 border-l-2 border-[var(--border)] px-2.5 py-1.5 font-mono font-semibold text-foreground tabular-nums',
+                                                'sticky right-0 z-20 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] px-2.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
+                                                STICKY_LEFT_SHADOW,
                                                 rowBg,
+                                                row.total > 0
+                                                    ? 'text-foreground'
+                                                    : 'text-muted-foreground/60',
                                             )}
                                         >
                                             {row.total}
@@ -212,23 +245,38 @@ export function EpiweekTable({
                         )}
                     </tbody>
 
-                    <tfoot className="sticky bottom-0 z-20 border-t-2 border-[var(--border)] bg-[var(--raised)] font-semibold text-foreground">
+                    <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
                         <tr>
+                            <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[10.5px] text-muted-foreground whitespace-nowrap">
+                                Σ
+                            </td>
                             <td
-                                colSpan={2}
-                                className="sticky left-0 z-30 border-r-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-center"
+                                className={cn(
+                                    'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                    STICKY_RIGHT_SHADOW,
+                                )}
                             >
                                 TOTAL MINGGUAN ({filteredRows.length})
                             </td>
                             {totalWeeks.map((tot, i) => (
                                 <td
                                     key={i}
-                                    className="border-r border-[var(--border)] bg-[var(--raised)] px-1 py-2 font-mono tabular-nums"
+                                    className={cn(
+                                        'w-[42px] min-w-[42px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap',
+                                        tot > 0
+                                            ? 'text-foreground'
+                                            : 'text-muted-foreground/55',
+                                    )}
                                 >
                                     {tot}
                                 </td>
                             ))}
-                            <td className="sticky right-0 z-30 border-l-2 border-[var(--border)] bg-[var(--raised)] px-2.5 py-2 font-mono text-[var(--accent)] tabular-nums">
+                            <td
+                                className={cn(
+                                    'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
+                                    STICKY_LEFT_SHADOW,
+                                )}
+                            >
                                 {grandTotal}
                             </td>
                         </tr>

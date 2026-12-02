@@ -302,19 +302,19 @@ export default async function RekapLaporanPage({
     }
 
     const headerTitle = isRs
-        ? `Rekapitulasi Laporan Surveilans — ${wilayahHierarchy.actorInstitutionName ?? 'Rumah Sakit'}`
+        ? `Rekap Surveilans — ${wilayahHierarchy.actorInstitutionName ?? 'Rumah Sakit'}`
         : actor.role === 'PUSKESMAS'
-          ? `Rekapitulasi Laporan Surveilans — ${wilayahHierarchy.actorInstitutionName ?? 'Puskesmas'}`
+          ? `Rekap Surveilans — ${wilayahHierarchy.actorInstitutionName ?? 'Puskesmas'}`
           : 'Rekapitulasi Laporan Surveilans';
 
     const headerContext = isRs
-        ? `${reportData.periodShortLabel} · Rekap kasus harian RS & 5 tabel format Dinas Kesehatan`
-        : `${reportData.locationName} · ${reportData.periodShortLabel} · Golongan Umur, SKDR Mingguan, Laporan Harian, Endemisitas & Kepatuhan PE`;
+        ? `${reportData.periodShortLabel} · Rekap kasus harian & format Dinas Kesehatan`
+        : `${reportData.locationName} · ${reportData.periodShortLabel}`;
 
     return (
         <PageBody>
             <PageHeader title={headerTitle} context={headerContext} />
-            <div className="p-4 md:p-[var(--pad)]">
+            <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <SurveillanceReportView
                     activeTab={activeTab}
                     initialData={reportData}

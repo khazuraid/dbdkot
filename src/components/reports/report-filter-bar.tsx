@@ -18,27 +18,16 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import {
+    buildLaporanQuery,
     CASE_TYPE_LABEL,
     STATUS_LABEL,
     STATUSES,
-    type ReportStageKey,
+    type ActiveReportFilters,
+    type ReportAgeGroup,
+    type ReportPeriod,
     type ReportStatus,
 } from '@/lib/domain/report-labels';
-import type { ReportAgeGroup, ReportPeriod } from '@/lib/domain/reports';
 import { cn } from '@/lib/utils';
-
-export type ActiveReportFilters = {
-    search?: string;
-    period?: ReportPeriod;
-    caseType?: string;
-    gender?: 'L' | 'P';
-    ageGroup?: ReportAgeGroup;
-    sourceType?: 'RS' | 'PUSKESMAS';
-    status?: ReportStatus;
-    stage?: ReportStageKey;
-    clusterOnly?: boolean;
-    slaOverdueOnly?: boolean;
-};
 
 const PERIOD_PILLS: Array<{ id: ReportPeriod | ''; label: string }> = [
     { id: '', label: 'Semua' },
@@ -59,23 +48,6 @@ const SOURCE_LABELS: Record<'RS' | 'PUSKESMAS', string> = {
     RS: 'Rumah Sakit (KDRS)',
     PUSKESMAS: 'Puskesmas (Poli/IGD)',
 };
-
-export function buildLaporanQuery(filters: ActiveReportFilters): string {
-    const params = new URLSearchParams();
-    if (filters.period) params.set('period', filters.period);
-    if (filters.caseType) params.set('caseType', filters.caseType);
-    if (filters.gender) params.set('gender', filters.gender);
-    if (filters.ageGroup) params.set('ageGroup', filters.ageGroup);
-    if (filters.sourceType) params.set('sourceType', filters.sourceType);
-    if (filters.status) params.set('status', filters.status);
-    if (filters.stage && filters.stage !== 'all') {
-        params.set('stage', filters.stage);
-    }
-    if (filters.clusterOnly) params.set('clusterOnly', '1');
-    if (filters.slaOverdueOnly) params.set('slaOverdueOnly', '1');
-    if (filters.search?.trim()) params.set('search', filters.search.trim());
-    return params.toString();
-}
 
 export function ReportFilterBar({
     filters,

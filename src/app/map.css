@@ -10,6 +10,33 @@
     background: #0f172a;
 }
 
+/*
+ * Clean monochrome Positron-style basemap rendered over standard OSM tiles.
+ * Filters ONLY `.leaflet-tile-pane` so choropleth polygons, white borders,
+ * cluster rings, and markers remain 100% full-color — with zero API key needed.
+ */
+.map-basemap-positron .leaflet-tile-pane {
+    filter: grayscale(100%) contrast(82%) brightness(110%);
+    opacity: 0.82;
+    transition: filter 180ms ease, opacity 180ms ease;
+}
+
+.dark .map-basemap-positron .leaflet-tile-pane {
+    filter: grayscale(100%) invert(100%) contrast(92%) brightness(88%);
+    opacity: 0.85;
+}
+
+.map-basemap-osm .leaflet-tile-pane {
+    filter: none;
+    opacity: 1;
+    transition: filter 180ms ease, opacity 180ms ease;
+}
+
+.dark .map-basemap-osm .leaflet-tile-pane {
+    filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+    opacity: 1;
+}
+
 /* Prevent single-finger page-scroll conflict on touch devices until user unlocks map pan */
 .leaflet-container[data-pan-locked='true'] {
     touch-action: pan-y !important;

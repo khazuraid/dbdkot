@@ -118,12 +118,21 @@ export async function reassignReportAction(
 export async function disposeCrossBorderQueueAction(
     reportId: string,
     notes: string,
+    targetCity?: string,
 ): Promise<ActionState> {
     const denied = await guard();
     if (denied) return denied;
 
     const actor = await requireActor();
-    const result = await disposeCrossBorder(actor, reportId, notes);
+    const formattedNotes = targetCity?.trim()
+        ? `[${targetCity.trim()}] ${notes.trim()}`
+        : notes;
+    const result = await disposeCrossBorder(
+        actor,
+        reportId,
+        formattedNotes,
+        targetCity,
+    );
     if (!result.ok) {
         const message =
             result.reason === 'FORBIDDEN'

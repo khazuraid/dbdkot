@@ -22,7 +22,10 @@ import {
     ShieldCheck,
     X,
 } from 'lucide-react';
-import type { PublicCaseGeoPoint } from '@/lib/domain/map-data';
+import type {
+    PublicCaseGeoPoint,
+    PublicKelurahanZone,
+} from '@/lib/domain/map-data';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
@@ -240,10 +243,12 @@ function AnimatedNumber({ value }: { value: number }) {
 
 export function PublicSurveillanceHero({
     cases,
+    zones = [],
     summary,
     branding,
 }: {
     cases: PublicCaseGeoPoint[];
+    zones?: PublicKelurahanZone[];
     summary: PublicSurveillanceSummary;
     branding?: PublicPortalBranding;
 }) {
@@ -951,6 +956,7 @@ export function PublicSurveillanceHero({
                         >
                             <PublicCaseMap
                                 cases={cases}
+                                zones={zones}
                                 fill
                                 focusMode={activeFocusMode}
                                 focusLabel={selectedCard?.mapFocusLabel}

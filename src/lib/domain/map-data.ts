@@ -577,6 +577,70 @@ export async function caseGeoPoints(
     }));
 }
 
+export type PublicKelurahanZone = {
+    id: string;
+    name: string;
+    kecamatan: string;
+    kota: string;
+    boundaryGeojson: BoundaryGeoJson;
+    reportCount: number;
+};
+
+/**
+ * Zero-PII kelurahan choropleth boundaries with aggregate case counts for the
+ * public landing page map so it matches `/laporan/analitik`.
+ */
+export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
+    const db = getDb();
+    try {
+        const [kelRows, countRows] = await Promise.all([
+            db
+                .select({
+                    id: kelurahan.id,
+                    name: kelurahan.name,
+                    kecamatan: kelurahan.kecamatan,
+                    kota: kelurahan.kota,
+                    boundaryGeojson: kelurahan.boundaryGeojson,
+                })
+                .from(kelurahan)
+                .where(isNotNull(kelurahan.boundaryGeojson))
+                .orderBy(kelurahan.kota, kelurahan.kecamatan, kelurahan.name),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(${reportsRS.kelurahan}))`,
+                    n: count(),
+                })
+                .from(reportsRS)
+                .where(
+                    and(
+                        notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
+                        ne(reportsRS.status, 'REJECTED'),
+                        sql`${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> ''`,
+                    ),
+                )
+                .groupBy(sql`lower(btrim(${reportsRS.kelurahan}))`),
+        ]);
+
+        const countMap = new Map<string, number>();
+        for (const r of countRows) {
+            if (r.key) countMap.set(r.key, Number(r.n));
+        }
+
+        return kelRows
+            .filter((k) => Boolean(k.boundaryGeojson))
+            .map((k) => ({
+                id: k.id,
+                name: k.name,
+                kecamatan: k.kecamatan,
+                kota: k.kota,
+                boundaryGeojson: k.boundaryGeojson as BoundaryGeoJson,
+                reportCount: countMap.get(k.name.trim().toLowerCase()) ?? 0,
+            }));
+    } catch {
+        return [];
+    }
+}
+
 export type PublicCaseGeoPoint = {
     id: string;
     lat: number;

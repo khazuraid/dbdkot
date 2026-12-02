@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ClockAlert, Radar, RotateCcw, Search } from 'lucide-react';
 import { requireActor } from '@/lib/session';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { isReportSlaOverdue, listReports } from '@/lib/domain/reports';
 import { needActionStatusesFor } from '@/lib/domain/report-labels';
 import { formatNumber } from '@/lib/format';
@@ -51,6 +52,7 @@ export default async function PerluActionPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
+    await ensureDatabaseSchema();
     const queue = QUEUE[actor.role] ?? {
         title: 'Perlu tindakan',
         context: 'Laporan yang menunggu tindakan Anda.',
