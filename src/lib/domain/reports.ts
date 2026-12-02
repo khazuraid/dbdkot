@@ -9,14 +9,26 @@ import {
     clampPage,
     classifyCrossBorderCategory,
     classifyReassignReason,
+    REPORT_STAGE_TABS,
     STATUSES,
+    statusesForStage,
     needActionStatusesFor,
     type CrossBorderCategory,
     type ReportListRow,
+    type ReportStageKey,
 } from './report-labels';
 
-export { clampPage, classifyCrossBorderCategory, classifyReassignReason } from './report-labels';
-export type { CrossBorderCategory } from './report-labels';
+export {
+    clampPage,
+    classifyCrossBorderCategory,
+    classifyReassignReason,
+    isReportSlaOverdue,
+    isReportStageKey,
+    REPORT_STAGE_TABS,
+    statusesForStage,
+    CASE_TYPE_BADGE_CLASS,
+} from './report-labels';
+export type { CrossBorderCategory, ReportStageKey } from './report-labels';
 
 export type ReportStatus = (typeof STATUSES)[number];
 
@@ -38,6 +50,8 @@ export type ReportListFilters = {
     status?: ReportStatus;
     /** Same as `status` but for the queues that span several states. */
     statuses?: ReportStatus[];
+    /** High-level workflow stage tab (`kdrs`, `pe`, `fogging`, `closed`). */
+    stage?: ReportStageKey;
     search?: string;
     period?: ReportPeriod;
     caseType?: string;
@@ -82,6 +96,11 @@ function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
 
     if (filters.statuses?.length) {
         conditions.push(inArray(reportsRS.status, filters.statuses));
+    }
+
+    const stageStatuses = statusesForStage(filters.stage);
+    if (stageStatuses && stageStatuses.length > 0) {
+        conditions.push(inArray(reportsRS.status, [...stageStatuses]));
     }
 
     if (filters.period) {
@@ -157,7 +176,7 @@ function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
         // Only non-PII columns are searchable: NIK and name are ciphertext.
         const q = `%${escapeLike(filters.search.trim())}%`;
         conditions.push(
-            sql`(${reportsRS.reportNumber} ilike ${q} or ${reportsRS.kelurahan} ilike ${q})`,
+            sql`(${reportsRS.reportNumber} ilike ${q} or ${reportsRS.kelurahan} ilike ${q} or ${reportsRS.kecamatan} ilike ${q})`,
         );
     }
 
@@ -179,7 +198,11 @@ export async function listReports(
     const where = baseConditions(actor, filters);
     const clause = where.length ? and(...where) : undefined;
 
-    const [rows, [totals]] = await Promise.all([
+    const reporterInst = alias(institutions, 'list_reporter_inst');
+    const sourceInst = alias(institutions, 'list_source_inst');
+    const assignedInst = alias(institutions, 'list_assigned_inst');
+
+    const [rawRows, [totals]] = await Promise.all([
         db
             .select({
                 id: reportsRS.id,
@@ -194,12 +217,23 @@ export async function listReports(
                 longitude: reportsRS.longitude,
                 clusterId: reportsRS.clusterId,
                 sourceType: reportsRS.sourceType,
+                sourceFacilityName: reportsRS.sourceFacilityName,
+                sourceInstName: sourceInst.name,
+                reporterInstName: reporterInst.name,
+                assignedPuskesmasName: assignedInst.name,
+                rejectionReason: reportsRS.rejectionReason,
                 assignedAt: reportsRS.assignedAt,
                 acceptedAt: reportsRS.acceptedAt,
                 status: reportsRS.status,
                 createdAt: reportsRS.createdAt,
             })
             .from(reportsRS)
+            .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
+            .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+            .leftJoin(
+                assignedInst,
+                eq(assignedInst.id, reportsRS.assignedPuskesmasId),
+            )
             .where(clause)
             .orderBy(desc(reportsRS.createdAt))
             .limit(perPage)
@@ -207,7 +241,78 @@ export async function listReports(
         db.select({ n: count() }).from(reportsRS).where(clause),
     ]);
 
+    const rows: ReportListRow[] = rawRows.map((r) => ({
+        id: r.id,
+        reportNumber: r.reportNumber,
+        age: r.age,
+        gender: r.gender,
+        caseType: r.caseType,
+        kelurahan: r.kelurahan,
+        kecamatan: r.kecamatan,
+        kota: r.kota,
+        latitude: r.latitude,
+        longitude: r.longitude,
+        clusterId: r.clusterId,
+        sourceType: r.sourceType,
+        reporterName:
+            r.sourceInstName?.trim() ||
+            r.sourceFacilityName?.trim() ||
+            r.reporterInstName?.trim() ||
+            null,
+        assignedPuskesmasName: r.assignedPuskesmasName?.trim() || null,
+        rejectionReason: r.rejectionReason?.trim() || null,
+        assignedAt: r.assignedAt,
+        acceptedAt: r.acceptedAt,
+        status: r.status,
+        createdAt: r.createdAt,
+    }));
+
     return { rows, total: totals?.n ?? 0, page, perPage };
+}
+
+/**
+ * Counts reports across all 5 workflow stages for the current filter set
+ * (excluding `stage` itself) in a single SQL aggregate query.
+ */
+export async function listReportStageCounts(
+    actor: Actor,
+    filters: Omit<ReportListFilters, 'stage' | 'page' | 'perPage'> = {},
+): Promise<Record<ReportStageKey, number>> {
+    const db = getDb();
+    const where = baseConditions(actor, { ...filters, stage: undefined });
+    const clause = where.length ? and(...where) : undefined;
+
+    const kdrsStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'kdrs')!.statuses!;
+    const peStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'pe')!.statuses!;
+    const foggingStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'fogging')!.statuses!;
+    const closedStatuses = REPORT_STAGE_TABS.find((t) => t.key === 'closed')!.statuses!;
+
+    const [row] = await db
+        .select({
+            all: count(),
+            kdrs: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...kdrsStatuses])})`.mapWith(
+                Number,
+            ),
+            pe: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...peStatuses])})`.mapWith(
+                Number,
+            ),
+            fogging: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...foggingStatuses])})`.mapWith(
+                Number,
+            ),
+            closed: sql<number>`count(*) filter (where ${inArray(reportsRS.status, [...closedStatuses])})`.mapWith(
+                Number,
+            ),
+        })
+        .from(reportsRS)
+        .where(clause);
+
+    return {
+        all: Number(row?.all ?? 0),
+        kdrs: Number(row?.kdrs ?? 0),
+        pe: Number(row?.pe ?? 0),
+        fogging: Number(row?.fogging ?? 0),
+        closed: Number(row?.closed ?? 0),
+    };
 }
 
 export async function getReportsForExport(

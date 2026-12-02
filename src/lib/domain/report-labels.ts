@@ -238,8 +238,106 @@ export type ReportListRow = {
     assignedAt?: Date | null;
     acceptedAt?: Date | null;
     sourceType?: string | null;
+    reporterName?: string | null;
+    assignedPuskesmasName?: string | null;
+    rejectionReason?: string | null;
     status: ReportStatus;
     createdAt: Date;
+};
+
+export type ReportStageKey = 'all' | 'kdrs' | 'pe' | 'fogging' | 'closed';
+
+export const REPORT_STAGE_TABS: ReadonlyArray<{
+    key: ReportStageKey;
+    label: string;
+    statuses: readonly ReportStatus[] | null;
+}> = [
+    { key: 'all', label: 'Semua', statuses: null },
+    {
+        key: 'kdrs',
+        label: 'KDRS',
+        statuses: [
+            'DRAFT',
+            'SUBMITTED',
+            'CROSS_BORDER_PENDING',
+            'ARCHIVED_CROSS_BORDER',
+            'PUSKESMAS_REJECTED',
+            'REJECTED',
+        ],
+    },
+    {
+        key: 'pe',
+        label: 'PE 72 Jam',
+        statuses: [
+            'ASSIGNED',
+            'ASSIGNED_ACCEPTED',
+            'PE_IN_PROGRESS',
+            'PE_COMPLETED',
+            'VERIFIED',
+        ],
+    },
+    {
+        key: 'fogging',
+        label: 'Fogging',
+        statuses: [
+            'FOGGING_REQUIRED',
+            'SIKLUS_1_DONE',
+            'SIKLUS_2_SCHEDULED',
+            'SIKLUS_2_DONE',
+        ],
+    },
+    { key: 'closed', label: 'Selesai', statuses: ['CLOSED'] },
+];
+
+export function isReportStageKey(v: string | undefined): v is ReportStageKey {
+    return (
+        v === 'all' ||
+        v === 'kdrs' ||
+        v === 'pe' ||
+        v === 'fogging' ||
+        v === 'closed'
+    );
+}
+
+export function statusesForStage(
+    stage: ReportStageKey | undefined,
+): readonly ReportStatus[] | null {
+    if (!stage || stage === 'all') return null;
+    return REPORT_STAGE_TABS.find((t) => t.key === stage)?.statuses ?? null;
+}
+
+/** Pure SLA overdue check matching SlaCountdown (24h ASSIGNED, 72h PE). */
+export function isReportSlaOverdue(
+    row: {
+        status: ReportStatus;
+        assignedAt?: Date | string | null;
+        acceptedAt?: Date | string | null;
+        createdAt: Date | string;
+    },
+    nowMs: number = Date.now(),
+): boolean {
+    if (row.status === 'ASSIGNED') {
+        const start = new Date(row.assignedAt ?? row.createdAt).getTime();
+        if (Number.isNaN(start)) return false;
+        return nowMs > start + 24 * 3_600_000;
+    }
+    if (
+        row.status === 'ASSIGNED_ACCEPTED' ||
+        row.status === 'PE_IN_PROGRESS'
+    ) {
+        const start = new Date(row.acceptedAt ?? row.createdAt).getTime();
+        if (Number.isNaN(start)) return false;
+        return nowMs > start + 72 * 3_600_000;
+    }
+    return false;
+}
+
+export const CASE_TYPE_BADGE_CLASS: Record<string, string> = {
+    DENGUE: 'bg-sky-50 text-sky-700 ring-1 ring-sky-600/20 ring-inset dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30',
+    DHF: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/25 ring-inset dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30',
+    DSS: 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/25 ring-inset dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-500/30',
+    SUSPECTED_DENGUE:
+        'bg-slate-100 text-slate-700 ring-1 ring-slate-500/20 ring-inset dark:bg-slate-800/70 dark:text-slate-300 dark:ring-slate-500/30',
 };
 
 export type Transition =

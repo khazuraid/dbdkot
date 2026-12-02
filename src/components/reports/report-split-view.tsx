@@ -92,6 +92,7 @@ export function ReportSplitView({
                         empty={empty}
                         onSelectRow={selectReport}
                         selectedId={selectedId}
+                        userRole={role}
                     />
                 </div>
 
@@ -132,6 +133,8 @@ export function ReportSplitView({
                                     empty={empty}
                                     onSelectRow={selectReport}
                                     selectedId={selectedDetail.id}
+                                    userRole={role}
+                                    compact
                                 />
                             </div>
                         </ResizablePanel>
@@ -188,6 +191,7 @@ export function ReportSplitView({
                         empty={empty}
                         onSelectRow={selectReport}
                         selectedId={selectedId}
+                        userRole={role}
                     />
                 )}
             </div>
