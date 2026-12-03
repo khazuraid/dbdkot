@@ -16,6 +16,7 @@ import {
     Radar,
     Search,
     ShieldAlert,
+    ShieldCheck,
     Stethoscope,
     X,
 } from 'lucide-react';
@@ -41,6 +42,8 @@ import {
     type ReportStatus,
 } from '@/lib/domain/report-labels';
 import type { ReportDetail } from '@/lib/domain/report-detail';
+import type { DashboardAbjSummary } from '@/lib/domain/abj';
+import { ABJ_ZONE_LABEL, ABJ_ZONE_TONE } from '@/lib/domain/abj-labels';
 import type {
     CaseGeoPoint,
     FacilityPoint,
@@ -89,6 +92,7 @@ export type DasborWorkspaceProps = {
         zones: KelurahanZone[];
         cases: CaseGeoPoint[];
     } | null;
+    abjSummary?: DashboardAbjSummary | null;
 };
 
 type SlaUrgency = 'overdue' | 'warn' | 'ok' | 'none';
@@ -160,6 +164,7 @@ export function DasborWorkspace({
     series,
     uncoveredCount,
     mapData,
+    abjSummary = null,
 }: DasborWorkspaceProps) {
     const [isPending, startTransition] = useTransition();
     const [draftSearch, setDraftSearch] = useState(searchQuery);
@@ -651,6 +656,73 @@ export function DasborWorkspace({
                         );
                     })}
                 </section>
+
+                {abjSummary && !isRs ? (
+                    <section
+                        aria-label="Ringkasan surveilans ABJ bulan berjalan"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                    >
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--active)] text-[var(--accent)]">
+                                <ShieldCheck
+                                    className="size-4"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                />
+                            </span>
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[12.5px] font-semibold text-foreground">
+                                        Surveilans ABJ ({abjSummary.periodLabel})
+                                    </span>
+                                    <StatusText
+                                        tone={ABJ_ZONE_TONE[abjSummary.zone]}
+                                    >
+                                        {ABJ_ZONE_LABEL[abjSummary.zone]}
+                                    </StatusText>
+                                </div>
+                                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                    ABJ Agregat:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {abjSummary.abjPercent !== null
+                                            ? `${abjSummary.abjPercent.toFixed(1)}%`
+                                            : 'Belum ada data'}
+                                    </strong>{' '}
+                                    (target ≥ 95%) · Cakupan:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {abjSummary.kelurahanReported}/
+                                        {abjSummary.kelurahanTotal} kelurahan
+                                    </strong>{' '}
+                                    ·{' '}
+                                    <span className="font-mono tabular-nums">
+                                        {formatNumber(
+                                            abjSummary.housesInspected,
+                                        )}
+                                    </span>{' '}
+                                    rumah diperiksa
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {(role === 'DINKES' || role === 'ADMIN') &&
+                            abjSummary.pendingVerification > 0 ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/abj/verifikasi">
+                                        Verifikasi ABJ (
+                                        {abjSummary.pendingVerification})
+                                    </Link>
+                                </Button>
+                            ) : null}
+                            <Button asChild variant="outline" size="xs">
+                                <Link href="/abj/baru">Input ABJ</Link>
+                            </Button>
+                            <Button asChild variant="secondary" size="xs">
+                                <Link href="/abj">Buka Modul ABJ →</Link>
+                            </Button>
+                        </div>
+                    </section>
+                ) : null}
 
                 {activeView === 'map' && !isRs && mapData ? (
                     <section

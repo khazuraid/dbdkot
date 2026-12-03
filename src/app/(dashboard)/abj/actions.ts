@@ -1,0 +1,69 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import {
+    createAbjSurvey,
+    deleteAbjSurvey,
+    submitAbjSurvey,
+    updateAbjSurvey,
+    verifyAbjSurvey,
+    type AbjWriteResult,
+} from '@/lib/domain/abj';
+import { requireActor } from '@/lib/session';
+
+function revalidateAbjPaths(id?: string) {
+    revalidatePath('/abj');
+    revalidatePath('/abj/verifikasi');
+    revalidatePath('/dasbor');
+    revalidatePath('/');
+    if (id) {
+        revalidatePath(`/abj/${id}`);
+    }
+}
+
+export async function createAbjSurveyAction(
+    input: unknown,
+): Promise<AbjWriteResult> {
+    const actor = await requireActor();
+    const res = await createAbjSurvey(actor, input);
+    if (res.ok) revalidateAbjPaths(res.id);
+    return res;
+}
+
+export async function updateAbjSurveyAction(
+    id: string,
+    input: unknown,
+): Promise<AbjWriteResult> {
+    const actor = await requireActor();
+    const res = await updateAbjSurvey(actor, id, input);
+    if (res.ok) revalidateAbjPaths(id);
+    return res;
+}
+
+export async function submitAbjSurveyAction(
+    id: string,
+): Promise<AbjWriteResult> {
+    const actor = await requireActor();
+    const res = await submitAbjSurvey(actor, id);
+    if (res.ok) revalidateAbjPaths(id);
+    return res;
+}
+
+export async function verifyAbjSurveyAction(
+    id: string,
+    input: { decision: 'VERIFIED' | 'REJECTED'; notes?: string },
+): Promise<AbjWriteResult> {
+    const actor = await requireActor();
+    const res = await verifyAbjSurvey(actor, id, input);
+    if (res.ok) revalidateAbjPaths(id);
+    return res;
+}
+
+export async function deleteAbjSurveyAction(
+    id: string,
+): Promise<AbjWriteResult> {
+    const actor = await requireActor();
+    const res = await deleteAbjSurvey(actor, id);
+    if (res.ok) revalidateAbjPaths(id);
+    return res;
+}

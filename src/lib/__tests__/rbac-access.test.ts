@@ -7,6 +7,12 @@ import {
     needActionStatusesFor,
     type Transition,
 } from '../domain/report-labels';
+import {
+    canAccessAbjModule,
+    canCreateAbjSurvey,
+    canManageAbjSurveyRow,
+    canVerifyAbjSurvey,
+} from '../domain/abj-labels';
 import { NAV } from '../nav';
 
 const ALL_TRANSITIONS: Transition[] = [
@@ -159,5 +165,74 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(rsHrefs.some((h) => h === '/pe' || h.startsWith('/pe/'))).toBe(
             false,
         );
+        expect(rsHrefs.some((h) => h === '/abj' || h.startsWith('/abj/'))).toBe(
+            false,
+        );
+    });
+
+    it('enforces ABJ SILANTOR RBAC isolation and verification locks', () => {
+        expect(canAccessAbjModule('ADMIN')).toBe(true);
+        expect(canAccessAbjModule('DINKES')).toBe(true);
+        expect(canAccessAbjModule('PUSKESMAS')).toBe(true);
+        expect(canAccessAbjModule('RUMAH_SAKIT')).toBe(false);
+
+        expect(canCreateAbjSurvey('PUSKESMAS')).toBe(true);
+        expect(canCreateAbjSurvey('RUMAH_SAKIT')).toBe(false);
+
+        expect(canVerifyAbjSurvey('DINKES')).toBe(true);
+        expect(canVerifyAbjSurvey('ADMIN')).toBe(true);
+        expect(canVerifyAbjSurvey('PUSKESMAS')).toBe(false);
+        expect(canVerifyAbjSurvey('RUMAH_SAKIT')).toBe(false);
+
+        // Puskesmas can edit own DRAFT/REJECTED, locked on SUBMITTED/VERIFIED
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-1',
+                surveyInstitutionId: 'pkm-1',
+                status: 'DRAFT',
+            }),
+        ).toBe(true);
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-1',
+                surveyInstitutionId: 'pkm-1',
+                status: 'REJECTED',
+            }),
+        ).toBe(true);
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-1',
+                surveyInstitutionId: 'pkm-1',
+                status: 'VERIFIED',
+            }),
+        ).toBe(false);
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-1',
+                surveyInstitutionId: 'pkm-2',
+                status: 'DRAFT',
+            }),
+        ).toBe(false);
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'DINKES',
+                actorInstitutionId: 'dinkes-1',
+                surveyInstitutionId: 'pkm-1',
+                status: 'VERIFIED',
+            }),
+        ).toBe(true);
+
+        const pkmHrefs = NAV.PUSKESMAS.flatMap((g) => g.items.map((i) => i.href));
+        expect(pkmHrefs).toContain('/abj');
+        expect(pkmHrefs).toContain('/abj/baru');
+        expect(pkmHrefs).not.toContain('/abj/verifikasi');
+
+        const dinkesHrefs = NAV.DINKES.flatMap((g) => g.items.map((i) => i.href));
+        expect(dinkesHrefs).toContain('/abj');
+        expect(dinkesHrefs).toContain('/abj/verifikasi');
     });
 });

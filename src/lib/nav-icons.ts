@@ -20,6 +20,7 @@ import {
     Users,
     ScrollText,
     Settings,
+    ShieldCheck,
     FolderOpen,
     type LucideIcon,
 } from 'lucide-react';
@@ -44,6 +45,9 @@ export const NAV_ICON: Record<string, LucideIcon> = {
     '/pe/baru': PlusCircle,
     '/pe/analitik': TrendingUp,
     '/pe/verifikasi': CheckCheck,
+    '/abj': ShieldCheck,
+    '/abj/baru': PlusCircle,
+    '/abj/verifikasi': ClipboardCheck,
     '/tindak-lanjut': Activity,
     '/logistik': Package,
     '/aset': Package,

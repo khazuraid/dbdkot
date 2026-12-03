@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { getPublicSurveillanceSummary } from '@/lib/domain/reports';
+import { getPublicAbjSummary } from '@/lib/domain/abj';
 import { publicCasePoints, publicKelurahanZones } from '@/lib/domain/map-data';
 import { getPortalBranding } from '@/lib/branding';
 import { PublicSurveillanceHero } from '@/components/landing/public-surveillance-hero';
@@ -19,12 +20,14 @@ export default async function LandingPage({
     const sp = isDev ? await searchParams : {};
     const breakMode = isDev ? parseLandingBreakMode(sp.data) : 'live';
 
-    const [liveCases, liveZones, liveSummary, liveBranding] = await Promise.all([
-        publicCasePoints(),
-        publicKelurahanZones(),
-        getPublicSurveillanceSummary(),
-        getPortalBranding(),
-    ]);
+    const [liveCases, liveZones, liveSummary, liveAbjSummary, liveBranding] =
+        await Promise.all([
+            publicCasePoints(),
+            publicKelurahanZones(),
+            getPublicSurveillanceSummary(),
+            getPublicAbjSummary(),
+            getPortalBranding(),
+        ]);
 
     const baseBranding = {
         title: liveBranding.title,
@@ -40,7 +43,7 @@ export default async function LandingPage({
             ? getLandingBreakFixture(breakMode, baseBranding)
             : {
                   cases: liveCases,
-                  summary: liveSummary,
+                  summary: { ...liveSummary, abjSummary: liveAbjSummary },
                   branding: baseBranding,
               };
 

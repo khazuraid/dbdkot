@@ -1,5 +1,9 @@
 import { relations, sql } from 'drizzle-orm';
 import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
+import type {
+    ContainerBreakdownMap,
+    PremiseContainerDetail,
+} from '@/lib/abj-calculator';
 import {
     boolean,
     doublePrecision,
@@ -107,6 +111,29 @@ export const entityType = pgEnum('EntityType', [
     'KOREKSI_WILAYAH',
     'USER',
     'INSTITUTION',
+    'ABJ_SURVEY',
+]);
+export const abjSurveyCategory = pgEnum('AbjSurveyCategory', [
+    'PJB_RUTIN',
+    'G1R1J',
+    'TTU',
+    'SURVEI_KHUSUS',
+]);
+export const abjInputMode = pgEnum('AbjInputMode', ['REKAP', 'DETAIL']);
+export const abjSurveyStatus = pgEnum('AbjSurveyStatus', [
+    'DRAFT',
+    'SUBMITTED',
+    'VERIFIED',
+    'REJECTED',
+]);
+export const abjBuildingType = pgEnum('AbjBuildingType', [
+    'RUMAH',
+    'SEKOLAH',
+    'TEMPAT_IBADAH',
+    'PASAR',
+    'KANTOR',
+    'FASYANKES',
+    'TTU_LAINNYA',
 ]);
 export const eventType = pgEnum('EventType', [
     'REPORT_CREATED',
@@ -951,6 +978,151 @@ export const waContactTrust = pgTable(
     ],
 );
 
+export const abjSurveys = pgTable(
+    'abj_surveys',
+    {
+        id: id(),
+        surveyNumber: text('survey_number').notNull().unique(),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        kelurahanId: uuid('kelurahan_id').references(() => kelurahan.id, {
+            onDelete: 'set null',
+        }),
+        kelurahanName: text('kelurahan_name').notNull(),
+        kecamatan: text('kecamatan').notNull(),
+        kota: text('kota'),
+        provinsi: text('provinsi'),
+        rw: text('rw'),
+        rt: text('rt'),
+        surveyDate: timestamp('survey_date', { withTimezone: true }).notNull(),
+        periodYear: integer('period_year').notNull(),
+        periodMonth: integer('period_month').notNull(),
+        periodWeek: integer('period_week').notNull(),
+        category: abjSurveyCategory('category').notNull().default('PJB_RUTIN'),
+        inputMode: abjInputMode('input_mode').notNull().default('REKAP'),
+        officerName: text('officer_name').notNull(),
+        officerId: uuid('officer_id')
+            .notNull()
+            .references(() => users.id),
+        jumantikCount: integer('jumantik_count').notNull().default(0),
+        housesInspected: integer('houses_inspected').notNull().default(0),
+        housesPositive: integer('houses_positive').notNull().default(0),
+        housesFree: integer('houses_free').notNull().default(0),
+        containersInspected: integer('containers_inspected')
+            .notNull()
+            .default(0),
+        containersPositive: integer('containers_positive').notNull().default(0),
+        containersInsideInspected: integer('containers_inside_inspected')
+            .notNull()
+            .default(0),
+        containersInsidePositive: integer('containers_inside_positive')
+            .notNull()
+            .default(0),
+        containersOutsideInspected: integer('containers_outside_inspected')
+            .notNull()
+            .default(0),
+        containersOutsidePositive: integer('containers_outside_positive')
+            .notNull()
+            .default(0),
+        containerBreakdown: jsonb(
+            'container_breakdown',
+        ).$type<ContainerBreakdownMap | null>(),
+        abj: numeric('abj', { precision: 5, scale: 2 }).notNull(),
+        houseIndex: numeric('house_index', { precision: 5, scale: 2 }).notNull(),
+        containerIndex: numeric('container_index', {
+            precision: 5,
+            scale: 2,
+        }).notNull(),
+        breteauIndex: numeric('breteau_index', {
+            precision: 6,
+            scale: 2,
+        }).notNull(),
+        abjZone: text('abj_zone').notNull(),
+        abateDistributed: boolean('abate_distributed').notNull().default(false),
+        abateGram: numeric('abate_gram', { precision: 8, scale: 2 })
+            .notNull()
+            .default('0'),
+        psnDone: boolean('psn_done').notNull().default(false),
+        notes: text('notes'),
+        status: abjSurveyStatus('status').notNull().default('DRAFT'),
+        submittedAt: timestamp('submitted_at', { withTimezone: true }),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verificationNotes: text('verification_notes'),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('abj_surveys_inst_period_idx').on(
+            t.institutionId,
+            t.periodYear,
+            t.periodMonth,
+        ),
+        index('abj_surveys_kel_id_period_idx').on(
+            t.kelurahanId,
+            t.periodYear,
+            t.periodMonth,
+        ),
+        index('abj_surveys_kel_name_period_idx').on(
+            t.kelurahanName,
+            t.periodYear,
+            t.periodMonth,
+        ),
+        index('abj_surveys_status_date_idx').on(t.status, t.surveyDate),
+        index('abj_surveys_category_idx').on(t.category),
+    ],
+);
+
+export const abjSurveyPremises = pgTable(
+    'abj_survey_premises',
+    {
+        id: id(),
+        surveyId: uuid('survey_id')
+            .notNull()
+            .references(() => abjSurveys.id, { onDelete: 'cascade' }),
+        sequenceNumber: integer('sequence_number').notNull(),
+        buildingType: abjBuildingType('building_type')
+            .notNull()
+            .default('RUMAH'),
+        ownerOrPlaceName: text('owner_or_place_name').notNull(),
+        addressDetail: text('address_detail'),
+        rt: text('rt'),
+        rw: text('rw'),
+        latitude: doublePrecision('latitude'),
+        longitude: doublePrecision('longitude'),
+        insideContainersInspected: integer('inside_containers_inspected')
+            .notNull()
+            .default(0),
+        insideContainersPositive: integer('inside_containers_positive')
+            .notNull()
+            .default(0),
+        outsideContainersInspected: integer('outside_containers_inspected')
+            .notNull()
+            .default(0),
+        outsideContainersPositive: integer('outside_containers_positive')
+            .notNull()
+            .default(0),
+        isPositive: boolean('is_positive').notNull().default(false),
+        containerDetails: jsonb('container_details').$type<
+            PremiseContainerDetail[] | null
+        >(),
+        abateGiven: boolean('abate_given').notNull().default(false),
+        notes: text('notes'),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [index('abj_survey_premises_survey_idx').on(t.surveyId)],
+);
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -994,6 +1166,8 @@ export const schema = {
     waDispatches,
     waWebhookEvents,
     waContactTrust,
+    abjSurveys,
+    abjSurveyPremises,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({
@@ -1032,3 +1206,29 @@ export const reportsPERelations = relations(reportsPE, ({ one, many }) => ({
     surveys: many(peHouseholdSurveys),
     attachments: many(attachments),
 }));
+
+export const abjSurveysRelations = relations(abjSurveys, ({ one, many }) => ({
+    institution: one(institutions, {
+        fields: [abjSurveys.institutionId],
+        references: [institutions.id],
+    }),
+    kelurahan: one(kelurahan, {
+        fields: [abjSurveys.kelurahanId],
+        references: [kelurahan.id],
+    }),
+    officer: one(users, {
+        fields: [abjSurveys.officerId],
+        references: [users.id],
+    }),
+    premises: many(abjSurveyPremises),
+}));
+
+export const abjSurveyPremisesRelations = relations(
+    abjSurveyPremises,
+    ({ one }) => ({
+        survey: one(abjSurveys, {
+            fields: [abjSurveyPremises.surveyId],
+            references: [abjSurveys.id],
+        }),
+    }),
+);

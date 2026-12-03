@@ -43,6 +43,14 @@ export type PublicSurveillanceSummary = {
     foggingActive: number;
     closedCases: number;
     topKecamatan: { kecamatan: string; count: number }[];
+    abjSummary?: {
+        abjPercent: number | null;
+        zone: 'AMAN' | 'WASPADA' | 'RAWAN' | 'NO_DATA';
+        kelurahanReported: number;
+        kelurahanTotal: number;
+        housesInspected: number;
+        periodLabel: string;
+    };
 };
 
 export type PublicPortalBranding = {
@@ -930,6 +938,84 @@ export function PublicSurveillanceHero({
                                         </motion.div>
                                     </AnimatePresence>
                                 </div>
+
+                                {/* Compact Verified Public ABJ Strip */}
+                                {summary.abjSummary ? (
+                                    <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2">
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[11.5px] font-medium text-foreground">
+                                                    Angka Bebas Jentik (ABJ)
+                                                </span>
+                                                <span className="font-mono text-[10.5px] text-muted-foreground">
+                                                    {summary.abjSummary.periodLabel}
+                                                </span>
+                                            </div>
+                                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                                {summary.abjSummary.kelurahanReported}/
+                                                {summary.abjSummary.kelurahanTotal}{' '}
+                                                kelurahan terverifikasi ·{' '}
+                                                {formatNumber(
+                                                    summary.abjSummary
+                                                        .housesInspected,
+                                                )}{' '}
+                                                rumah diperiksa
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-2">
+                                            <span
+                                                className={cn(
+                                                    'font-mono text-[16px] font-semibold tabular-nums',
+                                                    summary.abjSummary.zone ===
+                                                        'AMAN'
+                                                        ? 'text-[var(--positive)]'
+                                                        : summary.abjSummary
+                                                                .zone ===
+                                                            'WASPADA'
+                                                          ? 'text-[var(--warning)]'
+                                                          : summary.abjSummary
+                                                                  .zone ===
+                                                              'RAWAN'
+                                                            ? 'text-[var(--negative)]'
+                                                            : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                {summary.abjSummary
+                                                    .abjPercent !== null
+                                                    ? `${summary.abjSummary.abjPercent.toFixed(1)}%`
+                                                    : '—'}
+                                            </span>
+                                            <span
+                                                className={cn(
+                                                    'rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium',
+                                                    summary.abjSummary.zone ===
+                                                        'AMAN'
+                                                        ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                        : summary.abjSummary
+                                                                .zone ===
+                                                            'WASPADA'
+                                                          ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                                          : summary.abjSummary
+                                                                  .zone ===
+                                                              'RAWAN'
+                                                            ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                                            : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
+                                                )}
+                                            >
+                                                {summary.abjSummary.zone ===
+                                                'AMAN'
+                                                    ? '≥95% Aman'
+                                                    : summary.abjSummary.zone ===
+                                                        'WASPADA'
+                                                      ? 'Waspada'
+                                                      : summary.abjSummary
+                                                              .zone === 'RAWAN'
+                                                        ? 'Rawan'
+                                                        : 'Belum ada'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ) : null}
                             </div>
 
                             {/* Compact Bottom Bar (desktop) */}

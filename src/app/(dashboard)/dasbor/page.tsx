@@ -7,6 +7,7 @@ import {
     type ReportListFilters,
 } from '@/lib/domain/reports';
 import { getReport } from '@/lib/domain/report-detail';
+import { getDashboardAbjSummary } from '@/lib/domain/abj';
 import { queueCounts } from '@/lib/domain/queries';
 import {
     caseGeoPoints,
@@ -96,28 +97,37 @@ export default async function DasborPage({
         perPage: 20,
     };
 
-    const [counts, series, queues, reports, selectedDetail, gapData, mapData] =
-        await Promise.all([
-            reportCounts(actor),
-            dailySeries(actor),
-            queueCounts(actor),
-            listReports(actor, listFilters),
-            selectedId ? getReport(actor, selectedId) : Promise.resolve(null),
-            actor.role === 'DINKES' || actor.role === 'ADMIN'
-                ? uncoveredKelurahan(actor)
-                : Promise.resolve({ rows: [], total: 0 }),
-            view === 'map'
-                ? Promise.all([
-                      facilityPoints(actor),
-                      kelurahanZones(actor),
-                      caseGeoPoints(actor),
-                  ]).then(([points, zones, cases]) => ({
-                      points,
-                      zones,
-                      cases,
-                  }))
-                : Promise.resolve(null),
-        ]);
+    const [
+        counts,
+        series,
+        queues,
+        reports,
+        selectedDetail,
+        gapData,
+        mapData,
+        abjSummary,
+    ] = await Promise.all([
+        reportCounts(actor),
+        dailySeries(actor),
+        queueCounts(actor),
+        listReports(actor, listFilters),
+        selectedId ? getReport(actor, selectedId) : Promise.resolve(null),
+        actor.role === 'DINKES' || actor.role === 'ADMIN'
+            ? uncoveredKelurahan(actor)
+            : Promise.resolve({ rows: [], total: 0 }),
+        view === 'map'
+            ? Promise.all([
+                  facilityPoints(actor),
+                  kelurahanZones(actor),
+                  caseGeoPoints(actor),
+              ]).then(([points, zones, cases]) => ({
+                  points,
+                  zones,
+                  cases,
+              }))
+            : Promise.resolve(null),
+        getDashboardAbjSummary(actor),
+    ]);
 
     const periodLabel = new Intl.DateTimeFormat('id-ID', {
         month: 'long',
@@ -139,6 +149,7 @@ export default async function DasborPage({
             series={series}
             uncoveredCount={gapData.total}
             mapData={mapData}
+            abjSummary={abjSummary}
         />
     );
 }

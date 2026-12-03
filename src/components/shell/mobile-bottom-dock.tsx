@@ -37,6 +37,7 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
         { href: '/laporan', label: 'Kasus', icon: FileText },
         { href: '/pe/baru', label: 'Buat PE', icon: PlusCircle, primary: true },
+        { href: '/abj', label: 'ABJ', icon: ShieldCheck },
         { href: '/tindak-lanjut', label: 'Fogging', icon: Activity },
     ],
     DINKES: [
@@ -48,6 +49,7 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
             icon: Search,
             primary: true,
         },
+        { href: '/abj', label: 'ABJ', icon: ShieldCheck },
         { href: '/tindak-lanjut', label: 'Fogging', icon: Activity },
     ],
     ADMIN: [
@@ -72,7 +74,12 @@ export function MobileBottomDock({ role }: { role: Role }) {
             aria-label="Navigasi cepat bawah"
             className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
         >
-            <ul className="mx-auto grid max-w-md grid-cols-4 items-center gap-1">
+            <ul
+                className={cn(
+                    'mx-auto grid max-w-md items-center gap-1',
+                    items.length === 5 ? 'grid-cols-5' : 'grid-cols-4',
+                )}
+            >
                 {items.map((item) => {
                     const Icon = item.icon;
                     const active =

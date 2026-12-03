@@ -73,6 +73,14 @@ export function getLandingBreakFixture(
                 foggingActive: 0,
                 closedCases: 0,
                 topKecamatan: [],
+                abjSummary: {
+                    abjPercent: null,
+                    zone: 'NO_DATA',
+                    kelurahanReported: 0,
+                    kelurahanTotal: 22,
+                    housesInspected: 0,
+                    periodLabel: 'Bulan ini',
+                },
             },
             branding: baseBranding,
         };
@@ -87,6 +95,14 @@ export function getLandingBreakFixture(
                 foggingActive: 1,
                 closedCases: 1,
                 topKecamatan: [{ kecamatan: 'Kejaksan', count: 1 }],
+                abjSummary: {
+                    abjPercent: 95.0,
+                    zone: 'AMAN',
+                    kelurahanReported: 1,
+                    kelurahanTotal: 22,
+                    housesInspected: 20,
+                    periodLabel: 'Bulan ini',
+                },
             },
             branding: baseBranding,
         };
@@ -105,6 +121,14 @@ export function getLandingBreakFixture(
                     { kecamatan: 'Kesambi', count: 31940 },
                     { kecamatan: 'Lemahwungkuk', count: 24890 },
                 ],
+                abjSummary: {
+                    abjPercent: 96.4,
+                    zone: 'AMAN',
+                    kelurahanReported: 22,
+                    kelurahanTotal: 22,
+                    housesInspected: 48200,
+                    periodLabel: 'Bulan ini',
+                },
             },
             branding: baseBranding,
         };
@@ -132,6 +156,14 @@ export function getLandingBreakFixture(
                     count: 204115,
                 },
             ],
+            abjSummary: {
+                abjPercent: 78.2,
+                zone: 'RAWAN',
+                kelurahanReported: 18,
+                kelurahanTotal: 22,
+                housesInspected: 12450,
+                periodLabel: 'Bulan ini',
+            },
         },
         branding: {
             title: 'WALI-EPI KOTA CIREBON SURVEILANS TERPADU',
