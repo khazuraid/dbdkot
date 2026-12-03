@@ -44,7 +44,7 @@ import {
     publishWaWorkerHeartbeat,
 } from '@/lib/queue';
 
-function decryptPatientNameSafe(encrypted: string | null | undefined): string | null {
+function decryptPiiSafe(encrypted: string | null | undefined): string | null {
     if (!encrypted) return null;
     try {
         const plain = decryptPii(encrypted).trim();
@@ -69,10 +69,14 @@ async function handleAssign(job: Job<AssignJob>) {
         const [rep] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNikEncrypted: reportsRS.patientNikEncrypted,
                 patientNameEncrypted: reportsRS.patientNameEncrypted,
+                patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+                phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
                 caseType: reportsRS.caseType,
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -104,10 +108,14 @@ async function handleAssign(job: Job<AssignJob>) {
                 eventKind: 'ASSIGNMENT',
                 reportId: job.data.reportId,
                 reportNumber: reportLabel,
-                patientName: decryptPatientNameSafe(rep?.patientNameEncrypted),
+                patientNik: decryptPiiSafe(rep?.patientNikEncrypted),
+                patientName: decryptPiiSafe(rep?.patientNameEncrypted),
+                patientAddress: decryptPiiSafe(rep?.patientAddressEncrypted),
+                patientPhone: decryptPiiSafe(rep?.phoneNumberEncrypted),
                 caseType: rep?.caseType,
                 kelurahan: rep?.kelurahan,
                 kecamatan: rep?.kecamatan,
+                kota: rep?.kota,
                 rt: rep?.rt,
                 rw: rep?.rw,
                 sourceFacilityName: rep?.sourceFacilityName,
@@ -127,10 +135,14 @@ async function handleSla(job: Job<SlaJob>) {
         const [row] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNikEncrypted: reportsRS.patientNikEncrypted,
                 patientNameEncrypted: reportsRS.patientNameEncrypted,
+                patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+                phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
                 caseType: reportsRS.caseType,
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -149,7 +161,19 @@ async function handleSla(job: Job<SlaJob>) {
             return { checked: 1, reminded: 0 };
         }
 
-        const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
+        const patientIdentity = {
+            patientNik: decryptPiiSafe(row.patientNikEncrypted),
+            patientName: decryptPiiSafe(row.patientNameEncrypted),
+            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
+            patientPhone: decryptPiiSafe(row.phoneNumberEncrypted),
+            caseType: row.caseType,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            rt: row.rt,
+            rw: row.rw,
+            sourceFacilityName: row.sourceFacilityName,
+        };
 
         if (row.assignedPuskesmasId) {
             await insertNotifications(
@@ -173,13 +197,7 @@ async function handleSla(job: Job<SlaJob>) {
                         eventKind: 'PE_SLA_WARNING',
                         reportId: job.data.reportId,
                         reportNumber: row.reportNumber,
-                        patientName,
-                        caseType: row.caseType,
-                        kelurahan: row.kelurahan,
-                        kecamatan: row.kecamatan,
-                        rt: row.rt,
-                        rw: row.rw,
-                        sourceFacilityName: row.sourceFacilityName,
+                        ...patientIdentity,
                         statusOrSla:
                             'Investigasi PE melewati batas SLA 72 jam — mohon segera lengkapi laporan PE',
                     }),
@@ -208,13 +226,7 @@ async function handleSla(job: Job<SlaJob>) {
                     eventKind: 'PE_SLA_WARNING',
                     reportId: job.data.reportId,
                     reportNumber: row.reportNumber,
-                    patientName,
-                    caseType: row.caseType,
-                    kelurahan: row.kelurahan,
-                    kecamatan: row.kecamatan,
-                    rt: row.rt,
-                    rw: row.rw,
-                    sourceFacilityName: row.sourceFacilityName,
+                    ...patientIdentity,
                     statusOrSla:
                         'Eskalasi Dinkes: laporan PE belum disubmit Puskesmas (>72 jam)',
                 }),
@@ -234,10 +246,14 @@ async function handleSla(job: Job<SlaJob>) {
         const [row] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNikEncrypted: reportsRS.patientNikEncrypted,
                 patientNameEncrypted: reportsRS.patientNameEncrypted,
+                patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+                phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
                 caseType: reportsRS.caseType,
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -253,7 +269,19 @@ async function handleSla(job: Job<SlaJob>) {
             continue;
         }
 
-        const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
+        const patientIdentity = {
+            patientNik: decryptPiiSafe(row.patientNikEncrypted),
+            patientName: decryptPiiSafe(row.patientNameEncrypted),
+            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
+            patientPhone: decryptPiiSafe(row.phoneNumberEncrypted),
+            caseType: row.caseType,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            rt: row.rt,
+            rw: row.rw,
+            sourceFacilityName: row.sourceFacilityName,
+        };
 
         if (phase === 'ASSIGN_WARNING_6H') {
             if (row.assignedPuskesmasId) {
@@ -281,13 +309,7 @@ async function handleSla(job: Job<SlaJob>) {
                             eventKind: 'SLA_WARNING_6H',
                             reportId,
                             reportNumber: row.reportNumber,
-                            patientName,
-                            caseType: row.caseType,
-                            kelurahan: row.kelurahan,
-                            kecamatan: row.kecamatan,
-                            rt: row.rt,
-                            rw: row.rw,
-                            sourceFacilityName: row.sourceFacilityName,
+                            ...patientIdentity,
                             statusOrSla:
                                 'Tersisa 6 jam sebelum batas verifikasi SLA 24 jam',
                         }),
@@ -322,13 +344,8 @@ async function handleSla(job: Job<SlaJob>) {
                         eventKind: 'SLA_ESCALATION_24H',
                         reportId,
                         reportNumber: row.reportNumber,
-                        patientName,
-                        caseType: row.caseType,
-                        kelurahan: row.kelurahan,
-                        kecamatan: row.kecamatan,
-                        rt: row.rt,
-                        rw: row.rw,
-                        sourceFacilityName: row.sourceFacilityName,
+                        ...patientIdentity,
+                        includeReplyInstructions: true,
                         statusOrSla:
                             'Melewati batas SLA 24 jam dan dieskalasikan ke Dinkes',
                     }),
@@ -358,13 +375,8 @@ async function handleSla(job: Job<SlaJob>) {
                     eventKind: 'SLA_ESCALATION_24H',
                     reportId,
                     reportNumber: row.reportNumber,
-                    patientName,
-                    caseType: row.caseType,
-                    kelurahan: row.kelurahan,
-                    kecamatan: row.kecamatan,
-                    rt: row.rt,
-                    rw: row.rw,
-                    sourceFacilityName: row.sourceFacilityName,
+                    ...patientIdentity,
+                    includeReplyInstructions: false,
                     statusOrSla:
                         'Eskalasi SLA 24 jam: laporan belum diterima Puskesmas',
                 }),
@@ -442,13 +454,17 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            patientNikEncrypted: reportsRS.patientNikEncrypted,
             patientNameEncrypted: reportsRS.patientNameEncrypted,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+            phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
             caseType: reportsRS.caseType,
             latitude: reportsRS.latitude,
             longitude: reportsRS.longitude,
             clusterId: reportsRS.clusterId,
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
+            kota: reportsRS.kota,
             rt: reportsRS.rt,
             rw: reportsRS.rw,
             sourceFacilityName: reportsRS.sourceFacilityName,
@@ -526,10 +542,14 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         eventKind: 'CLUSTER_ALERT',
         reportId: target.id,
         reportNumber: target.reportNumber,
-        patientName: decryptPatientNameSafe(target.patientNameEncrypted),
+        patientNik: decryptPiiSafe(target.patientNikEncrypted),
+        patientName: decryptPiiSafe(target.patientNameEncrypted),
+        patientAddress: decryptPiiSafe(target.patientAddressEncrypted),
+        patientPhone: decryptPiiSafe(target.phoneNumberEncrypted),
         caseType: target.caseType,
         kelurahan: target.kelurahan,
         kecamatan: target.kecamatan,
+        kota: target.kota,
         rt: target.rt,
         rw: target.rw,
         sourceFacilityName: target.sourceFacilityName,
@@ -595,10 +615,14 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            patientNikEncrypted: reportsRS.patientNikEncrypted,
             patientNameEncrypted: reportsRS.patientNameEncrypted,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+            phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
             caseType: reportsRS.caseType,
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
+            kota: reportsRS.kota,
             rt: reportsRS.rt,
             rw: reportsRS.rw,
             sourceFacilityName: reportsRS.sourceFacilityName,
@@ -659,12 +683,14 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
                 eventKind,
                 reportId: report.id,
                 reportNumber: report.reportNumber,
-                patientName: decryptPatientNameSafe(
-                    report.patientNameEncrypted,
-                ),
+                patientNik: decryptPiiSafe(report.patientNikEncrypted),
+                patientName: decryptPiiSafe(report.patientNameEncrypted),
+                patientAddress: decryptPiiSafe(report.patientAddressEncrypted),
+                patientPhone: decryptPiiSafe(report.phoneNumberEncrypted),
                 caseType: report.caseType,
                 kelurahan: report.kelurahan,
                 kecamatan: report.kecamatan,
+                kota: report.kota,
                 rt: report.rt,
                 rw: report.rw,
                 sourceFacilityName: report.sourceFacilityName,

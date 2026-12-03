@@ -90,7 +90,7 @@ export function EpiweekTable({
                 </div>
             </div>
 
-            <div className="relative max-h-[68vh] w-full overflow-auto">
+            <div className="isolate relative max-h-[68vh] w-full overflow-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
                     <thead className="sticky top-0 z-30 text-foreground">
                         <tr className="font-semibold">

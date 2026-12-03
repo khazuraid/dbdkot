@@ -360,7 +360,10 @@ export async function createReport(
         await notifySubmittedReport({
             reportId: inserted.id,
             reportNumber,
+            patientNik: input.patientNik ?? null,
             patientName: input.patientName,
+            patientAddress: input.patientAddress,
+            patientPhone: input.phoneNumber ?? null,
             caseType: input.caseType,
             kelurahan: input.kelurahan,
             kecamatan: input.kecamatan,

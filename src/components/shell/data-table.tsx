@@ -54,7 +54,7 @@ export function DataTable<T extends { id: string }>({
     return (
         <div
             className={cn(
-                'relative w-full overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-xs',
+                'isolate relative w-full overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-xs',
                 maxHeight && 'overflow-y-auto',
                 className,
             )}

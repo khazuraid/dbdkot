@@ -25,6 +25,7 @@ import {
     type DispatchWhatsAppResult,
     type WaEventKind,
 } from '@/lib/whatsapp';
+import { buildRecipientMessageVariant } from '@/lib/openwa-webhook';
 import {
     assignReportByKelurahan,
     findPuskesmasByKelurahan,
@@ -48,7 +49,7 @@ export type {
 };
 export { buildDefaultManualNotifyMessage, buildManualNotifyTargets };
 
-function decryptPatientNameSafe(encrypted: string | null | undefined): string | null {
+function decryptPiiSafe(encrypted: string | null | undefined): string | null {
     if (!encrypted) return null;
     try {
         const plain = decryptPii(encrypted).trim();
@@ -284,9 +285,16 @@ export async function dispatchWaJobDirect(
 
     for (let i = 0; i < uniquePhones.length; i++) {
         if (i > 0 && results[i - 1]?.providerMode === 'WEBHOOK') {
-            const jitterMs = 2_000 + Math.floor(Math.random() * 2_500);
+            // Human-like 4-9s inter-recipient pacing jitter to reduce bulk ban risk
+            const jitterMs = 4_000 + Math.floor(Math.random() * 5_000);
             await new Promise((resolve) => setTimeout(resolve, jitterMs));
         }
+
+        const personalizedMessage = buildRecipientMessageVariant(
+            job.message,
+            i,
+            uniquePhones.length,
+        );
 
         const res = await dispatchWhatsApp({
             recipientPhone: uniquePhones[i],
@@ -294,12 +302,16 @@ export async function dispatchWaJobDirect(
             institutionId: job.institutionId ?? null,
             reportRSId: job.reportRSId,
             eventKind: job.eventKind,
-            message: job.message,
+            message: personalizedMessage,
             bypassCooldown: job.bypassCooldown,
         });
         results.push(res);
 
-        if (res.deliveryStatus === 'SENT') {
+        if (
+            res.deliveryStatus === 'SENT' ||
+            res.deliveryStatus === 'DELIVERED' ||
+            res.deliveryStatus === 'READ'
+        ) {
             sentCount += 1;
         } else if (res.deliveryStatus === 'FAILED') {
             failedCount += 1;
@@ -378,7 +390,10 @@ export async function enqueueWaSafe(
 export async function notifySubmittedReport(params: {
     reportId: string;
     reportNumber: string;
+    patientNik?: string | null;
     patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhone?: string | null;
     caseType: string;
     kelurahan: string | null;
     kecamatan: string | null;
@@ -394,6 +409,21 @@ export async function notifySubmittedReport(params: {
     const kelLabel = params.kelurahan ?? '-';
     const kecLabel = params.kecamatan ?? '-';
     const directAccepted = params.isDirectlyAccepted ?? params.isPuskesmasPoli;
+    const waIdentity = {
+        reportId: params.reportId,
+        reportNumber: params.reportNumber,
+        patientNik: params.patientNik,
+        patientName: params.patientName,
+        patientAddress: params.patientAddress,
+        patientPhone: params.patientPhone,
+        caseType: params.caseType,
+        kelurahan: params.kelurahan,
+        kecamatan: params.kecamatan,
+        rt: params.rt,
+        rw: params.rw,
+        kota: params.kota,
+        sourceFacilityName: params.sourceFacilityName,
+    };
 
     if (params.isCrossBorder) {
         await insertNotifications(
@@ -412,17 +442,8 @@ export async function notifySubmittedReport(params: {
             reportRSId: params.reportId,
             eventKind: 'CROSS_BORDER',
             message: buildWaReportMessage({
+                ...waIdentity,
                 eventKind: 'CROSS_BORDER',
-                reportId: params.reportId,
-                reportNumber: params.reportNumber,
-                patientName: params.patientName,
-                caseType: params.caseType,
-                kelurahan: params.kelurahan,
-                kecamatan: params.kecamatan,
-                rt: params.rt,
-                rw: params.rw,
-                kota: params.kota,
-                sourceFacilityName: params.sourceFacilityName,
                 statusOrSla: `Domisili luar wilayah (${params.kota ?? '-'}) — menunggu disposisi Dinkes`,
             }),
         });
@@ -450,16 +471,8 @@ export async function notifySubmittedReport(params: {
                     reportRSId: params.reportId,
                     eventKind: 'ASSIGNMENT',
                     message: buildWaReportMessage({
+                        ...waIdentity,
                         eventKind: 'ASSIGNMENT',
-                        reportId: params.reportId,
-                        reportNumber: params.reportNumber,
-                        patientName: params.patientName,
-                        caseType: params.caseType,
-                        kelurahan: params.kelurahan,
-                        kecamatan: params.kecamatan,
-                        rt: params.rt,
-                        rw: params.rw,
-                        sourceFacilityName: params.sourceFacilityName,
                         statusOrSla:
                             'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
                     }),
@@ -481,16 +494,9 @@ export async function notifySubmittedReport(params: {
                     reportRSId: params.reportId,
                     eventKind: 'ASSIGNMENT',
                     message: buildWaReportMessage({
+                        ...waIdentity,
                         eventKind: 'ASSIGNMENT',
-                        reportId: params.reportId,
-                        reportNumber: params.reportNumber,
-                        patientName: params.patientName,
-                        caseType: params.caseType,
-                        kelurahan: params.kelurahan,
-                        kecamatan: params.kecamatan,
-                        rt: params.rt,
-                        rw: params.rw,
-                        sourceFacilityName: params.sourceFacilityName,
+                        includeReplyInstructions: false,
                         statusOrSla:
                             'Belum terpetakan ke Puskesmas aktif — perlu disposisi manual Dinkes',
                         pathOverride: '/admin/koreksi-wilayah',
@@ -545,15 +551,8 @@ export async function notifySubmittedReport(params: {
                 reportRSId: params.reportId,
                 eventKind: 'NEW_REPORT',
                 message: buildWaReportMessage({
+                    ...waIdentity,
                     eventKind: 'NEW_REPORT',
-                    reportId: params.reportId,
-                    reportNumber: params.reportNumber,
-                    patientName: params.patientName,
-                    caseType: params.caseType,
-                    kelurahan: params.kelurahan,
-                    kecamatan: params.kecamatan,
-                    rt: params.rt,
-                    rw: params.rw,
                     sourceFacilityName: params.sourceFacilityName ?? originNote,
                     statusOrSla: `Dicatat (${originNote}) — siap investigasi PE (SLA 72 jam)`,
                 }),
@@ -658,10 +657,15 @@ export async function sendManualNotification(
         .select({
             id: reportsRS.id,
             reportNumber: reportsRS.reportNumber,
+            status: reportsRS.status,
+            patientNikEncrypted: reportsRS.patientNikEncrypted,
             patientNameEncrypted: reportsRS.patientNameEncrypted,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+            phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
             caseType: reportsRS.caseType,
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
+            kota: reportsRS.kota,
             rt: reportsRS.rt,
             rw: reportsRS.rw,
             sourceFacilityName: reportsRS.sourceFacilityName,
@@ -718,19 +722,28 @@ export async function sendManualNotification(
     }
 
     const locationUnconfirmed = row.latitude === null || row.longitude === null;
-    const patientName = decryptPatientNameSafe(row.patientNameEncrypted);
+    const patientNik = decryptPiiSafe(row.patientNikEncrypted);
+    const patientName = decryptPiiSafe(row.patientNameEncrypted);
+    const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
+    const patientPhone = decryptPiiSafe(row.phoneNumberEncrypted);
     const defaultMessage = buildManualWaTemplate({
         context: input.context,
         reportId: row.id,
         reportNumber: row.reportNumber,
+        patientNik,
         patientName,
+        patientAddress,
+        patientPhone,
         caseType: row.caseType,
         kelurahan: row.kelurahan,
         kecamatan: row.kecamatan,
+        kota: row.kota,
         rt: row.rt,
         rw: row.rw,
         sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
         locationUnconfirmed,
+        includeReplyInstructions:
+            input.context === 'REPORT' && row.status === 'ASSIGNED',
     });
 
     const finalMessage = input.message?.trim() || defaultMessage;

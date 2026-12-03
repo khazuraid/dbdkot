@@ -1,9 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions, users } from '@/db/schema';
 import { requireActor } from '@/lib/session';
 import { listSettings } from '@/lib/domain/admin';
 import { getPuskesmasRtRwStatus } from '@/lib/domain/master';
+import { resolveAppOrigin } from '@/lib/domain/wa-templates';
+import {
+    getUserWaWarmthInfo,
+    getWhatsAppWebhookDashboardData,
+} from '@/lib/openwa-webhook';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { SettingsClient } from './settings-client';
@@ -19,58 +25,70 @@ export default async function PengaturanPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
+    await ensureDatabaseSchema();
     const isAdmin = actor.role === 'ADMIN';
     const canManageSystem = actor.role === 'ADMIN';
     const isPuskesmas = actor.role === 'PUSKESMAS';
 
     const db = getDb();
 
-    const [userRows, settingsData, whatsappGateway, puskesmasRtRw] =
-        await Promise.all([
-            db
-                .select({
-                    id: users.id,
-                    name: users.name,
-                    email: users.email,
-                    role: users.role,
-                    status: users.status,
-                    institutionId: users.institutionId,
-                    whatsappPhone: users.whatsappPhone,
-                    whatsappOptIn: users.whatsappOptIn,
-                    createdAt: users.createdAt,
-                })
-                .from(users)
-                .where(eq(users.id, actor.userId))
-                .limit(1),
-            canManageSystem
-                ? listSettings(!isAdmin)
-                : Promise.resolve({ rows: [] as SettingRow[], total: 0 }),
-            canManageSystem
-                ? getWhatsAppGatewaySummary()
-                : Promise.resolve(undefined),
-            isPuskesmas
-                ? getPuskesmasRtRwStatus(actor.institutionId)
-                : Promise.resolve(undefined),
-        ]);
+    const [
+        userRows,
+        settingsData,
+        whatsappGateway,
+        waWebhookDashboard,
+        puskesmasRtRw,
+    ] = await Promise.all([
+        db
+            .select({
+                id: users.id,
+                name: users.name,
+                email: users.email,
+                role: users.role,
+                status: users.status,
+                institutionId: users.institutionId,
+                whatsappPhone: users.whatsappPhone,
+                whatsappOptIn: users.whatsappOptIn,
+                createdAt: users.createdAt,
+            })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1),
+        canManageSystem
+            ? listSettings(!isAdmin)
+            : Promise.resolve({ rows: [] as SettingRow[], total: 0 }),
+        canManageSystem
+            ? getWhatsAppGatewaySummary()
+            : Promise.resolve(undefined),
+        canManageSystem
+            ? getWhatsAppWebhookDashboardData()
+            : Promise.resolve(undefined),
+        isPuskesmas
+            ? getPuskesmasRtRwStatus(actor.institutionId)
+            : Promise.resolve(undefined),
+    ]);
 
     const me = userRows[0];
-    let institutionName: string | null = null;
-
-    if (me?.institutionId) {
-        const [inst] = await db
-            .select({ name: institutions.name })
-            .from(institutions)
-            .where(eq(institutions.id, me.institutionId))
-            .limit(1);
-        institutionName = inst?.name ?? null;
-    }
+    const [institutionRow, userWaWarmth] = await Promise.all([
+        me?.institutionId
+            ? db
+                  .select({ name: institutions.name })
+                  .from(institutions)
+                  .where(eq(institutions.id, me.institutionId))
+                  .limit(1)
+            : Promise.resolve([]),
+        getUserWaWarmthInfo(me?.whatsappPhone),
+    ]);
+    const institutionName = institutionRow[0]?.name ?? null;
 
     const { rows: rawSystemSettings, total: totalSettings } = settingsData;
     const SECRET_KEYS = new Set([
         'SMTP_PASS',
         'REGIONAL_API_KEY',
         'whatsapp_gateway',
+        'WHATSAPP_WEBHOOK_SECRET',
     ]);
+    const appOrigin = resolveAppOrigin();
     const systemSettings = rawSystemSettings.map((row) =>
         SECRET_KEYS.has(row.key) && row.value
             ? { ...row, value: '••••••••' }
@@ -108,6 +126,9 @@ export default async function PengaturanPage({
                     canManageSystem={canManageSystem}
                     isAdmin={isAdmin}
                     whatsappGateway={whatsappGateway}
+                    waWebhookDashboard={waWebhookDashboard}
+                    appOrigin={appOrigin}
+                    userWaWarmth={userWaWarmth}
                     puskesmasRtRw={puskesmasRtRw}
                     initialTab={sp.tab}
                     fromRtRwGate={sp.wajib === '1'}

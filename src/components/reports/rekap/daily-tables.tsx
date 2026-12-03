@@ -211,15 +211,15 @@ export function DailyTables({
                         </div>
                     </div>
 
-                    <div className="relative w-full overflow-x-auto">
+                    <div className="isolate relative max-h-[68vh] w-full overflow-auto print:max-h-none print:overflow-visible">
                         <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
-                            <thead className="text-foreground">
+                            <thead className="sticky top-0 z-30 text-foreground">
                                 <tr className="font-semibold">
                                     <th
                                         scope="col"
                                         rowSpan={2}
                                         className={cn(
-                                            'sticky left-0 z-30 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
+                                            'sticky left-0 z-40 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
                                             STICKY_RIGHT_SHADOW,
                                         )}
                                     >
@@ -236,7 +236,7 @@ export function DailyTables({
                                         scope="col"
                                         rowSpan={2}
                                         className={cn(
-                                            'sticky right-0 z-30 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)] whitespace-nowrap',
+                                            'sticky right-0 z-40 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)] whitespace-nowrap',
                                             STICKY_LEFT_SHADOW,
                                         )}
                                     >
@@ -339,11 +339,11 @@ export function DailyTables({
                                 })}
                             </tbody>
 
-                            <tfoot className="font-bold text-foreground">
+                            <tfoot className="sticky bottom-0 z-30 font-bold text-foreground">
                                 <tr>
                                     <td
                                         className={cn(
-                                            'sticky left-0 z-30 w-[210px] min-w-[210px] max-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                            'sticky left-0 z-40 w-[210px] min-w-[210px] max-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                                             STICKY_RIGHT_SHADOW,
                                         )}
                                     >
@@ -364,7 +364,7 @@ export function DailyTables({
                                     ))}
                                     <td
                                         className={cn(
-                                            'sticky right-0 z-30 w-[64px] min-w-[64px] max-w-[64px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
+                                            'sticky right-0 z-40 w-[64px] min-w-[64px] max-w-[64px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
                                             STICKY_LEFT_SHADOW,
                                         )}
                                     >

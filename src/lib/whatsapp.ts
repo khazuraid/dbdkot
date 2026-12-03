@@ -1,6 +1,21 @@
-import { and, eq, gte, isNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '../db';
 import { systemSettings, waDispatches } from '../db/schema';
+import {
+    clearGatewayCooldown,
+    countRecentGatewayFailures,
+    evaluateAntiBanGuard,
+    extractOpenWaMessageId,
+    getContactTrustState,
+    getTodaySendUsage,
+    isSessionDisconnectedStatus,
+    readAntiBanConfig,
+    readSessionState,
+    recordContactDeliveryFailure,
+    recordContactOutbound,
+    triggerGatewayCooldown,
+    writeSessionState,
+} from './openwa-webhook';
 import { isValidUuid } from './security';
 import {
     decryptSettingValue,
@@ -43,7 +58,12 @@ export type DispatchWhatsAppInput = {
 export type DispatchWhatsAppResult = {
     id: string;
     providerMode: 'WEBHOOK' | 'LOCAL_FALLBACK';
-    deliveryStatus: 'SENT' | 'FALLBACK_LOGGED' | 'FAILED';
+    deliveryStatus:
+        | 'SENT'
+        | 'DELIVERED'
+        | 'READ'
+        | 'FALLBACK_LOGGED'
+        | 'FAILED';
     detail?: string;
     retryable?: boolean;
     retryAfterSeconds?: number;
@@ -142,6 +162,9 @@ export function extractWaErrorSummary(responseMeta: unknown): string | null {
     }
     if (meta.skipped === 'duplicate_cooldown') {
         return 'Dilewati karena cooldown pesan duplikat.';
+    }
+    if (typeof meta.antiBanCode === 'string' && typeof meta.reason === 'string') {
+        return meta.reason.trim();
     }
     if (meta.rateLimited === true) {
         const code =
@@ -408,6 +431,12 @@ async function resolveGatewayConfig(): Promise<GatewayConfig> {
     return cfg;
 }
 
+export async function resolveConfiguredGatewayForAdmin(): Promise<GatewayConfig> {
+    const cfg = await readStoredGatewayConfig();
+    if (!cfg.url) return { ...cfg, url: '', enabled: false };
+    return resolveOpenWaSessionId(cfg);
+}
+
 export async function getWhatsAppGatewaySummary(): Promise<WhatsAppGatewaySummary> {
     const cfg = await readStoredGatewayConfig();
     return {
@@ -495,7 +524,11 @@ export async function dispatchWhatsApp(
                 and(
                     eq(waDispatches.recipientPhone, phone),
                     eq(waDispatches.eventKind, input.eventKind),
-                    eq(waDispatches.deliveryStatus, 'SENT'),
+                    inArray(waDispatches.deliveryStatus, [
+                        'SENT',
+                        'DELIVERED',
+                        'READ',
+                    ]),
                     gte(waDispatches.createdAt, since),
                     input.reportRSId
                         ? eq(waDispatches.reportRSId, input.reportRSId)
@@ -533,6 +566,54 @@ export async function dispatchWhatsApp(
         }
     }
 
+    // 6-Layer Anti-Ban Guard (session circuit breaker, cooldown, contact suppress, quiet hours, daily caps)
+    const [antiBanConfig, sessionState, contactTrust, usage] =
+        await Promise.all([
+            readAntiBanConfig(),
+            readSessionState(),
+            getContactTrustState(phone),
+            getTodaySendUsage(),
+        ]);
+
+    const guard = evaluateAntiBanGuard({
+        eventKind: input.eventKind,
+        config: antiBanConfig,
+        sessionState,
+        isWarmContact: contactTrust.isWarm,
+        isContactSuppressed: contactTrust.isSuppressed,
+        suppressReason: contactTrust.suppressReason,
+        todaySentTotal: usage.todaySentTotal,
+        todaySentCold: usage.todaySentCold,
+    });
+
+    if (!guard.allowed) {
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: phone,
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                eventKind: input.eventKind,
+                message: input.message,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FALLBACK_LOGGED',
+                responseMeta: {
+                    antiBanCode: guard.code,
+                    reason: guard.reason,
+                },
+            })
+            .returning({ id: waDispatches.id });
+
+        return {
+            id: row.id,
+            providerMode: 'LOCAL_FALLBACK',
+            deliveryStatus: 'FALLBACK_LOGGED',
+            detail: guard.reason,
+            retryable: false,
+        };
+    }
+
     try {
         const resolvedGateway = await resolveOpenWaSessionId(gateway);
         const req = buildWhatsAppRequest(resolvedGateway, phone, input);
@@ -556,6 +637,9 @@ export async function dispatchWhatsApp(
 
         const bodyText = await res.text().catch(() => '');
         const status = res.ok ? 'SENT' : 'FAILED';
+        const externalMessageId = res.ok
+            ? extractOpenWaMessageId(bodyText)
+            : null;
         const rateLimit = parseRateLimitMeta(
             res.status,
             bodyText,
@@ -573,9 +657,12 @@ export async function dispatchWhatsApp(
                 message: input.message,
                 providerMode: 'WEBHOOK',
                 deliveryStatus: status,
+                externalMessageId,
                 responseMeta: {
                     provider: gateway.provider,
                     httpStatus: res.status,
+                    contactWarmth: guard.contactWarmth,
+                    ...(externalMessageId ? { externalMessageId } : {}),
                     ...(rateLimit.rateLimited ? rateLimit : {}),
                     body: bodyText.slice(0, 500),
                 },
@@ -590,6 +677,46 @@ export async function dispatchWhatsApp(
         const retryable = res.ok
             ? false
             : isRetryableGatewayFailure(res.status, rateLimit.code);
+
+        if (res.ok) {
+            await recordContactOutbound(phone);
+            if (
+                sessionState &&
+                (isSessionDisconnectedStatus(sessionState.status) ||
+                    sessionState.cooldownUntil)
+            ) {
+                await writeSessionState({
+                    status: 'ready',
+                    sessionId: resolvedGateway.sessionId ?? sessionState.sessionId,
+                    cooldownUntil: null,
+                    cooldownReason: null,
+                });
+            } else {
+                await clearGatewayCooldown();
+            }
+        } else {
+            if (rateLimit.rateLimited) {
+                const mins = Math.max(
+                    15,
+                    Math.ceil((rateLimit.retryAfterSeconds ?? 900) / 60),
+                );
+                await triggerGatewayCooldown(
+                    mins,
+                    `HTTP 429 ${rateLimit.code ?? 'SEND_PACING_LIMITED'}`,
+                );
+            } else {
+                const recentFails = await countRecentGatewayFailures(15);
+                if (recentFails >= 3) {
+                    await triggerGatewayCooldown(
+                        15,
+                        `${recentFails}× kegagalan gateway dalam 15 menit terakhir`,
+                    );
+                }
+                if (res.status >= 400 && res.status < 500) {
+                    await recordContactDeliveryFailure(phone, detail);
+                }
+            }
+        }
 
         return {
             id: row.id,
@@ -623,6 +750,14 @@ export async function dispatchWhatsApp(
                 responseMeta: { provider: gateway.provider, error: reason },
             })
             .returning({ id: waDispatches.id });
+
+        const recentFails = await countRecentGatewayFailures(15);
+        if (recentFails >= 3) {
+            await triggerGatewayCooldown(
+                15,
+                `${recentFails}× gangguan koneksi gateway dalam 15 menit`,
+            );
+        }
 
         return {
             id: row.id,

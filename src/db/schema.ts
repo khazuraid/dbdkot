@@ -900,6 +900,7 @@ export const waDispatches = pgTable(
         message: text('message').notNull(),
         providerMode: text('provider_mode').notNull().default('LOCAL_FALLBACK'),
         deliveryStatus: text('delivery_status').notNull().default('FALLBACK_LOGGED'),
+        externalMessageId: text('external_message_id'),
         responseMeta: jsonb('response_meta'),
         createdAt: createdAt(),
     },
@@ -907,6 +908,46 @@ export const waDispatches = pgTable(
         index('wa_dispatches_report_idx').on(t.reportRSId),
         index('wa_dispatches_institution_idx').on(t.institutionId),
         index('wa_dispatches_created_idx').on(t.createdAt),
+        index('wa_dispatches_external_msg_idx').on(t.externalMessageId),
+    ],
+);
+
+export const waWebhookEvents = pgTable(
+    'wa_webhook_events',
+    {
+        id: id(),
+        idempotencyKey: text('idempotency_key').notNull(),
+        sessionId: text('session_id'),
+        eventType: text('event_type').notNull(),
+        externalMessageId: text('external_message_id'),
+        statusSummary: text('status_summary'),
+        payloadMeta: jsonb('payload_meta'),
+        receivedAt: createdAt(),
+    },
+    (t) => [
+        unique('wa_webhook_events_idempotency_key').on(t.idempotencyKey),
+        index('wa_webhook_events_received_idx').on(t.receivedAt),
+    ],
+);
+
+export const waContactTrust = pgTable(
+    'wa_contact_trust',
+    {
+        id: id(),
+        phone: text('phone').notNull(),
+        lastInboundAt: timestamp('last_inbound_at'),
+        lastOutboundAt: timestamp('last_outbound_at'),
+        lastDeliveredAt: timestamp('last_delivered_at'),
+        lastReadAt: timestamp('last_read_at'),
+        consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+        isSuppressed: boolean('is_suppressed').notNull().default(false),
+        suppressReason: text('suppress_reason'),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        unique('wa_contact_trust_phone_key').on(t.phone),
+        index('wa_contact_trust_suppressed_idx').on(t.isSuppressed),
     ],
 );
 
@@ -951,6 +992,8 @@ export const schema = {
     kelurahan,
     foggingCycles,
     waDispatches,
+    waWebhookEvents,
+    waContactTrust,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

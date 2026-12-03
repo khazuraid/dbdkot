@@ -21,7 +21,21 @@ import {
     getTrustedWhatsAppOrigins,
     safeFetch,
 } from '@/lib/security-server';
-import { dispatchWhatsApp, normalizeIndonesianPhone } from '@/lib/whatsapp';
+import {
+    dispatchWhatsApp,
+    normalizeIndonesianPhone,
+    resolveConfiguredGatewayForAdmin,
+} from '@/lib/whatsapp';
+import {
+    clearGatewayCooldown,
+    OPENWA_RECOMMENDED_EVENTS,
+    readWebhookSecret,
+    registerOpenWaWebhookWithGateway,
+    resetSuppressedContact,
+    saveAntiBanConfig,
+    saveWebhookSecret,
+    type WaAntiBanConfig,
+} from '@/lib/openwa-webhook';
 import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
 import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
 
@@ -893,11 +907,183 @@ export async function testWhatsAppGatewayAction(targetPhone: string) {
     });
 
     return {
-        ok: res.deliveryStatus === 'SENT',
+        ok:
+            res.deliveryStatus === 'SENT' ||
+            res.deliveryStatus === 'DELIVERED' ||
+            res.deliveryStatus === 'READ',
         deliveryStatus: res.deliveryStatus,
         providerMode: res.providerMode,
         detail: res.detail,
     };
+}
+
+const webhookSecretSchema = z.object({
+    secret: z
+        .string()
+        .trim()
+        .min(16, 'Webhook Secret minimal 16 karakter agar aman.')
+        .max(256, 'Webhook Secret maksimal 256 karakter.'),
+});
+
+export async function saveWhatsAppWebhookSecretAction(secret: string) {
+    const actor = await requireRole('ADMIN');
+    const parsed = webhookSecretSchema.safeParse({ secret });
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Format Webhook Secret tidak valid.',
+        };
+    }
+
+    await saveWebhookSecret(parsed.data.secret);
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: {
+            whatsappWebhookSecret: { from: 'redacted', to: 'updated' },
+        },
+    });
+    revalidatePath('/pengaturan');
+    return { ok: true as const };
+}
+
+const antiBanSchema = z.object({
+    gatewayPhone: z.string().trim().max(32).optional().default(''),
+    dailyLimit: z.coerce.number().int().min(5).max(2000),
+    dailyColdLimit: z.coerce.number().int().min(1).max(500),
+    quietHoursEnabled: z.boolean(),
+    quietStartHourWib: z.coerce.number().int().min(0).max(23),
+    quietEndHourWib: z.coerce.number().int().min(0).max(23),
+    autoSuppressEnabled: z.boolean(),
+    suppressAfterFailures: z.coerce.number().int().min(2).max(10),
+});
+
+export async function saveWhatsAppAntiBanSettingsAction(
+    input: WaAntiBanConfig,
+) {
+    const actor = await requireRole('ADMIN');
+    const parsed = antiBanSchema.safeParse(input);
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Pengaturan anti-blokir tidak valid.',
+        };
+    }
+
+    await saveAntiBanConfig(parsed.data);
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: {
+            whatsappAntiBan: {
+                from: null,
+                to: {
+                    dailyLimit: parsed.data.dailyLimit,
+                    dailyColdLimit: parsed.data.dailyColdLimit,
+                    quietHoursEnabled: parsed.data.quietHoursEnabled,
+                    autoSuppressEnabled: parsed.data.autoSuppressEnabled,
+                },
+            },
+        },
+    });
+    revalidatePath('/pengaturan');
+    return { ok: true as const };
+}
+
+export async function registerOpenWaWebhookAction(input: {
+    callbackUrl: string;
+}) {
+    const actor = await requireRole('ADMIN');
+    const url = input.callbackUrl.trim();
+    if (!/^https?:\/\/[^/\s]+/i.test(url)) {
+        return {
+            ok: false as const,
+            error: 'Callback URL harus diawali http:// atau https://.',
+        };
+    }
+
+    const gateway = await resolveConfiguredGatewayForAdmin();
+    if (gateway.provider !== 'openwa' || !gateway.url || !gateway.sessionId) {
+        return {
+            ok: false as const,
+            error: 'Simpan Base URL dan Session ID OpenWA terlebih dahulu sebelum mendaftarkan webhook.',
+        };
+    }
+
+    const { secret } = await readWebhookSecret();
+    if (!secret || secret.length < 16) {
+        return {
+            ok: false as const,
+            error: 'Buat dan simpan Webhook Secret (minimal 16 karakter) terlebih dahulu.',
+        };
+    }
+
+    const res = await registerOpenWaWebhookWithGateway({
+        baseUrl: gateway.url,
+        sessionId: gateway.sessionId,
+        apiKey: gateway.token,
+        callbackUrl: url,
+        secret,
+        events: OPENWA_RECOMMENDED_EVENTS,
+    });
+
+    if (res.ok) {
+        await audit({
+            actor,
+            action: 'UPDATE',
+            entityType: 'USER',
+            entityId: actor.userId,
+            changes: {
+                openWaWebhookRegistered: {
+                    from: null,
+                    to: { callbackUrl: url, events: OPENWA_RECOMMENDED_EVENTS },
+                },
+            },
+        });
+        revalidatePath('/pengaturan');
+    }
+
+    return res;
+}
+
+export async function resetSuppressedWaContactAction(phone: string) {
+    const actor = await requireRole('ADMIN');
+    const clean = normalizeIndonesianPhone(phone);
+    if (!clean) {
+        return { ok: false as const, error: 'Nomor WhatsApp tidak valid.' };
+    }
+    await resetSuppressedContact(clean);
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: { waContactUnsuppressed: { from: 'suppressed', to: clean } },
+    });
+    revalidatePath('/pengaturan');
+    return { ok: true as const };
+}
+
+export async function clearWaGatewayCooldownAction() {
+    const actor = await requireRole('ADMIN');
+    await clearGatewayCooldown();
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: { waGatewayCooldown: { from: 'active', to: 'cleared' } },
+    });
+    revalidatePath('/pengaturan');
+    return { ok: true as const };
 }
 
 export async function savePuskesmasRtRwAction(input: {

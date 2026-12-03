@@ -14,6 +14,11 @@ import type { Actor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { decryptPii } from '@/lib/crypto';
 import { enqueueSla } from '@/lib/queue';
+import { isValidUuid } from '@/lib/security';
+import {
+    publishChatEvent,
+    type RealtimeChatMessage,
+} from '@/lib/realtime-chat';
 import { assignReportByKelurahan, findPuskesmasByKelurahan } from './assignment';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { transitionReport } from './report-detail';
@@ -173,8 +178,12 @@ export async function reassignReport(
                 reportNumber: reportsRS.reportNumber,
                 patientNameEncrypted: reportsRS.patientNameEncrypted,
                 caseType: reportsRS.caseType,
+                patientNikEncrypted: reportsRS.patientNikEncrypted,
+                patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+                phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -274,15 +283,18 @@ export async function reassignReport(
             };
         }
 
-        let patientName: string | null = null;
-        if (state.patientNameEncrypted) {
+        const decryptSafe = (enc: string | null | undefined): string | null => {
+            if (!enc) return null;
             try {
-                patientName =
-                    decryptPii(state.patientNameEncrypted).trim() || null;
+                return decryptPii(enc).trim() || null;
             } catch {
-                patientName = null;
+                return null;
             }
-        }
+        };
+        const patientName = decryptSafe(state.patientNameEncrypted);
+        const patientNik = decryptSafe(state.patientNikEncrypted);
+        const patientAddress = decryptSafe(state.patientAddressEncrypted);
+        const patientPhone = decryptSafe(state.phoneNumberEncrypted);
 
         await Promise.all([
             audit({
@@ -318,10 +330,14 @@ export async function reassignReport(
                     eventKind: 'ASSIGNMENT',
                     reportId,
                     reportNumber: state.reportNumber,
+                    patientNik,
                     patientName,
+                    patientAddress,
+                    patientPhone,
                     caseType: state.caseType,
                     kelurahan: state.kelurahan,
                     kecamatan: state.kecamatan,
+                    kota: state.kota,
                     rt: state.rt,
                     rw: state.rw,
                     sourceFacilityName: state.sourceFacilityName,
@@ -343,10 +359,14 @@ export async function reassignReport(
         const [assignedReport] = await db
             .select({
                 reportNumber: reportsRS.reportNumber,
+                patientNikEncrypted: reportsRS.patientNikEncrypted,
                 patientNameEncrypted: reportsRS.patientNameEncrypted,
+                patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+                phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
                 caseType: reportsRS.caseType,
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
+                kota: reportsRS.kota,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -355,16 +375,14 @@ export async function reassignReport(
             .where(eq(reportsRS.id, reportId))
             .limit(1);
         const reportLabel = assignedReport?.reportNumber ?? reportId;
-        let autoPatientName: string | null = null;
-        if (assignedReport?.patientNameEncrypted) {
+        const decryptAuto = (enc: string | null | undefined): string | null => {
+            if (!enc) return null;
             try {
-                autoPatientName =
-                    decryptPii(assignedReport.patientNameEncrypted).trim() ||
-                    null;
+                return decryptPii(enc).trim() || null;
             } catch {
-                autoPatientName = null;
+                return null;
             }
-        }
+        };
 
         await Promise.all([
             insertNotifications(
@@ -387,10 +405,22 @@ export async function reassignReport(
                     eventKind: 'ASSIGNMENT',
                     reportId,
                     reportNumber: reportLabel,
-                    patientName: autoPatientName,
+                    patientNik: decryptAuto(
+                        assignedReport?.patientNikEncrypted,
+                    ),
+                    patientName: decryptAuto(
+                        assignedReport?.patientNameEncrypted,
+                    ),
+                    patientAddress: decryptAuto(
+                        assignedReport?.patientAddressEncrypted,
+                    ),
+                    patientPhone: decryptAuto(
+                        assignedReport?.phoneNumberEncrypted,
+                    ),
                     caseType: assignedReport?.caseType,
                     kelurahan: assignedReport?.kelurahan,
                     kecamatan: assignedReport?.kecamatan,
+                    kota: assignedReport?.kota,
                     rt: assignedReport?.rt,
                     rw: assignedReport?.rw,
                     sourceFacilityName: assignedReport?.sourceFacilityName,
@@ -651,8 +681,10 @@ export async function deleteSetting(
 export type ConversationRow = {
     id: string;
     title: string;
+    subtitle: string;
     lastMessage: string | null;
     lastAt: Date | null;
+    lastAtIso: string | null;
     unread: number;
 };
 
@@ -680,6 +712,7 @@ export async function listConversations(
     const rows = await db.execute<{
         id: string;
         title: string | null;
+        subtitle: string | null;
         last_message: string | null;
         last_at: Date | string | null;
         unread: string | number;
@@ -708,6 +741,14 @@ export async function listConversations(
                          and u.id <> ${actor.userId}::uuid
                    )
                ) as title,
+               (
+                   select string_agg(coalesce(i.name, u.role::text), ' · ' order by u.name)
+                   from conversation_users cu3
+                   join users u on u.id = cu3.user_id
+                   left join institutions i on i.id = u.institution_id
+                   where cu3.conversation_id = mine.id
+                     and u.id <> ${actor.userId}::uuid
+               ) as subtitle,
                last.content as last_message,
                coalesce(last.created_at, mine.updated_at) as last_at,
                (
@@ -728,35 +769,47 @@ export async function listConversations(
         .where(eq(conversationUsers.userId, actor.userId));
 
     return {
-        rows: rows.map((r) => ({
-            id: r.id,
-            title: r.title ?? 'Percakapan',
-            lastMessage: r.last_message,
-            lastAt: r.last_at ? new Date(r.last_at) : null,
-            unread: Number(r.unread),
-        })),
+        rows: rows.map((r) => {
+            const lastAt = r.last_at ? new Date(r.last_at) : null;
+            return {
+                id: r.id,
+                title: r.title ?? 'Percakapan',
+                subtitle: r.subtitle ?? '',
+                lastMessage: r.last_message,
+                lastAt,
+                lastAtIso: lastAt ? lastAt.toISOString() : null,
+                unread: Number(r.unread),
+            };
+        }),
         page: current,
         perPage: size,
         total: Number(totals?.n ?? 0),
     };
 }
 
-/** Everyone the current user may open a thread with: active colleagues. */
+/**
+ * Everyone the current user may open a thread with: active, approved officers
+ * across all health facilities (RS, Puskesmas, Dinkes, Admin) for surveillance coordination.
+ */
 export async function messagePeers(actor: Actor) {
     return getDb()
-        .select({ id: users.id, name: users.name, role: users.role })
+        .select({
+            id: users.id,
+            name: users.name,
+            role: users.role,
+            institutionName: institutions.name,
+        })
         .from(users)
+        .leftJoin(institutions, eq(institutions.id, users.institutionId))
         .where(
             and(
                 eq(users.isActive, true),
+                eq(users.status, 'APPROVED'),
                 sql`${users.id} <> ${actor.userId}::uuid`,
-                actor.institutionId
-                    ? sql`(${users.institutionId} = ${actor.institutionId}::uuid or ${users.institutionId} is null)`
-                    : sql`true`,
             ),
         )
         .orderBy(users.name)
-        .limit(200);
+        .limit(300);
 }
 
 export async function createConversation(
@@ -764,8 +817,8 @@ export async function createConversation(
     peerId: string,
     body: string,
 ): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
-    if (!peerId || peerId === actor.userId) {
-        return { ok: false, message: 'Pilih lawan bicara.' };
+    if (!peerId || !isValidUuid(peerId) || peerId === actor.userId) {
+        return { ok: false, message: 'Pilih lawan bicara yang valid.' };
     }
     const text = body.trim();
     if (!text) return { ok: false, message: 'Pesan tidak boleh kosong.' };
@@ -774,20 +827,15 @@ export async function createConversation(
 
     const db = getDb();
 
-    // The peer must be a real, active account the caller is allowed to reach —
-    // otherwise a crafted POST could open a thread with any uuid it guessed.
-    // Asked of the database by id, not of the picker's list: that list is
-    // capped, and a capped list is not an authorization set.
+    // Verify peer is a real, active, approved account in the surveillance portal.
     const [peer] = await db
-        .select({ id: users.id })
+        .select({ id: users.id, name: users.name })
         .from(users)
         .where(
             and(
                 eq(users.id, peerId),
                 eq(users.isActive, true),
-                actor.institutionId
-                    ? sql`(${users.institutionId} = ${actor.institutionId}::uuid or ${users.institutionId} is null)`
-                    : sql`true`,
+                eq(users.status, 'APPROVED'),
             ),
         )
         .limit(1);
@@ -795,27 +843,103 @@ export async function createConversation(
         return { ok: false, message: 'Lawan bicara tidak tersedia.' };
     }
 
+    const [senderRow] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, actor.userId))
+        .limit(1);
+    const senderLabel = senderRow?.name?.trim() || 'Petugas Surveilans';
+
     const id = await db.transaction(async (tx) => {
-        const [conversation] = await tx
-            .insert(conversations)
-            .values({ type: 'DIRECT' })
-            .returning({ id: conversations.id });
+        // Reuse an existing 1-on-1 DIRECT conversation between these two users if one exists.
+        const existing = await tx.execute<{ id: string }>(sql`
+            select c.id
+            from conversations c
+            join conversation_users cu1
+              on cu1.conversation_id = c.id and cu1.user_id = ${actor.userId}::uuid
+            join conversation_users cu2
+              on cu2.conversation_id = c.id and cu2.user_id = ${peerId}::uuid
+            where c.type = 'DIRECT'
+              and (
+                  select count(*)
+                  from conversation_users cu_all
+                  where cu_all.conversation_id = c.id
+              ) = 2
+            order by c.updated_at desc
+            limit 1
+        `);
 
-        await tx.insert(conversationUsers).values([
-            { conversationId: conversation.id, userId: actor.userId },
-            { conversationId: conversation.id, userId: peerId },
-        ]);
+        let conversationId = existing[0]?.id;
+        const now = new Date();
 
-        await tx.insert(messages).values({
-            conversationId: conversation.id,
-            senderId: actor.userId,
-            content: text,
-        });
+        if (!conversationId) {
+            const [conversation] = await tx
+                .insert(conversations)
+                .values({ type: 'DIRECT', createdAt: now, updatedAt: now })
+                .returning({ id: conversations.id });
+            conversationId = conversation.id;
 
-        return conversation.id;
+            await tx
+                .insert(conversationUsers)
+                .values([
+                    { conversationId, userId: actor.userId },
+                    { conversationId, userId: peerId },
+                ])
+                .onConflictDoNothing();
+        } else {
+            await tx
+                .update(conversations)
+                .set({ updatedAt: now })
+                .where(eq(conversations.id, conversationId));
+        }
+
+        const [insertedMsg] = await tx
+            .insert(messages)
+            .values({
+                conversationId,
+                senderId: actor.userId,
+                content: text,
+                createdAt: now,
+            })
+            .returning({ id: messages.id, createdAt: messages.createdAt });
+
+        return {
+            conversationId,
+            message: {
+                id: insertedMsg.id,
+                conversationId,
+                senderId: actor.userId,
+                senderName: senderLabel,
+                content: text,
+                createdAtIso: insertedMsg.createdAt.toISOString(),
+                isRead: false,
+            } satisfies RealtimeChatMessage,
+        };
     });
 
-    return { ok: true, id };
+    await publishChatEvent([actor.userId, peerId], {
+        type: 'message.new',
+        conversationId: id.conversationId,
+        message: id.message,
+    });
+
+    try {
+        await insertNotifications(
+            { kind: 'USER', userId: peerId },
+            {
+                title: `Pesan baru dari ${senderLabel}`,
+                message:
+                    text.length > 140 ? `${text.slice(0, 137)}...` : text,
+                type: 'MESSAGE',
+                entityType: 'CONVERSATION',
+                entityId: id.conversationId,
+            },
+        );
+    } catch {
+        // Non-fatal: message already saved
+    }
+
+    return { ok: true, id: id.conversationId };
 }
 
 /** Members may remove their own view of a thread; it is not a global delete. */
@@ -823,6 +947,13 @@ export async function deleteConversation(
     actor: Actor,
     id: string,
 ): Promise<ActionResult> {
+    if (!isValidUuid(id)) {
+        return {
+            ok: false,
+            error: 'NOT_FOUND',
+            message: 'Percakapan tidak ditemukan.',
+        };
+    }
     const rows = await getDb()
         .delete(conversationUsers)
         .where(
@@ -844,6 +975,7 @@ export async function deleteConversation(
 
 /** Only a member may read a thread; the join enforces that, not the caller. */
 export async function canReadConversation(actor: Actor, id: string) {
+    if (!isValidUuid(id)) return false;
     const [row] = await getDb()
         .select({ id: conversationUsers.id })
         .from(conversationUsers)
@@ -857,32 +989,79 @@ export async function canReadConversation(actor: Actor, id: string) {
     return Boolean(row);
 }
 
+export async function getConversationHeader(
+    actor: Actor,
+    conversationId: string,
+): Promise<{ title: string; subtitle: string }> {
+    if (!isValidUuid(conversationId)) {
+        return { title: 'Percakapan', subtitle: '' };
+    }
+    const db = getDb();
+    const [conv] = await db
+        .select({ name: conversations.name })
+        .from(conversations)
+        .where(eq(conversations.id, conversationId))
+        .limit(1);
+
+    const members = await db
+        .select({
+            id: users.id,
+            name: users.name,
+            role: users.role,
+            institutionName: institutions.name,
+        })
+        .from(conversationUsers)
+        .innerJoin(users, eq(users.id, conversationUsers.userId))
+        .leftJoin(institutions, eq(institutions.id, users.institutionId))
+        .where(eq(conversationUsers.conversationId, conversationId));
+
+    const others = members.filter((m) => m.id !== actor.userId);
+    const title =
+        conv?.name?.trim() ||
+        others.map((o) => o.name).join(', ') ||
+        'Percakapan';
+    const subtitle = others
+        .map((o) => o.institutionName || o.role)
+        .filter(Boolean)
+        .join(' · ');
+
+    return { title, subtitle };
+}
+
 export async function listThreadMessages(
     actor: Actor,
     conversationId: string,
     page = 1,
     perPage = 50,
 ) {
+    if (!isValidUuid(conversationId)) {
+        return { rows: [], page: 1, perPage: 50, total: 0 };
+    }
     const db = getDb();
     const size = Math.min(100, Math.max(1, perPage));
     const current = Math.max(1, Math.floor(page));
     const offset = (current - 1) * size;
 
-    const rows = await db.execute<{
+    // Fetch newest-first for page 1 so freshly sent messages always appear immediately,
+    // then reverse for chronological display (oldest at top, newest at bottom).
+    const rawRows = await db.execute<{
         id: string;
+        sender_id: string;
         sender_name: string;
         content: string;
         created_at: Date | string;
+        is_read: boolean;
         mine: boolean;
     }>(sql`
-        select m.id, u.name as sender_name, m.content, m.created_at,
+        select m.id, m.sender_id, u.name as sender_name, m.content, m.created_at,
+               m.is_read,
                (m.sender_id = ${actor.userId}::uuid) as mine
         from messages m
         join users u on u.id = m.sender_id
         join conversation_users cu on cu.conversation_id = m.conversation_id
         where m.conversation_id = ${conversationId}::uuid
           and cu.user_id = ${actor.userId}::uuid
-        order by m.created_at
+        order by m.created_at desc
         limit ${size} offset ${offset}
     `);
 
@@ -894,31 +1073,46 @@ export async function listThreadMessages(
           and cu.user_id = ${actor.userId}::uuid
     `);
 
-    // Only what the reader was actually shown. Reading one page of a long
-    // thread used to mark the other pages read too, so the inbox badge went to
-    // zero for messages nobody had opened.
-    // A page past the end, or an empty thread, would build `in ()` below and
-    // Postgres rejects that: nothing to mark, so nothing to run.
-    if (rows.length > 0) {
+    const rows = [...rawRows].reverse();
+
+    const unreadIncomingIds = rows
+        .filter((r) => !r.mine && !r.is_read)
+        .map((r) => r.id);
+
+    if (unreadIncomingIds.length > 0) {
         await db.execute(sql`
             update messages set is_read = true, read_at = now()
             where conversation_id = ${conversationId}::uuid
               and sender_id <> ${actor.userId}::uuid
               and is_read = false
               and id in (${sql.join(
-                  rows.map((r) => sql`${r.id}::uuid`),
+                  unreadIncomingIds.map((mid) => sql`${mid}::uuid`),
                   sql`, `,
               )})
         `);
+
+        const otherSenders = Array.from(
+            new Set(rows.filter((r) => !r.mine).map((r) => r.sender_id)),
+        );
+        if (otherSenders.length > 0) {
+            await publishChatEvent(otherSenders, {
+                type: 'thread.read',
+                conversationId,
+                readerId: actor.userId,
+                readAtIso: new Date().toISOString(),
+            });
+        }
     }
 
     return {
         rows: rows.map((r) => ({
             id: r.id,
+            senderId: r.sender_id,
             senderName: r.sender_name,
             content: r.content,
-            createdAt: new Date(r.created_at),
-            mine: r.mine,
+            createdAtIso: new Date(r.created_at).toISOString(),
+            isRead: Boolean(r.is_read) || unreadIncomingIds.includes(r.id),
+            mine: Boolean(r.mine),
         })),
         page: current,
         perPage: size,
@@ -930,7 +1124,17 @@ export async function sendMessage(
     actor: Actor,
     conversationId: string,
     content: string,
-): Promise<ActionResult> {
+): Promise<
+    | { ok: true; message: RealtimeChatMessage }
+    | { ok: false; error: 'FORBIDDEN' | 'NOT_FOUND'; message: string }
+> {
+    if (!isValidUuid(conversationId)) {
+        return {
+            ok: false,
+            error: 'NOT_FOUND',
+            message: 'Percakapan tidak ditemukan.',
+        };
+    }
     const text = content.trim();
     if (!text)
         return { ok: false, error: 'NOT_FOUND', message: 'Pesan kosong.' };
@@ -951,11 +1155,111 @@ export async function sendMessage(
         };
     }
 
-    await getDb().insert(messages).values({
-        conversationId,
-        senderId: actor.userId,
-        content: text,
+    const db = getDb();
+    const now = new Date();
+    const [inserted] = await db.transaction(async (tx) => {
+        const res = await tx
+            .insert(messages)
+            .values({
+                conversationId,
+                senderId: actor.userId,
+                content: text,
+                createdAt: now,
+            })
+            .returning({ id: messages.id, createdAt: messages.createdAt });
+        await tx
+            .update(conversations)
+            .set({ updatedAt: now })
+            .where(eq(conversations.id, conversationId));
+        return res;
     });
 
-    return { ok: true };
+    const [senderRow, participants] = await Promise.all([
+        db
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1),
+        db
+            .select({ userId: conversationUsers.userId })
+            .from(conversationUsers)
+            .where(eq(conversationUsers.conversationId, conversationId)),
+    ]);
+    const senderLabel = senderRow[0]?.name?.trim() || 'Petugas Surveilans';
+
+    const realtimeMessage: RealtimeChatMessage = {
+        id: inserted.id,
+        conversationId,
+        senderId: actor.userId,
+        senderName: senderLabel,
+        content: text,
+        createdAtIso: inserted.createdAt.toISOString(),
+        isRead: false,
+    };
+
+    const participantIds = participants.map((p) => p.userId);
+    await publishChatEvent(participantIds, {
+        type: 'message.new',
+        conversationId,
+        message: realtimeMessage,
+    });
+
+    try {
+        const snippet = text.length > 140 ? `${text.slice(0, 137)}...` : text;
+        for (const p of participants) {
+            if (p.userId === actor.userId) continue;
+            await insertNotifications(
+                { kind: 'USER', userId: p.userId },
+                {
+                    title: `Pesan baru dari ${senderLabel}`,
+                    message: snippet,
+                    type: 'MESSAGE',
+                    entityType: 'CONVERSATION',
+                    entityId: conversationId,
+                },
+            );
+        }
+    } catch {
+        // Non-fatal: message already saved
+    }
+
+    return { ok: true, message: realtimeMessage };
+}
+
+/**
+ * Broadcasts an ephemeral typing indicator to other conversation members via
+ * Redis Pub/Sub without writing anything to PostgreSQL.
+ */
+export async function publishTypingIndicator(
+    actor: Actor,
+    conversationId: string,
+): Promise<boolean> {
+    if (!isValidUuid(conversationId)) return false;
+    if (!(await canReadConversation(actor, conversationId))) return false;
+
+    const db = getDb();
+    const [senderRow, participants] = await Promise.all([
+        db
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1),
+        db
+            .select({ userId: conversationUsers.userId })
+            .from(conversationUsers)
+            .where(eq(conversationUsers.conversationId, conversationId)),
+    ]);
+
+    const recipientIds = participants
+        .map((p) => p.userId)
+        .filter((uid) => uid !== actor.userId);
+    if (recipientIds.length === 0) return true;
+
+    await publishChatEvent(recipientIds, {
+        type: 'typing',
+        conversationId,
+        userId: actor.userId,
+        userName: senderRow[0]?.name?.trim() || 'Petugas',
+    });
+    return true;
 }

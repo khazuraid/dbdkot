@@ -442,12 +442,16 @@ export async function transitionReport(
     const waCommon = {
         reportId: id,
         reportNumber: current.reportNumber,
+        patientNik: current.patient.nik,
         patientName: current.patient.name,
+        patientAddress: current.patient.address,
+        patientPhone: current.patient.phone,
         caseType: current.caseType,
         kelurahan: current.kelurahan,
         kecamatan: current.kecamatan,
         rt: current.rt,
         rw: current.rw,
+        kota: current.kota,
         sourceFacilityName:
             current.sourceFacilityName ?? current.institutionName,
     };
@@ -906,7 +910,10 @@ export async function submitDraftReport(
     await notifySubmittedReport({
         reportId: id,
         reportNumber: row.reportNumber,
+        patientNik: decryptOrHide(row.patientNikEncrypted),
         patientName: decryptOrHide(row.patientNameEncrypted),
+        patientAddress: decryptOrHide(row.patientAddressEncrypted),
+        patientPhone: decryptOrHide(row.phoneNumberEncrypted),
         caseType: row.caseType,
         kelurahan: row.kelurahan,
         kecamatan: row.kecamatan,
@@ -1179,8 +1186,22 @@ export async function updateReport(
     });
 
     if (promotedSubmission) {
+        const nextPatientNik =
+            input.patientNik?.trim() ||
+            (clearedFields.has('patientNik')
+                ? null
+                : decryptOrHide(row.patientNikEncrypted));
         const nextPatientName =
             input.patientName?.trim() || decryptOrHide(row.patientNameEncrypted);
+        const nextPatientAddress =
+            input.patientAddress?.trim() ||
+            decryptOrHide(row.patientAddressEncrypted);
+        const nextPatientPhone =
+            input.phoneNumber !== undefined
+                ? input.phoneNumber?.trim() || null
+                : clearedFields.has('phoneNumber')
+                  ? null
+                  : decryptOrHide(row.phoneNumberEncrypted);
         const nextRt =
             updates.rt !== undefined ? (updates.rt as string | null) : row.rt;
         const nextRw =
@@ -1188,7 +1209,10 @@ export async function updateReport(
         await notifySubmittedReport({
             reportId: id,
             reportNumber: row.reportNumber,
+            patientNik: nextPatientNik,
             patientName: nextPatientName,
+            patientAddress: nextPatientAddress,
+            patientPhone: nextPatientPhone,
             rt: nextRt,
             rw: nextRw,
             ...promotedSubmission,

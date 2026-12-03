@@ -106,19 +106,78 @@ export function formatWaWilayah(params: {
     return location || '-';
 }
 
-function sanitizePatientName(name?: string | null): string | null {
-    const trimmed = name?.trim();
-    if (!trimmed || trimmed === '—' || trimmed === '[TIDAK DAPAT DIDEKRIPSI]') {
+function sanitizePiiField(value?: string | null): string | null {
+    const trimmed = value?.trim();
+    if (
+        !trimmed ||
+        trimmed === '-' ||
+        trimmed === '—' ||
+        trimmed === '[TIDAK DAPAT DIDEKRIPSI]'
+    ) {
         return null;
     }
     return trimmed;
+}
+
+/**
+ * Formats a complete Indonesian residential address for official surveillance
+ * notifications: street address + RT/RW + Kel. + Kec. + Kota, avoiding duplicate
+ * RT/RW or Kota tokens if already typed inside the street address.
+ */
+export function formatWaFullAddress(params: {
+    patientAddress?: string | null;
+    rt?: string | null;
+    rw?: string | null;
+    kelurahan?: string | null;
+    kecamatan?: string | null;
+    kota?: string | null;
+}): string {
+    const street = sanitizePiiField(params.patientAddress);
+    const rt = params.rt?.trim();
+    const rw = params.rw?.trim();
+    const kel = params.kelurahan?.trim();
+    const kec = params.kecamatan?.trim();
+    const kota = params.kota?.trim();
+
+    const segments: string[] = [];
+    if (street) {
+        segments.push(street);
+    }
+
+    if (rt || rw) {
+        const rtRw = `RT ${rt || '-'}/RW ${rw || '-'}`;
+        const streetHasRtRw =
+            Boolean(street) &&
+            /\brt\.?\s*\d+/i.test(street!) &&
+            /\brw\.?\s*\d+/i.test(street!);
+        if (!streetHasRtRw) {
+            segments.push(rtRw);
+        }
+    }
+
+    const joinedSoFar = () => segments.join(', ').toLowerCase();
+
+    if (kel && !joinedSoFar().includes(`kel. ${kel.toLowerCase()}`)) {
+        segments.push(`Kel. ${kel}`);
+    }
+    if (kec && !joinedSoFar().includes(`kec. ${kec.toLowerCase()}`)) {
+        segments.push(`Kec. ${kec}`);
+    }
+    if (kota && !joinedSoFar().includes(kota.toLowerCase())) {
+        segments.push(kota);
+    }
+
+    return segments.join(', ') || '-';
 }
 
 export type WaReportTemplateInput = {
     eventKind: WaTemplateEventKind;
     reportId: string;
     reportNumber: string;
+    patientNik?: string | null;
     patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhone?: string | null;
     caseType?: string | null;
     kelurahan?: string | null;
     kecamatan?: string | null;
@@ -130,102 +189,152 @@ export type WaReportTemplateInput = {
     note?: string | null;
     clusterId?: string | null;
     clusterNeighborCount?: number | null;
+    includeReplyInstructions?: boolean;
     pathOverride?: string;
     origin?: string;
 };
 
-const EVENT_HEADERS: Record<WaTemplateEventKind, { title: string; defaultStatus: string }> = {
+type EventHeaderMeta = {
+    title: string;
+    salutation: string;
+    intro: string;
+    defaultStatus: string;
+    defaultReplyInstructions?: boolean;
+};
+
+const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     ASSIGNMENT: {
         title: '[WALI-EPI] Penugasan Kasus DBD Baru',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, kami sampaikan penugasan kasus DBD berikut untuk segera diverifikasi dan ditindaklanjuti:',
         defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
+        defaultReplyInstructions: true,
     },
     NEW_REPORT: {
         title: '[WALI-EPI] Laporan Kasus DBD Baru',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, berikut kami sampaikan informasi laporan kasus DBD baru yang telah tercatat di sistem:',
         defaultStatus: 'Laporan masuk dan tercatat di sistem surveilans',
     },
     CROSS_BORDER: {
         title: '[WALI-EPI] Kasus Lintas Wilayah Domisili',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, terdeteksi laporan kasus DBD dengan domisili luar wilayah yang memerlukan disposisi:',
         defaultStatus: 'Menunggu disposisi Dinas Kesehatan',
     },
     REPORT_REJECTED: {
-        title: '[WALI-EPI] Laporan Ditolak Puskesmas',
+        title: '[WALI-EPI] Laporan Dikembalikan Puskesmas',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, kami informasikan bahwa laporan kasus DBD berikut dikembalikan oleh Puskesmas:',
         defaultStatus: 'Perlu pemeriksaan / disposisi ulang',
     },
     CLUSTER_ALERT: {
         title: '[WALI-EPI] Peringatan Klaster Spasial <=100m',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, sistem mendeteksi potensi klaster kasus DBD berdekatan (radius <=100m dalam 14 hari):',
         defaultStatus: 'Terdeteksi klaster kasus berdekatan dalam 14 hari',
     },
     PE_COMPLETED: {
         title: '[WALI-EPI] Hasil PE Selesai Dilaporkan',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, laporan hasil Penyelidikan Epidemiologi (PE) kasus DBD berikut telah disubmit:',
         defaultStatus: 'Menunggu verifikasi Dinas Kesehatan',
     },
     PE_VERIFIED: {
         title: '[WALI-EPI] Hasil PE Terverifikasi Dinkes',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, kami informasikan hasil verifikasi Penyelidikan Epidemiologi (PE) dari Dinas Kesehatan:',
         defaultStatus: 'Terverifikasi Dinkes (tanpa fogging fokus)',
     },
     PE_REJECTED: {
         title: '[WALI-EPI] Hasil PE Dikembalikan Dinkes',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, laporan hasil Penyelidikan Epidemiologi (PE) berikut dikembalikan untuk dilengkapi:',
         defaultStatus: 'Perlu revisi / PE ulang oleh Puskesmas',
     },
     FOGGING_REQUIRED: {
         title: '[WALI-EPI] Wajib Fogging Fokus — Siklus 1',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, berdasarkan hasil verifikasi PE positif penularan, dimohon segera melaksanakan Fogging Fokus:',
         defaultStatus: 'PE positif penularan, segera laksanakan Fogging Siklus 1',
     },
     FOGGING_SCHEDULED: {
         title: '[WALI-EPI] Jadwal Fogging Siklus 2 (H+7)',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, kami informasikan pembaruan jadwal pelaksanaan Fogging Fokus Siklus 2:',
         defaultStatus: 'Siklus 1 selesai, Siklus 2 terjadwal H+7',
     },
     FOGGING_H_MINUS_1: {
         title: '[WALI-EPI] Pengingat H-1 Fogging Siklus 2',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pelaksanaan Fogging Fokus Siklus 2:',
         defaultStatus: 'Besok jadwal pelaksanaan Fogging Siklus 2',
     },
     FOGGING_DAY_0: {
         title: '[WALI-EPI] Jatuh Tempo Fogging Siklus 2 (Hari Ini)',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, hari ini merupakan jadwal pelaksanaan Fogging Fokus Siklus 2 untuk kasus berikut:',
         defaultStatus: 'Hari ini jadwal pelaksanaan Fogging Siklus 2',
     },
     FOGGING_COMPLETED: {
         title: '[WALI-EPI] Fogging Fokus Selesai',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, kami informasikan bahwa pelaksanaan Fogging Fokus untuk kasus berikut telah selesai:',
         defaultStatus: 'Pelaksanaan fogging telah tercatat selesai',
     },
     SLA_WARNING_6H: {
         title: '[WALI-EPI] Peringatan SLA Verifikasi (Sisa 6 Jam)',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, kami mengingatkan bahwa batas waktu penerimaan kasus DBD berikut tersisa 6 jam:',
         defaultStatus: 'Tersisa 6 jam sebelum batas penerimaan 24 jam',
+        defaultReplyInstructions: true,
     },
     SLA_ESCALATION_24H: {
         title: '[WALI-EPI] Eskalasi SLA 24 Jam Terlampaui',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, kasus DBD berikut telah melewati batas waktu verifikasi 24 jam dan dieskalasikan:',
         defaultStatus: 'Belum diterima Puskesmas dalam 24 jam (dieskalasi ke Dinkes)',
     },
     PE_SLA_WARNING: {
         title: '[WALI-EPI] Eskalasi SLA Investigasi PE 72 Jam',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, laporan Penyelidikan Epidemiologi (PE) kasus berikut telah melewati batas SLA 72 jam:',
         defaultStatus: 'Laporan PE belum disubmit dalam 72 jam sejak diterima',
     },
     MANUAL_ALERT: {
-        title: '[WALI-EPI] Pengingat Laporan Kasus DBD',
+        title: '[WALI-EPI] Pemberitahuan Kasus DBD',
+        salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
+        intro: 'Dengan hormat, mohon perhatian dan tindak lanjut atas laporan kasus DBD berikut:',
         defaultStatus: 'Mohon segera ditindaklanjuti di aplikasi',
     },
     TEST: {
         title: '[WALI-EPI] Uji Koneksi Gateway WhatsApp',
+        salutation: 'Yth. Administrator Sistem,',
+        intro: 'Dengan hormat, berikut merupakan pesan pengujian koneksi gateway WhatsApp WALI-EPI:',
         defaultStatus: 'Pengujian pengiriman pesan aktif',
     },
 };
 
 /**
- * Formats structured WhatsApp surveillance notifications.
- * Privacy rule: includes Patient Name, Report Number, Classification, Wilayah
- * (Kel/Kec/RT/RW), Source Facility, Status/SLA, and direct clickable URL.
- * Never includes NIK, street address, or patient phone number.
+ * Formats formal official Dinas Kesehatan WhatsApp surveillance notifications.
+ * Includes No. Laporan, NIK, Nama Pasien, Klasifikasi, Alamat Lengkap (with RT/RW,
+ * Kel/Kec/Kota), optional No. HP (only when provided), Sumber Faskes, Status/SLA,
+ * clickable detail URL, and 2-way WhatsApp confirmation instructions when applicable.
  */
 export function buildWaReportMessage(input: WaReportTemplateInput): string {
     const meta = EVENT_HEADERS[input.eventKind] ?? EVENT_HEADERS.MANUAL_ALERT;
-    const patientName = sanitizePatientName(input.patientName);
+    const patientNik = sanitizePiiField(input.patientNik);
+    const patientName = sanitizePiiField(input.patientName);
+    const patientPhone = sanitizePiiField(input.patientPhone);
     const caseLabel = input.caseType
         ? (CASE_TYPE_LABEL[input.caseType] ?? input.caseType)
         : null;
-    const wilayah = formatWaWilayah({
-        kelurahan: input.kelurahan,
-        kecamatan: input.kecamatan,
+    const fullAddress = formatWaFullAddress({
+        patientAddress: input.patientAddress,
         rt: input.rt,
         rw: input.rw,
+        kelurahan: input.kelurahan,
+        kecamatan: input.kecamatan,
         kota: input.kota,
     });
     const statusText = input.statusOrSla?.trim() || meta.defaultStatus;
@@ -238,16 +347,30 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
               ? '/tindak-lanjut'
               : `/laporan/${input.reportId}`);
     const url = buildAppUrl(targetPath, input.origin);
+    const showReplyInstructions =
+        input.includeReplyInstructions ?? Boolean(meta.defaultReplyInstructions);
 
-    const lines: string[] = [`*${meta.title}*`];
-    lines.push(`• No. Laporan: ${input.reportNumber}`);
+    const lines: string[] = [
+        `*${meta.title}*`,
+        '',
+        meta.salutation,
+        meta.intro,
+        '',
+        '*Data Kasus & Identitas Pasien*',
+        `• No. Laporan: ${input.reportNumber}`,
+        `• NIK: ${patientNik ?? '-'}`,
+    ];
+
     if (patientName) {
         lines.push(`• Nama Pasien: ${patientName}`);
     }
     if (caseLabel) {
         lines.push(`• Klasifikasi: ${caseLabel}`);
     }
-    lines.push(`• Wilayah: ${wilayah}`);
+    lines.push(`• Alamat Lengkap: ${fullAddress}`);
+    if (patientPhone) {
+        lines.push(`• No. HP: ${patientPhone}`);
+    }
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Sumber Faskes: ${input.sourceFacilityName.trim()}`);
     }
@@ -263,7 +386,24 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
     if (input.note?.trim()) {
         lines.push(`• Catatan: ${input.note.trim()}`);
     }
+
+    lines.push('');
     lines.push(`Tautan: ${url}`);
+
+    if (showReplyInstructions) {
+        lines.push('');
+        lines.push('*Konfirmasi Balasan via WhatsApp:*');
+        lines.push(
+            `• Balas *TERIMA ${input.reportNumber}* (atau cukup balas *TERIMA*) untuk menerima tugas & memulai PE.`,
+        );
+        lines.push(
+            `• Balas *TOLAK ${input.reportNumber} <alasan>* apabila bukan wilayah kerja Puskesmas Anda.`,
+        );
+    }
+
+    lines.push('');
+    lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
+    lines.push('_Tim Surveilans DBD — Dinas Kesehatan (WALI-EPI)_');
 
     return lines.join('\n');
 }
@@ -272,14 +412,19 @@ export function buildManualWaTemplate(params: {
     context: ManualNotifyContext;
     reportId: string;
     reportNumber: string;
+    patientNik?: string | null;
     patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhone?: string | null;
     caseType?: string | null;
     kelurahan?: string | null;
     kecamatan?: string | null;
     rt?: string | null;
     rw?: string | null;
+    kota?: string | null;
     sourceFacilityName?: string | null;
     locationUnconfirmed?: boolean;
+    includeReplyInstructions?: boolean;
     origin?: string;
 }): string {
     if (params.context === 'PE') {
@@ -287,15 +432,20 @@ export function buildManualWaTemplate(params: {
             eventKind: 'MANUAL_ALERT',
             reportId: params.reportId,
             reportNumber: params.reportNumber,
+            patientNik: params.patientNik,
             patientName: params.patientName,
+            patientAddress: params.patientAddress,
+            patientPhone: params.patientPhone,
             caseType: params.caseType,
             kelurahan: params.kelurahan,
             kecamatan: params.kecamatan,
             rt: params.rt,
             rw: params.rw,
+            kota: params.kota,
             sourceFacilityName: params.sourceFacilityName,
             statusOrSla:
                 'Pengingat Penyelidikan Epidemiologi (PE) — mohon cek dan lengkapi hasil PE',
+            includeReplyInstructions: false,
             origin: params.origin,
         });
     }
@@ -304,15 +454,20 @@ export function buildManualWaTemplate(params: {
             eventKind: 'MANUAL_ALERT',
             reportId: params.reportId,
             reportNumber: params.reportNumber,
+            patientNik: params.patientNik,
             patientName: params.patientName,
+            patientAddress: params.patientAddress,
+            patientPhone: params.patientPhone,
             caseType: params.caseType,
             kelurahan: params.kelurahan,
             kecamatan: params.kecamatan,
             rt: params.rt,
             rw: params.rw,
+            kota: params.kota,
             sourceFacilityName: params.sourceFacilityName,
             statusOrSla:
                 'Pengingat pelaksanaan Fogging Fokus — mohon cek jadwal di menu Tindak Lanjut',
+            includeReplyInstructions: false,
             pathOverride: '/tindak-lanjut',
             origin: params.origin,
         });
@@ -321,16 +476,21 @@ export function buildManualWaTemplate(params: {
         eventKind: 'MANUAL_ALERT',
         reportId: params.reportId,
         reportNumber: params.reportNumber,
+        patientNik: params.patientNik,
         patientName: params.patientName,
+        patientAddress: params.patientAddress,
+        patientPhone: params.patientPhone,
         caseType: params.caseType,
         kelurahan: params.kelurahan,
         kecamatan: params.kecamatan,
         rt: params.rt,
         rw: params.rw,
+        kota: params.kota,
         sourceFacilityName: params.sourceFacilityName,
         statusOrSla: params.locationUnconfirmed
             ? 'Mohon konfirmasi lokasi/koordinat pasien dan tindak lanjut laporan'
             : 'Mohon segera ditindaklanjuti di aplikasi WALI-EPI',
+        includeReplyInstructions: params.includeReplyInstructions,
         origin: params.origin,
     });
 }

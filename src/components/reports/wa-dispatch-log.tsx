@@ -39,7 +39,9 @@ const STATUS_DISPLAY: Record<
     string,
     { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }
 > = {
-    SENT: { label: 'Terkirim', tone: 'good' },
+    SENT: { label: 'Terkirim (✓)', tone: 'good' },
+    DELIVERED: { label: 'Sampai (✓✓)', tone: 'good' },
+    READ: { label: 'Dibaca (✓✓)', tone: 'good' },
     FALLBACK_LOGGED: { label: 'Log Lokal', tone: 'warn' },
     FAILED: { label: 'Gagal', tone: 'bad' },
 };

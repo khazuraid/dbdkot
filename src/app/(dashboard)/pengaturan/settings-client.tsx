@@ -49,6 +49,7 @@ import { SmtpSettings } from './smtp-settings';
 import { WhatsAppSettings } from './whatsapp-settings';
 import { PuskesmasRtRwSettings } from './puskesmas-rtrw-settings';
 import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
+import type { WaWebhookDashboardData } from '@/lib/openwa-webhook';
 import type { WhatsAppGatewaySummary } from '@/lib/whatsapp';
 
 type UserProfileData = {
@@ -109,6 +110,9 @@ export function SettingsClient({
     canManageSystem = false,
     isAdmin = false,
     whatsappGateway,
+    waWebhookDashboard,
+    appOrigin = '',
+    userWaWarmth,
     puskesmasRtRw,
     initialTab,
     fromRtRwGate = false,
@@ -120,6 +124,14 @@ export function SettingsClient({
     canManageSystem?: boolean;
     isAdmin?: boolean;
     whatsappGateway?: WhatsAppGatewaySummary;
+    waWebhookDashboard?: WaWebhookDashboardData;
+    appOrigin?: string;
+    userWaWarmth?: {
+        isWarm: boolean;
+        lastInboundAt: string | null;
+        isSuppressed: boolean;
+        gatewayPhone: string;
+    };
     puskesmasRtRw?: PuskesmasRtRwStatus;
     initialTab?: string;
     fromRtRwGate?: boolean;
@@ -557,6 +569,56 @@ export function SettingsClient({
                                             onCheckedChange={setOptIn}
                                         />
                                     </div>
+
+                                    {userWaWarmth && phone.trim() && (
+                                        <div
+                                            className={cn(
+                                                'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 text-[12px]',
+                                                userWaWarmth.isSuppressed
+                                                    ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                                    : userWaWarmth.isWarm
+                                                      ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                      : 'border-[var(--border)] bg-[var(--raised)]/50 text-muted-foreground',
+                                            )}
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-semibold">
+                                                    {userWaWarmth.isSuppressed
+                                                        ? 'Nomor Ditangguhkan (Gagal Berulang)'
+                                                        : userWaWarmth.isWarm
+                                                          ? 'Terverifikasi 2-Arah (Kontak Hangat Anti-Blokir)'
+                                                          : 'Belum Terverifikasi 2-Arah (Kontak Dingin)'}
+                                                </p>
+                                                <p className="mt-0.5 text-[11.5px] opacity-90">
+                                                    {userWaWarmth.isSuppressed
+                                                        ? 'Pengiriman WA ke nomor ini dijeda otomatis setelah 3× gagal. Hubungi Admin untuk reset.'
+                                                        : userWaWarmth.isWarm
+                                                          ? 'Nomor Anda sudah pernah menyapa gateway — prioritas kirim aman & tidak dibatasi kuota kontak dingin.'
+                                                          : userWaWarmth.gatewayPhone
+                                                            ? 'Kirim 1 pesan sapaan ke nomor gateway agar chat menjadi 2-arah dan aman dari blokir WhatsApp.'
+                                                            : 'Simpan nomor gateway WA di HP Anda lalu kirim 1 pesan sapaan agar chat tercatat 2-arah.'}
+                                                </p>
+                                            </div>
+                                            {!userWaWarmth.isWarm &&
+                                                userWaWarmth.gatewayPhone && (
+                                                    <Button
+                                                        asChild
+                                                        type="button"
+                                                        size="xs"
+                                                        variant="outline"
+                                                        className="shrink-0"
+                                                    >
+                                                        <a
+                                                            href={`https://wa.me/${userWaWarmth.gatewayPhone}?text=${encodeURIComponent('Halo WALI-EPI, aktifkan notifikasi petugas.')}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            Sapa Gateway WA
+                                                        </a>
+                                                    </Button>
+                                                )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="flex justify-end pt-2">
@@ -966,6 +1028,8 @@ export function SettingsClient({
                     <TabsContent value="whatsapp" className="space-y-6 pt-4">
                         <WhatsAppSettings
                             initial={whatsappGateway}
+                            webhookDashboard={waWebhookDashboard}
+                            appOrigin={appOrigin}
                             canManage={canManageSystem}
                         />
                     </TabsContent>

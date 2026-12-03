@@ -3,6 +3,7 @@ import {
     buildAppUrl,
     buildManualWaTemplate,
     buildWaReportMessage,
+    formatWaFullAddress,
     formatWaWilayah,
     getWaEventLabel,
     resolveAppOrigin,
@@ -10,7 +11,7 @@ import {
     type WaTemplateEventKind,
 } from '../domain/wa-templates';
 
-describe('wa-templates pure formatting & privacy contract', () => {
+describe('wa-templates formal format, full address & conditional phone contract', () => {
     it('resolves origin from NEXT_PUBLIC_APP_URL then BETTER_AUTH_URL with trailing slash stripped', () => {
         expect(
             resolveAppOrigin({
@@ -56,7 +57,36 @@ describe('wa-templates pure formatting & privacy contract', () => {
         expect(formatWaWilayah({})).toBe('-');
     });
 
-    it('formats all WA event kinds with Patient Name, structured wilayah, and clickable URL', () => {
+    it('formats full residential address with RT/RW and avoids duplicating RT/RW already in street', () => {
+        expect(
+            formatWaFullAddress({
+                patientAddress: 'Jl. Ciremai Raya No. 12',
+                rt: '01',
+                rw: '02',
+                kelurahan: 'Kalijaga',
+                kecamatan: 'Harjamukti',
+                kota: 'Kota Cirebon',
+            }),
+        ).toBe(
+            'Jl. Ciremai Raya No. 12, RT 01/RW 02, Kel. Kalijaga, Kec. Harjamukti, Kota Cirebon',
+        );
+
+        expect(
+            formatWaFullAddress({
+                patientAddress: 'Jl. Ciremai Raya No. 12 RT 01/RW 02',
+                rt: '01',
+                rw: '02',
+                kelurahan: 'Kalijaga',
+                kecamatan: 'Harjamukti',
+            }),
+        ).toBe(
+            'Jl. Ciremai Raya No. 12 RT 01/RW 02, Kel. Kalijaga, Kec. Harjamukti',
+        );
+
+        expect(formatWaFullAddress({})).toBe('-');
+    });
+
+    it('formats all WA event kinds in formal Dinkes style with NIK, Nama, Alamat + RT/RW, and conditional No. HP', () => {
         const events: WaTemplateEventKind[] = [
             'ASSIGNMENT',
             'NEW_REPORT',
@@ -84,11 +114,15 @@ describe('wa-templates pure formatting & privacy contract', () => {
             const msg = buildWaReportMessage({
                 eventKind,
                 reportId: '11111111-2222-4333-8444-555555555555',
-                reportNumber: 'RS-2026-0042',
+                reportNumber: 'RS-20261203-0042',
+                patientNik: '3274010101900001',
                 patientName: 'Budi Santoso',
+                patientAddress: 'Jl. Ciremai Raya No. 12',
+                patientPhone: '081234567890',
                 caseType: 'DHF',
                 kelurahan: 'Kalijaga',
                 kecamatan: 'Harjamukti',
+                kota: 'Kota Cirebon',
                 rt: '03',
                 rw: '05',
                 sourceFacilityName: 'RSD Gunung Jati',
@@ -97,47 +131,73 @@ describe('wa-templates pure formatting & privacy contract', () => {
                 origin: 'https://wali-epi.cirebonkota.go.id',
             });
 
-            expect(msg).toContain('• No. Laporan: RS-2026-0042');
+            expect(msg).toContain('Yth.');
+            expect(msg).toContain('Dengan hormat');
+            expect(msg).toContain('• No. Laporan: RS-20261203-0042');
+            expect(msg).toContain('• NIK: 3274010101900001');
             expect(msg).toContain('• Nama Pasien: Budi Santoso');
             expect(msg).toContain('• Klasifikasi: DHF');
-            expect(msg).toContain('Kel. Kalijaga, Kec. Harjamukti (RT 03/RW 05)');
+            expect(msg).toContain(
+                '• Alamat Lengkap: Jl. Ciremai Raya No. 12, RT 03/RW 05, Kel. Kalijaga, Kec. Harjamukti, Kota Cirebon',
+            );
+            expect(msg).toContain('• No. HP: 081234567890');
             expect(msg).toContain('• Sumber Faskes: RSD Gunung Jati');
             expect(msg).toContain('Tautan: https://wali-epi.cirebonkota.go.id/');
-            // Privacy contract: never emits NIK, street address, or phone labels
-            expect(msg).not.toMatch(/\bNIK\b/i);
-            expect(msg).not.toMatch(/Alamat/i);
-            expect(msg).not.toMatch(/No\.\s*HP/i);
+            expect(msg).toContain(
+                'Atas perhatian dan kerja samanya, kami ucapkan terima kasih.',
+            );
         }
     });
 
-    it('omits undecryptable or dash patient names cleanly', () => {
+    it('omits No. HP when not provided and handles undecryptable placeholders cleanly', () => {
         const msg = buildWaReportMessage({
             eventKind: 'ASSIGNMENT',
             reportId: 'rep-1',
-            reportNumber: 'RS-2026-0001',
+            reportNumber: 'RS-20261203-0001',
+            patientNik: null,
             patientName: '[TIDAK DAPAT DIDEKRIPSI]',
+            patientAddress: '—',
+            patientPhone: null,
             kelurahan: 'Kesambi',
+            rt: '01',
+            rw: '04',
             origin: 'https://wali-epi.cirebonkota.go.id',
         });
+        expect(msg).toContain('• NIK: -');
         expect(msg).not.toContain('Nama Pasien:');
+        expect(msg).not.toContain('No. HP:');
+        expect(msg).toContain('• Alamat Lengkap: RT 01/RW 04, Kel. Kesambi');
+        expect(msg).toContain('*Konfirmasi Balasan via WhatsApp:*');
+        expect(msg).toContain('TERIMA RS-20261203-0001');
+        expect(msg).toContain('TOLAK RS-20261203-0001 <alasan>');
     });
 
-    it('builds manual WA templates with Patient Name and clickable full URL', () => {
+    it('builds manual WA templates with formal details, optional No. HP, and clickable URL', () => {
         const msgReport = buildManualWaTemplate({
             context: 'REPORT',
             reportId: 'rep-99',
-            reportNumber: 'RS-2026-0099',
+            reportNumber: 'RS-20261203-0099',
+            patientNik: '3274021205950002',
             patientName: 'Siti Aminah',
+            patientAddress: 'Jl. Perjuangan No. 8',
+            patientPhone: '085298765432',
             caseType: 'DENGUE',
             kelurahan: 'Pekiringan',
             kecamatan: 'Kesambi',
             rt: '02',
             rw: '04',
             locationUnconfirmed: true,
+            includeReplyInstructions: true,
             origin: 'https://wali-epi.cirebonkota.go.id',
         });
+        expect(msgReport).toContain('• NIK: 3274021205950002');
         expect(msgReport).toContain('• Nama Pasien: Siti Aminah');
+        expect(msgReport).toContain(
+            '• Alamat Lengkap: Jl. Perjuangan No. 8, RT 02/RW 04, Kel. Pekiringan, Kec. Kesambi',
+        );
+        expect(msgReport).toContain('• No. HP: 085298765432');
         expect(msgReport).toContain('konfirmasi lokasi/koordinat');
+        expect(msgReport).toContain('TERIMA RS-20261203-0099');
         expect(msgReport).toContain(
             'Tautan: https://wali-epi.cirebonkota.go.id/laporan/rep-99',
         );
@@ -145,11 +205,13 @@ describe('wa-templates pure formatting & privacy contract', () => {
         const msgFogging = buildManualWaTemplate({
             context: 'FOGGING',
             reportId: 'rep-99',
-            reportNumber: 'RS-2026-0099',
+            reportNumber: 'RS-20261203-0099',
             patientName: 'Siti Aminah',
             kelurahan: 'Pekiringan',
             origin: 'https://wali-epi.cirebonkota.go.id',
         });
+        expect(msgFogging).not.toContain('No. HP:');
+        expect(msgFogging).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
         expect(msgFogging).toContain(
             'Tautan: https://wali-epi.cirebonkota.go.id/tindak-lanjut',
         );

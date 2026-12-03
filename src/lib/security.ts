@@ -123,6 +123,7 @@ const EXPLICIT_SECRET_KEYS = new Set([
     'REGIONAL_API_KEY',
     'SUMOPOD_API_KEY',
     'whatsapp_gateway',
+    'WHATSAPP_WEBHOOK_SECRET',
 ]);
 
 export function isSecretSettingKey(key: string): boolean {

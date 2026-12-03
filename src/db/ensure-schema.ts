@@ -63,6 +63,53 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             END IF;
         END $$`,
     },
+    {
+        label: 'wa_dispatches_external_message_id',
+        sqlText: `ALTER TABLE "wa_dispatches" ADD COLUMN IF NOT EXISTS "external_message_id" text`,
+    },
+    {
+        label: 'wa_dispatches_external_msg_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "wa_dispatches_external_msg_idx" ON "wa_dispatches" ("external_message_id")`,
+    },
+    {
+        label: 'wa_webhook_events_table',
+        sqlText: `CREATE TABLE IF NOT EXISTS "wa_webhook_events" (
+            "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+            "idempotency_key" text NOT NULL,
+            "session_id" text,
+            "event_type" text NOT NULL,
+            "external_message_id" text,
+            "status_summary" text,
+            "payload_meta" jsonb,
+            "created_at" timestamp DEFAULT now() NOT NULL,
+            CONSTRAINT "wa_webhook_events_idempotency_key" UNIQUE("idempotency_key")
+        )`,
+    },
+    {
+        label: 'wa_webhook_events_received_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "wa_webhook_events_received_idx" ON "wa_webhook_events" ("created_at")`,
+    },
+    {
+        label: 'wa_contact_trust_table',
+        sqlText: `CREATE TABLE IF NOT EXISTS "wa_contact_trust" (
+            "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+            "phone" text NOT NULL,
+            "last_inbound_at" timestamp,
+            "last_outbound_at" timestamp,
+            "last_delivered_at" timestamp,
+            "last_read_at" timestamp,
+            "consecutive_failures" integer DEFAULT 0 NOT NULL,
+            "is_suppressed" boolean DEFAULT false NOT NULL,
+            "suppress_reason" text,
+            "created_at" timestamp DEFAULT now() NOT NULL,
+            "updated_at" timestamp DEFAULT now() NOT NULL,
+            CONSTRAINT "wa_contact_trust_phone_key" UNIQUE("phone")
+        )`,
+    },
+    {
+        label: 'wa_contact_trust_suppressed_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "wa_contact_trust_suppressed_idx" ON "wa_contact_trust" ("is_suppressed")`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

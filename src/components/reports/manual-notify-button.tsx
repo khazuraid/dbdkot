@@ -40,10 +40,14 @@ const CONTEXT_TITLE: Record<ManualNotifyContext, string> = {
 export function ManualNotifyButton({
     reportId,
     reportNumber,
+    patientNik,
     patientName,
+    patientAddress,
+    patientPhone,
     caseType,
     kelurahan,
     kecamatan,
+    kota,
     rt,
     rw,
     sourceFacilityName,
@@ -52,6 +56,7 @@ export function ManualNotifyButton({
     puskesmasName,
     puskesmasOfficers = [],
     locationUnconfirmed = false,
+    includeReplyInstructions = false,
     gatewayEnabled = true,
     label = 'Kirim WA & Notif',
     size = 'sm',
@@ -60,10 +65,14 @@ export function ManualNotifyButton({
 }: {
     reportId: string;
     reportNumber: string;
+    patientNik?: string | null;
     patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhone?: string | null;
     caseType?: string | null;
     kelurahan: string | null;
     kecamatan?: string | null;
+    kota?: string | null;
     rt?: string | null;
     rw?: string | null;
     sourceFacilityName?: string | null;
@@ -72,6 +81,7 @@ export function ManualNotifyButton({
     puskesmasName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
     locationUnconfirmed?: boolean;
+    includeReplyInstructions?: boolean;
     gatewayEnabled?: boolean;
     label?: string;
     size?: 'xs' | 'sm' | 'default';
@@ -89,14 +99,19 @@ export function ManualNotifyButton({
             context,
             reportId,
             reportNumber,
+            patientNik,
             patientName,
+            patientAddress,
+            patientPhone,
             caseType,
             kelurahan,
             kecamatan,
+            kota,
             rt,
             rw,
             sourceFacilityName,
             locationUnconfirmed,
+            includeReplyInstructions,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin

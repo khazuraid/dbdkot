@@ -197,10 +197,14 @@ export default async function LaporanDetailPage({
                         <ManualNotifyButton
                             reportId={id}
                             reportNumber={report.reportNumber}
+                            patientNik={report.patient.nik}
                             patientName={report.patient.name}
+                            patientAddress={report.patient.address}
+                            patientPhone={report.patient.phone}
                             caseType={report.caseType}
                             kelurahan={report.kelurahan}
                             kecamatan={report.kecamatan}
+                            kota={report.kota}
                             rt={report.rt}
                             rw={report.rw}
                             sourceFacilityName={primarySourceFacility}
@@ -209,6 +213,9 @@ export default async function LaporanDetailPage({
                             puskesmasName={resolvedPuskesmasName}
                             puskesmasOfficers={puskesmasOfficers}
                             locationUnconfirmed={locationUnconfirmed}
+                            includeReplyInstructions={
+                                report.status === 'ASSIGNED'
+                            }
                             gatewayEnabled={waGateway.enabled}
                         />
                         {canManageReport && (
@@ -759,12 +766,26 @@ export default async function LaporanDetailPage({
                                 <ManualNotifyButton
                                     reportId={id}
                                     reportNumber={report.reportNumber}
+                                    patientNik={report.patient.nik}
+                                    patientName={report.patient.name}
+                                    patientAddress={report.patient.address}
+                                    patientPhone={report.patient.phone}
+                                    caseType={report.caseType}
                                     kelurahan={report.kelurahan}
+                                    kecamatan={report.kecamatan}
+                                    kota={report.kota}
+                                    rt={report.rt}
+                                    rw={report.rw}
+                                    sourceFacilityName={primarySourceFacility}
                                     context="REPORT"
                                     targets={manualNotifyTargets}
                                     puskesmasName={resolvedPuskesmasName}
                                     puskesmasOfficers={puskesmasOfficers}
                                     locationUnconfirmed={true}
+                                    includeReplyInstructions={
+                                        report.status === 'ASSIGNED'
+                                    }
+                                    gatewayEnabled={waGateway.enabled}
                                     label="Kirim WA & Notif"
                                     size="xs"
                                     className="shrink-0"
@@ -948,10 +969,14 @@ export default async function LaporanDetailPage({
                                 <ManualNotifyButton
                                     reportId={id}
                                     reportNumber={report.reportNumber}
+                                    patientNik={report.patient.nik}
                                     patientName={report.patient.name}
+                                    patientAddress={report.patient.address}
+                                    patientPhone={report.patient.phone}
                                     caseType={report.caseType}
                                     kelurahan={report.kelurahan}
                                     kecamatan={report.kecamatan}
+                                    kota={report.kota}
                                     rt={report.rt}
                                     rw={report.rw}
                                     sourceFacilityName={primarySourceFacility}
@@ -1123,10 +1148,14 @@ export default async function LaporanDetailPage({
                                 <ManualNotifyButton
                                     reportId={id}
                                     reportNumber={report.reportNumber}
+                                    patientNik={report.patient.nik}
                                     patientName={report.patient.name}
+                                    patientAddress={report.patient.address}
+                                    patientPhone={report.patient.phone}
                                     caseType={report.caseType}
                                     kelurahan={report.kelurahan}
                                     kecamatan={report.kecamatan}
+                                    kota={report.kota}
                                     rt={report.rt}
                                     rw={report.rw}
                                     sourceFacilityName={primarySourceFacility}
@@ -1201,10 +1230,14 @@ export default async function LaporanDetailPage({
                             <ManualNotifyButton
                                 reportId={id}
                                 reportNumber={report.reportNumber}
+                                patientNik={report.patient.nik}
                                 patientName={report.patient.name}
+                                patientAddress={report.patient.address}
+                                patientPhone={report.patient.phone}
                                 caseType={report.caseType}
                                 kelurahan={report.kelurahan}
                                 kecamatan={report.kecamatan}
+                                kota={report.kota}
                                 rt={report.rt}
                                 rw={report.rw}
                                 sourceFacilityName={primarySourceFacility}
@@ -1213,6 +1246,9 @@ export default async function LaporanDetailPage({
                                 puskesmasName={resolvedPuskesmasName}
                                 puskesmasOfficers={puskesmasOfficers}
                                 locationUnconfirmed={locationUnconfirmed}
+                                includeReplyInstructions={
+                                    report.status === 'ASSIGNED'
+                                }
                                 gatewayEnabled={waGateway.enabled}
                                 size="xs"
                             />

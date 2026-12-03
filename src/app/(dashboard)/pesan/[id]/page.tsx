@@ -1,66 +1,71 @@
-import Link from 'next/link';
+import { eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
+import { users } from '@/db/schema';
 import { requireActor } from '@/lib/session';
-import { canReadConversation, listThreadMessages } from '@/lib/domain/actions';
-import { PageBody, PageHeader, Panel } from '@/components/shell/page';
-import { Pager, readPage } from '@/components/shell/pager-view';
-import { MessageComposer, MessageList } from '../message-ui';
+import {
+    canReadConversation,
+    getConversationHeader,
+    listConversations,
+    listThreadMessages,
+    messagePeers,
+} from '@/lib/domain/actions';
+import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
+import { ChatWorkspace } from '@/components/messages/chat-workspace';
 
-// Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
+// Data percakapan real-time: rute ini harus dirender per permintaan.
 export const instant = false;
 
-/**
- * One thread. Opening it marks the fetched messages read (in the domain
- * function, after the membership join), so the unread count in the inbox is a
- * function of what was actually seen.
- */
 export default async function ThreadPage({
     params,
-    searchParams,
 }: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ page?: string }>;
 }) {
     const { id } = await params;
-    const sp = await searchParams;
     const actor = await requireActor();
+    await ensureDatabaseSchema();
 
-    // Membership is the permission: a non-member gets the same 404 as a
-    // thread that does not exist, so ids cannot be probed for existence.
     if (!(await canReadConversation(actor, id))) notFound();
 
-    const page = readPage(sp.page);
-    const { rows, perPage, total } = await listThreadMessages(actor, id, page);
+    const [{ rows: inboxRows }, peers, header, thread, meRows] =
+        await Promise.all([
+            listConversations(actor, 1, 50),
+            messagePeers(actor),
+            getConversationHeader(actor, id),
+            listThreadMessages(actor, id, 1, 50),
+            getDb()
+                .select({ name: users.name })
+                .from(users)
+                .where(eq(users.id, actor.userId))
+                .limit(1),
+        ]);
 
     return (
         <PageBody>
             <PageHeader
-                title="Percakapan"
-                context={`${total} pesan`}
-                aside={
-                    <Link
-                        href="/pesan"
-                        className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground"
-                    >
-                        <ArrowLeft className="size-3.5" /> Kotak masuk
-                    </Link>
-                }
+                title="Pesan"
+                context="Koordinasi real-time lintas fasilitas kesehatan (Puskesmas, Rumah Sakit, dan Dinas Kesehatan)."
             />
-
-            <div className="flex min-h-0 flex-1 flex-col">
-                <div className="flex-1 overflow-y-auto">
-                    <Panel title="Pesan">
-                        <MessageList messages={rows} />
-                        <Pager
-                            info={{ page, perPage, total }}
-                            buildHref={(p) => `/pesan/${id}?page=${p}`}
-                            label="pesan"
-                        />
-                    </Panel>
-                </div>
-                <MessageComposer conversationId={id} />
-            </div>
+            <PageContent className="py-4 pb-6">
+                <ChatWorkspace
+                    currentUserId={actor.userId}
+                    currentUserName={meRows[0]?.name ?? 'Petugas'}
+                    initialConversations={inboxRows.map((r) => ({
+                        id: r.id,
+                        title: r.title,
+                        subtitle: r.subtitle,
+                        lastMessage: r.lastMessage,
+                        lastAtIso: r.lastAtIso,
+                        unread: r.id === id ? 0 : r.unread,
+                    }))}
+                    peers={peers}
+                    initialActiveId={id}
+                    initialActiveHeader={header}
+                    initialActiveMessages={thread.rows}
+                    initialActiveTotal={thread.total}
+                />
+            </PageContent>
         </PageBody>
     );
 }

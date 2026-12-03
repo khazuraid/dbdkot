@@ -165,10 +165,15 @@ export async function executeFoggingCycle(
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
+            kota: reportsRS.kota,
             rt: reportsRS.rt,
             rw: reportsRS.rw,
             caseType: reportsRS.caseType,
+            sourceFacilityName: reportsRS.sourceFacilityName,
+            patientNikEncrypted: reportsRS.patientNikEncrypted,
             patientNameEncrypted: reportsRS.patientNameEncrypted,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
+            phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
         })
         .from(reportsRS)
         .where(eq(reportsRS.id, input.reportRSId))
@@ -360,14 +365,18 @@ export async function executeFoggingCycle(
 
     const kelLabel = report.kelurahan ?? '-';
     const cycle2DateLabel = cycle2ScheduledDate.toLocaleDateString('id-ID');
-    let patientName: string | null = null;
-    if (report.patientNameEncrypted) {
+    const decryptSafe = (enc: string | null | undefined): string | null => {
+        if (!enc) return null;
         try {
-            patientName = decryptPii(report.patientNameEncrypted).trim() || null;
+            return decryptPii(enc).trim() || null;
         } catch {
-            patientName = null;
+            return null;
         }
-    }
+    };
+    const patientNik = decryptSafe(report.patientNikEncrypted);
+    const patientName = decryptSafe(report.patientNameEncrypted);
+    const patientAddress = decryptSafe(report.patientAddressEncrypted);
+    const patientPhone = decryptSafe(report.phoneNumberEncrypted);
 
     if (input.cycleNumber === 1) {
         try {
@@ -382,12 +391,17 @@ export async function executeFoggingCycle(
             eventKind: 'FOGGING_SCHEDULED',
             reportId: input.reportRSId,
             reportNumber: report.reportNumber,
+            patientNik,
             patientName,
+            patientAddress,
+            patientPhone,
             caseType: report.caseType,
             kelurahan: report.kelurahan,
             kecamatan: report.kecamatan,
+            kota: report.kota,
             rt: report.rt,
             rw: report.rw,
+            sourceFacilityName: report.sourceFacilityName,
             statusOrSla: `Fogging Siklus 1 selesai · Siklus 2 dijadwalkan ${cycle2DateLabel}`,
             pathOverride: '/tindak-lanjut',
         });
@@ -433,12 +447,17 @@ export async function executeFoggingCycle(
             eventKind: 'FOGGING_COMPLETED',
             reportId: input.reportRSId,
             reportNumber: report.reportNumber,
+            patientNik,
             patientName,
+            patientAddress,
+            patientPhone,
             caseType: report.caseType,
             kelurahan: report.kelurahan,
             kecamatan: report.kecamatan,
+            kota: report.kota,
             rt: report.rt,
             rw: report.rw,
+            sourceFacilityName: report.sourceFacilityName,
             statusOrSla: 'Fogging Siklus 2 selesai — penanggulangan fokus tuntas & kasus ditutup',
         });
         await Promise.all([
