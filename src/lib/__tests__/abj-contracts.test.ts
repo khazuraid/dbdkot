@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { abjSurveyInputSchema, abjVerifySchema } from '../domain/abj-contracts';
+import {
+    ABJ_SUBTYPES_BY_CATEGORY,
+    formatAbjLocationDetail,
+    isNonResidentialCategory,
+} from '../domain/abj-labels';
 
 const VALID_UUID = '11111111-1111-4111-8111-111111111111';
 
@@ -96,5 +101,73 @@ describe('ABJ SILANTOR Zod contracts', () => {
                 notes: 'Jumlah kontainer tidak sesuai lampiran',
             }).success,
         ).toBe(true);
+    });
+
+    it('requires locationName for non-residential REKAP (TTU, PT, TPP) and allows multi-location DETAIL', () => {
+        expect(isNonResidentialCategory('TTU')).toBe(true);
+        expect(isNonResidentialCategory('PT')).toBe(true);
+        expect(isNonResidentialCategory('TPP')).toBe(true);
+        expect(isNonResidentialCategory('PJB_RUTIN')).toBe(false);
+        expect(isNonResidentialCategory('G1R1J')).toBe(false);
+
+        expect(ABJ_SUBTYPES_BY_CATEGORY.PT).toContain('PERUSAHAAN_PT');
+        expect(ABJ_SUBTYPES_BY_CATEGORY.TPP).toContain('RESTORAN_RM');
+
+        // REKAP PT without locationName must fail
+        const missingName = abjSurveyInputSchema.safeParse({
+            kelurahanId: VALID_UUID,
+            surveyDate: '2026-11-15',
+            category: 'PT',
+            inputMode: 'REKAP',
+            officerName: 'Petugas Kesling',
+            housesInspected: 1,
+            housesPositive: 0,
+        });
+        expect(missingName.success).toBe(false);
+
+        // REKAP PT with locationName succeeds
+        const validPt = abjSurveyInputSchema.safeParse({
+            kelurahanId: VALID_UUID,
+            surveyDate: '2026-11-15',
+            category: 'PT',
+            locationName: 'PT Indofood Cirebon',
+            locationSubtype: 'PERUSAHAAN_PT',
+            inputMode: 'REKAP',
+            officerName: 'Petugas Kesling',
+            housesInspected: 2,
+            housesPositive: 0,
+        });
+        expect(validPt.success).toBe(true);
+
+        // DETAIL TPP with empty header locationName succeeds when premises exist
+        const validTppDetail = abjSurveyInputSchema.safeParse({
+            kelurahanId: VALID_UUID,
+            surveyDate: '2026-11-15',
+            category: 'TPP',
+            inputMode: 'DETAIL',
+            officerName: 'Petugas Kesling',
+            premises: [
+                {
+                    buildingType: 'RESTORAN_RM',
+                    ownerOrPlaceName: 'RM Empal Gentong',
+                    insideContainersInspected: 3,
+                    insideContainersPositive: 0,
+                    outsideContainersInspected: 1,
+                    outsideContainersPositive: 0,
+                },
+            ],
+        });
+        expect(validTppDetail.success).toBe(true);
+
+        // Non-residential location formatter omits RW/RT
+        expect(
+            formatAbjLocationDetail({
+                category: 'PT',
+                locationName: 'PT Maju Jaya',
+                locationSubtype: 'PERUSAHAAN_PT',
+                rw: '001',
+                rt: '002',
+            }),
+        ).toBe('PT Maju Jaya (Perusahaan Swasta / PT)');
     });
 });

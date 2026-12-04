@@ -266,6 +266,62 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         label: 'abj_surveys_category_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "abj_surveys_category_idx" ON "abj_surveys" USING btree ("category")`,
     },
+    {
+        label: 'abj_enum_category_pt',
+        sqlText: `ALTER TYPE "public"."AbjSurveyCategory" ADD VALUE IF NOT EXISTS 'PT'`,
+    },
+    {
+        label: 'abj_enum_category_tpp',
+        sqlText: `ALTER TYPE "public"."AbjSurveyCategory" ADD VALUE IF NOT EXISTS 'TPP'`,
+    },
+    {
+        label: 'abj_enum_building_hotel',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'HOTEL_PENGINAPAN'`,
+    },
+    {
+        label: 'abj_enum_building_terminal',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'TERMINAL_STASIUN'`,
+    },
+    {
+        label: 'abj_enum_building_pt',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'PERUSAHAAN_PT'`,
+    },
+    {
+        label: 'abj_enum_building_pabrik',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'PABRIK_INDUSTRI'`,
+    },
+    {
+        label: 'abj_enum_building_gudang',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'GUDANG_WORKSHOP'`,
+    },
+    {
+        label: 'abj_enum_building_restoran',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'RESTORAN_RM'`,
+    },
+    {
+        label: 'abj_enum_building_depot',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'DEPOT_AIR'`,
+    },
+    {
+        label: 'abj_enum_building_kantin',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'KANTIN_TPP'`,
+    },
+    {
+        label: 'abj_enum_building_katering',
+        sqlText: `ALTER TYPE "public"."AbjBuildingType" ADD VALUE IF NOT EXISTS 'KATERING_TPP'`,
+    },
+    {
+        label: 'abj_surveys_location_name_col',
+        sqlText: `ALTER TABLE "abj_surveys" ADD COLUMN IF NOT EXISTS "location_name" text`,
+    },
+    {
+        label: 'abj_surveys_location_subtype_col',
+        sqlText: `ALTER TABLE "abj_surveys" ADD COLUMN IF NOT EXISTS "location_subtype" text`,
+    },
+    {
+        label: 'abj_surveys_location_lookup_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "abj_surveys_location_lookup_idx" ON "abj_surveys" USING btree ("kelurahan_id","category","location_name")`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

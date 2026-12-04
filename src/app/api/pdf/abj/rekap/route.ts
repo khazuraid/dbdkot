@@ -17,6 +17,8 @@ const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
     'PJB_RUTIN',
     'G1R1J',
     'TTU',
+    'PT',
+    'TPP',
     'SURVEI_KHUSUS',
 ]);
 

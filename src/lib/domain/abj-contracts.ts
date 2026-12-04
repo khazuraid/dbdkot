@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CONTAINER_TYPE_KEYS } from '../abj-calculator';
+import { isNonResidentialCategory } from './abj-labels';
 import {
     normalizeRtRw,
     todayJakartaIso,
@@ -47,6 +48,8 @@ export const abjCategorySchema = z.enum([
     'PJB_RUTIN',
     'G1R1J',
     'TTU',
+    'PT',
+    'TPP',
     'SURVEI_KHUSUS',
 ]);
 
@@ -59,6 +62,15 @@ export const abjBuildingTypeSchema = z.enum([
     'PASAR',
     'KANTOR',
     'FASYANKES',
+    'HOTEL_PENGINAPAN',
+    'TERMINAL_STASIUN',
+    'PERUSAHAAN_PT',
+    'PABRIK_INDUSTRI',
+    'GUDANG_WORKSHOP',
+    'RESTORAN_RM',
+    'DEPOT_AIR',
+    'KANTIN_TPP',
+    'KATERING_TPP',
     'TTU_LAINNYA',
 ]);
 
@@ -146,6 +158,8 @@ export const abjSurveyInputSchema = z
             .string()
             .optional()
             .transform((v) => normalizeRtRw(v)),
+        locationName: z.string().trim().max(160).optional().default(''),
+        locationSubtype: z.string().trim().max(60).optional().default(''),
         surveyDate: z.preprocess(
             (v) => (v === '' || v === null ? undefined : v),
             z
@@ -213,6 +227,20 @@ export const abjSurveyInputSchema = z
                 message: 'Tanggal survei tidak boleh di masa depan',
                 path: ['surveyDate'],
             });
+        }
+
+        if (isNonResidentialCategory(data.category)) {
+            if (
+                data.inputMode === 'REKAP' &&
+                data.locationName.trim().length < 2
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    message:
+                        'Nama tempat (TTU / PT / TPP) wajib diisi minimal 2 karakter',
+                    path: ['locationName'],
+                });
+            }
         }
 
         if (data.inputMode === 'DETAIL') {

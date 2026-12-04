@@ -12,6 +12,7 @@ import {
     ABJ_INPUT_MODE_LABEL,
     ABJ_STATUS_LABEL,
     ABJ_ZONE_LABEL,
+    formatAbjLocationDetail,
 } from './abj-labels';
 import { toWibParts, type ResolvedPeriod } from './report-period';
 
@@ -269,7 +270,7 @@ export async function generateAbjRekapWorkbook(
         'Puskesmas',
         'Kecamatan',
         'Kelurahan',
-        'RW/RT',
+        'Lokasi / RW-RT',
         'Kategori',
         'Mode',
         'Petugas',
@@ -289,11 +290,7 @@ export async function generateAbjRekapWorkbook(
             s(item.institutionName),
             s(item.kecamatan),
             s(item.kelurahanName),
-            s(
-                item.rw || item.rt
-                    ? `RW ${item.rw ?? '-'} / RT ${item.rt ?? '-'}`
-                    : 'Tingkat Kelurahan',
-            ),
+            s(formatAbjLocationDetail(item)),
             s(ABJ_CATEGORY_LABEL[item.category]),
             s(ABJ_INPUT_MODE_LABEL[item.inputMode]),
             s(item.officerName),

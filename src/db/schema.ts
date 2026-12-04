@@ -117,6 +117,8 @@ export const abjSurveyCategory = pgEnum('AbjSurveyCategory', [
     'PJB_RUTIN',
     'G1R1J',
     'TTU',
+    'PT',
+    'TPP',
     'SURVEI_KHUSUS',
 ]);
 export const abjInputMode = pgEnum('AbjInputMode', ['REKAP', 'DETAIL']);
@@ -133,6 +135,15 @@ export const abjBuildingType = pgEnum('AbjBuildingType', [
     'PASAR',
     'KANTOR',
     'FASYANKES',
+    'HOTEL_PENGINAPAN',
+    'TERMINAL_STASIUN',
+    'PERUSAHAAN_PT',
+    'PABRIK_INDUSTRI',
+    'GUDANG_WORKSHOP',
+    'RESTORAN_RM',
+    'DEPOT_AIR',
+    'KANTIN_TPP',
+    'KATERING_TPP',
     'TTU_LAINNYA',
 ]);
 export const eventType = pgEnum('EventType', [
@@ -995,6 +1006,8 @@ export const abjSurveys = pgTable(
         provinsi: text('provinsi'),
         rw: text('rw'),
         rt: text('rt'),
+        locationName: text('location_name'),
+        locationSubtype: text('location_subtype'),
         surveyDate: timestamp('survey_date', { withTimezone: true }).notNull(),
         periodYear: integer('period_year').notNull(),
         periodMonth: integer('period_month').notNull(),
@@ -1079,6 +1092,11 @@ export const abjSurveys = pgTable(
         ),
         index('abj_surveys_status_date_idx').on(t.status, t.surveyDate),
         index('abj_surveys_category_idx').on(t.category),
+        index('abj_surveys_location_lookup_idx').on(
+            t.kelurahanId,
+            t.category,
+            t.locationName,
+        ),
     ],
 );
 

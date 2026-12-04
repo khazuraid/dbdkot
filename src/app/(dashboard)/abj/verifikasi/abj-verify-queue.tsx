@@ -10,6 +10,7 @@ import {
     ABJ_CATEGORY_SHORT,
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
+    formatAbjLocationDetail,
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { verifyAbjSurveyAction } from '@/app/(dashboard)/abj/actions';
@@ -80,10 +81,8 @@ export function AbjVerifyQueue({ rows }: { rows: AbjSurveyListRow[] }) {
                                 </span>
                             </div>
                             <p className="text-[13.5px] font-medium text-foreground">
-                                Kel. {row.kelurahanName}, Kec. {row.kecamatan}
-                                {row.rw || row.rt
-                                    ? ` (RW ${row.rw ?? '-'}/RT ${row.rt ?? '-'})`
-                                    : ''}
+                                Kel. {row.kelurahanName}, Kec. {row.kecamatan} ·{' '}
+                                {formatAbjLocationDetail(row)}
                             </p>
                             <p className="text-[12px] text-muted-foreground">
                                 {row.institutionName} · Petugas:{' '}

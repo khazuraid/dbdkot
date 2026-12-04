@@ -17,6 +17,8 @@ import {
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
+    formatAbjLocationDetail,
+    isNonResidentialCategory,
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { requireRole } from '@/lib/session';
@@ -57,6 +59,8 @@ export default async function AbjSurveyDetailPage({
         status: survey.status,
     });
     const canVerify = canVerifyAbjSurvey(actor.role);
+    const isNonRes = isNonResidentialCategory(survey.category);
+    const locationDetail = formatAbjLocationDetail(survey);
 
     const breakdownEntries = Object.entries(
         survey.containerBreakdown ?? {},
@@ -66,7 +70,7 @@ export default async function AbjSurveyDetailPage({
         <PageBody>
             <PageHeader
                 title={`Survei ABJ ${survey.surveyNumber}`}
-                context={`Kel. ${survey.kelurahanName}, Kec. ${survey.kecamatan}${survey.rw || survey.rt ? ` (RW ${survey.rw ?? '-'} / RT ${survey.rt ?? '-'})` : ''} · ${formatDate(survey.surveyDate)}`}
+                context={`${isNonRes && survey.locationName ? `${survey.locationName} · ` : ''}Kel. ${survey.kelurahanName}, Kec. ${survey.kecamatan}${!isNonRes && (survey.rw || survey.rt) ? ` (RW ${survey.rw ?? '-'} / RT ${survey.rt ?? '-'})` : ''} · ${formatDate(survey.surveyDate)}`}
                 aside={
                     <div className="flex items-center gap-2">
                         <StatusText tone={ABJ_STATUS_TONE[survey.status]}>
@@ -165,6 +169,16 @@ export default async function AbjSurveyDetailPage({
                                 </dt>
                                 <dd className="font-medium text-foreground">
                                     {ABJ_CATEGORY_LABEL[survey.category]}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="text-muted-foreground">
+                                    {isNonRes
+                                        ? 'Nama Tempat & Sub-Jenis'
+                                        : 'Cakupan RW / RT'}
+                                </dt>
+                                <dd className="font-medium text-foreground">
+                                    {locationDetail}
                                 </dd>
                             </div>
                             <div>
@@ -289,9 +303,17 @@ export default async function AbjSurveyDetailPage({
                                 <thead>
                                     <tr>
                                         <th>No</th>
-                                        <th>Nama KK / Bangunan</th>
+                                        <th>
+                                            {isNonRes
+                                                ? 'Nama Tempat / Gedung'
+                                                : 'Nama KK / Bangunan'}
+                                        </th>
                                         <th>Jenis</th>
-                                        <th>RW/RT &amp; Alamat</th>
+                                        <th>
+                                            {isNonRes
+                                                ? 'Alamat / Area Gedung'
+                                                : 'RW/RT & Alamat'}
+                                        </th>
                                         <th className="text-right">
                                             Dalam (+/Tot)
                                         </th>
@@ -319,12 +341,16 @@ export default async function AbjSurveyDetailPage({
                                                 }
                                             </td>
                                             <td className="text-muted-foreground">
-                                                {p.rw || p.rt
+                                                {!isNonRes && (p.rw || p.rt)
                                                     ? `RW ${p.rw ?? '-'}/RT ${p.rt ?? '-'}`
                                                     : ''}
                                                 {p.addressDetail
-                                                    ? `${p.rw || p.rt ? ' · ' : ''}${p.addressDetail}`
-                                                    : '—'}
+                                                    ? `${!isNonRes && (p.rw || p.rt) ? ' · ' : ''}${p.addressDetail}`
+                                                    : isNonRes
+                                                      ? '—'
+                                                      : !p.rw && !p.rt
+                                                        ? '—'
+                                                        : ''}
                                             </td>
                                             <td className="num text-right font-mono">
                                                 {p.insideContainersPositive}/

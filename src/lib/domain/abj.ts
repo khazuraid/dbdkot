@@ -51,6 +51,7 @@ import {
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
+    isNonResidentialCategory,
     type AbjBuildingType,
     type AbjInputMode,
     type AbjSurveyCategory,
@@ -95,6 +96,8 @@ export type AbjSurveyListRow = {
     kecamatan: string;
     rw: string | null;
     rt: string | null;
+    locationName: string | null;
+    locationSubtype: string | null;
     surveyDate: Date;
     category: AbjSurveyCategory;
     inputMode: AbjInputMode;
@@ -157,6 +160,16 @@ export type AbjSurveyDetail = AbjSurveyListRow & {
     premises: AbjPremiseDetailRow[];
 };
 
+export type AbjLocationSuggestion = {
+    kelurahanId: string | null;
+    kelurahanName: string;
+    category: AbjSurveyCategory;
+    locationName: string;
+    locationSubtype: string | null;
+    surveyCount: number;
+    lastAbj: number | null;
+};
+
 export type AbjFormOptions = {
     kelurahanList: Array<{
         id: string;
@@ -172,6 +185,7 @@ export type AbjFormOptions = {
         type: string;
         kelurahanList: string[];
     }>;
+    locationSuggestions: AbjLocationSuggestion[];
     defaultOfficerName: string;
     defaultInstitutionId: string | null;
     isPuskesmasUncovered: boolean;
@@ -301,6 +315,18 @@ export type AbjAnalyticsData = {
         positivityRate: number;
     }>;
     peComparison: AbjPeComparisonRow[];
+    nonResidentialLocations: Array<{
+        kelurahanName: string;
+        kecamatan: string;
+        category: AbjSurveyCategory;
+        locationName: string;
+        locationSubtype: string | null;
+        surveyCount: number;
+        housesInspected: number;
+        housesPositive: number;
+        abj: number;
+        zone: AbjZone;
+    }>;
 };
 
 export type DashboardAbjSummary = {
@@ -358,6 +384,7 @@ export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
         return {
             kelurahanList: [],
             puskesmasList: [],
+            locationSuggestions: [],
             defaultOfficerName: '',
             defaultInstitutionId: null,
             isPuskesmasUncovered: false,
@@ -365,42 +392,87 @@ export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
     }
 
     const db = getDb();
-    const [[userRow], allKelurahan, allInstitutions] = await Promise.all([
-        db
-            .select({ name: users.name })
-            .from(users)
-            .where(eq(users.id, actor.userId))
-            .limit(1),
-        db
-            .select({
-                id: kelurahan.id,
-                name: kelurahan.name,
-                kecamatan: kelurahan.kecamatan,
-                kota: kelurahan.kota,
-                provinsi: kelurahan.provinsi,
-                rtCountsByRw: kelurahan.rtCountsByRw,
-            })
-            .from(kelurahan)
-            .orderBy(asc(kelurahan.kecamatan), asc(kelurahan.name)),
-        db
-            .select({
-                id: institutions.id,
-                name: institutions.name,
-                type: institutions.type,
-                kelurahanList: institutions.kelurahanList,
-            })
-            .from(institutions)
-            .where(
-                and(
-                    eq(institutions.isActive, true),
-                    inArray(institutions.type, [
-                        'PUSKESMAS',
-                        'DINAS_KESEHATAN',
-                    ]),
-                ),
-            )
-            .orderBy(asc(institutions.name)),
-    ]);
+    const scopedInstId = scopeToInstitution(actor);
+    const suggestionWhere = scopedInstId
+        ? and(
+              eq(abjSurveys.institutionId, scopedInstId),
+              sql`${abjSurveys.locationName} is not null and btrim(${abjSurveys.locationName}) <> ''`,
+          )
+        : sql`${abjSurveys.locationName} is not null and btrim(${abjSurveys.locationName}) <> ''`;
+
+    const [[userRow], allKelurahan, allInstitutions, rawSuggestions] =
+        await Promise.all([
+            db
+                .select({ name: users.name })
+                .from(users)
+                .where(eq(users.id, actor.userId))
+                .limit(1),
+            db
+                .select({
+                    id: kelurahan.id,
+                    name: kelurahan.name,
+                    kecamatan: kelurahan.kecamatan,
+                    kota: kelurahan.kota,
+                    provinsi: kelurahan.provinsi,
+                    rtCountsByRw: kelurahan.rtCountsByRw,
+                })
+                .from(kelurahan)
+                .orderBy(asc(kelurahan.kecamatan), asc(kelurahan.name)),
+            db
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    type: institutions.type,
+                    kelurahanList: institutions.kelurahanList,
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.isActive, true),
+                        inArray(institutions.type, [
+                            'PUSKESMAS',
+                            'DINAS_KESEHATAN',
+                        ]),
+                    ),
+                )
+                .orderBy(asc(institutions.name)),
+            db
+                .select({
+                    kelurahanId: abjSurveys.kelurahanId,
+                    kelurahanName: abjSurveys.kelurahanName,
+                    category: abjSurveys.category,
+                    locationName: abjSurveys.locationName,
+                    locationSubtype: abjSurveys.locationSubtype,
+                    abj: abjSurveys.abj,
+                    surveyDate: abjSurveys.surveyDate,
+                })
+                .from(abjSurveys)
+                .where(suggestionWhere)
+                .orderBy(desc(abjSurveys.surveyDate))
+                .limit(400),
+        ]);
+
+    const suggestionMap = new Map<string, AbjLocationSuggestion>();
+    for (const r of rawSuggestions) {
+        const cleanName = (r.locationName ?? '').trim();
+        if (!cleanName) continue;
+        const key = `${r.kelurahanId ?? normName(r.kelurahanName)}::${r.category}::${normName(cleanName)}`;
+        const existing = suggestionMap.get(key);
+        if (existing) {
+            existing.surveyCount += 1;
+        } else {
+            suggestionMap.set(key, {
+                kelurahanId: r.kelurahanId,
+                kelurahanName: r.kelurahanName,
+                category: r.category,
+                locationName: cleanName,
+                locationSubtype: r.locationSubtype,
+                surveyCount: 1,
+                lastAbj: Number(r.abj),
+            });
+        }
+    }
+    const locationSuggestions = Array.from(suggestionMap.values());
 
     if (actor.role === 'PUSKESMAS') {
         const myInst = allInstitutions.find(
@@ -415,6 +487,7 @@ export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
         return {
             kelurahanList: filteredKel,
             puskesmasList: myInst ? [myInst] : [],
+            locationSuggestions,
             defaultOfficerName: userRow?.name ?? '',
             defaultInstitutionId: actor.institutionId,
             isPuskesmasUncovered: allowedNames.size === 0,
@@ -424,6 +497,7 @@ export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
     return {
         kelurahanList: allKelurahan,
         puskesmasList: allInstitutions,
+        locationSuggestions,
         defaultOfficerName: userRow?.name ?? '',
         defaultInstitutionId:
             actor.institutionId ?? allInstitutions[0]?.id ?? null,
@@ -632,6 +706,42 @@ async function resolveTargetInstitutionAndKelurahan(
     return { ok: true, institutionId: targetInstId, kelRow };
 }
 
+function resolveLocationMeta(input: AbjSurveyInput): {
+    rw: string | null;
+    rt: string | null;
+    locationName: string | null;
+    locationSubtype: string | null;
+} {
+    const nonRes = isNonResidentialCategory(input.category);
+    let locName = (input.locationName ?? '').trim() || null;
+    if (
+        nonRes &&
+        !locName &&
+        input.inputMode === 'DETAIL' &&
+        input.premises.length > 0
+    ) {
+        const first = input.premises[0]?.ownerOrPlaceName?.trim() ?? '';
+        if (first) {
+            locName =
+                input.premises.length > 1
+                    ? `${first} (+${input.premises.length - 1} lokasi)`
+                    : first;
+        }
+    }
+    const locSub =
+        (input.locationSubtype ?? '').trim() ||
+        (nonRes && input.inputMode === 'DETAIL'
+            ? (input.premises[0]?.buildingType ?? null)
+            : null);
+
+    return {
+        rw: nonRes ? null : (input.rw ?? null),
+        rt: nonRes ? null : (input.rt ?? null),
+        locationName: locName,
+        locationSubtype: locSub,
+    };
+}
+
 export async function createAbjSurvey(
     actor: Actor,
     rawInput: unknown,
@@ -663,6 +773,8 @@ export async function createAbjSurvey(
     if (!resolved.ok) return resolved;
 
     const metrics = computeServerSurveyMetrics(input);
+    const locMeta = resolveLocationMeta(input);
+    const nonRes = isNonResidentialCategory(input.category);
     const wib = toWibParts(input.surveyDate);
     const { week: periodWeek } = getIsoWeekJakarta(input.surveyDate);
     const surveyNumber = generateSurveyNumber(wib.year, wib.month);
@@ -683,8 +795,10 @@ export async function createAbjSurvey(
                 kecamatan: resolved.kelRow.kecamatan,
                 kota: resolved.kelRow.kota,
                 provinsi: resolved.kelRow.provinsi,
-                rw: input.rw ?? null,
-                rt: input.rt ?? null,
+                rw: locMeta.rw,
+                rt: locMeta.rt,
+                locationName: locMeta.locationName,
+                locationSubtype: locMeta.locationSubtype,
                 surveyDate: input.surveyDate,
                 periodYear: wib.year,
                 periodMonth: wib.month,
@@ -728,8 +842,8 @@ export async function createAbjSurvey(
                     buildingType: p.buildingType,
                     ownerOrPlaceName: p.ownerOrPlaceName,
                     addressDetail: p.addressDetail || null,
-                    rt: p.rt ?? input.rt ?? null,
-                    rw: p.rw ?? input.rw ?? null,
+                    rt: nonRes ? null : (p.rt ?? input.rt ?? null),
+                    rw: nonRes ? null : (p.rw ?? input.rw ?? null),
                     latitude: p.latitude ?? null,
                     longitude: p.longitude ?? null,
                     insideContainersInspected: p.insideContainersInspected,
@@ -845,6 +959,8 @@ export async function updateAbjSurvey(
     if (!resolved.ok) return resolved;
 
     const metrics = computeServerSurveyMetrics(input);
+    const locMeta = resolveLocationMeta(input);
+    const nonRes = isNonResidentialCategory(input.category);
     const wib = toWibParts(input.surveyDate);
     const { week: periodWeek } = getIsoWeekJakarta(input.surveyDate);
 
@@ -867,8 +983,10 @@ export async function updateAbjSurvey(
                 kecamatan: resolved.kelRow.kecamatan,
                 kota: resolved.kelRow.kota,
                 provinsi: resolved.kelRow.provinsi,
-                rw: input.rw ?? null,
-                rt: input.rt ?? null,
+                rw: locMeta.rw,
+                rt: locMeta.rt,
+                locationName: locMeta.locationName,
+                locationSubtype: locMeta.locationSubtype,
                 surveyDate: input.surveyDate,
                 periodYear: wib.year,
                 periodMonth: wib.month,
@@ -914,8 +1032,8 @@ export async function updateAbjSurvey(
                     buildingType: p.buildingType,
                     ownerOrPlaceName: p.ownerOrPlaceName,
                     addressDetail: p.addressDetail || null,
-                    rt: p.rt ?? input.rt ?? null,
-                    rw: p.rw ?? input.rw ?? null,
+                    rt: nonRes ? null : (p.rt ?? input.rt ?? null),
+                    rw: nonRes ? null : (p.rw ?? input.rw ?? null),
                     latitude: p.latitude ?? null,
                     longitude: p.longitude ?? null,
                     insideContainersInspected: p.insideContainersInspected,
@@ -1226,6 +1344,7 @@ function buildAbjConditions(actor: Actor, filters: AbjListFilters): SQL[] {
             ilike(abjSurveys.kelurahanName, pattern),
             ilike(abjSurveys.kecamatan, pattern),
             ilike(abjSurveys.officerName, pattern),
+            ilike(abjSurveys.locationName, pattern),
         );
         if (searchCond) conditions.push(searchCond);
     }
@@ -1267,6 +1386,8 @@ export async function listAbjSurveys(
                 kecamatan: abjSurveys.kecamatan,
                 rw: abjSurveys.rw,
                 rt: abjSurveys.rt,
+                locationName: abjSurveys.locationName,
+                locationSubtype: abjSurveys.locationSubtype,
                 surveyDate: abjSurveys.surveyDate,
                 category: abjSurveys.category,
                 inputMode: abjSurveys.inputMode,
@@ -1341,6 +1462,8 @@ export async function getAbjSurveyDetail(
             provinsi: abjSurveys.provinsi,
             rw: abjSurveys.rw,
             rt: abjSurveys.rt,
+            locationName: abjSurveys.locationName,
+            locationSubtype: abjSurveys.locationSubtype,
             surveyDate: abjSurveys.surveyDate,
             periodYear: abjSurveys.periodYear,
             periodMonth: abjSurveys.periodMonth,
@@ -1512,6 +1635,9 @@ export async function getAbjAnalytics(
                 kelurahanId: abjSurveys.kelurahanId,
                 kelurahanName: abjSurveys.kelurahanName,
                 kecamatan: abjSurveys.kecamatan,
+                category: abjSurveys.category,
+                locationName: abjSurveys.locationName,
+                locationSubtype: abjSurveys.locationSubtype,
                 housesInspected: abjSurveys.housesInspected,
                 housesPositive: abjSurveys.housesPositive,
                 containersInspected: abjSurveys.containersInspected,
@@ -1848,6 +1974,53 @@ export async function getAbjAnalytics(
                 (a.abjPe ?? 999) - (b.abjPe ?? 999),
         );
 
+    // Non-residential location summary (TTU / PT / TPP)
+    const locGroupMap = new Map<
+        string,
+        {
+            kelurahanName: string;
+            kecamatan: string;
+            category: AbjSurveyCategory;
+            locationName: string;
+            locationSubtype: string | null;
+            rows: typeof activePeriodRows;
+        }
+    >();
+    for (const r of activePeriodRows) {
+        if (!isNonResidentialCategory(r.category)) continue;
+        const cleanName = (r.locationName ?? '').trim();
+        if (!cleanName) continue;
+        const key = `${normName(r.kelurahanName)}::${r.category}::${normName(cleanName)}`;
+        const cur = locGroupMap.get(key) ?? {
+            kelurahanName: r.kelurahanName,
+            kecamatan: r.kecamatan,
+            category: r.category,
+            locationName: cleanName,
+            locationSubtype: r.locationSubtype,
+            rows: [],
+        };
+        cur.rows.push(r);
+        locGroupMap.set(key, cur);
+    }
+
+    const nonResidentialLocations = Array.from(locGroupMap.values())
+        .map((g) => {
+            const agg = aggregateAbjRecords(g.rows);
+            return {
+                kelurahanName: g.kelurahanName,
+                kecamatan: g.kecamatan,
+                category: g.category,
+                locationName: g.locationName,
+                locationSubtype: g.locationSubtype,
+                surveyCount: g.rows.length,
+                housesInspected: agg.housesInspected,
+                housesPositive: agg.housesPositive,
+                abj: agg.abj,
+                zone: agg.zone,
+            };
+        })
+        .sort((a, b) => a.abj - b.abj || b.surveyCount - a.surveyCount);
+
     return {
         periodLabel: period.label,
         periodShortLabel: period.shortLabel,
@@ -1879,6 +2052,7 @@ export async function getAbjAnalytics(
         unreportedKelurahan,
         containerAnalysis,
         peComparison,
+        nonResidentialLocations,
     };
 }
 

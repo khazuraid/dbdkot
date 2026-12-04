@@ -11,6 +11,7 @@ import {
     Crosshair,
     Home,
     Loader2,
+    MapPin,
     Plus,
     Save,
     Send,
@@ -30,8 +31,14 @@ import type { AbjFormOptions, AbjSurveyDetail } from '@/lib/domain/abj';
 import {
     ABJ_BUILDING_TYPE_LABEL,
     ABJ_CATEGORY_LABEL,
+    ABJ_LOCATION_NAME_LABEL,
+    ABJ_LOCATION_PLACEHOLDER,
+    ABJ_SUBTYPES_BY_CATEGORY,
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
+    defaultBuildingTypeForCategory,
+    getSubtypeLabel,
+    isNonResidentialCategory,
     type AbjBuildingType,
     type AbjInputMode,
     type AbjSurveyCategory,
@@ -71,10 +78,15 @@ type PremiseDraft = {
 const SELECT_CLS =
     'h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13.5px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
 
-function makeEmptyPremise(index: number, defaultRw = '', defaultRt = ''): PremiseDraft {
+function makeEmptyPremise(
+    index: number,
+    buildingType: AbjBuildingType = 'RUMAH',
+    defaultRw = '',
+    defaultRt = '',
+): PremiseDraft {
     return {
         localId: `p-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
-        buildingType: 'RUMAH',
+        buildingType,
         ownerOrPlaceName: '',
         addressDetail: '',
         rw: defaultRw,
@@ -119,11 +131,23 @@ export function AbjSurveyForm({
     );
     const [rw, setRw] = useState(initial?.rw ?? '');
     const [rt, setRt] = useState(initial?.rt ?? '');
-    const [surveyDate, setSurveyDate] = useState(
-        initial ? toDateIsoJakarta(initial.surveyDate) : todayJakartaIso(),
-    );
     const [category, setCategory] = useState<AbjSurveyCategory>(
         initial?.category ?? 'PJB_RUTIN',
+    );
+    const [locationName, setLocationName] = useState(
+        initial?.locationName ?? '',
+    );
+    const [locationSubtype, setLocationSubtype] = useState(
+        initial?.locationSubtype ??
+            (initial?.category && isNonResidentialCategory(initial.category)
+                ? defaultBuildingTypeForCategory(initial.category)
+                : ''),
+    );
+    const [showLocationSuggestions, setShowLocationSuggestions] =
+        useState(false);
+
+    const [surveyDate, setSurveyDate] = useState(
+        initial ? toDateIsoJakarta(initial.surveyDate) : todayJakartaIso(),
     );
     const [inputMode, setInputMode] = useState<AbjInputMode>(
         initial?.inputMode ?? 'REKAP',
@@ -134,6 +158,11 @@ export function AbjSurveyForm({
     const [jumantikCount, setJumantikCount] = useState(
         initial?.jumantikCount ?? 1,
     );
+
+    const isNonRes = isNonResidentialCategory(category);
+    const unitLabel = isNonRes ? 'Bangunan / Lokasi' : 'Rumah / Bangunan';
+    const unitShort = isNonRes ? 'bangunan' : 'rumah';
+    const subtypeOptions = ABJ_SUBTYPES_BY_CATEGORY[category];
 
     // REKAP counts
     const [housesInspected, setHousesInspected] = useState(
@@ -185,7 +214,12 @@ export function AbjSurveyForm({
                 showTpa: (p.containerDetails ?? []).length > 0,
             }));
         }
-        return [makeEmptyPremise(1)];
+        return [
+            makeEmptyPremise(
+                1,
+                defaultBuildingTypeForCategory(initial?.category ?? 'PJB_RUTIN'),
+            ),
+        ];
     });
 
     // Interventions & notes
@@ -212,7 +246,12 @@ export function AbjSurveyForm({
             allowed.has(k.name.trim().toLowerCase()),
         );
         return matched.length > 0 ? matched : options.kelurahanList;
-    }, [isPuskesmas, institutionId, options.puskesmasList, options.kelurahanList]);
+    }, [
+        isPuskesmas,
+        institutionId,
+        options.puskesmasList,
+        options.kelurahanList,
+    ]);
 
     const selectedKelurahan = useMemo(
         () =>
@@ -221,6 +260,27 @@ export function AbjSurveyForm({
             null,
         [visibleKelurahanList, options.kelurahanList, kelurahanId],
     );
+
+    // Filtered autocomplete suggestions for current kelurahan + category
+    const matchingSuggestions = useMemo(() => {
+        const q = locationName.trim().toLowerCase();
+        return options.locationSuggestions
+            .filter((s) => {
+                if (s.category !== category) return false;
+                if (
+                    kelurahanId &&
+                    s.kelurahanId &&
+                    s.kelurahanId !== kelurahanId
+                ) {
+                    return false;
+                }
+                if (q && !s.locationName.toLowerCase().includes(q)) {
+                    return false;
+                }
+                return true;
+            })
+            .slice(0, 8);
+    }, [options.locationSuggestions, category, kelurahanId, locationName]);
 
     // RW / RT options from kelurahan.rtCountsByRw if configured
     const rwOptions = useMemo(() => {
@@ -273,6 +333,37 @@ export function AbjSurveyForm({
         containersOutsidePositive,
     ]);
 
+    function handleCategoryChange(nextCat: AbjSurveyCategory) {
+        setCategory(nextCat);
+        const nextNonRes = isNonResidentialCategory(nextCat);
+        const nextDefaultType = defaultBuildingTypeForCategory(nextCat);
+
+        if (nextNonRes) {
+            setRw('');
+            setRt('');
+            setLocationSubtype(nextDefaultType);
+            if (!isEdit && housesInspected === 20) {
+                setHousesInspected(1);
+            }
+        } else {
+            setLocationSubtype('');
+            if (!isEdit && housesInspected === 1) {
+                setHousesInspected(20);
+            }
+        }
+
+        const allowedTypes = ABJ_SUBTYPES_BY_CATEGORY[nextCat];
+        setPremises((prev) =>
+            prev.map((p) => ({
+                ...p,
+                buildingType: allowedTypes.includes(p.buildingType)
+                    ? p.buildingType
+                    : nextDefaultType,
+                ...(nextNonRes ? { rw: '', rt: '' } : {}),
+            })),
+        );
+    }
+
     function updatePremise(localId: string, patch: Partial<PremiseDraft>) {
         setPremises((prev) =>
             prev.map((p) => (p.localId === localId ? { ...p, ...patch } : p)),
@@ -308,12 +399,11 @@ export function AbjSurveyForm({
                     nextDetails.push({
                         type,
                         location,
-                        inspected: field === 'inspected' ? value : value,
+                        inspected: value,
                         positive: field === 'positive' ? value : 0,
                     });
                 }
 
-                // Sync total in/out counters automatically when TPA details are used
                 let inInsp = 0;
                 let inPos = 0;
                 let outInsp = 0;
@@ -371,12 +461,20 @@ export function AbjSurveyForm({
             toast.error('Silakan pilih kelurahan terlebih dahulu.');
             return;
         }
+        if (isNonRes && inputMode === 'REKAP' && locationName.trim().length < 2) {
+            toast.error(
+                `${ABJ_LOCATION_NAME_LABEL[category]} wajib diisi minimal 2 karakter.`,
+            );
+            return;
+        }
 
         const payload = {
             institutionId: institutionId || undefined,
             kelurahanId,
-            rw: rw || undefined,
-            rt: rt || undefined,
+            rw: isNonRes ? undefined : rw || undefined,
+            rt: isNonRes ? undefined : rt || undefined,
+            locationName: locationName.trim(),
+            locationSubtype: isNonRes ? locationSubtype : '',
             surveyDate,
             category,
             inputMode,
@@ -396,8 +494,8 @@ export function AbjSurveyForm({
                           buildingType: p.buildingType,
                           ownerOrPlaceName: p.ownerOrPlaceName.trim(),
                           addressDetail: p.addressDetail.trim(),
-                          rw: p.rw || rw || undefined,
-                          rt: p.rt || rt || undefined,
+                          rw: isNonRes ? undefined : p.rw || rw || undefined,
+                          rt: isNonRes ? undefined : p.rt || rt || undefined,
                           latitude: p.latitude ? Number(p.latitude) : undefined,
                           longitude: p.longitude
                               ? Number(p.longitude)
@@ -470,14 +568,16 @@ export function AbjSurveyForm({
                 {/* Section 1: Identitas Wilayah & Kegiatan */}
                 <section className="surface p-5">
                     <h2 className="text-[14px] font-semibold text-foreground">
-                        1. Identitas Wilayah &amp; Kegiatan Survei
+                        1. Identitas Wilayah &amp; Kategori Lokasi
                     </h2>
                     <p className="mt-0.5 text-[12px] text-muted-foreground">
-                        Pilih kelurahan, periode pelaksanaan, kategori kegiatan
-                        SILANTOR, dan identitas petugas lapangan.
+                        {isNonRes
+                            ? 'Objek non-pemukiman (TTU / PT / TPP) dicatat berdasarkan Nama Tempat & Sub-Jenis tanpa RW/RT.'
+                            : 'Pilih Puskesmas, kelurahan, kategori kegiatan, RW/RT (untuk pemukiman), dan identitas petugas.'}
                     </p>
 
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {/* Puskesmas / Institusi Pelapor */}
                         <div className="space-y-1.5 sm:col-span-2">
                             <div className="flex items-center justify-between gap-2">
                                 <Label htmlFor="abj-inst">
@@ -553,6 +653,34 @@ export function AbjSurveyForm({
                             )}
                         </div>
 
+                        {/* Kategori Kegiatan (placed prominently so form adapts immediately) */}
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="abj-cat">
+                                Kategori Objek / Kegiatan Survei *
+                            </Label>
+                            <select
+                                id="abj-cat"
+                                className={SELECT_CLS}
+                                value={category}
+                                onChange={(e) =>
+                                    handleCategoryChange(
+                                        e.target.value as AbjSurveyCategory,
+                                    )
+                                }
+                            >
+                                {(
+                                    Object.keys(
+                                        ABJ_CATEGORY_LABEL,
+                                    ) as AbjSurveyCategory[]
+                                ).map((key) => (
+                                    <option key={key} value={key}>
+                                        {ABJ_CATEGORY_LABEL[key]}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Kelurahan & Tanggal */}
                         <div className="space-y-1.5">
                             <Label htmlFor="abj-kel">Kelurahan *</Label>
                             <select
@@ -587,86 +715,199 @@ export function AbjSurveyForm({
                             />
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="abj-rw">RW (Opsional)</Label>
-                            {rwOptions.length > 0 ? (
-                                <select
-                                    id="abj-rw"
-                                    className={SELECT_CLS}
-                                    value={rw}
-                                    onChange={(e) => {
-                                        setRw(e.target.value);
-                                        setRt('');
-                                    }}
-                                >
-                                    <option value="">
-                                        Semua RW (Rekap Kelurahan)
-                                    </option>
-                                    {rwOptions.map((o) => (
-                                        <option key={o.rw} value={o.rw}>
-                                            RW {o.rw}
-                                        </option>
-                                    ))}
-                                </select>
-                            ) : (
-                                <Input
-                                    id="abj-rw"
-                                    placeholder="Mis. 001 (kosongkan bila se-kelurahan)"
-                                    value={rw}
-                                    onChange={(e) => setRw(e.target.value)}
-                                />
-                            )}
-                        </div>
+                        {/* ADAPTIVE LOCATION BLOCK:
+                            - Non-residential (TTU / PT / TPP): Nama Tempat + Autocomplete + Sub-Jenis (NO RW/RT!)
+                            - Residential (PJB_RUTIN / G1R1J / SURVEI_KHUSUS): RW & RT */}
+                        {isNonRes ? (
+                            <>
+                                <div className="relative space-y-1.5">
+                                    <Label htmlFor="abj-loc-name">
+                                        {ABJ_LOCATION_NAME_LABEL[category]}
+                                        {inputMode === 'REKAP' ? ' *' : ' (Opsional)'}
+                                    </Label>
+                                    <Input
+                                        id="abj-loc-name"
+                                        autoComplete="off"
+                                        placeholder={
+                                            ABJ_LOCATION_PLACEHOLDER[category]
+                                        }
+                                        value={locationName}
+                                        onFocus={() =>
+                                            setShowLocationSuggestions(true)
+                                        }
+                                        onBlur={() =>
+                                            setTimeout(
+                                                () =>
+                                                    setShowLocationSuggestions(
+                                                        false,
+                                                    ),
+                                                160,
+                                            )
+                                        }
+                                        onChange={(e) => {
+                                            setLocationName(e.target.value);
+                                            setShowLocationSuggestions(true);
+                                        }}
+                                        required={inputMode === 'REKAP'}
+                                    />
+                                    {showLocationSuggestions &&
+                                    matchingSuggestions.length > 0 ? (
+                                        <div className="absolute top-full right-0 left-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-md">
+                                            <p className="px-2 py-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+                                                Riwayat lokasi di kelurahan ini
+                                            </p>
+                                            {matchingSuggestions.map((s) => (
+                                                <button
+                                                    key={`${s.locationName}-${s.locationSubtype ?? ''}`}
+                                                    type="button"
+                                                    onMouseDown={(e) => {
+                                                        e.preventDefault();
+                                                        setLocationName(
+                                                            s.locationName,
+                                                        );
+                                                        if (s.locationSubtype) {
+                                                            setLocationSubtype(
+                                                                s.locationSubtype,
+                                                            );
+                                                        }
+                                                        setShowLocationSuggestions(
+                                                            false,
+                                                        );
+                                                    }}
+                                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--raised)]"
+                                                >
+                                                    <span className="min-w-0 truncate">
+                                                        <span className="font-medium text-foreground">
+                                                            {s.locationName}
+                                                        </span>
+                                                        {s.locationSubtype ? (
+                                                            <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                                                ·{' '}
+                                                                {getSubtypeLabel(
+                                                                    s.locationSubtype,
+                                                                )}
+                                                            </span>
+                                                        ) : null}
+                                                    </span>
+                                                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                        {s.lastAbj !== null
+                                                            ? `ABJ ${s.lastAbj.toFixed(0)}%`
+                                                            : `${s.surveyCount}x`}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="abj-rt">RT (Opsional)</Label>
-                            {rtOptions.length > 0 ? (
-                                <select
-                                    id="abj-rt"
-                                    className={SELECT_CLS}
-                                    value={rt}
-                                    onChange={(e) => setRt(e.target.value)}
-                                >
-                                    <option value="">Semua RT di RW ini</option>
-                                    {rtOptions.map((r) => (
-                                        <option key={r} value={r}>
-                                            RT {r}
-                                        </option>
-                                    ))}
-                                </select>
-                            ) : (
-                                <Input
-                                    id="abj-rt"
-                                    placeholder="Mis. 002"
-                                    value={rt}
-                                    onChange={(e) => setRt(e.target.value)}
-                                />
-                            )}
-                        </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="abj-loc-subtype">
+                                        Sub-Jenis Lokasi
+                                    </Label>
+                                    <select
+                                        id="abj-loc-subtype"
+                                        className={SELECT_CLS}
+                                        value={locationSubtype}
+                                        onChange={(e) =>
+                                            setLocationSubtype(e.target.value)
+                                        }
+                                    >
+                                        {subtypeOptions.map((st) => (
+                                            <option key={st} value={st}>
+                                                {ABJ_BUILDING_TYPE_LABEL[st]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="abj-rw">RW (Opsional)</Label>
+                                    {rwOptions.length > 0 ? (
+                                        <select
+                                            id="abj-rw"
+                                            className={SELECT_CLS}
+                                            value={rw}
+                                            onChange={(e) => {
+                                                setRw(e.target.value);
+                                                setRt('');
+                                            }}
+                                        >
+                                            <option value="">
+                                                Semua RW (Rekap Kelurahan)
+                                            </option>
+                                            {rwOptions.map((o) => (
+                                                <option key={o.rw} value={o.rw}>
+                                                    RW {o.rw}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <Input
+                                            id="abj-rw"
+                                            placeholder="Mis. 001 (kosongkan bila se-kelurahan)"
+                                            value={rw}
+                                            onChange={(e) =>
+                                                setRw(e.target.value)
+                                            }
+                                        />
+                                    )}
+                                </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="abj-cat">Kategori Kegiatan *</Label>
-                            <select
-                                id="abj-cat"
-                                className={SELECT_CLS}
-                                value={category}
-                                onChange={(e) =>
-                                    setCategory(
-                                        e.target.value as AbjSurveyCategory,
-                                    )
-                                }
-                            >
-                                {(
-                                    Object.keys(
-                                        ABJ_CATEGORY_LABEL,
-                                    ) as AbjSurveyCategory[]
-                                ).map((key) => (
-                                    <option key={key} value={key}>
-                                        {ABJ_CATEGORY_LABEL[key]}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="abj-rt">RT (Opsional)</Label>
+                                    {rtOptions.length > 0 ? (
+                                        <select
+                                            id="abj-rt"
+                                            className={SELECT_CLS}
+                                            value={rt}
+                                            onChange={(e) =>
+                                                setRt(e.target.value)
+                                            }
+                                        >
+                                            <option value="">
+                                                Semua RT di RW ini
+                                            </option>
+                                            {rtOptions.map((r) => (
+                                                <option key={r} value={r}>
+                                                    RT {r}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <Input
+                                            id="abj-rt"
+                                            placeholder="Mis. 002"
+                                            value={rt}
+                                            onChange={(e) =>
+                                                setRt(e.target.value)
+                                            }
+                                        />
+                                    )}
+                                </div>
+
+                                {category === 'SURVEI_KHUSUS' ? (
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="abj-special-loc">
+                                            {ABJ_LOCATION_NAME_LABEL[category]}
+                                        </Label>
+                                        <Input
+                                            id="abj-special-loc"
+                                            placeholder={
+                                                ABJ_LOCATION_PLACEHOLDER[
+                                                    category
+                                                ]
+                                            }
+                                            value={locationName}
+                                            onChange={(e) =>
+                                                setLocationName(e.target.value)
+                                            }
+                                        />
+                                    </div>
+                                ) : null}
+                            </>
+                        )}
 
                         <div className="space-y-1.5">
                             <Label htmlFor="abj-officer">
@@ -709,8 +950,9 @@ export function AbjSurveyForm({
                                 2. Data Pemeriksaan Jentik (Mode Hybrid)
                             </h2>
                             <p className="mt-0.5 text-[12px] text-muted-foreground">
-                                Pilih input cepat rekap wilayah (Catpor SILANTOR)
-                                atau input rinci per rumah/bangunan &amp; wadah TPA.
+                                {isNonRes
+                                    ? 'Catat rekap cepat untuk lokasi ini atau rincian tiap gedung/unit/tempat yang diperiksa.'
+                                    : 'Pilih input cepat rekap wilayah (Catpor SILANTOR) atau input rinci per rumah/bangunan & wadah TPA.'}
                             </p>
                         </div>
                         <div className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-1">
@@ -725,7 +967,7 @@ export function AbjSurveyForm({
                                 )}
                             >
                                 <Building2 className="size-3.5" />
-                                Rekap Wilayah
+                                {isNonRes ? 'Rekap Lokasi' : 'Rekap Wilayah'}
                             </button>
                             <button
                                 type="button"
@@ -737,8 +979,14 @@ export function AbjSurveyForm({
                                         : 'text-muted-foreground hover:text-foreground',
                                 )}
                             >
-                                <Home className="size-3.5" />
-                                Rinci Per Rumah/TTU ({premises.length})
+                                {isNonRes ? (
+                                    <MapPin className="size-3.5" />
+                                ) : (
+                                    <Home className="size-3.5" />
+                                )}
+                                {isNonRes
+                                    ? `Rinci Per Lokasi/Unit (${premises.length})`
+                                    : `Rinci Per Rumah (${premises.length})`}
                             </button>
                         </div>
                     </div>
@@ -748,7 +996,7 @@ export function AbjSurveyForm({
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-houses-insp">
-                                        Jumlah Rumah / Bangunan Diperiksa *
+                                        Jumlah {unitLabel} Diperiksa *
                                     </Label>
                                     <Input
                                         id="abj-houses-insp"
@@ -767,7 +1015,7 @@ export function AbjSurveyForm({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-houses-pos">
-                                        Rumah / Bangunan Positif Jentik *
+                                        {unitLabel} Positif Jentik *
                                     </Label>
                                     <Input
                                         id="abj-houses-pos"
@@ -787,7 +1035,9 @@ export function AbjSurveyForm({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cin-insp">
-                                        Kontainer Dalam Rumah Diperiksa
+                                        Kontainer Dalam{' '}
+                                        {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
+                                        Diperiksa
                                     </Label>
                                     <Input
                                         id="abj-cin-insp"
@@ -806,7 +1056,9 @@ export function AbjSurveyForm({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cin-pos">
-                                        Kontainer Dalam Rumah Positif
+                                        Kontainer Dalam{' '}
+                                        {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
+                                        Positif
                                     </Label>
                                     <Input
                                         id="abj-cin-pos"
@@ -826,7 +1078,9 @@ export function AbjSurveyForm({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cout-insp">
-                                        Kontainer Luar Rumah Diperiksa
+                                        Kontainer Luar{' '}
+                                        {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
+                                        Diperiksa
                                     </Label>
                                     <Input
                                         id="abj-cout-insp"
@@ -845,7 +1099,9 @@ export function AbjSurveyForm({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cout-pos">
-                                        Kontainer Luar Rumah Positif
+                                        Kontainer Luar{' '}
+                                        {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
+                                        Positif
                                     </Label>
                                     <Input
                                         id="abj-cout-pos"
@@ -988,7 +1244,7 @@ export function AbjSurveyForm({
                             </div>
                         </div>
                     ) : (
-                        /* DETAIL MODE: Per-House / Per-TTU Dynamic Cards */
+                        /* DETAIL MODE: Per-House / Per-Location Dynamic Cards */
                         <div className="mt-5 space-y-4">
                             {premises.map((p, idx) => {
                                 const isPos =
@@ -1046,7 +1302,7 @@ export function AbjSurveyForm({
                                                                 ),
                                                             )
                                                         }
-                                                        aria-label="Hapus baris bangunan"
+                                                        aria-label="Hapus baris"
                                                     >
                                                         <Trash2 className="size-3.5 text-[var(--negative)]" />
                                                     </Button>
@@ -1057,7 +1313,9 @@ export function AbjSurveyForm({
                                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                             <div className="space-y-1">
                                                 <Label className="text-[12px]">
-                                                    Jenis Bangunan
+                                                    {isNonRes
+                                                        ? 'Sub-Jenis Lokasi'
+                                                        : 'Jenis Bangunan'}
                                                 </Label>
                                                 <select
                                                     className={SELECT_CLS}
@@ -1073,11 +1331,7 @@ export function AbjSurveyForm({
                                                         )
                                                     }
                                                 >
-                                                    {(
-                                                        Object.keys(
-                                                            ABJ_BUILDING_TYPE_LABEL,
-                                                        ) as AbjBuildingType[]
-                                                    ).map((bt) => (
+                                                    {subtypeOptions.map((bt) => (
                                                         <option
                                                             key={bt}
                                                             value={bt}
@@ -1094,10 +1348,18 @@ export function AbjSurveyForm({
 
                                             <div className="space-y-1 sm:col-span-2">
                                                 <Label className="text-[12px]">
-                                                    Nama KK / Nama Tempat TTU *
+                                                    {isNonRes
+                                                        ? 'Nama Tempat / Gedung / Unit *'
+                                                        : 'Nama Kepala Keluarga (KK) *'}
                                                 </Label>
                                                 <Input
-                                                    placeholder="Mis. Bpk. Ahmad / SDN 01 Kejaksan"
+                                                    placeholder={
+                                                        isNonRes
+                                                            ? ABJ_LOCATION_PLACEHOLDER[
+                                                                  category
+                                                              ]
+                                                            : 'Mis. Bpk. Ahmad / Ibu Sari'
+                                                    }
                                                     value={p.ownerOrPlaceName}
                                                     onChange={(e) =>
                                                         updatePremise(
@@ -1112,12 +1374,25 @@ export function AbjSurveyForm({
                                                 />
                                             </div>
 
-                                            <div className="space-y-1 sm:col-span-2">
+                                            <div
+                                                className={cn(
+                                                    'space-y-1',
+                                                    isNonRes
+                                                        ? 'sm:col-span-3'
+                                                        : 'sm:col-span-2',
+                                                )}
+                                            >
                                                 <Label className="text-[12px]">
-                                                    Alamat / Blok / No. Rumah
+                                                    {isNonRes
+                                                        ? 'Alamat / Area Gedung (Opsional)'
+                                                        : 'Alamat / Blok / No. Rumah'}
                                                 </Label>
                                                 <Input
-                                                    placeholder="Jl. / Gang / Nomor"
+                                                    placeholder={
+                                                        isNonRes
+                                                            ? 'Mis. Jl. Sudirman No. 12 / Gedung B Lt. 1'
+                                                            : 'Jl. / Gang / Nomor'
+                                                    }
                                                     value={p.addressDetail}
                                                     onChange={(e) =>
                                                         updatePremise(
@@ -1132,48 +1407,53 @@ export function AbjSurveyForm({
                                                 />
                                             </div>
 
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <div className="space-y-1">
-                                                    <Label className="text-[12px]">
-                                                        RW
-                                                    </Label>
-                                                    <Input
-                                                        placeholder={
-                                                            rw || '001'
-                                                        }
-                                                        value={p.rw}
-                                                        onChange={(e) =>
-                                                            updatePremise(
-                                                                p.localId,
-                                                                {
-                                                                    rw: e.target
-                                                                        .value,
-                                                                },
-                                                            )
-                                                        }
-                                                    />
+                                            {/* RW/RT strictly hidden for TTU / PT / TPP */}
+                                            {!isNonRes ? (
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[12px]">
+                                                            RW
+                                                        </Label>
+                                                        <Input
+                                                            placeholder={
+                                                                rw || '001'
+                                                            }
+                                                            value={p.rw}
+                                                            onChange={(e) =>
+                                                                updatePremise(
+                                                                    p.localId,
+                                                                    {
+                                                                        rw: e
+                                                                            .target
+                                                                            .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-[12px]">
+                                                            RT
+                                                        </Label>
+                                                        <Input
+                                                            placeholder={
+                                                                rt || '001'
+                                                            }
+                                                            value={p.rt}
+                                                            onChange={(e) =>
+                                                                updatePremise(
+                                                                    p.localId,
+                                                                    {
+                                                                        rt: e
+                                                                            .target
+                                                                            .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
                                                 </div>
-                                                <div className="space-y-1">
-                                                    <Label className="text-[12px]">
-                                                        RT
-                                                    </Label>
-                                                    <Input
-                                                        placeholder={
-                                                            rt || '001'
-                                                        }
-                                                        value={p.rt}
-                                                        onChange={(e) =>
-                                                            updatePremise(
-                                                                p.localId,
-                                                                {
-                                                                    rt: e.target
-                                                                        .value,
-                                                                },
-                                                            )
-                                                        }
-                                                    />
-                                                </div>
-                                            </div>
+                                            ) : null}
                                         </div>
 
                                         {/* Container counts inside/outside */}
@@ -1435,14 +1715,20 @@ export function AbjSurveyForm({
                                         ...prev,
                                         makeEmptyPremise(
                                             prev.length + 1,
-                                            rw,
-                                            rt,
+                                            (locationSubtype as AbjBuildingType) ||
+                                                defaultBuildingTypeForCategory(
+                                                    category,
+                                                ),
+                                            isNonRes ? '' : rw,
+                                            isNonRes ? '' : rt,
                                         ),
                                     ])
                                 }
                             >
                                 <Plus className="size-4" />
-                                Tambah Rumah / Bangunan Berikutnya
+                                {isNonRes
+                                    ? 'Tambah Lokasi / Gedung Berikutnya'
+                                    : 'Tambah Rumah Berikutnya'}
                             </Button>
                         </div>
                     )}
@@ -1466,7 +1752,7 @@ export function AbjSurveyForm({
                                     }
                                 />
                                 <span>
-                                    PSN 3M Plus / Edukasi warga dilaksanakan
+                                    PSN 3M Plus / Edukasi pengelola dilaksanakan
                                 </span>
                             </label>
                             <label className="inline-flex cursor-pointer items-center gap-2 text-[13.5px]">
@@ -1505,7 +1791,7 @@ export function AbjSurveyForm({
                             <Textarea
                                 id="abj-notes"
                                 rows={3}
-                                placeholder="Temuan dominan, hambatan akses rumah, atau rencana tindak lanjut PSN..."
+                                placeholder="Temuan dominan, hambatan akses, atau rencana tindak lanjut PSN..."
                                 value={notes}
                                 onChange={(e) => setNotes(e.target.value)}
                             />
@@ -1589,13 +1875,18 @@ export function AbjSurveyForm({
 
                     <div className="mt-4 space-y-1.5 border-t border-[var(--rule)] pt-3 text-[12.5px] text-muted-foreground">
                         <div className="flex justify-between">
-                            <span>Rumah diperiksa</span>
+                            <span>
+                                {isNonRes ? 'Bangunan' : 'Rumah'} diperiksa
+                            </span>
                             <span className="font-mono font-medium text-foreground tabular-nums">
-                                {livePreview.housesInspected}
+                                {livePreview.housesInspected} {unitShort}
                             </span>
                         </div>
                         <div className="flex justify-between">
-                            <span>Rumah bebas / positif</span>
+                            <span>
+                                {isNonRes ? 'Bangunan' : 'Rumah'} bebas /
+                                positif
+                            </span>
                             <span className="font-mono font-medium text-foreground tabular-nums">
                                 {livePreview.housesFree} /{' '}
                                 {livePreview.housesPositive}

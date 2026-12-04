@@ -8,6 +8,7 @@ import {
     ABJ_INPUT_MODE_LABEL,
     ABJ_STATUS_LABEL,
     ABJ_ZONE_LABEL,
+    formatAbjLocationDetail,
 } from '@/lib/domain/abj-labels';
 import { toWibParts } from '@/lib/domain/report-period';
 
@@ -411,13 +412,11 @@ export function AbjSurveyDetailPdfDocument({
 
                 <View style={styles.metaGrid}>
                     <View style={styles.metaRow}>
-                        <Text style={styles.metaLabel}>Wilayah Survei</Text>
+                        <Text style={styles.metaLabel}>Wilayah &amp; Lokasi</Text>
                         <Text style={styles.metaColon}>:</Text>
                         <Text style={styles.metaValue}>
-                            Kel. {survey.kelurahanName}, Kec. {survey.kecamatan}
-                            {survey.rw || survey.rt
-                                ? ` (RW ${survey.rw ?? '-'} / RT ${survey.rt ?? '-'})`
-                                : ''}
+                            Kel. {survey.kelurahanName}, Kec. {survey.kecamatan}{' '}
+                            · {formatAbjLocationDetail(survey)}
                         </Text>
                     </View>
                     <View style={styles.metaRow}>

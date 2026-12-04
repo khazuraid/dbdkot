@@ -37,6 +37,8 @@ import {
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
+    getSubtypeLabel,
+    isNonResidentialCategory,
     type AbjSurveyCategory,
     type AbjSurveyStatus,
 } from '@/lib/domain/abj-labels';
@@ -617,13 +619,18 @@ export function AbjWorkspace({
                                                 </td>
                                                 <td>
                                                     <p className="font-medium text-foreground">
-                                                        {row.kelurahanName}
+                                                        {isNonResidentialCategory(
+                                                            row.category,
+                                                        ) && row.locationName
+                                                            ? row.locationName
+                                                            : row.kelurahanName}
                                                     </p>
                                                     <p className="text-[11.5px] text-muted-foreground">
-                                                        Kec. {row.kecamatan}
-                                                        {row.rw || row.rt
-                                                            ? ` · RW ${row.rw ?? '-'}/RT ${row.rt ?? '-'}`
-                                                            : ''}
+                                                        {isNonResidentialCategory(
+                                                            row.category,
+                                                        )
+                                                            ? `Kel. ${row.kelurahanName}, Kec. ${row.kecamatan}${row.locationSubtype ? ` · ${getSubtypeLabel(row.locationSubtype)}` : ''}`
+                                                            : `Kec. ${row.kecamatan}${row.rw || row.rt ? ` · RW ${row.rw ?? '-'}/RT ${row.rt ?? '-'}` : ''}`}
                                                     </p>
                                                 </td>
                                                 <td>
@@ -983,6 +990,98 @@ export function AbjWorkspace({
                                 </table>
                             </div>
                         </Panel>
+
+                        {/* Non-residential location summary (TTU / PT / TPP) */}
+                        {analytics.nonResidentialLocations.length > 0 ? (
+                            <Panel
+                                title={`Rekap Lokasi Non-Pemukiman — TTU / PT / TPP (${analytics.nonResidentialLocations.length})`}
+                                subtitle="Pelacakan capaian ABJ per nama tempat fasilitas umum, perusahaan/perkantoran, dan tempat pengelolaan pangan"
+                            >
+                                <div className="overflow-x-auto">
+                                    <table className="ledger w-full text-left text-[13px]">
+                                        <thead>
+                                            <tr>
+                                                <th>Nama Tempat / Lokasi</th>
+                                                <th>Kategori &amp; Sub-Jenis</th>
+                                                <th>Kelurahan</th>
+                                                <th className="text-right">
+                                                    Survei
+                                                </th>
+                                                <th className="text-right">
+                                                    Diperiksa
+                                                </th>
+                                                <th className="text-right">
+                                                    Positif
+                                                </th>
+                                                <th className="text-right">
+                                                    ABJ %
+                                                </th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {analytics.nonResidentialLocations.map(
+                                                (loc, idx) => (
+                                                    <tr
+                                                        key={`${loc.locationName}-${loc.kelurahanName}-${idx}`}
+                                                    >
+                                                        <td className="font-medium text-foreground">
+                                                            {loc.locationName}
+                                                        </td>
+                                                        <td className="text-muted-foreground">
+                                                            {
+                                                                ABJ_CATEGORY_SHORT[
+                                                                    loc.category
+                                                                ]
+                                                            }
+                                                            {loc.locationSubtype
+                                                                ? ` · ${getSubtypeLabel(loc.locationSubtype)}`
+                                                                : ''}
+                                                        </td>
+                                                        <td className="text-muted-foreground">
+                                                            {loc.kelurahanName},{' '}
+                                                            Kec. {loc.kecamatan}
+                                                        </td>
+                                                        <td className="num text-right font-mono">
+                                                            {loc.surveyCount}x
+                                                        </td>
+                                                        <td className="num text-right font-mono">
+                                                            {formatNumber(
+                                                                loc.housesInspected,
+                                                            )}
+                                                        </td>
+                                                        <td className="num text-right font-mono">
+                                                            {formatNumber(
+                                                                loc.housesPositive,
+                                                            )}
+                                                        </td>
+                                                        <td className="num text-right font-mono font-semibold">
+                                                            {loc.abj.toFixed(1)}
+                                                            %
+                                                        </td>
+                                                        <td>
+                                                            <StatusText
+                                                                tone={
+                                                                    ABJ_ZONE_TONE[
+                                                                        loc.zone
+                                                                    ]
+                                                                }
+                                                            >
+                                                                {
+                                                                    ABJ_ZONE_LABEL[
+                                                                        loc.zone
+                                                                    ]
+                                                                }
+                                                            </StatusText>
+                                                        </td>
+                                                    </tr>
+                                                ),
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </Panel>
+                        ) : null}
 
                         {/* Kelurahan Ranking Table */}
                         <Panel
