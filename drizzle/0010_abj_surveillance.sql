@@ -1,9 +1,29 @@
-CREATE TYPE "public"."AbjBuildingType" AS ENUM('RUMAH', 'SEKOLAH', 'TEMPAT_IBADAH', 'PASAR', 'KANTOR', 'FASYANKES', 'TTU_LAINNYA');--> statement-breakpoint
-CREATE TYPE "public"."AbjInputMode" AS ENUM('REKAP', 'DETAIL');--> statement-breakpoint
-CREATE TYPE "public"."AbjSurveyCategory" AS ENUM('PJB_RUTIN', 'G1R1J', 'TTU', 'SURVEI_KHUSUS');--> statement-breakpoint
-CREATE TYPE "public"."AbjSurveyStatus" AS ENUM('DRAFT', 'SUBMITTED', 'VERIFIED', 'REJECTED');--> statement-breakpoint
-ALTER TYPE "public"."EntityType" ADD VALUE 'ABJ_SURVEY';--> statement-breakpoint
-CREATE TABLE "abj_survey_premises" (
+DO $$ BEGIN
+	CREATE TYPE "public"."AbjBuildingType" AS ENUM('RUMAH', 'SEKOLAH', 'TEMPAT_IBADAH', 'PASAR', 'KANTOR', 'FASYANKES', 'TTU_LAINNYA');
+EXCEPTION
+	WHEN duplicate_object THEN null;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+	CREATE TYPE "public"."AbjInputMode" AS ENUM('REKAP', 'DETAIL');
+EXCEPTION
+	WHEN duplicate_object THEN null;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+	CREATE TYPE "public"."AbjSurveyCategory" AS ENUM('PJB_RUTIN', 'G1R1J', 'TTU', 'SURVEI_KHUSUS');
+EXCEPTION
+	WHEN duplicate_object THEN null;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+	CREATE TYPE "public"."AbjSurveyStatus" AS ENUM('DRAFT', 'SUBMITTED', 'VERIFIED', 'REJECTED');
+EXCEPTION
+	WHEN duplicate_object THEN null;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+	ALTER TYPE "public"."EntityType" ADD VALUE IF NOT EXISTS 'ABJ_SURVEY';
+EXCEPTION
+	WHEN duplicate_object THEN null;
+END $$;--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "abj_survey_premises" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"survey_id" uuid NOT NULL,
 	"sequence_number" integer NOT NULL,
@@ -26,7 +46,7 @@ CREATE TABLE "abj_survey_premises" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "abj_surveys" (
+CREATE TABLE IF NOT EXISTS "abj_surveys" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"survey_number" text NOT NULL,
 	"institution_id" uuid NOT NULL,
@@ -77,7 +97,7 @@ CREATE TABLE "abj_surveys" (
 	CONSTRAINT "abj_surveys_survey_number_unique" UNIQUE("survey_number")
 );
 --> statement-breakpoint
-CREATE TABLE "wa_contact_trust" (
+CREATE TABLE IF NOT EXISTS "wa_contact_trust" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"phone" text NOT NULL,
 	"last_inbound_at" timestamp,
@@ -92,7 +112,7 @@ CREATE TABLE "wa_contact_trust" (
 	CONSTRAINT "wa_contact_trust_phone_key" UNIQUE("phone")
 );
 --> statement-breakpoint
-CREATE TABLE "wa_webhook_events" (
+CREATE TABLE IF NOT EXISTS "wa_webhook_events" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"idempotency_key" text NOT NULL,
 	"session_id" text,
@@ -104,20 +124,36 @@ CREATE TABLE "wa_webhook_events" (
 	CONSTRAINT "wa_webhook_events_idempotency_key" UNIQUE("idempotency_key")
 );
 --> statement-breakpoint
-ALTER TABLE "wa_dispatches" ADD COLUMN "external_message_id" text;--> statement-breakpoint
-ALTER TABLE "abj_survey_premises" ADD CONSTRAINT "abj_survey_premises_survey_id_abj_surveys_id_fk" FOREIGN KEY ("survey_id") REFERENCES "public"."abj_surveys"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_institution_id_institutions_id_fk" FOREIGN KEY ("institution_id") REFERENCES "public"."institutions"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_kelurahan_id_kelurahan_id_fk" FOREIGN KEY ("kelurahan_id") REFERENCES "public"."kelurahan"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_officer_id_users_id_fk" FOREIGN KEY ("officer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_verified_by_id_users_id_fk" FOREIGN KEY ("verified_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_created_by_id_users_id_fk" FOREIGN KEY ("created_by_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_updated_by_id_users_id_fk" FOREIGN KEY ("updated_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "abj_survey_premises_survey_idx" ON "abj_survey_premises" USING btree ("survey_id");--> statement-breakpoint
-CREATE INDEX "abj_surveys_inst_period_idx" ON "abj_surveys" USING btree ("institution_id","period_year","period_month");--> statement-breakpoint
-CREATE INDEX "abj_surveys_kel_id_period_idx" ON "abj_surveys" USING btree ("kelurahan_id","period_year","period_month");--> statement-breakpoint
-CREATE INDEX "abj_surveys_kel_name_period_idx" ON "abj_surveys" USING btree ("kelurahan_name","period_year","period_month");--> statement-breakpoint
-CREATE INDEX "abj_surveys_status_date_idx" ON "abj_surveys" USING btree ("status","survey_date");--> statement-breakpoint
-CREATE INDEX "abj_surveys_category_idx" ON "abj_surveys" USING btree ("category");--> statement-breakpoint
-CREATE INDEX "wa_contact_trust_suppressed_idx" ON "wa_contact_trust" USING btree ("is_suppressed");--> statement-breakpoint
-CREATE INDEX "wa_webhook_events_received_idx" ON "wa_webhook_events" USING btree ("created_at");--> statement-breakpoint
-CREATE INDEX "wa_dispatches_external_msg_idx" ON "wa_dispatches" USING btree ("external_message_id");
+ALTER TABLE "wa_dispatches" ADD COLUMN IF NOT EXISTS "external_message_id" text;--> statement-breakpoint
+DO $$ BEGIN
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_survey_premises_survey_id_abj_surveys_id_fk') THEN
+		ALTER TABLE "abj_survey_premises" ADD CONSTRAINT "abj_survey_premises_survey_id_abj_surveys_id_fk" FOREIGN KEY ("survey_id") REFERENCES "public"."abj_surveys"("id") ON DELETE cascade ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_institution_id_institutions_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_institution_id_institutions_id_fk" FOREIGN KEY ("institution_id") REFERENCES "public"."institutions"("id") ON DELETE no action ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_kelurahan_id_kelurahan_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_kelurahan_id_kelurahan_id_fk" FOREIGN KEY ("kelurahan_id") REFERENCES "public"."kelurahan"("id") ON DELETE set null ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_officer_id_users_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_officer_id_users_id_fk" FOREIGN KEY ("officer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_verified_by_id_users_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_verified_by_id_users_id_fk" FOREIGN KEY ("verified_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_created_by_id_users_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_created_by_id_users_id_fk" FOREIGN KEY ("created_by_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+	END IF;
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'abj_surveys_updated_by_id_users_id_fk') THEN
+		ALTER TABLE "abj_surveys" ADD CONSTRAINT "abj_surveys_updated_by_id_users_id_fk" FOREIGN KEY ("updated_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+	END IF;
+END $$;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_survey_premises_survey_idx" ON "abj_survey_premises" USING btree ("survey_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_surveys_inst_period_idx" ON "abj_surveys" USING btree ("institution_id","period_year","period_month");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_surveys_kel_id_period_idx" ON "abj_surveys" USING btree ("kelurahan_id","period_year","period_month");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_surveys_kel_name_period_idx" ON "abj_surveys" USING btree ("kelurahan_name","period_year","period_month");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_surveys_status_date_idx" ON "abj_surveys" USING btree ("status","survey_date");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "abj_surveys_category_idx" ON "abj_surveys" USING btree ("category");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "wa_contact_trust_suppressed_idx" ON "wa_contact_trust" USING btree ("is_suppressed");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "wa_webhook_events_received_idx" ON "wa_webhook_events" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "wa_dispatches_external_msg_idx" ON "wa_dispatches" USING btree ("external_message_id");

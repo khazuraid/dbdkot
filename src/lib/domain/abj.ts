@@ -15,6 +15,7 @@ import {
     type SQL,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     abjSurveyPremises,
     abjSurveys,
@@ -352,6 +353,7 @@ function buildPuskesmasKelurahanLookup(
 
 /** Form dropdown options filtered strictly to the actor's allowed scope. */
 export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
+    await ensureDatabaseSchema();
     if (!canAccessAbjModule(actor.role)) {
         return {
             kelurahanList: [],
@@ -634,6 +636,7 @@ export async function createAbjSurvey(
     actor: Actor,
     rawInput: unknown,
 ): Promise<AbjWriteResult> {
+    await ensureDatabaseSchema();
     if (!canCreateAbjSurvey(actor.role)) {
         return {
             ok: false,
@@ -787,6 +790,7 @@ export async function updateAbjSurvey(
     id: string,
     rawInput: unknown,
 ): Promise<AbjWriteResult> {
+    await ensureDatabaseSchema();
     if (!isValidUuid(id)) {
         return { ok: false, error: 'ID survei tidak valid.' };
     }
@@ -967,6 +971,7 @@ export async function submitAbjSurvey(
     actor: Actor,
     id: string,
 ): Promise<AbjWriteResult> {
+    await ensureDatabaseSchema();
     if (!isValidUuid(id)) {
         return { ok: false, error: 'ID survei tidak valid.' };
     }
@@ -1040,6 +1045,7 @@ export async function verifyAbjSurvey(
     id: string,
     rawDecision: unknown,
 ): Promise<AbjWriteResult> {
+    await ensureDatabaseSchema();
     if (!canVerifyAbjSurvey(actor.role)) {
         return {
             ok: false,
@@ -1124,6 +1130,7 @@ export async function deleteAbjSurvey(
     actor: Actor,
     id: string,
 ): Promise<AbjWriteResult> {
+    await ensureDatabaseSchema();
     if (!isValidUuid(id)) {
         return { ok: false, error: 'ID survei tidak valid.' };
     }
@@ -1235,6 +1242,7 @@ export async function listAbjSurveys(
     page: number;
     perPage: number;
 }> {
+    await ensureDatabaseSchema();
     if (!canAccessAbjModule(actor.role)) {
         return { rows: [], total: 0, page: 1, perPage: 25 };
     }
@@ -1308,6 +1316,7 @@ export async function getAbjSurveyDetail(
     actor: Actor,
     id: string,
 ): Promise<AbjSurveyDetail | null> {
+    await ensureDatabaseSchema();
     if (!canAccessAbjModule(actor.role) || !isValidUuid(id)) {
         return null;
     }
@@ -1437,6 +1446,7 @@ export async function getAbjAnalytics(
     period: ResolvedPeriod,
     filters: Omit<AbjListFilters, 'period' | 'page' | 'perPage'> = {},
 ): Promise<AbjAnalyticsData> {
+    await ensureDatabaseSchema();
     const db = getDb();
     const scopedInstId = scopeToInstitution(actor);
     const activeStatuses = activeStatusesForStats(filters.verifiedOnly);
@@ -1881,6 +1891,7 @@ export async function getAbjMapZones(
     period: ResolvedPeriod,
     filters: Omit<AbjListFilters, 'period' | 'page' | 'perPage'> = {},
 ): Promise<AbjMapZone[]> {
+    await ensureDatabaseSchema();
     if (!canAccessAbjModule(actor.role)) return [];
 
     const db = getDb();
@@ -2031,70 +2042,93 @@ export async function getDashboardAbjSummary(
         year: today.year,
         value: today.month,
     });
-    const db = getDb();
-    const scopedInstId = scopeToInstitution(actor);
 
-    const conds: SQL[] = [
-        gte(abjSurveys.surveyDate, currentMonth.start),
-        lt(abjSurveys.surveyDate, currentMonth.end),
-        inArray(abjSurveys.status, ['SUBMITTED', 'VERIFIED']),
-    ];
-    if (scopedInstId) {
-        conds.push(eq(abjSurveys.institutionId, scopedInstId));
+    try {
+        await ensureDatabaseSchema();
+        const db = getDb();
+        const scopedInstId = scopeToInstitution(actor);
+
+        const conds: SQL[] = [
+            gte(abjSurveys.surveyDate, currentMonth.start),
+            lt(abjSurveys.surveyDate, currentMonth.end),
+            inArray(abjSurveys.status, ['SUBMITTED', 'VERIFIED']),
+        ];
+        if (scopedInstId) {
+            conds.push(eq(abjSurveys.institutionId, scopedInstId));
+        }
+
+        const [rows, kelRows, myInstRows] = await Promise.all([
+            db
+                .select({
+                    kelurahanName: abjSurveys.kelurahanName,
+                    housesInspected: abjSurveys.housesInspected,
+                    housesPositive: abjSurveys.housesPositive,
+                    containersInspected: abjSurveys.containersInspected,
+                    containersPositive: abjSurveys.containersPositive,
+                    status: abjSurveys.status,
+                })
+                .from(abjSurveys)
+                .where(and(...conds)),
+            db.select({ name: kelurahan.name }).from(kelurahan),
+            scopedInstId
+                ? db
+                      .select({ kelurahanList: institutions.kelurahanList })
+                      .from(institutions)
+                      .where(eq(institutions.id, scopedInstId))
+                      .limit(1)
+                : Promise.resolve([]),
+        ]);
+
+        const agg = aggregateAbjRecords(rows);
+        const reportedSet = new Set(rows.map((r) => normName(r.kelurahanName)));
+
+        const totalKel = scopedInstId
+            ? new Set(
+                  (myInstRows[0]?.kelurahanList ?? [])
+                      .map((k) => normName(k))
+                      .filter(Boolean),
+              ).size
+            : kelRows.length;
+
+        const pendingVerification = rows.filter(
+            (r) => r.status === 'SUBMITTED',
+        ).length;
+
+        return {
+            periodLabel: currentMonth.shortLabel,
+            abjPercent: agg.housesInspected > 0 ? agg.abj : null,
+            zone: agg.zoneOrEmpty,
+            housesInspected: agg.housesInspected,
+            kelurahanReported: reportedSet.size,
+            kelurahanTotal: totalKel,
+            pendingVerification,
+            surveyCount: rows.length,
+        };
+    } catch (err) {
+        console.error(
+            JSON.stringify({
+                level: 'warn',
+                event: 'dashboard_abj_summary_fallback',
+                message: err instanceof Error ? err.message : String(err),
+            }),
+        );
+        return {
+            periodLabel: currentMonth.shortLabel,
+            abjPercent: null,
+            zone: 'NO_DATA',
+            housesInspected: 0,
+            kelurahanReported: 0,
+            kelurahanTotal: 0,
+            pendingVerification: 0,
+            surveyCount: 0,
+        };
     }
-
-    const [rows, kelRows, myInstRows] = await Promise.all([
-        db
-            .select({
-                kelurahanName: abjSurveys.kelurahanName,
-                housesInspected: abjSurveys.housesInspected,
-                housesPositive: abjSurveys.housesPositive,
-                containersInspected: abjSurveys.containersInspected,
-                containersPositive: abjSurveys.containersPositive,
-                status: abjSurveys.status,
-            })
-            .from(abjSurveys)
-            .where(and(...conds)),
-        db.select({ name: kelurahan.name }).from(kelurahan),
-        scopedInstId
-            ? db
-                  .select({ kelurahanList: institutions.kelurahanList })
-                  .from(institutions)
-                  .where(eq(institutions.id, scopedInstId))
-                  .limit(1)
-            : Promise.resolve([]),
-    ]);
-
-    const agg = aggregateAbjRecords(rows);
-    const reportedSet = new Set(rows.map((r) => normName(r.kelurahanName)));
-
-    const totalKel = scopedInstId
-        ? new Set(
-              (myInstRows[0]?.kelurahanList ?? [])
-                  .map((k) => normName(k))
-                  .filter(Boolean),
-          ).size
-        : kelRows.length;
-
-    const pendingVerification = rows.filter(
-        (r) => r.status === 'SUBMITTED',
-    ).length;
-
-    return {
-        periodLabel: currentMonth.shortLabel,
-        abjPercent: agg.housesInspected > 0 ? agg.abj : null,
-        zone: agg.zoneOrEmpty,
-        housesInspected: agg.housesInspected,
-        kelurahanReported: reportedSet.size,
-        kelurahanTotal: totalKel,
-        pendingVerification,
-        surveyCount: rows.length,
-    };
 }
 
 /**
  * Public verified-only ABJ aggregate for Landing Page (`/`).
  * Never exposes officer names, house owners, or non-verified drafts.
+ * Degrades gracefully to NO_DATA if the ABJ table is still migrating.
  */
 export async function getPublicAbjSummary(): Promise<PublicAbjSummary> {
     const today = todayJakartaParts();
@@ -2108,9 +2142,48 @@ export async function getPublicAbjSummary(): Promise<PublicAbjSummary> {
         year: today.year,
     });
 
-    const db = getDb();
-    const [monthRows, [kelTotalRow]] = await Promise.all([
-        db
+    try {
+        await ensureDatabaseSchema();
+        const db = getDb();
+        const [monthRows, [kelTotalRow]] = await Promise.all([
+            db
+                .select({
+                    kelurahanName: abjSurveys.kelurahanName,
+                    housesInspected: abjSurveys.housesInspected,
+                    housesPositive: abjSurveys.housesPositive,
+                    containersInspected: abjSurveys.containersInspected,
+                    containersPositive: abjSurveys.containersPositive,
+                })
+                .from(abjSurveys)
+                .where(
+                    and(
+                        eq(abjSurveys.status, 'VERIFIED'),
+                        gte(abjSurveys.surveyDate, currentMonth.start),
+                        lt(abjSurveys.surveyDate, currentMonth.end),
+                    ),
+                ),
+            db.select({ n: count() }).from(kelurahan),
+        ]);
+
+        const kelurahanTotal = Number(kelTotalRow?.n ?? 0);
+
+        if (monthRows.length > 0) {
+            const agg = aggregateAbjRecords(monthRows);
+            const reported = new Set(
+                monthRows.map((r) => normName(r.kelurahanName)),
+            );
+            return {
+                abjPercent: agg.housesInspected > 0 ? agg.abj : null,
+                zone: agg.zoneOrEmpty,
+                kelurahanReported: reported.size,
+                kelurahanTotal,
+                housesInspected: agg.housesInspected,
+                periodLabel: currentMonth.shortLabel,
+            };
+        }
+
+        // Fallback to year-to-date verified data if current month has no verified surveys yet
+        const yearRows = await db
             .select({
                 kelurahanName: abjSurveys.kelurahanName,
                 housesInspected: abjSurveys.housesInspected,
@@ -2122,60 +2195,40 @@ export async function getPublicAbjSummary(): Promise<PublicAbjSummary> {
             .where(
                 and(
                     eq(abjSurveys.status, 'VERIFIED'),
-                    gte(abjSurveys.surveyDate, currentMonth.start),
-                    lt(abjSurveys.surveyDate, currentMonth.end),
+                    gte(abjSurveys.surveyDate, currentYear.start),
+                    lt(abjSurveys.surveyDate, currentYear.end),
                 ),
-            ),
-        db.select({ n: count() }).from(kelurahan),
-    ]);
+            );
 
-    const kelurahanTotal = Number(kelTotalRow?.n ?? 0);
+        const agg = aggregateAbjRecords(yearRows);
+        const reported = new Set(yearRows.map((r) => normName(r.kelurahanName)));
 
-    if (monthRows.length > 0) {
-        const agg = aggregateAbjRecords(monthRows);
-        const reported = new Set(
-            monthRows.map((r) => normName(r.kelurahanName)),
-        );
         return {
             abjPercent: agg.housesInspected > 0 ? agg.abj : null,
             zone: agg.zoneOrEmpty,
             kelurahanReported: reported.size,
             kelurahanTotal,
             housesInspected: agg.housesInspected,
+            periodLabel:
+                yearRows.length > 0
+                    ? currentYear.shortLabel
+                    : currentMonth.shortLabel,
+        };
+    } catch (err) {
+        console.error(
+            JSON.stringify({
+                level: 'warn',
+                event: 'public_abj_summary_fallback',
+                message: err instanceof Error ? err.message : String(err),
+            }),
+        );
+        return {
+            abjPercent: null,
+            zone: 'NO_DATA',
+            kelurahanReported: 0,
+            kelurahanTotal: 0,
+            housesInspected: 0,
             periodLabel: currentMonth.shortLabel,
         };
     }
-
-    // Fallback to year-to-date verified data if current month has no verified surveys yet
-    const yearRows = await db
-        .select({
-            kelurahanName: abjSurveys.kelurahanName,
-            housesInspected: abjSurveys.housesInspected,
-            housesPositive: abjSurveys.housesPositive,
-            containersInspected: abjSurveys.containersInspected,
-            containersPositive: abjSurveys.containersPositive,
-        })
-        .from(abjSurveys)
-        .where(
-            and(
-                eq(abjSurveys.status, 'VERIFIED'),
-                gte(abjSurveys.surveyDate, currentYear.start),
-                lt(abjSurveys.surveyDate, currentYear.end),
-            ),
-        );
-
-    const agg = aggregateAbjRecords(yearRows);
-    const reported = new Set(yearRows.map((r) => normName(r.kelurahanName)));
-
-    return {
-        abjPercent: agg.housesInspected > 0 ? agg.abj : null,
-        zone: agg.zoneOrEmpty,
-        kelurahanReported: reported.size,
-        kelurahanTotal,
-        housesInspected: agg.housesInspected,
-        periodLabel:
-            yearRows.length > 0
-                ? currentYear.shortLabel
-                : currentMonth.shortLabel,
-    };
 }

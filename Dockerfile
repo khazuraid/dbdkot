@@ -71,11 +71,14 @@ COPY --from=build --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 COPY --from=build --chown=nextjs:nodejs /app/tsconfig.worker.json ./tsconfig.worker.json
 COPY --from=build --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=build --chown=nextjs:nodejs /app/package.json ./package.json
+COPY --from=build --chown=nextjs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Attachments are written to disk (see api/attachments/route.ts), so the
 # directory must exist and be writable by the unprivileged user. compose.yaml
 # mounts a volume here; without it the files die with the container.
-RUN mkdir -p /app/uploads/attachments /app/uploads/exports && chown -R nextjs:nodejs /app/uploads
+RUN chmod +x /app/docker-entrypoint.sh \
+    && mkdir -p /app/uploads/attachments /app/uploads/exports \
+    && chown -R nextjs:nodejs /app/uploads
 VOLUME /app/uploads
 
 USER nextjs
@@ -86,4 +89,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
 
-CMD ["node", "server.js"]
+CMD ["/app/docker-entrypoint.sh"]
