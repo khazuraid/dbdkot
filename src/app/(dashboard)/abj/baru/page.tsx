@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 export const instant = false;
 
 export default async function NewAbjSurveyPage() {
-    const actor = await requireRole('PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requireRole('PUSKESMAS', 'ADMIN');
     const options = await getAbjFormOptions(actor);
 
     return (

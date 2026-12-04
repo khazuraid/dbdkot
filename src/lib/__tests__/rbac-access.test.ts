@@ -176,7 +176,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canAccessAbjModule('PUSKESMAS')).toBe(true);
         expect(canAccessAbjModule('RUMAH_SAKIT')).toBe(false);
 
+        expect(canCreateAbjSurvey('ADMIN')).toBe(true);
         expect(canCreateAbjSurvey('PUSKESMAS')).toBe(true);
+        expect(canCreateAbjSurvey('DINKES')).toBe(false);
         expect(canCreateAbjSurvey('RUMAH_SAKIT')).toBe(false);
 
         expect(canVerifyAbjSurvey('DINKES')).toBe(true);
@@ -224,6 +226,14 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
                 surveyInstitutionId: 'pkm-1',
                 status: 'VERIFIED',
             }),
+        ).toBe(false);
+        expect(
+            canManageAbjSurveyRow({
+                actorRole: 'ADMIN',
+                actorInstitutionId: null,
+                surveyInstitutionId: 'pkm-1',
+                status: 'VERIFIED',
+            }),
         ).toBe(true);
 
         const pkmHrefs = NAV.PUSKESMAS.flatMap((g) => g.items.map((i) => i.href));
@@ -234,5 +244,11 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         const dinkesHrefs = NAV.DINKES.flatMap((g) => g.items.map((i) => i.href));
         expect(dinkesHrefs).toContain('/abj');
         expect(dinkesHrefs).toContain('/abj/verifikasi');
+        expect(dinkesHrefs).not.toContain('/abj/baru');
+
+        const adminAbjHrefs = NAV.ADMIN.flatMap((g) => g.items.map((i) => i.href));
+        expect(adminAbjHrefs).toContain('/abj');
+        expect(adminAbjHrefs).toContain('/abj/baru');
+        expect(adminAbjHrefs).toContain('/abj/verifikasi');
     });
 });

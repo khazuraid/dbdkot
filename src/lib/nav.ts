@@ -112,7 +112,6 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/pe/analitik', label: 'Analitik Entomologi' },
                 { href: '/abj', label: 'Monitoring & Peta ABJ' },
                 { href: '/abj/verifikasi', label: 'Verifikasi ABJ' },
-                { href: '/abj/baru', label: 'Input Survei ABJ' },
                 { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
                 { href: '/logistik', label: 'Logistik Vektor' },
                 { href: '/aset', label: 'Aset & Alat' },

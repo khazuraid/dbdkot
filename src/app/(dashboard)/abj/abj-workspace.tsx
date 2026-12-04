@@ -33,6 +33,7 @@ import {
     ABJ_STATUS_TONE,
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
+    canCreateAbjSurvey,
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
@@ -152,6 +153,7 @@ export function AbjWorkspace({
 
     const s = analytics.summary;
     const isCityRole = canVerifyAbjSurvey(role);
+    const canCreate = canCreateAbjSurvey(role);
     const currentYear = new Date().getFullYear();
     const years = [
         currentYear + 1,
@@ -382,12 +384,14 @@ export function AbjWorkspace({
                                 </Link>
                             </Button>
                         ) : null}
-                        <Button asChild size="sm">
-                            <Link href="/abj/baru">
-                                <Plus className="size-3.5" />
-                                Input Survei ABJ
-                            </Link>
-                        </Button>
+                        {canCreate ? (
+                            <Button asChild size="sm">
+                                <Link href="/abj/baru">
+                                    <Plus className="size-3.5" />
+                                    Input Survei ABJ
+                                </Link>
+                            </Button>
+                        ) : null}
                     </div>
                 </div>
 
@@ -755,13 +759,18 @@ export function AbjWorkspace({
                                                 className="py-10 text-center text-muted-foreground"
                                             >
                                                 Belum ada laporan survei ABJ
-                                                pada periode &amp; filter ini.{' '}
-                                                <Link
-                                                    href="/abj/baru"
-                                                    className="font-medium text-[var(--accent)] hover:underline"
-                                                >
-                                                    Input survei baru →
-                                                </Link>
+                                                pada periode &amp; filter ini.
+                                                {canCreate ? (
+                                                    <>
+                                                        {' '}
+                                                        <Link
+                                                            href="/abj/baru"
+                                                            className="font-medium text-[var(--accent)] hover:underline"
+                                                        >
+                                                            Input survei baru →
+                                                        </Link>
+                                                    </>
+                                                ) : null}
                                             </td>
                                         </tr>
                                     ) : null}
@@ -858,12 +867,18 @@ export function AbjWorkspace({
                                                                 'Belum dipetakan'}
                                                         </td>
                                                         <td className="text-right">
-                                                            <Link
-                                                                href="/abj/baru"
-                                                                className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
-                                                            >
-                                                                Input ABJ →
-                                                            </Link>
+                                                            {canCreate ? (
+                                                                <Link
+                                                                    href="/abj/baru"
+                                                                    className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+                                                                >
+                                                                    Input ABJ →
+                                                                </Link>
+                                                            ) : (
+                                                                <span className="text-[12px] text-muted-foreground">
+                                                                    Belum lapor
+                                                                </span>
+                                                            )}
                                                         </td>
                                                     </tr>
                                                 ),

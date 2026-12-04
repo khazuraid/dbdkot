@@ -87,7 +87,7 @@ export function canAccessAbjModule(role: Role): boolean {
 }
 
 export function canCreateAbjSurvey(role: Role): boolean {
-    return role === 'ADMIN' || role === 'DINKES' || role === 'PUSKESMAS';
+    return role === 'ADMIN' || role === 'PUSKESMAS';
 }
 
 export function canVerifyAbjSurvey(role: Role): boolean {
@@ -96,8 +96,8 @@ export function canVerifyAbjSurvey(role: Role): boolean {
 
 /**
  * Row-level edit/delete permission:
- * - RUMAH_SAKIT: never
- * - ADMIN & DINKES: always allowed (audited)
+ * - RUMAH_SAKIT & DINKES: never (Dinkes monitors and verifies/rejects only)
+ * - ADMIN: always allowed (audited)
  * - PUSKESMAS: only own institution's rows while still DRAFT or REJECTED
  *   (once SUBMITTED or VERIFIED, locked until Dinkes returns it for revision)
  */
@@ -107,8 +107,10 @@ export function canManageAbjSurveyRow(params: {
     surveyInstitutionId: string;
     status: AbjSurveyStatus;
 }): boolean {
-    if (params.actorRole === 'RUMAH_SAKIT') return false;
-    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+    if (params.actorRole === 'RUMAH_SAKIT' || params.actorRole === 'DINKES') {
+        return false;
+    }
+    if (params.actorRole === 'ADMIN') {
         return true;
     }
     if (!params.actorInstitutionId) return false;

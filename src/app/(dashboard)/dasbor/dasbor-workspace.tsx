@@ -43,7 +43,11 @@ import {
 } from '@/lib/domain/report-labels';
 import type { ReportDetail } from '@/lib/domain/report-detail';
 import type { DashboardAbjSummary } from '@/lib/domain/abj';
-import { ABJ_ZONE_LABEL, ABJ_ZONE_TONE } from '@/lib/domain/abj-labels';
+import {
+    ABJ_ZONE_LABEL,
+    ABJ_ZONE_TONE,
+    canCreateAbjSurvey,
+} from '@/lib/domain/abj-labels';
 import type {
     CaseGeoPoint,
     FacilityPoint,
@@ -714,9 +718,11 @@ export function DasborWorkspace({
                                     </Link>
                                 </Button>
                             ) : null}
-                            <Button asChild variant="outline" size="xs">
-                                <Link href="/abj/baru">Input ABJ</Link>
-                            </Button>
+                            {canCreateAbjSurvey(role) ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/abj/baru">Input ABJ</Link>
+                                </Button>
+                            ) : null}
                             <Button asChild variant="secondary" size="xs">
                                 <Link href="/abj">Buka Modul ABJ →</Link>
                             </Button>

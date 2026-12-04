@@ -105,8 +105,14 @@ export function AbjSurveyForm({
     const [pending, startTransition] = useTransition();
 
     const isEdit = Boolean(initial);
+    const isPuskesmas = role === 'PUSKESMAS';
+    const lockedPuskesmas = isPuskesmas
+        ? (options.puskesmasList[0] ?? null)
+        : null;
     const [institutionId, setInstitutionId] = useState(
-        initial?.institutionId ?? options.defaultInstitutionId ?? '',
+        isPuskesmas
+            ? (lockedPuskesmas?.id ?? options.defaultInstitutionId ?? '')
+            : (initial?.institutionId ?? options.defaultInstitutionId ?? ''),
     );
     const [kelurahanId, setKelurahanId] = useState(
         initial?.kelurahanId ?? options.kelurahanList[0]?.id ?? '',
@@ -192,9 +198,28 @@ export function AbjSurveyForm({
     );
     const [notes, setNotes] = useState(initial?.notes ?? '');
 
+    const visibleKelurahanList = useMemo(() => {
+        if (isPuskesmas || !institutionId) return options.kelurahanList;
+        const selectedInst = options.puskesmasList.find(
+            (p) => p.id === institutionId,
+        );
+        const list = (selectedInst?.kelurahanList ?? [])
+            .map((n) => n.trim().toLowerCase())
+            .filter(Boolean);
+        if (list.length === 0) return options.kelurahanList;
+        const allowed = new Set(list);
+        const matched = options.kelurahanList.filter((k) =>
+            allowed.has(k.name.trim().toLowerCase()),
+        );
+        return matched.length > 0 ? matched : options.kelurahanList;
+    }, [isPuskesmas, institutionId, options.puskesmasList, options.kelurahanList]);
+
     const selectedKelurahan = useMemo(
-        () => options.kelurahanList.find((k) => k.id === kelurahanId) ?? null,
-        [options.kelurahanList, kelurahanId],
+        () =>
+            visibleKelurahanList.find((k) => k.id === kelurahanId) ??
+            options.kelurahanList.find((k) => k.id === kelurahanId) ??
+            null,
+        [visibleKelurahanList, options.kelurahanList, kelurahanId],
     );
 
     // RW / RT options from kelurahan.rtCountsByRw if configured
@@ -453,18 +478,67 @@ export function AbjSurveyForm({
                     </p>
 
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        {role !== 'PUSKESMAS' ? (
-                            <div className="space-y-1.5 sm:col-span-2">
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <div className="flex items-center justify-between gap-2">
                                 <Label htmlFor="abj-inst">
-                                    Institusi / Puskesmas Pelapor
+                                    Puskesmas / Institusi Pelapor *
                                 </Label>
+                                {isPuskesmas ? (
+                                    <span className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                        Otomatis sesuai akun Puskesmas
+                                    </span>
+                                ) : null}
+                            </div>
+                            {isPuskesmas ? (
+                                <select
+                                    id="abj-inst"
+                                    className={cn(
+                                        SELECT_CLS,
+                                        'cursor-not-allowed bg-[var(--raised)] font-medium text-foreground opacity-90',
+                                    )}
+                                    value={institutionId}
+                                    disabled
+                                    aria-readonly="true"
+                                >
+                                    <option value={institutionId}>
+                                        {lockedPuskesmas?.name ??
+                                            'Puskesmas Anda'}
+                                    </option>
+                                </select>
+                            ) : (
                                 <select
                                     id="abj-inst"
                                     className={SELECT_CLS}
                                     value={institutionId}
-                                    onChange={(e) =>
-                                        setInstitutionId(e.target.value)
-                                    }
+                                    onChange={(e) => {
+                                        const nextInstId = e.target.value;
+                                        setInstitutionId(nextInstId);
+                                        const inst = options.puskesmasList.find(
+                                            (p) => p.id === nextInstId,
+                                        );
+                                        const allowed = new Set(
+                                            (inst?.kelurahanList ?? [])
+                                                .map((n) =>
+                                                    n.trim().toLowerCase(),
+                                                )
+                                                .filter(Boolean),
+                                        );
+                                        if (allowed.size > 0) {
+                                            const firstMatch =
+                                                options.kelurahanList.find((k) =>
+                                                    allowed.has(
+                                                        k.name
+                                                            .trim()
+                                                            .toLowerCase(),
+                                                    ),
+                                                );
+                                            if (firstMatch) {
+                                                setKelurahanId(firstMatch.id);
+                                                setRw('');
+                                                setRt('');
+                                            }
+                                        }
+                                    }}
                                 >
                                     <option value="">
                                         Otomatis sesuai Puskesmas pembina
@@ -476,8 +550,8 @@ export function AbjSurveyForm({
                                         </option>
                                     ))}
                                 </select>
-                            </div>
-                        ) : null}
+                            )}
+                        </div>
 
                         <div className="space-y-1.5">
                             <Label htmlFor="abj-kel">Kelurahan *</Label>
@@ -493,7 +567,7 @@ export function AbjSurveyForm({
                                 required
                             >
                                 <option value="">Pilih kelurahan...</option>
-                                {options.kelurahanList.map((k) => (
+                                {visibleKelurahanList.map((k) => (
                                     <option key={k.id} value={k.id}>
                                         {k.name} — Kec. {k.kecamatan}
                                     </option>

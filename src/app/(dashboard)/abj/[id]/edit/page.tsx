@@ -15,7 +15,7 @@ export default async function EditAbjSurveyPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireRole('PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requireRole('PUSKESMAS', 'ADMIN');
     const { id } = await params;
 
     const [survey, options] = await Promise.all([
