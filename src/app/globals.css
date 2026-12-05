@@ -72,6 +72,7 @@
         0 1px 2px rgb(9 9 11 / 0.04), 0 6px 20px -12px rgb(9 9 11 / 0.08);
     --elev-pop:
         0 2px 6px rgb(9 9 11 / 0.06), 0 20px 44px -16px rgb(9 9 11 / 0.16);
+    --shadow-card: var(--elev-soft);
 
     /* Consistent shape & spatial scale (4px grid) */
     --radius-card: 12px;
@@ -154,6 +155,7 @@
     --elev-soft:
         0 1px 2px rgb(0 0 0 / 0.42), 0 8px 24px -12px rgb(0 0 0 / 0.58);
     --elev-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 24px 48px -16px rgb(0 0 0 / 0.72);
+    --shadow-card: var(--elev-soft);
 
     --color-scheme: dark;
     color-scheme: dark;
@@ -221,6 +223,7 @@
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
         overscroll-behavior-y: none;
+        scrollbar-gutter: stable;
     }
 
     body {
@@ -251,14 +254,8 @@
         -webkit-touch-callout: none;
     }
 
-    /* Prevent iOS Safari auto-zoom on focus & guarantee 44px thumb targets on touch devices */
+    /* Guarantee 44px thumb targets on touch devices; 16px input guard sits unlayered below to outrank utility text-* sizes */
     @media (pointer: coarse) {
-        input:not([type='checkbox']):not([type='radio']),
-        textarea,
-        select {
-            font-size: 16px;
-        }
-
         [data-slot='button']:not([data-size='xs']):not([data-size='icon-xs']) {
             min-height: 44px;
         }
@@ -627,7 +624,7 @@
 
         .kpi-tile[aria-pressed='false']:hover .kpi-tile-dot {
             transform: scale(1.3);
-            background-color: var(--muted-foreground);
+            background-color: var(--muted);
         }
     }
 
@@ -866,5 +863,14 @@
     [data-translucent='true'] {
         background: var(--surface) !important;
         backdrop-filter: none !important;
+    }
+}
+
+/* Unlayered so Tailwind @layer utilities (text-xs / text-[13px]) never shrink touch inputs below 16px on iOS Safari */
+@media (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']):not([data-large-input]),
+    textarea:not([data-large-input]),
+    select {
+        font-size: 16px;
     }
 }

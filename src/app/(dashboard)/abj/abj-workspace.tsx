@@ -12,6 +12,7 @@ import {
     FileSpreadsheet,
     GitCompareArrows,
     ListChecks,
+    Loader2,
     Map as MapIcon,
     Plus,
     Search,
@@ -68,8 +69,19 @@ import {
     PageHeader,
     Panel,
 } from '@/components/shell/page';
+import { Pager } from '@/components/shell/pager-view';
 import { Stat, StatRow } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -115,6 +127,10 @@ export function AbjWorkspace({
     const [pending, startTransition] = useTransition();
     const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
     const [searchText, setSearchText] = useState(filters.q);
+    const [deleteTarget, setDeleteTarget] = useState<{
+        id: string;
+        num: string;
+    } | null>(null);
 
     const kecamatanOptions = Array.from(
         new Set(filterOptions.kelurahanList.map((k) => k.kecamatan)),
@@ -176,15 +192,18 @@ export function AbjWorkspace({
         });
     }
 
-    function handleQuickDelete(id: string, num: string) {
-        if (!window.confirm(`Hapus survei ABJ ${num}?`)) return;
+    function confirmQuickDelete() {
+        if (!deleteTarget) return;
+        const { id, num } = deleteTarget;
         startTransition(async () => {
             const res = await deleteAbjSurveyAction(id);
-            if (!res.ok) toast.error(res.error);
-            else {
-                toast.success(`Survei ${num} dihapus.`);
-                router.refresh();
+            if (!res.ok) {
+                toast.error(res.error);
+                return;
             }
+            setDeleteTarget(null);
+            toast.success(`Survei ${num} dihapus.`);
+            router.refresh();
         });
     }
 
@@ -785,6 +804,7 @@ export function AbjWorkspace({
                                                             )
                                                         }
                                                         title="Kirim ke Dinkes"
+                                                        aria-label={`Kirim survei ${row.surveyNumber} ke Dinkes`}
                                                     >
                                                         <Send className="size-3" />
                                                     </Button>
@@ -796,12 +816,13 @@ export function AbjWorkspace({
                                                         size="xs"
                                                         disabled={pending}
                                                         onClick={() =>
-                                                            handleQuickDelete(
-                                                                row.id,
-                                                                row.surveyNumber,
-                                                            )
+                                                            setDeleteTarget({
+                                                                id: row.id,
+                                                                num: row.surveyNumber,
+                                                            })
                                                         }
                                                         title="Hapus"
+                                                        aria-label={`Hapus survei ${row.surveyNumber}`}
                                                     >
                                                         <Trash2 className="size-3.5 text-[var(--negative)]" />
                                                     </Button>
@@ -811,6 +832,20 @@ export function AbjWorkspace({
                                     },
                                 },
                             ]}
+                        />
+                        <Pager
+                            info={{
+                                page: surveys.page,
+                                perPage: surveys.perPage,
+                                total: surveys.total,
+                            }}
+                            label="survei"
+                            buildHref={(n) => {
+                                const qs = buildQueryString({
+                                    page: String(n),
+                                });
+                                return qs ? `/abj?${qs}` : '/abj';
+                            }}
                         />
                     </Panel>
                 ) : null}
@@ -1391,6 +1426,47 @@ export function AbjWorkspace({
                     </div>
                 ) : null}
             </PageContent>
+
+            <AlertDialog
+                open={Boolean(deleteTarget)}
+                onOpenChange={(open) => {
+                    if (!open && !pending) setDeleteTarget(null);
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Survei ABJ?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Survei{' '}
+                            <strong className="font-mono text-foreground">
+                                {deleteTarget?.num}
+                            </strong>{' '}
+                            beserta rincian pemeriksaannya akan dihapus permanen
+                            dan tidak dapat dikembalikan.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={pending}>
+                            Batal
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            disabled={pending}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                confirmQuickDelete();
+                            }}
+                        >
+                            {pending ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                                <Trash2 className="size-3.5" />
+                            )}
+                            {pending ? 'Menghapus…' : 'Hapus Survei'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </PageBody>
     );
 }

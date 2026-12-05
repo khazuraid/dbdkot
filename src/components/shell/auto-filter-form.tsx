@@ -55,7 +55,7 @@ export function AutoFilterForm({
         const nextUrl = q ? `${targetAction}?${q}` : targetAction;
 
         startTransition(() => {
-            router.push(nextUrl, { scroll: false });
+            router.replace(nextUrl, { scroll: false });
         });
     }, [action, pathname, resetPageOnFilter, router]);
 
@@ -73,6 +73,7 @@ export function AutoFilterForm({
 
     // Debounced apply on text or search input
     const handleInput = (e: React.FormEvent<HTMLFormElement>) => {
+        if ((e.nativeEvent as InputEvent).isComposing) return;
         const target = e.target as HTMLElement;
         const tagName = target.tagName.toLowerCase();
         const type = (target as HTMLInputElement).type?.toLowerCase();

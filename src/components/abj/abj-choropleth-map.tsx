@@ -40,6 +40,9 @@ export function AbjChoroplethMap({
 
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<L.Map | null>(null);
+    const layersByIdRef = useRef<
+        Map<string, { layer: L.GeoJSON; zone: AbjMapZone }>
+    >(new Map());
 
     const filteredZones = useMemo(() => {
         if (zoneFilter === 'ALL') return zones;
@@ -93,6 +96,10 @@ export function AbjChoroplethMap({
         }).addTo(map);
 
         const group = L.featureGroup();
+        const layerMap = new Map<
+            string,
+            { layer: L.GeoJSON; zone: AbjMapZone }
+        >();
 
         for (const z of filteredZones) {
             if (!z.boundaryGeojson) continue;
@@ -104,7 +111,7 @@ export function AbjChoroplethMap({
                     {
                         style: () => ({
                             color: style.strokeColor,
-                            weight: selectedZone?.kelurahanId === z.kelurahanId ? 2.8 : 1.4,
+                            weight: 1.4,
                             fillColor: style.fillColor,
                             fillOpacity: style.fillOpacity,
                         }),
@@ -138,11 +145,13 @@ export function AbjChoroplethMap({
                 });
 
                 layer.addTo(group);
+                layerMap.set(z.kelurahanId, { layer, zone: z });
             } catch {
                 // Skip invalid GeoJSON silently
             }
         }
 
+        layersByIdRef.current = layerMap;
         group.addTo(map);
         const bounds = group.getBounds();
         if (bounds.isValid()) {
@@ -150,6 +159,7 @@ export function AbjChoroplethMap({
         }
 
         return () => {
+            layersByIdRef.current.clear();
             if (mapRef.current) {
                 try {
                     mapRef.current.remove();
@@ -160,7 +170,23 @@ export function AbjChoroplethMap({
                 delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
-    }, [filteredZones, isDark, viewMode, selectedZone?.kelurahanId]);
+    }, [filteredZones, isDark, viewMode]);
+
+    useEffect(() => {
+        for (const [id, entry] of layersByIdRef.current.entries()) {
+            const style = getAbjZoneStyle(entry.zone.zone, isDark);
+            const isSelected = selectedZone?.kelurahanId === id;
+            entry.layer.setStyle({
+                color: style.strokeColor,
+                weight: isSelected ? 2.8 : 1.4,
+                fillColor: style.fillColor,
+                fillOpacity: style.fillOpacity,
+            });
+            if (isSelected) {
+                entry.layer.bringToFront();
+            }
+        }
+    }, [selectedZone?.kelurahanId, isDark]);
 
     return (
         <div className="space-y-3">

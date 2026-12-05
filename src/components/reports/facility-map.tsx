@@ -30,7 +30,11 @@ import type {
     FacilityPoint,
     KelurahanZone,
 } from '@/lib/domain/map-data';
-import { CASE_TYPE_LABEL } from '@/lib/domain/report-labels';
+import {
+    CASE_TYPE_LABEL,
+    STATUS_LABEL,
+    type ReportStatus,
+} from '@/lib/domain/report-labels';
 import { computeBoundaryBounds } from '@/lib/geo/boundary-schema';
 import {
     buildChoroplethScale,
@@ -447,9 +451,12 @@ export default function FacilityMap({
                       ? 'Puskesmas'
                       : 'Rumah Sakit';
 
+                const caseLabel = c.caseType
+                    ? (CASE_TYPE_LABEL[c.caseType] ?? c.caseType)
+                    : 'Kasus';
                 marker.bindTooltip(
                     `<div style="font-size:11.5px;line-height:1.35;padding:1px 3px;">
-                        <strong style="font-family:monospace;">${escapeHtml(c.reportNumber)}</strong> (${escapeHtml(c.caseType ?? 'Kasus')})<br/>
+                        <strong style="font-family:monospace;">${escapeHtml(c.reportNumber)}</strong> (${escapeHtml(caseLabel)})<br/>
                         <span style="color:#64748b;">Sumber: ${escapeHtml(sourceLabel)}</span><br/>
                         <span style="color:#64748b;">Kel. ${escapeHtml(c.kelurahan ?? '-')}</span>
                         ${isClustered ? '<br/><span style="color:#e11d48;font-weight:600;">Klaster 100m</span>' : ''}
@@ -700,7 +707,10 @@ export default function FacilityMap({
                                     {activeCase.reportNumber}
                                 </p>
                                 <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                                    {activeCase.caseType ?? 'DBD'}
+                                    {activeCase.caseType
+                                        ? (CASE_TYPE_LABEL[activeCase.caseType] ??
+                                          activeCase.caseType)
+                                        : 'DBD'}
                                 </span>
                             </div>
                             <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -722,7 +732,9 @@ export default function FacilityMap({
                             <p className="text-[11px] text-muted-foreground">
                                 Status:{' '}
                                 <span className="font-medium text-foreground">
-                                    {activeCase.status}
+                                    {STATUS_LABEL[
+                                        activeCase.status as ReportStatus
+                                    ] ?? activeCase.status}
                                 </span>
                             </p>
                             {activeCase.clusterId && (
@@ -1056,10 +1068,17 @@ export default function FacilityMap({
                             {
                                 key: 'caseType',
                                 header: 'Diagnosis',
-                                sortBy: (c) => c.caseType ?? 'DBD',
+                                sortBy: (c) =>
+                                    c.caseType
+                                        ? (CASE_TYPE_LABEL[c.caseType] ??
+                                          c.caseType)
+                                        : 'DBD',
                                 cell: (c) => (
                                     <span className="text-[11px] font-semibold text-[var(--accent)]">
-                                        {c.caseType ?? 'DBD'}
+                                        {c.caseType
+                                            ? (CASE_TYPE_LABEL[c.caseType] ??
+                                              c.caseType)
+                                            : 'DBD'}
                                     </span>
                                 ),
                             },
@@ -1086,8 +1105,12 @@ export default function FacilityMap({
                                 key: 'status',
                                 header: 'Status',
                                 className: 'text-[12px]',
-                                sortBy: (c) => c.status,
-                                cell: (c) => c.status,
+                                sortBy: (c) =>
+                                    STATUS_LABEL[c.status as ReportStatus] ??
+                                    c.status,
+                                cell: (c) =>
+                                    STATUS_LABEL[c.status as ReportStatus] ??
+                                    c.status,
                             },
                             {
                                 key: 'clusterId',

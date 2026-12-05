@@ -35,11 +35,11 @@ export function PageHeader({
     children?: React.ReactNode;
 }) {
     return (
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/92 px-4 py-4 backdrop-blur-md md:px-[var(--pad)]">
+        <header className="sticky top-[calc(var(--topbar-height)+env(safe-area-inset-top,0px))] z-30 border-b border-[var(--border)] bg-[var(--surface)]/92 px-4 py-4 backdrop-blur-md md:top-0 md:px-[var(--pad)]">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-3">
-                        <h1 className="text-[20px] leading-tight font-medium tracking-[-0.02em] text-foreground md:text-[var(--fs-title)]">
+                        <h1 className="text-[20px] leading-tight font-medium tracking-[-0.02em] text-foreground md:text-[length:var(--fs-title)]">
                             {title}
                         </h1>
                         {aside}
@@ -106,7 +106,7 @@ export function Panel({
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule)] px-4 py-3">
                     <div className="min-w-0">
                         {title && (
-                            <h2 className="leading-snug font-medium text-[var(--fs-section)] text-foreground">
+                            <h2 className="leading-snug font-medium text-[length:var(--fs-section)] text-foreground">
                                 {title}
                             </h2>
                         )}

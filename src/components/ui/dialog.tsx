@@ -106,7 +106,7 @@ function DialogContent({
                 data-slot="dialog-content"
                 style={transformOrigin ? { transformOrigin, ...style } : style}
                 className={cn(
-                    'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 text-[13px] text-popover-foreground shadow-[var(--elev-pop)] outline-none sm:max-w-sm',
+                    'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 text-[13px] text-popover-foreground shadow-[var(--elev-pop)] outline-none sm:max-w-sm',
                     className,
                 )}
                 {...props}
@@ -159,7 +159,7 @@ function DialogFooter({
             {children}
             {showCloseButton && (
                 <DialogPrimitive.Close asChild>
-                    <Button variant="outline">Close</Button>
+                    <Button variant="outline">Tutup</Button>
                 </DialogPrimitive.Close>
             )}
         </div>

@@ -76,7 +76,7 @@ type PremiseDraft = {
 };
 
 const SELECT_CLS =
-    'h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13.5px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
+    'h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15 sm:text-[13.5px]';
 
 function makeEmptyPremise(
     index: number,
@@ -115,6 +115,9 @@ export function AbjSurveyForm({
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
+    const [submitIntent, setSubmitIntent] = useState<'submit' | 'draft' | null>(
+        null,
+    );
 
     const isEdit = Boolean(initial);
     const isPuskesmas = role === 'PUSKESMAS';
@@ -562,7 +565,15 @@ export function AbjSurveyForm({
     }
 
     return (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <form
+            noValidate
+            onSubmit={(e) => {
+                e.preventDefault();
+                setSubmitIntent('submit');
+                handleSubmit(true);
+            }}
+            className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
+        >
             {/* Left Column: Main Form */}
             <div className="space-y-6">
                 {/* Section 1: Identitas Wilayah & Kegiatan */}
@@ -1807,8 +1818,16 @@ export function AbjSurveyForm({
                         <span className="eyebrow">
                             Pratinjau Indeks SILANTOR
                         </span>
-                        <StatusText tone={ABJ_ZONE_TONE[livePreview.zone]}>
-                            {ABJ_ZONE_LABEL[livePreview.zone]}
+                        <StatusText
+                            tone={
+                                livePreview.housesInspected === 0
+                                    ? 'neutral'
+                                    : ABJ_ZONE_TONE[livePreview.zone]
+                            }
+                        >
+                            {livePreview.housesInspected === 0
+                                ? 'Belum dihitung'
+                                : ABJ_ZONE_LABEL[livePreview.zone]}
                         </StatusText>
                     </div>
 
@@ -1820,17 +1839,26 @@ export function AbjSurveyForm({
                             data-numeric
                             className={cn(
                                 'mt-1 font-mono text-[38px] leading-none font-semibold tracking-[-0.02em] tabular-nums',
-                                livePreview.zone === 'AMAN'
-                                    ? 'text-[var(--positive)]'
-                                    : livePreview.zone === 'WASPADA'
-                                      ? 'text-[var(--warning)]'
-                                      : 'text-[var(--negative)]',
+                                livePreview.housesInspected === 0
+                                    ? 'text-muted-foreground'
+                                    : livePreview.zone === 'AMAN'
+                                      ? 'text-[var(--positive)]'
+                                      : livePreview.zone === 'WASPADA'
+                                        ? 'text-[var(--warning)]'
+                                        : 'text-[var(--negative)]',
                             )}
                         >
-                            {livePreview.abj.toFixed(1)}%
+                            {livePreview.housesInspected === 0
+                                ? '—'
+                                : `${livePreview.abj.toFixed(1)}%`}
                         </p>
                         <p className="mt-1.5 text-[12px] text-muted-foreground">
-                            {livePreview.meetsTarget ? (
+                            {livePreview.housesInspected === 0 ? (
+                                <span>
+                                    Masukkan jumlah{' '}
+                                    {isNonRes ? 'bangunan' : 'rumah'} diperiksa
+                                </span>
+                            ) : livePreview.meetsTarget ? (
                                 <span className="inline-flex items-center gap-1 text-[var(--positive)]">
                                     <CheckCircle2 className="size-3.5" />
                                     Memenuhi baku mutu Kemenkes ≥{' '}
@@ -1852,7 +1880,9 @@ export function AbjSurveyForm({
                                 HI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
-                                {livePreview.hi.toFixed(1)}%
+                                {livePreview.housesInspected === 0
+                                    ? '—'
+                                    : `${livePreview.hi.toFixed(1)}%`}
                             </dd>
                         </div>
                         <div className="rounded-[var(--radius-control)] bg-[var(--raised)] p-2.5 text-center">
@@ -1860,7 +1890,9 @@ export function AbjSurveyForm({
                                 CI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
-                                {livePreview.ci.toFixed(1)}%
+                                {livePreview.containersInspected === 0
+                                    ? '—'
+                                    : `${livePreview.ci.toFixed(1)}%`}
                             </dd>
                         </div>
                         <div className="rounded-[var(--radius-control)] bg-[var(--raised)] p-2.5 text-center">
@@ -1868,7 +1900,9 @@ export function AbjSurveyForm({
                                 BI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
-                                {livePreview.bi.toFixed(1)}%
+                                {livePreview.housesInspected === 0
+                                    ? '—'
+                                    : `${livePreview.bi.toFixed(1)}`}
                             </dd>
                         </div>
                     </dl>
@@ -1903,12 +1937,11 @@ export function AbjSurveyForm({
 
                     <div className="mt-5 flex flex-col gap-2">
                         <Button
-                            type="button"
+                            type="submit"
                             disabled={pending}
-                            onClick={() => handleSubmit(true)}
                             className="w-full"
                         >
-                            {pending ? (
+                            {pending && submitIntent === 'submit' ? (
                                 <Loader2 className="size-4 animate-spin" />
                             ) : (
                                 <Send className="size-4" />
@@ -1919,15 +1952,22 @@ export function AbjSurveyForm({
                             type="button"
                             variant="outline"
                             disabled={pending}
-                            onClick={() => handleSubmit(false)}
+                            onClick={() => {
+                                setSubmitIntent('draft');
+                                handleSubmit(false);
+                            }}
                             className="w-full"
                         >
-                            <Save className="size-4" />
+                            {pending && submitIntent === 'draft' ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                <Save className="size-4" />
+                            )}
                             Simpan Sebagai Draft
                         </Button>
                     </div>
                 </div>
             </aside>
-        </div>
+        </form>
     );
 }

@@ -2,14 +2,17 @@ import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 
 export function fieldProps(id: string, error?: string, hint?: string) {
+    const describedBy = [
+        hint ? `${id}-hint` : null,
+        error ? `${id}-error` : null,
+    ]
+        .filter(Boolean)
+        .join(' ');
+
     return {
         id,
         'aria-invalid': error ? (true as const) : undefined,
-        'aria-describedby': error
-            ? `${id}-error`
-            : hint
-              ? `${id}-hint`
-              : undefined,
+        'aria-describedby': describedBy || undefined,
     };
 }
 
@@ -49,15 +52,15 @@ export function FormField({
                 )}
             </Label>
             <div className="min-w-0">
-                {children}
-                {hint && !error && (
+                {hint && (
                     <p
                         id={`${id}-hint`}
-                        className="mt-1.5 text-[12px] text-faint"
+                        className="mb-1.5 text-[12px] text-faint"
                     >
                         {hint}
                     </p>
                 )}
+                {children}
                 {error && (
                     <p
                         id={`${id}-error`}

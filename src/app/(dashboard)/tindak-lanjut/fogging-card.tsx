@@ -13,7 +13,9 @@ import type { FoggingQueueItem } from '@/lib/domain/fogging';
 import { foggingCycleSchema } from '@/lib/domain/form-contracts';
 import {
     buildManualNotifyTargets,
+    STATUS_LABEL,
     type PuskesmasOfficerOption,
+    type ReportStatus,
 } from '@/lib/domain/report-labels';
 import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import type { Role } from '@/lib/roles';
@@ -107,7 +109,7 @@ export function FoggingCard({
     }
 
     return (
-        <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--elev-soft)]">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <div className="flex items-center gap-2">
@@ -118,14 +120,20 @@ export function FoggingCard({
                             {item.reportNumber}
                         </Link>
                         <StatusText tone={isDoneAll ? 'good' : 'warn'}>
-                            {item.status}
+                            {STATUS_LABEL[item.status as ReportStatus] ??
+                                item.status}
                         </StatusText>
                     </div>
                     <p className="text-[13px] text-muted-foreground">
                         {item.kelurahan ?? '-'}, {item.kecamatan ?? '-'} ·{' '}
                         {item.puskesmasName ?? 'Puskesmas'} · ABJ:{' '}
-                        <span className="font-mono">{item.abj ?? '-'}%</span> ·
-                        HI: <span className="font-mono">{item.hi ?? '-'}%</span>
+                        <span className="font-mono tabular-nums">
+                            {item.abj != null ? `${item.abj}%` : '—'}
+                        </span>{' '}
+                        · HI:{' '}
+                        <span className="font-mono tabular-nums">
+                            {item.hi != null ? `${item.hi}%` : '—'}
+                        </span>
                     </p>
                 </div>
 

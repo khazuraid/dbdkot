@@ -1000,15 +1000,20 @@ export function PeForm({
                         <div className="mt-1 flex gap-2">
                             <Input
                                 value={customSymptom}
+                                aria-label="Tambah gejala lain secara manual"
                                 onChange={(e) => setCustomSymptom(e.target.value)}
                                 onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
+                                    if (
+                                        e.key === 'Enter' &&
+                                        !e.nativeEvent.isComposing &&
+                                        e.keyCode !== 229
+                                    ) {
                                         e.preventDefault();
                                         addManualSymptom();
                                     }
                                 }}
                                 placeholder="Tambah gejala lain secara manual (misal: nyeri ulu hati, ruam kulit) lalu tekan Enter..."
-                                className="h-9 bg-[var(--surface)] text-[13px]"
+                                className="h-9 bg-[var(--surface)] text-base sm:text-[13px]"
                             />
                             <Button
                                 type="button"

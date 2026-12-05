@@ -65,6 +65,7 @@ export default async function RootLayout({
                 <Providers nonce={nonce}>{children}</Providers>
                 <Toaster
                     position="bottom-right"
+                    visibleToasts={3}
                     closeButton
                     toastOptions={{
                         classNames: {

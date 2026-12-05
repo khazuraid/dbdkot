@@ -9,7 +9,7 @@ import { LupaPasswordForm } from './lupa-password-form';
 export const instant = false;
 
 export const metadata: Metadata = {
-    title: 'Lupa Kata Sandi: WALI-EPI',
+    title: 'Lupa Kata Sandi',
 };
 
 export default async function LupaPasswordPage() {

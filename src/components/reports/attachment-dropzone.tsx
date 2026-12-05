@@ -132,6 +132,7 @@ function uploadWithProgress(
     return new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/attachments');
+        xhr.timeout = 30_000;
         xhr.upload.onprogress = (ev) => {
             if (ev.lengthComputable && ev.total > 0) {
                 onProgress(Math.min(98, Math.round((ev.loaded / ev.total) * 100)));
@@ -150,6 +151,8 @@ function uploadWithProgress(
                 resolve({ ok: false, error: 'Unggahan ditolak server.' });
             }
         };
+        xhr.ontimeout = () =>
+            resolve({ ok: false, error: 'Unggahan melebihi batas waktu (30 detik). Silakan coba lagi.' });
         xhr.onerror = () => resolve({ ok: false, error: 'Koneksi jaringan terputus.' });
         xhr.send(body);
     });
@@ -191,7 +194,12 @@ export function AttachmentDropzone({
 
     const targetKey = reportPEId ? `pe-${reportPEId}` : (reportRSId ?? 'default');
 
-    const { data: uploaded = [], isPending } = useQuery({
+    const {
+        data: uploaded = [],
+        isPending,
+        isError,
+        refetch,
+    } = useQuery({
         queryKey: ['attachments', targetKey],
         queryFn: () => fetchAttachments({ reportRSId, reportPEId }),
     });
@@ -618,6 +626,21 @@ export function AttachmentDropzone({
                             })}
                         </AnimatePresence>
                     </ul>
+                </div>
+            ) : isError ? (
+                <div
+                    role="alert"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3 py-2 text-[12.5px] text-[var(--pill-negative-ink)]"
+                >
+                    <span>Gagal memuat daftar lampiran.</span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void refetch()}
+                    >
+                        Coba lagi
+                    </Button>
                 </div>
             ) : (
                 <p className="mt-3 text-[12.5px] text-muted-foreground">

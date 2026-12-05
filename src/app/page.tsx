@@ -48,7 +48,7 @@ export default async function LandingPage({
               };
 
     return (
-        <div className="min-h-dvh bg-[var(--ground)] text-foreground lg:h-dvh lg:overflow-hidden">
+        <div className="min-h-dvh bg-[var(--ground)] text-foreground">
             <PublicSurveillanceHero
                 cases={resolved.cases}
                 zones={liveZones}

@@ -14,6 +14,10 @@ import {
 } from '@/components/ui/command';
 import { NAV } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
+import {
+    STATUS_LABEL,
+    type ReportStatus,
+} from '@/lib/domain/report-labels';
 import type { Role } from '@/lib/roles';
 
 type QuickReportHit = {
@@ -30,6 +34,7 @@ export function CommandPalette({ role }: { role: Role }) {
     const [query, setQuery] = useState('');
     const [hits, setHits] = useState<QuickReportHit[]>([]);
     const [searching, setSearching] = useState(false);
+    const [searchError, setSearchError] = useState<string | null>(null);
     const router = useRouter();
     const groups = useMemo(() => NAV[role] ?? [], [role]);
 
@@ -60,6 +65,7 @@ export function CommandPalette({ role }: { role: Role }) {
         const ctrl = new AbortController();
         const timer = setTimeout(async () => {
             setSearching(true);
+            setSearchError(null);
             try {
                 const res = await fetch(
                     `/api/reports/quick-search?q=${encodeURIComponent(q)}`,
@@ -70,9 +76,15 @@ export function CommandPalette({ role }: { role: Role }) {
                         reports?: QuickReportHit[];
                     };
                     setHits(data.reports ?? []);
+                } else {
+                    setHits([]);
+                    setSearchError('Gagal memuat hasil pencarian laporan.');
                 }
-            } catch {
-                // Ignore aborts
+            } catch (err) {
+                if ((err as Error)?.name !== 'AbortError') {
+                    setHits([]);
+                    setSearchError('Koneksi terputus saat mencari laporan.');
+                }
             } finally {
                 setSearching(false);
             }
@@ -91,6 +103,7 @@ export function CommandPalette({ role }: { role: Role }) {
         if (next.trim().length < 2) {
             setHits([]);
             setSearching(false);
+            setSearchError(null);
         }
     }
 
@@ -110,6 +123,7 @@ export function CommandPalette({ role }: { role: Role }) {
                     setQuery('');
                     setHits([]);
                     setSearching(false);
+                    setSearchError(null);
                 }
             }}
             title="Pencarian cepat WALI-EPI"
@@ -121,10 +135,20 @@ export function CommandPalette({ role }: { role: Role }) {
                 placeholder="Ketik nomor KDRS, kelurahan, atau menu…"
             />
             <CommandList>
+                {searchError && (
+                    <div
+                        role="alert"
+                        className="mx-2 my-1.5 rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-2.5 py-1.5 text-[12px] text-[var(--pill-negative-ink)]"
+                    >
+                        {searchError}
+                    </div>
+                )}
                 <CommandEmpty>
                     {searching
                         ? 'Mencari laporan KDRS…'
-                        : 'Tidak ada hasil yang cocok.'}
+                        : query.trim()
+                          ? `Tidak ada hasil untuk "${query.trim()}".`
+                          : 'Tidak ada hasil yang cocok.'}
                 </CommandEmpty>
 
                 {visibleHits.length > 0 && (
@@ -145,7 +169,9 @@ export function CommandPalette({ role }: { role: Role }) {
                                         {r.kelurahan ?? '-'}
                                     </span>
                                     <span className="ml-auto text-[11px] text-muted-foreground">
-                                        {r.status}
+                                        {STATUS_LABEL[
+                                            r.status as ReportStatus
+                                        ] ?? r.status}
                                     </span>
                                 </CommandItem>
                             ))}

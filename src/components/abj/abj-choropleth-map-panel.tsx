@@ -12,7 +12,14 @@ const AbjChoroplethMapInner = dynamic(
     {
         ssr: false,
         loading: () => (
-            <Skeleton className="h-[460px] w-full rounded-[var(--radius-card)]" />
+            <div className="flex h-full flex-col gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                    <Skeleton className="h-8 w-24 rounded-[var(--radius-control)]" />
+                    <Skeleton className="h-8 w-24 rounded-[var(--radius-control)]" />
+                    <Skeleton className="h-8 w-24 rounded-[var(--radius-control)]" />
+                </div>
+                <Skeleton className="w-full flex-1 rounded-[var(--radius-card)]" />
+            </div>
         ),
     },
 );
@@ -24,5 +31,9 @@ export function AbjChoroplethMapPanel({
     zones: AbjMapZone[];
     height?: number;
 }) {
-    return <AbjChoroplethMapInner zones={zones} height={height} />;
+    return (
+        <div style={{ minHeight: height + 44 }}>
+            <AbjChoroplethMapInner zones={zones} height={height} />
+        </div>
+    );
 }

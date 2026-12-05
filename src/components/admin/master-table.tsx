@@ -514,7 +514,15 @@ function FieldControl({
     }
 
     if (field.kind === 'list') {
-        return <ListField field={field} id={id} error={error} initial={value} />;
+        return (
+            <ListField
+                field={field}
+                id={id}
+                error={error}
+                initial={value}
+                onChange={onChange}
+            />
+        );
     }
 
     if (field.kind === 'boundary') {
@@ -603,7 +611,7 @@ function FieldControl({
             onChange={(e) => !field.readOnly && onChange(e.target.value)}
             placeholder={field.placeholder}
             required={field.required}
-            className={cn(field.readOnly && 'bg-[var(--raised)]/60 text-muted-foreground cursor-default select-none')}
+            className={cn(field.readOnly && 'bg-[var(--raised)]/60 text-muted-foreground cursor-default')}
         />
     );
 }
@@ -613,11 +621,13 @@ function ListField({
     id,
     error,
     initial,
+    onChange,
 }: {
     field: FieldSpec;
     id: string;
     error?: string;
     initial: Value;
+    onChange: (value: Value) => void;
 }) {
     const initialList = Array.isArray(initial) ? initial : [];
     const [raw, setRaw] = useState(() => initialList.join(', '));
@@ -640,11 +650,13 @@ function ListField({
 
         const toggle = (value: string) => {
             const key = value.toLowerCase();
-            setSelected((prev) =>
-                prev.some((v) => v.toLowerCase() === key)
+            setSelected((prev) => {
+                const next = prev.some((v) => v.toLowerCase() === key)
                     ? prev.filter((v) => v.toLowerCase() !== key)
-                    : [...prev, value],
-            );
+                    : [...prev, value];
+                onChange(next);
+                return next;
+            });
         };
 
         return (
@@ -685,7 +697,10 @@ function ListField({
                         })}
                         <button
                             type="button"
-                            onClick={() => setSelected([])}
+                            onClick={() => {
+                                setSelected([]);
+                                onChange([]);
+                            }}
                             className="ml-auto text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
                         >
                             Kosongkan
@@ -770,7 +785,7 @@ function ListField({
                                                         isDisabled
                                                             ? 'border-[var(--border)] bg-[var(--raised)] text-transparent'
                                                             : checked
-                                                              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                                                              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                                                               : 'border-[var(--border)] bg-[var(--surface)]',
                                                     )}
                                                 >

@@ -135,54 +135,56 @@ export function Pager({
                 )}
             </p>
 
-            <PaginationContent>
-                <PaginationItem>
-                    <PrevNext
-                        href={buildHref(Math.max(1, page - 1))}
-                        disabled={page <= 1}
-                        rel="prev"
-                        icon={<ChevronLeft />}
-                        text="Sebelumnya"
-                    />
-                </PaginationItem>
+            {(lastPage > 1 || overrun) && (
+                <PaginationContent>
+                    <PaginationItem>
+                        <PrevNext
+                            href={buildHref(Math.max(1, page - 1))}
+                            disabled={page <= 1}
+                            rel="prev"
+                            icon={<ChevronLeft />}
+                            text="Sebelumnya"
+                        />
+                    </PaginationItem>
 
-                {windowPages(info.page, lastPage).map((p, i) =>
-                    p === 'gap' ? (
-                        <PaginationItem key={`gap-${i}`}>
-                            <PaginationEllipsis />
-                        </PaginationItem>
-                    ) : (
-                        <PaginationItem key={p}>
-                            <Button
-                                asChild
-                                variant={p === page ? 'secondary' : 'ghost'}
-                                size="icon-sm"
-                            >
-                                <Link
-                                    href={buildHref(p)}
-                                    aria-current={
-                                        p === page ? 'page' : undefined
-                                    }
-                                    data-numeric
+                    {windowPages(info.page, lastPage).map((p, i) =>
+                        p === 'gap' ? (
+                            <PaginationItem key={`gap-${i}`}>
+                                <PaginationEllipsis />
+                            </PaginationItem>
+                        ) : (
+                            <PaginationItem key={p}>
+                                <Button
+                                    asChild
+                                    variant={p === page ? 'secondary' : 'ghost'}
+                                    size="icon-sm"
                                 >
-                                    {p}
-                                </Link>
-                            </Button>
-                        </PaginationItem>
-                    ),
-                )}
+                                    <Link
+                                        href={buildHref(p)}
+                                        aria-current={
+                                            p === page ? 'page' : undefined
+                                        }
+                                        data-numeric
+                                    >
+                                        {p}
+                                    </Link>
+                                </Button>
+                            </PaginationItem>
+                        ),
+                    )}
 
-                <PaginationItem>
-                    <PrevNext
-                        href={buildHref(Math.min(lastPage, page + 1))}
-                        disabled={page >= lastPage}
-                        rel="next"
-                        icon={<ChevronRight />}
-                        text="Berikutnya"
-                        trailing
-                    />
-                </PaginationItem>
-            </PaginationContent>
+                    <PaginationItem>
+                        <PrevNext
+                            href={buildHref(Math.min(lastPage, page + 1))}
+                            disabled={page >= lastPage}
+                            rel="next"
+                            icon={<ChevronRight />}
+                            text="Berikutnya"
+                            trailing
+                        />
+                    </PaginationItem>
+                </PaginationContent>
+            )}
         </Pagination>
     );
 }

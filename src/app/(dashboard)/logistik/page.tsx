@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/session';
 import { listAssetsPaged } from '@/lib/domain/master';
 import { formatNumber } from '@/lib/format';
 import { DataTable } from '@/components/shell/data-table';
+import { Pager, readPage } from '@/components/shell/pager-view';
 import {
     Empty,
     PageBody,
@@ -15,11 +16,21 @@ import { Button } from '@/components/ui/button';
 
 export const instant = false;
 
-export default async function LogistikPage() {
+export default async function LogistikPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ page?: string }>;
+}) {
     const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
-    const { rows } = await listAssetsPaged(actor, { q: '', page: 1 });
+    const sp = await searchParams;
+    const requestedPage = readPage(sp.page);
+    const { rows, page, perPage, total } = await listAssetsPaged(actor, {
+        q: '',
+        page: requestedPage,
+    });
 
     const lowStock = rows.filter((r) => r.currentStock <= r.minimumStock);
+    const hasMorePages = total > rows.length;
 
     return (
         <PageBody>
@@ -40,14 +51,18 @@ export default async function LogistikPage() {
             <PageContent>
                 {lowStock.length > 0 && (
                     <Panel padded title="Peringatan stok minimum">
-                        <p className="text-[13px] text-[var(--warning)]">
-                            {lowStock.length} item berada di bawah atau tepat
-                            pada batas stok minimum. Segera lakukan pengadaan.
+                        <p className="text-[13px] text-[var(--warning)] tabular-nums">
+                            {lowStock.length} item{' '}
+                            {hasMorePages ? 'pada halaman ini ' : ''}berada di
+                            bawah atau tepat pada batas stok minimum. Segera
+                            lakukan pengadaan.
                         </p>
                     </Panel>
                 )}
 
-                <Panel title={`Inventaris Aktif (${rows.length} item)`}>
+                <Panel
+                    title={`Inventaris Aktif (${formatNumber(total)} item)`}
+                >
                     {rows.length === 0 ? (
                         <Empty action={{ href: '/aset', label: 'Tambah aset logistik' }}>
                             Belum ada data logistik Abate, Insektisida, atau
@@ -129,6 +144,13 @@ export default async function LogistikPage() {
                             ]}
                         />
                     )}
+                    <Pager
+                        info={{ page, perPage, total }}
+                        label="item"
+                        buildHref={(n) =>
+                            n <= 1 ? '/logistik' : `/logistik?page=${n}`
+                        }
+                    />
                 </Panel>
             </PageContent>
         </PageBody>

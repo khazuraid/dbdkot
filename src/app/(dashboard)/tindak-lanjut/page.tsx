@@ -30,19 +30,19 @@ export default async function TindakLanjutPage() {
 
     const waitingCycle1 = items.filter((i) => {
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
-        return !c1 || c1.status !== 'COMPLETED';
+        return !c1 || c1.status !== 'DONE';
     }).length;
 
     const waitingCycle2 = items.filter((i) => {
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
         const c2 = i.cycles.find((c) => c.cycleNumber === 2);
-        return c1?.status === 'COMPLETED' && (!c2 || c2.status !== 'COMPLETED');
+        return c1?.status === 'DONE' && (!c2 || c2.status !== 'DONE');
     }).length;
 
     const completedAll = items.filter((i) => {
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
         const c2 = i.cycles.find((c) => c.cycleNumber === 2);
-        return c1?.status === 'COMPLETED' && c2?.status === 'COMPLETED';
+        return c1?.status === 'DONE' && c2?.status === 'DONE';
     }).length;
 
     return (

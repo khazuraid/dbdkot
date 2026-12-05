@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -19,6 +19,16 @@ import {
     submitAbjSurveyAction,
     verifyAbjSurveyAction,
 } from '@/app/(dashboard)/abj/actions';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,55 +50,77 @@ export function AbjDetailActions({
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
+    const [pendingAction, setPendingAction] = useState<
+        'submit' | 'delete' | 'verify' | 'reject' | null
+    >(null);
+    const [deleteOpen, setDeleteOpen] = useState(false);
     const [notes, setNotes] = useState('');
+    const [noteError, setNoteError] = useState<string | null>(null);
+    const notesRef = useRef<HTMLTextAreaElement>(null);
 
     function handleSubmit() {
+        setPendingAction('submit');
         startTransition(async () => {
-            const res = await submitAbjSurveyAction(id);
-            if (!res.ok) toast.error(res.error);
-            else {
-                toast.success('Laporan ABJ berhasil dikirim ke Dinkes.');
-                router.refresh();
+            try {
+                const res = await submitAbjSurveyAction(id);
+                if (!res.ok) toast.error(res.error);
+                else {
+                    toast.success('Laporan ABJ berhasil dikirim ke Dinkes.');
+                    router.refresh();
+                }
+            } finally {
+                setPendingAction(null);
             }
         });
     }
 
-    function handleDelete() {
-        if (!window.confirm(`Hapus permanen survei ABJ ${surveyNumber}?`)) {
-            return;
-        }
+    function confirmDelete() {
+        setPendingAction('delete');
         startTransition(async () => {
-            const res = await deleteAbjSurveyAction(id);
-            if (!res.ok) toast.error(res.error);
-            else {
+            try {
+                const res = await deleteAbjSurveyAction(id);
+                if (!res.ok) {
+                    toast.error(res.error);
+                    return;
+                }
+                setDeleteOpen(false);
                 toast.success('Survei ABJ dihapus.');
                 router.push('/abj');
                 router.refresh();
+            } finally {
+                setPendingAction(null);
             }
         });
     }
 
     function handleVerify(decision: 'VERIFIED' | 'REJECTED') {
         if (decision === 'REJECTED' && notes.trim().length < 5) {
-            toast.error(
+            setNoteError(
                 'Masukkan catatan alasan revisi minimal 5 karakter sebelum mengembalikan laporan.',
             );
+            notesRef.current?.focus();
             return;
         }
+        setNoteError(null);
+        setPendingAction(decision === 'VERIFIED' ? 'verify' : 'reject');
         startTransition(async () => {
-            const res = await verifyAbjSurveyAction(id, {
-                decision,
-                notes: notes.trim(),
-            });
-            if (!res.ok) toast.error(res.error);
-            else {
-                toast.success(
-                    decision === 'VERIFIED'
-                        ? 'Survei ABJ berhasil diverifikasi.'
-                        : 'Survei ABJ dikembalikan ke Puskesmas untuk revisi.',
-                );
-                setNotes('');
-                router.refresh();
+            try {
+                const res = await verifyAbjSurveyAction(id, {
+                    decision,
+                    notes: notes.trim(),
+                });
+                if (!res.ok) toast.error(res.error);
+                else {
+                    toast.success(
+                        decision === 'VERIFIED'
+                            ? 'Survei ABJ berhasil diverifikasi.'
+                            : 'Survei ABJ dikembalikan ke Puskesmas untuk revisi.',
+                    );
+                    setNotes('');
+                    router.refresh();
+                }
+            } finally {
+                setPendingAction(null);
             }
         });
     }
@@ -122,7 +154,7 @@ export function AbjDetailActions({
                         disabled={pending}
                         onClick={handleSubmit}
                     >
-                        {pending ? (
+                        {pending && pendingAction === 'submit' ? (
                             <Loader2 className="size-3.5 animate-spin" />
                         ) : (
                             <Send className="size-3.5" />
@@ -136,7 +168,7 @@ export function AbjDetailActions({
                         variant="ghost"
                         size="sm"
                         disabled={pending}
-                        onClick={handleDelete}
+                        onClick={() => setDeleteOpen(true)}
                         className="text-[var(--negative)] hover:text-[var(--negative)]"
                     >
                         <Trash2 className="size-3.5" />
@@ -144,6 +176,48 @@ export function AbjDetailActions({
                     </Button>
                 ) : null}
             </div>
+
+            <AlertDialog
+                open={deleteOpen}
+                onOpenChange={(open) => {
+                    if (!pending) setDeleteOpen(open);
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Survei ABJ?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Survei{' '}
+                            <strong className="font-mono text-foreground">
+                                {surveyNumber}
+                            </strong>{' '}
+                            akan dihapus permanen dan tidak dapat dikembalikan.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={pending}>
+                            Batal
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            variant="destructive"
+                            disabled={pending}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                confirmDelete();
+                            }}
+                        >
+                            {pending && pendingAction === 'delete' ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                                <Trash2 className="size-3.5" />
+                            )}
+                            {pending && pendingAction === 'delete'
+                                ? 'Menghapus…'
+                                : 'Hapus Permanen'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Verification panel for Dinkes / Admin */}
             {canVerify && status !== 'DRAFT' ? (
@@ -156,17 +230,46 @@ export function AbjDetailActions({
                         &amp; rekap resmi, atau kembalikan dengan catatan jika
                         perlu perbaikan.
                     </p>
-                    <div className="mt-3 space-y-2">
+                    <div className="mt-3 space-y-1.5">
                         <Label htmlFor="abj-verify-notes" className="text-[12px]">
                             Catatan Verifikasi / Alasan Revisi
                         </Label>
+                        <p
+                            id="abj-verify-notes-hint"
+                            className="text-[11.5px] text-muted-foreground"
+                        >
+                            Opsional saat menyetujui; wajib minimal 5 karakter
+                            saat mengembalikan untuk revisi.
+                        </p>
                         <Textarea
+                            ref={notesRef}
                             id="abj-verify-notes"
                             rows={2}
-                            placeholder="Opsional saat menyetujui, wajib diisi minimal 5 karakter saat mengembalikan untuk revisi..."
+                            placeholder="Tulis catatan verifikasi atau bagian yang perlu diperbaiki…"
                             value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
+                            aria-invalid={Boolean(noteError)}
+                            aria-describedby={
+                                noteError
+                                    ? 'abj-verify-notes-hint abj-verify-notes-error'
+                                    : 'abj-verify-notes-hint'
+                            }
+                            onChange={(e) => {
+                                const next = e.target.value;
+                                setNotes(next);
+                                if (noteError && next.trim().length >= 5) {
+                                    setNoteError(null);
+                                }
+                            }}
                         />
+                        {noteError ? (
+                            <p
+                                id="abj-verify-notes-error"
+                                role="alert"
+                                className="text-[12px] font-medium text-[var(--negative)]"
+                            >
+                                {noteError}
+                            </p>
+                        ) : null}
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                         <Button
@@ -175,7 +278,7 @@ export function AbjDetailActions({
                             disabled={pending || status === 'VERIFIED'}
                             onClick={() => handleVerify('VERIFIED')}
                         >
-                            {pending ? (
+                            {pending && pendingAction === 'verify' ? (
                                 <Loader2 className="size-3.5 animate-spin" />
                             ) : (
                                 <CheckCircle2 className="size-3.5" />
@@ -190,7 +293,11 @@ export function AbjDetailActions({
                             onClick={() => handleVerify('REJECTED')}
                             className="border-[var(--pill-negative-border)] text-[var(--pill-negative-ink)] hover:bg-[var(--pill-negative-bg)]"
                         >
-                            <XCircle className="size-3.5" />
+                            {pending && pendingAction === 'reject' ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                                <XCircle className="size-3.5" />
+                            )}
                             Kembalikan / Revisi
                         </Button>
                     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { reportAction } from './actions';
 import type { Transition } from '@/lib/domain/report-detail';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 const MESSAGE: Record<string, string> = {
@@ -38,8 +39,12 @@ export function ReportAction({
     const [error, setError] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
     const [note, setNote] = useState('');
+    const noteRef = useRef<HTMLTextAreaElement>(null);
 
     const needsNote = REQUIRES_NOTE.includes(transition);
+    const noteInputId = `reject-note-${id}-${transition}`;
+    const noteHintId = `${noteInputId}-hint`;
+    const noteErrorId = `${noteInputId}-error`;
 
     function run(reasonNote?: string) {
         start(async () => {
@@ -57,6 +62,17 @@ export function ReportAction({
                 );
             }
         });
+    }
+
+    function handleConfirmReject() {
+        const trimmed = note.trim();
+        if (trimmed.length < 5) {
+            setError(MESSAGE.NOTE_REQUIRED);
+            noteRef.current?.focus();
+            return;
+        }
+        setError(null);
+        run(trimmed);
     }
 
     return (
@@ -86,14 +102,29 @@ export function ReportAction({
                 </span>
             </Button>
             {error && !open && (
-                <span className="text-[12px] text-[var(--negative)]">
+                <span role="alert" className="text-[12px] text-[var(--negative)]">
                     {error}
                 </span>
             )}
 
             {needsNote && (
-                <Dialog open={open} onOpenChange={setOpen}>
-                    <DialogContent className="sm:max-w-md">
+                <Dialog
+                    open={open}
+                    onOpenChange={(next) => {
+                        if (!pending) setOpen(next);
+                    }}
+                >
+                    <DialogContent
+                        className="sm:max-w-md"
+                        onInteractOutside={(e) => {
+                            if (pending || note.trim().length > 0) {
+                                e.preventDefault();
+                            }
+                        }}
+                        onEscapeKeyDown={(e) => {
+                            if (pending) e.preventDefault();
+                        }}
+                    >
                         <DialogHeader>
                             <DialogTitle>
                                 {transition === 'REJECT'
@@ -107,17 +138,47 @@ export function ReportAction({
                             </DialogDescription>
                         </DialogHeader>
 
-                        <div className="space-y-2 py-2">
+                        <div className="space-y-1.5 py-2">
+                            <Label htmlFor={noteInputId} className="text-[12.5px]">
+                                Alasan penolakan{' '}
+                                <span aria-hidden className="text-[var(--negative)]">
+                                    *
+                                </span>
+                            </Label>
+                            <p
+                                id={noteHintId}
+                                className="text-[11.5px] text-muted-foreground"
+                            >
+                                Wajib minimal 5 karakter (maksimal 1000 karakter).
+                            </p>
                             <Textarea
+                                ref={noteRef}
+                                id={noteInputId}
                                 value={note}
-                                onChange={(e) => setNote(e.target.value)}
+                                onChange={(e) => {
+                                    const next = e.target.value;
+                                    setNote(next);
+                                    if (error && next.trim().length >= 5) {
+                                        setError(null);
+                                    }
+                                }}
                                 placeholder="Contoh: Alamat pasien berada di luar wilayah kerja kelurahan kami…"
                                 rows={3}
-                                maxLength={1000}
+                                required
                                 disabled={pending}
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={
+                                    error
+                                        ? `${noteHintId} ${noteErrorId}`
+                                        : noteHintId
+                                }
                             />
                             {error && (
-                                <p className="text-[12px] text-[var(--negative)]">
+                                <p
+                                    id={noteErrorId}
+                                    role="alert"
+                                    className="text-[12px] font-medium text-[var(--negative)]"
+                                >
                                     {error}
                                 </p>
                             )}
@@ -135,8 +196,8 @@ export function ReportAction({
                             <Button
                                 type="button"
                                 variant="destructive"
-                                disabled={pending || note.trim().length < 5}
-                                onClick={() => run(note.trim())}
+                                disabled={pending}
+                                onClick={handleConfirmReject}
                             >
                                 {pending
                                     ? 'Memproses…'

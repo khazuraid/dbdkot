@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { AreaChart as AreaChartIcon, Table2 } from 'lucide-react';
 import {
     Area,
@@ -52,6 +52,7 @@ function ChartTooltip({
  * clean empty state.
  */
 export function DailySeriesChart({ data }: { data: DayPoint[] }) {
+    const gradientId = useId();
     const [view, setView] = useState<'chart' | 'table'>('chart');
     const total = data.reduce((sum, d) => sum + d.n, 0);
     const peak = data.reduce(
@@ -133,7 +134,7 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
             </div>
 
             {view === 'chart' ? (
-                <div className="h-[280px]" aria-hidden>
+                <div className="h-[280px]">
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart
                             accessibilityLayer
@@ -142,7 +143,7 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
                         >
                             <defs>
                                 <linearGradient
-                                    id="dailyGradient"
+                                    id={gradientId}
                                     x1="0"
                                     y1="0"
                                     x2="0"
@@ -203,7 +204,7 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
                                 dataKey="n"
                                 stroke="var(--accent)"
                                 strokeWidth={2}
-                                fill="url(#dailyGradient)"
+                                fill={`url(#${gradientId})`}
                                 activeDot={{
                                     r: 4,
                                     fill: 'var(--accent)',

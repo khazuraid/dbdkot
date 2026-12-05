@@ -269,11 +269,9 @@ export default async function AdminUploadedFilesPage({
                             </select>
 
                             {(q || kind) && (
-                                <Link href="/admin/berkas">
-                                    <Button type="button" variant="ghost" size="sm">
-                                        Reset
-                                    </Button>
-                                </Link>
+                                <Button asChild variant="ghost" size="sm">
+                                    <Link href="/admin/berkas">Reset</Link>
+                                </Button>
                             )}
                         </div>
                     </AutoFilterForm>

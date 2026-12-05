@@ -16,10 +16,13 @@ const ROUTE_TITLES: Record<string, string> = {
     monitoring: 'Monitoring SLA',
     analitik: 'Analitik Epidemiologi',
     'lintas-wilayah': 'Lintas Wilayah',
+    rekap: 'Rekap Surveilans',
     baru: 'Formulir Baru',
+    edit: 'Ubah Data',
     pe: 'Penyelidikan Epidemiologi',
+    abj: 'Surveilans ABJ',
     tugas: 'Daftar Tugas',
-    verifikasi: 'Verifikasi PE',
+    verifikasi: 'Verifikasi',
     'tindak-lanjut': 'Tindak Lanjut & Fogging',
     logistik: 'Logistik',
     aset: 'Manajemen Aset',
@@ -30,7 +33,19 @@ const ROUTE_TITLES: Record<string, string> = {
     pengguna: 'Kelola Pengguna',
     institusi: 'Fasilitas Kesehatan',
     kelurahan: 'Master Kelurahan',
+    'koreksi-wilayah': 'Koreksi Wilayah',
+    berkas: 'Manajemen Berkas',
     'audit-log': 'Audit Log',
+};
+
+const UUID_LIKE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const DETAIL_PARENT_LABEL: Record<string, string> = {
+    laporan: 'Detail Laporan',
+    pe: 'Detail PE',
+    abj: 'Detail Survei ABJ',
+    pesan: 'Percakapan',
 };
 
 export function TopBar({
@@ -50,7 +65,12 @@ export function TopBar({
     const segments = pathname.split('/').filter(Boolean);
     const breadcrumbItems = segments.map((seg, idx) => {
         const href = `/${segments.slice(0, idx + 1).join('/')}`;
-        const label = ROUTE_TITLES[seg] ?? seg;
+        const prev = idx > 0 ? segments[idx - 1] : '';
+        const label =
+            ROUTE_TITLES[seg] ??
+            (UUID_LIKE.test(seg)
+                ? (DETAIL_PARENT_LABEL[prev] ?? 'Detail')
+                : seg);
         return { href, label };
     });
 

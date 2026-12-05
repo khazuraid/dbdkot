@@ -51,7 +51,7 @@ export function Stat({
             <dd
                 data-numeric
                 className={cn(
-                    'mt-2 font-mono text-[28px] leading-none font-medium tracking-[-0.02em] tabular-nums sm:text-[var(--fs-kpi)]',
+                    'mt-2 font-mono text-[28px] leading-none font-medium tracking-[-0.02em] tabular-nums sm:text-[length:var(--fs-kpi)]',
                     tone,
                 )}
             >

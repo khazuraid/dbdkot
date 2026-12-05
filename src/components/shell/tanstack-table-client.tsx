@@ -224,6 +224,7 @@ export function TanStackSerializedTable({
                         />
                         <input
                             type="search"
+                            enterKeyHint="search"
                             value={globalFilter}
                             onChange={(e) => {
                                 setGlobalFilter(e.target.value);
@@ -231,7 +232,7 @@ export function TanStackSerializedTable({
                             }}
                             placeholder={searchPlaceholder}
                             aria-label={searchPlaceholder}
-                            className="h-8 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 focus:outline-none"
+                            className="h-8 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-7 pl-8 text-base text-foreground placeholder:text-muted-foreground focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 focus:outline-none sm:text-xs"
                         />
                         {globalFilter ? (
                             <button
@@ -332,7 +333,39 @@ export function TanStackSerializedTable({
                                     colSpan={columns.length}
                                     className="px-4 py-8 text-center text-xs text-muted-foreground"
                                 >
-                                    Tidak ada baris yang cocok dengan pencarian.
+                                    <div className="flex flex-col items-center justify-center gap-2">
+                                        <p>
+                                            {globalFilter.trim() ? (
+                                                <>
+                                                    Tidak ada baris yang cocok
+                                                    untuk{' '}
+                                                    <span className="font-medium text-foreground">
+                                                        &ldquo;
+                                                        {globalFilter.trim()}
+                                                        &rdquo;
+                                                    </span>
+                                                    .
+                                                </>
+                                            ) : (
+                                                'Tidak ada baris yang cocok dengan pencarian.'
+                                            )}
+                                        </p>
+                                        {globalFilter.trim() ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setGlobalFilter('');
+                                                    if (pageSize) {
+                                                        table.setPageIndex(0);
+                                                    }
+                                                }}
+                                                className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-[var(--raised)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none"
+                                            >
+                                                <X className="size-3" aria-hidden />
+                                                Hapus pencarian
+                                            </button>
+                                        ) : null}
+                                    </div>
                                 </td>
                             </tr>
                         ) : (

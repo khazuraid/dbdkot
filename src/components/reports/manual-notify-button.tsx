@@ -128,6 +128,7 @@ export function ManualNotifyButton({
         target === 'PUSKESMAS' || target === 'PUSKESMAS_AND_DINKES';
 
     function handleOpenChange(next: boolean) {
+        if (!next && pending) return;
         if (next) {
             setTarget(targets[0]?.value ?? 'DINKES');
             setOfficerId('ALL');
@@ -220,7 +221,17 @@ export function ManualNotifyButton({
             </Button>
 
             <Dialog open={open} onOpenChange={handleOpenChange}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent
+                    className="sm:max-w-md"
+                    onInteractOutside={(e) => {
+                        if (pending || message !== buildInitialMessage()) {
+                            e.preventDefault();
+                        }
+                    }}
+                    onEscapeKeyDown={(e) => {
+                        if (pending) e.preventDefault();
+                    }}
+                >
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <DialogHeader>
                             <DialogTitle>{CONTEXT_TITLE[context]}</DialogTitle>

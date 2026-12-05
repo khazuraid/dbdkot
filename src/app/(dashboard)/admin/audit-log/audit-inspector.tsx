@@ -164,19 +164,25 @@ export function AuditInspectorModal({
                                 </div>
                             ) : (
                                 <TanStackDataTable
-                                    rows={changesEntries.map(([field, delta]) => ({
-                                        field,
-                                        from:
-                                            delta?.from !== undefined &&
-                                            delta?.from !== null
-                                                ? String(delta.from)
-                                                : '<kosong>',
-                                        to:
-                                            delta?.to !== undefined &&
-                                            delta?.to !== null
-                                                ? String(delta.to)
-                                                : '<kosong>',
-                                    }))}
+                                    rows={changesEntries.map(([field, delta]) => {
+                                        const fmt = (val: unknown) => {
+                                            if (val === undefined || val === null)
+                                                return '<kosong>';
+                                            if (typeof val === 'object') {
+                                                try {
+                                                    return JSON.stringify(val);
+                                                } catch {
+                                                    return String(val);
+                                                }
+                                            }
+                                            return String(val);
+                                        };
+                                        return {
+                                            field,
+                                            from: fmt(delta?.from),
+                                            to: fmt(delta?.to),
+                                        };
+                                    })}
                                     getRowId={(r) => r.field}
                                     compact
                                     minWidth={420}
@@ -212,7 +218,7 @@ export function AuditInspectorModal({
                         </TabsContent>
 
                         <TabsContent value="raw" className="pt-2">
-                            <pre className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[11px] font-mono text-foreground overflow-x-auto max-h-60">
+                            <pre className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-3 text-[11px] font-mono text-foreground overflow-x-auto max-h-60">
                                 {JSON.stringify(
                                     {
                                         id: log.id,

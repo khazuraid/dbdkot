@@ -155,7 +155,7 @@ export function AuthSteps({
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--raised)]">
                             <div
                                 className={cn(
-                                    'h-full rounded-full transition-all duration-300',
+                                    'h-full rounded-full transition-[width,background-color] duration-300',
                                     done
                                         ? 'w-full bg-[var(--positive)]'
                                         : active
@@ -210,17 +210,23 @@ export function AuthErrorAlert({ message }: { message: string | null }) {
     );
 }
 
-export function PasswordRequirements({ password }: { password: string }) {
-    const hasLength = password.length >= 7;
+export function PasswordRequirements({
+    password,
+    id,
+}: {
+    password: string;
+    id?: string;
+}) {
+    const hasLength = password.length >= 8;
     const hasSymbol = /[^a-zA-Z0-9]/.test(password);
 
     const rules = [
-        { ok: hasLength, text: 'Minimal 7 karakter' },
+        { ok: hasLength, text: 'Minimal 8 karakter' },
         { ok: hasSymbol, text: 'Minimal 1 simbol (@, #, $, !, %, &)' },
     ];
 
     return (
-        <ul className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
+        <ul id={id} className="mb-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
             {rules.map((r) => (
                 <li
                     key={r.text}
@@ -272,6 +278,7 @@ export function OtpCodeInput({
             placeholder="000000"
             disabled={disabled}
             aria-invalid={invalid}
+            data-large-input=""
             className="h-12 bg-[var(--ground)] text-center font-mono text-[22px] font-semibold tracking-[0.42em] tabular-nums placeholder:tracking-[0.42em] placeholder:text-muted-foreground/40"
             autoFocus
         />

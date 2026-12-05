@@ -25,12 +25,14 @@ export function PeActionToolbar({
     canManage = true,
     size = 'sm',
     showDetail = false,
+    redirectTo,
 }: {
     peId: string;
     reportNumber?: string;
     canManage?: boolean;
     size?: 'sm' | 'default';
     showDetail?: boolean;
+    redirectTo?: string;
 }) {
     const router = useRouter();
     const [isDeleting, startDeleteTransition] = useTransition();
@@ -48,7 +50,11 @@ export function PeActionToolbar({
                         : 'Data PE berhasil dihapus',
                 );
                 setDeleteOpen(false);
-                router.refresh();
+                if (redirectTo) {
+                    router.push(redirectTo);
+                } else {
+                    router.refresh();
+                }
             } else {
                 toast.error(res.error || 'Gagal menghapus data PE');
             }
@@ -85,7 +91,12 @@ export function PeActionToolbar({
                         </Link>
                     </Button>
 
-                    <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+                    <AlertDialog
+                        open={deleteOpen}
+                        onOpenChange={(open) => {
+                            if (!isDeleting) setDeleteOpen(open);
+                        }}
+                    >
                         <AlertDialogTrigger asChild>
                             <Button
                                 variant="outline"

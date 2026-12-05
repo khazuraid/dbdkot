@@ -155,9 +155,21 @@ export function VerifyControl({
 
             <Dialog
                 open={decision !== null}
-                onOpenChange={(open) => !open && setDecision(null)}
+                onOpenChange={(open) => {
+                    if (!open && !pending) setDecision(null);
+                }}
             >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent
+                    className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+                    onInteractOutside={(e) => {
+                        if (pending || note.trim().length > 0) {
+                            e.preventDefault();
+                        }
+                    }}
+                    onEscapeKeyDown={(e) => {
+                        if (pending) e.preventDefault();
+                    }}
+                >
                     <DialogHeader>
                         <DialogTitle>
                             {decision === 'VERIFY'
@@ -309,24 +321,51 @@ export function VerifyControl({
                     ) : null}
 
                     <div className="space-y-1.5 border-t border-border/70 pt-3">
-                        <Label htmlFor="verify-note" className="text-[12.5px]">
-                            Catatan{' '}
-                            <span className="text-muted-foreground">
-                                (opsional)
-                            </span>
-                        </Label>
+                        <div className="flex items-center justify-between gap-2">
+                            <Label
+                                htmlFor="verify-note"
+                                className="text-[12.5px]"
+                            >
+                                Catatan{' '}
+                                <span className="text-muted-foreground">
+                                    (opsional, maks. 500 karakter)
+                                </span>
+                            </Label>
+                            {note.length >= 375 ? (
+                                <span
+                                    aria-live="polite"
+                                    className={`font-mono text-[11px] tabular-nums ${
+                                        note.length > 500
+                                            ? 'font-semibold text-[var(--negative)]'
+                                            : 'text-muted-foreground'
+                                    }`}
+                                >
+                                    {note.length}/500
+                                </span>
+                            ) : null}
+                        </div>
                         <Textarea
                             id="verify-note"
                             rows={3}
                             value={note}
-                            maxLength={500}
+                            aria-invalid={note.length > 500}
                             onChange={(e) => setNote(e.target.value)}
                             placeholder="Alasan keputusan, terbaca oleh fasilitas pelapor."
                         />
+                        {note.length > 500 ? (
+                            <p
+                                role="alert"
+                                className="text-[12px] font-medium text-[var(--negative)]"
+                            >
+                                Catatan melebihi batas {note.length - 500}{' '}
+                                karakter.
+                            </p>
+                        ) : null}
                     </div>
 
                     <DialogFooter>
                         <Button
+                            type="button"
                             variant="outline"
                             disabled={pending}
                             onClick={() => setDecision(null)}
@@ -334,17 +373,20 @@ export function VerifyControl({
                             Batal
                         </Button>
                         <Button
+                            type="button"
                             variant={
                                 decision === 'VERIFY'
                                     ? 'default'
                                     : 'destructive'
                             }
-                            disabled={pending}
+                            disabled={pending || note.length > 500}
                             onClick={submit}
                         >
-                            {decision === 'VERIFY'
-                                ? 'Verifikasi Sekarang'
-                                : 'Kembalikan ke Puskesmas'}
+                            {pending
+                                ? 'Menyimpan…'
+                                : decision === 'VERIFY'
+                                  ? 'Verifikasi Sekarang'
+                                  : 'Kembalikan ke Puskesmas'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

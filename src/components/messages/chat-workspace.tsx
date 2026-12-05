@@ -172,7 +172,16 @@ export function ChatWorkspace({
     const [inboxFilter, setInboxFilter] = useState<'all' | 'unread'>('all');
 
     // Composer & typing state
-    const [draft, setDraft] = useState('');
+    const [draftsByThread, setDraftsByThread] = useState<Record<string, string>>(
+        {},
+    );
+    const draft = activeId ? (draftsByThread[activeId] ?? '') : '';
+    const setDraftFor = useCallback((convId: string | null, next: string) => {
+        if (!convId) return;
+        setDraftsByThread((prev) =>
+            prev[convId] === next ? prev : { ...prev, [convId]: next },
+        );
+    }, []);
     const [sending, setSending] = useState(false);
     const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
     const [streamState, setStreamState] = useState<'connecting' | 'live' | 'offline'>(
@@ -189,6 +198,7 @@ export function ChatWorkspace({
     const [deleting, setDeleting] = useState(false);
 
     const activeIdRef = useRef<string | null>(activeId);
+    const openAbortRef = useRef<AbortController | null>(null);
     const endRef = useRef<HTMLDivElement>(null);
     const composerRef = useRef<HTMLTextAreaElement>(null);
     const lastTypingPingRef = useRef<number>(0);
@@ -218,7 +228,19 @@ export function ChatWorkspace({
     }, []);
 
     const openConversation = useCallback(async (id: string) => {
+        openAbortRef.current?.abort();
+        const ctrl = new AbortController();
+        openAbortRef.current = ctrl;
+
         setActiveId(id);
+        if (typeof window !== 'undefined') {
+            try {
+                const saved = window.sessionStorage.getItem(
+                    `wali-epi:chat-draft:${id}`,
+                );
+                if (saved) setDraftFor(id, saved);
+            } catch {}
+        }
         setLoadingThread(true);
         setConversations((prev) =>
             prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)),
@@ -229,8 +251,9 @@ export function ChatWorkspace({
         try {
             const res = await fetch(
                 `/api/messages/conversations/${encodeURIComponent(id)}`,
-                { cache: 'no-store' },
+                { cache: 'no-store', signal: ctrl.signal },
             );
+            if (ctrl.signal.aborted) return;
             if (!res.ok) {
                 toast.error('Gagal memuat percakapan.');
                 return;
@@ -240,16 +263,21 @@ export function ChatWorkspace({
                 messages: ChatThreadMessage[];
                 total: number;
             };
+            if (ctrl.signal.aborted) return;
             setActiveHeader(data.header);
             setMessages(data.messages);
             setActiveTotal(data.total);
             setTimeout(() => composerRef.current?.focus(), 50);
-        } catch {
-            toast.error('Gangguan jaringan saat memuat percakapan.');
+        } catch (err) {
+            if ((err as Error)?.name !== 'AbortError') {
+                toast.error('Gangguan jaringan saat memuat percakapan.');
+            }
         } finally {
-            setLoadingThread(false);
+            if (!ctrl.signal.aborted) {
+                setLoadingThread(false);
+            }
         }
-    }, []);
+    }, [setDraftFor]);
 
     // Auto-scroll to bottom when active messages change
     useEffect(() => {
@@ -263,6 +291,7 @@ export function ChatWorkspace({
 
         es.addEventListener('ready', () => {
             setStreamState('live');
+            void refreshInbox();
         });
 
         es.addEventListener('chat', (rawEvent) => {
@@ -410,7 +439,11 @@ export function ChatWorkspace({
             optimistic: true,
         };
 
-        setDraft('');
+        const prevConversationsSnapshot = conversations;
+        setDraftFor(convId, '');
+        try {
+            window.sessionStorage.removeItem(`wali-epi:chat-draft:${convId}`);
+        } catch {}
         setSending(true);
         setMessages((prev) => [...prev, optimisticMsg]);
         setConversations((prev) =>
@@ -446,7 +479,14 @@ export function ChatWorkspace({
 
             if (!res.ok || !data?.ok || !data.message) {
                 setMessages((prev) => prev.filter((m) => m.id !== tempId));
-                setDraft(content);
+                setConversations(prevConversationsSnapshot);
+                setDraftFor(convId, content);
+                try {
+                    window.sessionStorage.setItem(
+                        `wali-epi:chat-draft:${convId}`,
+                        content,
+                    );
+                } catch {}
                 toast.error(data?.error ?? 'Gagal mengirim pesan.');
                 return;
             }
@@ -462,7 +502,14 @@ export function ChatWorkspace({
             composerRef.current?.focus();
         } catch {
             setMessages((prev) => prev.filter((m) => m.id !== tempId));
-            setDraft(content);
+            setConversations(prevConversationsSnapshot);
+            setDraftFor(convId, content);
+            try {
+                window.sessionStorage.setItem(
+                    `wali-epi:chat-draft:${convId}`,
+                    content,
+                );
+            } catch {}
             toast.error('Gangguan jaringan saat mengirim pesan.');
         } finally {
             setSending(false);
@@ -470,7 +517,21 @@ export function ChatWorkspace({
     };
 
     const handleDraftChange = (val: string) => {
-        setDraft(val);
+        setDraftFor(activeId, val);
+        if (activeId && typeof window !== 'undefined') {
+            try {
+                if (val) {
+                    window.sessionStorage.setItem(
+                        `wali-epi:chat-draft:${activeId}`,
+                        val,
+                    );
+                } else {
+                    window.sessionStorage.removeItem(
+                        `wali-epi:chat-draft:${activeId}`,
+                    );
+                }
+            } catch {}
+        }
         if (!activeId || !val.trim()) return;
         const now = Date.now();
         if (now - lastTypingPingRef.current < 2_500) return;
@@ -587,7 +648,7 @@ export function ChatWorkspace({
 
     return (
         <>
-            <div className="flex h-[calc(100vh-11.5rem)] min-h-[520px] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+            <div className="flex h-[calc(100dvh-11.5rem)] min-h-[520px] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
                 {/* LEFT PANE: Inbox & Search */}
                 <aside
                     className={cn(
@@ -1024,7 +1085,9 @@ export function ChatWorkspace({
                                         onKeyDown={(e) => {
                                             if (
                                                 e.key === 'Enter' &&
-                                                !e.shiftKey
+                                                !e.shiftKey &&
+                                                !e.nativeEvent.isComposing &&
+                                                e.keyCode !== 229
                                             ) {
                                                 e.preventDefault();
                                                 void handleSend();

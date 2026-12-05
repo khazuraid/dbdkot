@@ -217,6 +217,7 @@ export default async function PeDetailPage({
                             <PeActionToolbar
                                 peId={pe.id}
                                 reportNumber={detail.reportNumber}
+                                redirectTo="/pe"
                             />
                         )}
                         <ManualNotifyButton

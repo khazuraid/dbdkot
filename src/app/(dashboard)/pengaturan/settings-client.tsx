@@ -446,8 +446,9 @@ export function SettingsClient({
                                             <Input
                                                 id="prof-email"
                                                 value={user.email}
-                                                disabled
-                                                className="cursor-not-allowed bg-[var(--raised)] pr-8 text-muted-foreground"
+                                                readOnly
+                                                aria-readonly="true"
+                                                className="bg-[var(--raised)] pr-8 text-muted-foreground"
                                             />
                                             <Lock className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/60" />
                                         </div>
@@ -469,8 +470,9 @@ export function SettingsClient({
                                                 ROLE_LABEL[user.role] ??
                                                 user.role
                                             }
-                                            disabled
-                                            className="mt-1.5 cursor-not-allowed bg-[var(--raised)] text-muted-foreground"
+                                            readOnly
+                                            aria-readonly="true"
+                                            className="mt-1.5 bg-[var(--raised)] text-muted-foreground"
                                         />
                                     </div>
                                     <div>
@@ -483,8 +485,9 @@ export function SettingsClient({
                                                 user.institution ??
                                                 'Dinas Kesehatan'
                                             }
-                                            disabled
-                                            className="mt-1.5 cursor-not-allowed bg-[var(--raised)] text-muted-foreground"
+                                            readOnly
+                                            aria-readonly="true"
+                                            className="mt-1.5 bg-[var(--raised)] text-muted-foreground"
                                         />
                                     </div>
                                 </div>

@@ -512,30 +512,38 @@ export function RegisterForm({
                     <FieldLabel htmlFor="password" className="text-[12.5px] font-medium text-foreground">
                         Kata Sandi Baru
                     </FieldLabel>
+                    <PasswordRequirements id="password-rules" password={password} />
                     <div className="relative">
                         <Input
                             id="password"
                             type={showPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Minimal 7 karakter + simbol"
+                            placeholder="Minimal 8 karakter + simbol"
                             disabled={pending}
                             aria-invalid={Boolean(fieldErrors.password)}
-                            className="h-10 bg-[var(--ground)] pr-10 text-[13px]"
+                            aria-describedby={
+                                fieldErrors.password
+                                    ? 'password-rules password-error'
+                                    : 'password-rules'
+                            }
+                            className="h-10 bg-[var(--ground)] pr-10 text-base sm:text-[13px]"
                         />
                         <button
                             type="button"
                             onClick={() => setShowPassword((p) => !p)}
                             disabled={pending}
+                            aria-controls="password"
+                            aria-pressed={showPassword}
                             aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
                             className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
                         >
                             {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>
                     </div>
-                    <PasswordRequirements password={password} />
                     {fieldErrors.password && (
-                        <FieldError className="text-[11.5px]">{fieldErrors.password}</FieldError>
+                        <FieldError id="password-error" className="text-[11.5px]">{fieldErrors.password}</FieldError>
                     )}
                 </Field>
 
