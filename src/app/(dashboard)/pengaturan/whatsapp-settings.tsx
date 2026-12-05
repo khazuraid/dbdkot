@@ -22,6 +22,7 @@ import {
     WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -969,38 +970,42 @@ export function WhatsAppSettings({
                                 real-time.
                             </p>
                         ) : (
-                            <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)]">
-                                <table className="w-full text-left text-[12px]">
-                                    <thead className="border-b border-[var(--border)] bg-[var(--raised)] text-[11px] font-semibold text-muted-foreground">
-                                        <tr>
-                                            <th className="px-3 py-2">Waktu</th>
-                                            <th className="px-3 py-2">Event</th>
-                                            <th className="px-3 py-2">
-                                                Ringkasan Proses
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-[var(--border)]">
-                                        {recentEvents.map((ev) => (
-                                            <tr key={ev.id}>
-                                                <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-                                                    {formatWibShort(
-                                                        ev.receivedAt,
-                                                    )}
-                                                </td>
-                                                <td className="px-3 py-2 whitespace-nowrap">
-                                                    <code className="rounded bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
-                                                        {ev.eventType}
-                                                    </code>
-                                                </td>
-                                                <td className="px-3 py-2 text-foreground">
-                                                    {ev.statusSummary ?? '—'}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <TanStackDataTable
+                                rows={recentEvents}
+                                getRowId={(ev) => ev.id}
+                                compact
+                                minWidth={520}
+                                empty="Belum ada event webhook masuk."
+                                columns={[
+                                    {
+                                        key: 'receivedAt',
+                                        header: 'Waktu',
+                                        className:
+                                            'font-mono text-[11px] text-muted-foreground whitespace-nowrap',
+                                        sortBy: (ev) => ev.receivedAt,
+                                        cell: (ev) =>
+                                            formatWibShort(ev.receivedAt),
+                                    },
+                                    {
+                                        key: 'eventType',
+                                        header: 'Event',
+                                        className: 'whitespace-nowrap',
+                                        sortBy: (ev) => ev.eventType,
+                                        cell: (ev) => (
+                                            <code className="rounded bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+                                                {ev.eventType}
+                                            </code>
+                                        ),
+                                    },
+                                    {
+                                        key: 'statusSummary',
+                                        header: 'Ringkasan Proses',
+                                        className: 'text-foreground',
+                                        sortBy: (ev) => ev.statusSummary ?? '',
+                                        cell: (ev) => ev.statusSummary ?? '—',
+                                    },
+                                ]}
+                            />
                         )}
                     </div>
                 </div>

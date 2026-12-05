@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/session';
 import { listAssetsPaged } from '@/lib/domain/master';
 import { formatNumber } from '@/lib/format';
+import { DataTable } from '@/components/shell/data-table';
 import {
     Empty,
     PageBody,
@@ -53,64 +54,80 @@ export default async function LogistikPage() {
                             Mesin Fogger.
                         </Empty>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="ledger w-full">
-                                <thead>
-                                    <tr>
-                                        <th>Kode / Nama Barang</th>
-                                        <th>Institusi</th>
-                                        <th className="text-right">Stok</th>
-                                        <th className="text-right">Min. Stok</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {rows.map((item) => {
+                        <DataTable
+                            rows={rows}
+                            borderless
+                            searchable
+                            searchPlaceholder="Cari barang, kode, institusi…"
+                            empty="Belum ada data logistik."
+                            minWidth={680}
+                            columns={[
+                                {
+                                    key: 'name',
+                                    header: 'Kode / Nama Barang',
+                                    sortBy: (item) => item.name,
+                                    cell: (item) => (
+                                        <div>
+                                            <p className="font-medium">
+                                                {item.name}
+                                            </p>
+                                            <p className="font-mono text-[11.5px] text-muted-foreground">
+                                                {item.code} · {item.category}
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'institution',
+                                    header: 'Institusi',
+                                    className: 'text-muted-foreground',
+                                    sortBy: (item) =>
+                                        item.institutionName ?? '',
+                                    cell: (item) =>
+                                        item.institutionName ?? '-',
+                                },
+                                {
+                                    key: 'currentStock',
+                                    header: 'Stok',
+                                    align: 'right',
+                                    className: 'font-mono',
+                                    sortBy: (item) => item.currentStock,
+                                    cell: (item) =>
+                                        `${formatNumber(item.currentStock)} ${item.unit}`,
+                                },
+                                {
+                                    key: 'minimumStock',
+                                    header: 'Min. Stok',
+                                    align: 'right',
+                                    className: 'font-mono text-muted-foreground',
+                                    sortBy: (item) => item.minimumStock,
+                                    cell: (item) =>
+                                        `${formatNumber(item.minimumStock)} ${item.unit}`,
+                                },
+                                {
+                                    key: 'status',
+                                    header: 'Status',
+                                    sortBy: (item) =>
+                                        item.currentStock <= item.minimumStock
+                                            ? 0
+                                            : 1,
+                                    cell: (item) => {
                                         const low =
                                             item.currentStock <=
                                             item.minimumStock;
                                         return (
-                                            <tr key={item.id}>
-                                                <td>
-                                                    <p className="font-medium">
-                                                        {item.name}
-                                                    </p>
-                                                    <p className="font-mono text-[11.5px] text-muted-foreground">
-                                                        {item.code} · {item.category}
-                                                    </p>
-                                                </td>
-                                                <td className="text-muted-foreground">
-                                                    {item.institutionName ?? '-'}
-                                                </td>
-                                                <td className="num font-mono">
-                                                    {formatNumber(
-                                                        item.currentStock,
-                                                    )}{' '}
-                                                    {item.unit}
-                                                </td>
-                                                <td className="num font-mono text-muted-foreground">
-                                                    {formatNumber(
-                                                        item.minimumStock,
-                                                    )}{' '}
-                                                    {item.unit}
-                                                </td>
-                                                <td>
-                                                    <StatusText
-                                                        tone={
-                                                            low ? 'bad' : 'good'
-                                                        }
-                                                    >
-                                                        {low
-                                                            ? 'Stok Menipis'
-                                                            : 'Aman'}
-                                                    </StatusText>
-                                                </td>
-                                            </tr>
+                                            <StatusText
+                                                tone={low ? 'bad' : 'good'}
+                                            >
+                                                {low
+                                                    ? 'Stok Menipis'
+                                                    : 'Aman'}
+                                            </StatusText>
                                         );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                                    },
+                                },
+                            ]}
+                        />
                     )}
                 </Panel>
             </PageContent>

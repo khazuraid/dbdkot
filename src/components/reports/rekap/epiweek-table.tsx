@@ -1,10 +1,23 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronRight, MoveHorizontal } from 'lucide-react';
+import {
+    createColumnHelper,
+    FlexRender,
+    useTable,
+} from '@tanstack/react-table';
+import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
+    ChevronRight,
+    MoveHorizontal,
+} from 'lucide-react';
+import { tanStackTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     DrillKey,
     EpiWeekReportResult,
+    EpiWeekRow,
 } from '@/lib/domain/surveillance-types';
 import { cn } from '@/lib/utils';
 
@@ -29,6 +42,14 @@ const STICKY_RIGHT_SHADOW =
 const STICKY_LEFT_SHADOW =
     'shadow-[-4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[-4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
+const helper = createColumnHelper<typeof tanStackTableFeatures, EpiWeekRow>();
+
+function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }) {
+    if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'desc') return <ArrowDown className="size-3 shrink-0" aria-hidden />;
+    return <ArrowUpDown className="size-2.5 shrink-0 opacity-35" aria-hidden />;
+}
+
 export function EpiweekTable({
     data,
     searchQuery,
@@ -52,6 +73,75 @@ export function EpiweekTable({
                 (r.rt?.toLowerCase().includes(q) ?? false),
         );
     }, [data.rows, q]);
+
+    const columns = useMemo(
+        () =>
+            helper.columns([
+                helper.display({
+                    id: 'no',
+                    header: 'NO',
+                    cell: (info) => info.row.index + 1,
+                }),
+                helper.accessor('name', {
+                    id: 'name',
+                    header: locHeader(data.level),
+                    cell: (info) => {
+                        const row = info.row.original;
+                        if (row.drillKey) {
+                            return (
+                                <button
+                                    type="button"
+                                    onClick={() => onDrillDown(row.drillKey!)}
+                                    className={cn(
+                                        'group flex w-full items-center justify-between gap-2 text-left font-medium transition-colors active:scale-[0.99]',
+                                        row.total === 0
+                                            ? 'text-muted-foreground'
+                                            : 'text-foreground',
+                                        '[@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]',
+                                    )}
+                                >
+                                    <span className="min-w-0 truncate">
+                                        {row.name}
+                                    </span>
+                                    <ChevronRight
+                                        className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                </button>
+                            );
+                        }
+                        return (
+                            <span className="block truncate font-medium text-foreground">
+                                {row.name}
+                            </span>
+                        );
+                    },
+                }),
+                ...Array.from({ length: data.weekCount }, (_, i) => {
+                    const wNum = i + 1;
+                    return helper.accessor((row) => row.weeks[i] ?? 0, {
+                        id: `w${wNum}`,
+                        header: `W${wNum}`,
+                        cell: (info) => info.getValue(),
+                    });
+                }),
+                helper.accessor('total', {
+                    id: 'total',
+                    header: 'TOTAL',
+                    cell: (info) => info.getValue(),
+                }),
+            ]),
+        [data.level, data.weekCount, onDrillDown],
+    );
+
+    const table = useTable({
+        features: tanStackTableFeatures,
+        columns,
+        data: filteredRows,
+        getRowId: (row) => row.id,
+    });
+
+    const visibleRows = table.getRowModel().rows;
 
     const { totalWeeks, grandTotal } = useMemo(() => {
         const weeks = new Array<number>(data.weekCount).fill(0);
@@ -93,54 +183,81 @@ export function EpiweekTable({
             <div className="isolate relative max-h-[68vh] w-full overflow-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
                     <thead className="sticky top-0 z-30 text-foreground">
-                        <tr className="font-semibold">
-                            <th
-                                scope="col"
-                                className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap"
-                            >
-                                NO
-                            </th>
-                            <th
-                                scope="col"
-                                className={cn(
-                                    'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
-                                    STICKY_RIGHT_SHADOW,
-                                )}
-                            >
-                                {locHeader(data.level)}
-                            </th>
-                            {Array.from({ length: data.weekCount }, (_, i) => {
-                                const wNum = i + 1;
-                                const isActive = activeWeek === wNum;
-                                return (
-                                    <th
-                                        key={wNum}
-                                        scope="col"
-                                        className={cn(
+                        {table.getHeaderGroups().map((hg) => (
+                            <tr key={hg.id} className="font-semibold">
+                                {hg.headers.map((header) => {
+                                    const cid = header.id;
+                                    const canSort = header.column.getCanSort();
+                                    const sorted = header.column.getIsSorted();
+                                    let thClass: string;
+                                    if (cid === 'no') {
+                                        thClass =
+                                            'sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap';
+                                    } else if (cid === 'name') {
+                                        thClass = cn(
+                                            'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                            STICKY_RIGHT_SHADOW,
+                                        );
+                                    } else if (cid === 'total') {
+                                        thClass = cn(
+                                            'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-[var(--accent)] whitespace-nowrap',
+                                            STICKY_LEFT_SHADOW,
+                                        );
+                                    } else {
+                                        const wNum = Number(cid.slice(1));
+                                        const isActive = activeWeek === wNum;
+                                        thClass = cn(
                                             'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2.5 font-mono text-[10.5px] whitespace-nowrap',
                                             isActive
                                                 ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                                                 : 'bg-[var(--raised)] text-muted-foreground',
-                                        )}
-                                    >
-                                        W{wNum}
-                                    </th>
-                                );
-                            })}
-                            <th
-                                scope="col"
-                                className={cn(
-                                    'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-[var(--accent)] whitespace-nowrap',
-                                    STICKY_LEFT_SHADOW,
-                                )}
-                            >
-                                TOTAL
-                            </th>
-                        </tr>
+                                        );
+                                    }
+
+                                    return (
+                                        <th
+                                            key={header.id}
+                                            scope="col"
+                                            aria-sort={
+                                                sorted === 'asc'
+                                                    ? 'ascending'
+                                                    : sorted === 'desc'
+                                                      ? 'descending'
+                                                      : undefined
+                                            }
+                                            className={thClass}
+                                        >
+                                            {canSort ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={header.column.getToggleSortingHandler()}
+                                                    className={cn(
+                                                        'inline-flex cursor-pointer items-center gap-0.5 hover:text-[var(--accent)]',
+                                                        cid !== 'name' &&
+                                                            'mx-auto',
+                                                    )}
+                                                >
+                                                    <FlexRender header={header} />
+                                                    {(cid === 'name' ||
+                                                        cid === 'total' ||
+                                                        sorted) && (
+                                                        <SortIcon
+                                                            sorted={sorted}
+                                                        />
+                                                    )}
+                                                </button>
+                                            ) : (
+                                                <FlexRender header={header} />
+                                            )}
+                                        </th>
+                                    );
+                                })}
+                            </tr>
+                        ))}
                     </thead>
 
                     <tbody>
-                        {filteredRows.length === 0 ? (
+                        {visibleRows.length === 0 ? (
                             <tr>
                                 <td
                                     colSpan={totalCols}
@@ -151,66 +268,69 @@ export function EpiweekTable({
                                 </td>
                             </tr>
                         ) : (
-                            filteredRows.map((row, idx) => {
+                            visibleRows.map((row, idx) => {
                                 const rowBg =
                                     idx % 2 === 0
                                         ? 'bg-[var(--surface)]'
                                         : 'bg-[var(--raised)]';
-                                const canDrill = Boolean(row.drillKey);
                                 return (
                                     <tr key={row.id} className={rowBg}>
-                                        <td
-                                            className={cn(
-                                                'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] text-muted-foreground tabular-nums whitespace-nowrap',
-                                                rowBg,
-                                            )}
-                                        >
-                                            {idx + 1}
-                                        </td>
-                                        <td
-                                            className={cn(
-                                                'sticky left-[44px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
-                                                STICKY_RIGHT_SHADOW,
-                                                rowBg,
-                                            )}
-                                        >
-                                            {canDrill ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        onDrillDown(
-                                                            row.drillKey!,
-                                                        )
-                                                    }
-                                                    className={cn(
-                                                        'group flex w-full items-center justify-between gap-2 text-left font-medium transition-colors active:scale-[0.99]',
-                                                        row.total === 0
-                                                            ? 'text-muted-foreground'
-                                                            : 'text-foreground',
-                                                        '[@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]',
-                                                    )}
-                                                >
-                                                    <span className="min-w-0 truncate">
-                                                        {row.name}
-                                                    </span>
-                                                    <ChevronRight
-                                                        className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
-                                                        aria-hidden
-                                                    />
-                                                </button>
-                                            ) : (
-                                                <span className="block truncate font-medium text-foreground">
-                                                    {row.name}
-                                                </span>
-                                            )}
-                                        </td>
-
-                                        {row.weeks.map((count, wIdx) => {
+                                        {row.getAllCells().map((cell) => {
+                                            const cid = cell.column.id;
+                                            if (cid === 'no') {
+                                                return (
+                                                    <td
+                                                        key={cell.id}
+                                                        className={cn(
+                                                            'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] text-muted-foreground tabular-nums whitespace-nowrap',
+                                                            rowBg,
+                                                        )}
+                                                    >
+                                                        {idx + 1}
+                                                    </td>
+                                                );
+                                            }
+                                            if (cid === 'name') {
+                                                return (
+                                                    <td
+                                                        key={cell.id}
+                                                        className={cn(
+                                                            'sticky left-[44px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                            STICKY_RIGHT_SHADOW,
+                                                            rowBg,
+                                                        )}
+                                                    >
+                                                        <FlexRender cell={cell} />
+                                                    </td>
+                                                );
+                                            }
+                                            if (cid === 'total') {
+                                                return (
+                                                    <td
+                                                        key={cell.id}
+                                                        className={cn(
+                                                            'sticky right-0 z-20 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] px-2.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
+                                                            STICKY_LEFT_SHADOW,
+                                                            rowBg,
+                                                            row.original.total >
+                                                                0
+                                                                ? 'text-foreground'
+                                                                : 'text-muted-foreground/60',
+                                                        )}
+                                                    >
+                                                        <FlexRender cell={cell} />
+                                                    </td>
+                                                );
+                                            }
+                                            const wNum = Number(cid.slice(1));
+                                            const count = Number(
+                                                cell.getValue() ?? 0,
+                                            );
                                             const isActive =
-                                                activeWeek === wIdx + 1;
+                                                activeWeek === wNum;
                                             return (
                                                 <td
-                                                    key={wIdx}
+                                                    key={cell.id}
                                                     className={cn(
                                                         'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap',
                                                         count >= 5
@@ -222,23 +342,10 @@ export function EpiweekTable({
                                                                 : 'text-muted-foreground/45',
                                                     )}
                                                 >
-                                                    {count}
+                                                    <FlexRender cell={cell} />
                                                 </td>
                                             );
                                         })}
-
-                                        <td
-                                            className={cn(
-                                                'sticky right-0 z-20 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] px-2.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
-                                                STICKY_LEFT_SHADOW,
-                                                rowBg,
-                                                row.total > 0
-                                                    ? 'text-foreground'
-                                                    : 'text-muted-foreground/60',
-                                            )}
-                                        >
-                                            {row.total}
-                                        </td>
                                     </tr>
                                 );
                             })

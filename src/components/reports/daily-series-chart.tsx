@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { formatDate, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 
 type DayPoint = { day: string; n: number };
 
@@ -215,30 +216,31 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
                     </ResponsiveContainer>
                 </div>
             ) : (
-                <div className="max-h-[280px] overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border)]">
-                    <table className="ledger">
-                        <thead>
-                            <tr>
-                                <th scope="col">Tanggal</th>
-                                <th scope="col" className="text-right">
-                                    Laporan
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {data.map((d) => (
-                                <tr key={d.day}>
-                                    <td className="font-mono text-[12px]">
-                                        {d.day}
-                                    </td>
-                                    <td className="num font-mono font-medium">
-                                        {formatNumber(d.n)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <TanStackDataTable
+                    rows={data}
+                    getRowId={(d) => d.day}
+                    maxHeight={280}
+                    minWidth={280}
+                    compact
+                    empty="Tidak ada data harian."
+                    columns={[
+                        {
+                            key: 'day',
+                            header: 'Tanggal',
+                            className: 'font-mono text-[12px]',
+                            sortBy: (d) => d.day,
+                            cell: (d) => d.day,
+                        },
+                        {
+                            key: 'n',
+                            header: 'Laporan',
+                            align: 'right',
+                            className: 'font-mono font-medium',
+                            sortBy: (d) => d.n,
+                            cell: (d) => formatNumber(d.n),
+                        },
+                    ]}
+                />
             )}
 
             <figcaption className="sr-only">

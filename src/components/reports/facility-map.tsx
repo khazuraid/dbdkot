@@ -24,6 +24,7 @@ import {
     X,
 } from 'lucide-react';
 import { SpringSheet } from '@/components/ui/drawer';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import type {
     CaseGeoPoint,
     FacilityPoint,
@@ -987,163 +988,170 @@ export default function FacilityMap({
                 }}
             >
                 {tableTab === 'faskes' && (
-                    <table className="ledger">
-                        <thead>
-                            <tr>
-                                <th scope="col">Fasilitas</th>
-                                <th scope="col">Jenis</th>
-                                <th scope="col">Koordinat GPS</th>
-                                <th scope="col" className="text-right">
-                                    Laporan
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {points.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={4}
-                                        className="py-6 text-center text-muted-foreground"
-                                    >
-                                        Belum ada faskes dengan koordinat GPS.
-                                    </td>
-                                </tr>
-                            ) : (
-                                points.map((p) => (
-                                    <tr key={p.id}>
-                                        <td className="font-medium">
-                                            {p.name}
-                                        </td>
-                                        <td className="text-muted-foreground">
-                                            {TYPE_META[p.type]?.label ?? p.type}
-                                        </td>
-                                        <td className="font-mono text-[11.5px] text-muted-foreground">
-                                            {p.lat.toFixed(4)},{' '}
-                                            {p.lng.toFixed(4)}
-                                        </td>
-                                        <td className="num font-medium">
-                                            {formatNumber(p.n)}
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                    <TanStackDataTable
+                        rows={points}
+                        getRowId={(p) => p.id}
+                        borderless
+                        compact
+                        minWidth={520}
+                        empty="Belum ada faskes dengan koordinat GPS."
+                        columns={[
+                            {
+                                key: 'name',
+                                header: 'Fasilitas',
+                                className: 'font-medium',
+                                sortBy: (p) => p.name,
+                                cell: (p) => p.name,
+                            },
+                            {
+                                key: 'type',
+                                header: 'Jenis',
+                                className: 'text-muted-foreground',
+                                sortBy: (p) => TYPE_META[p.type]?.label ?? p.type,
+                                cell: (p) => TYPE_META[p.type]?.label ?? p.type,
+                            },
+                            {
+                                key: 'coords',
+                                header: 'Koordinat GPS',
+                                className:
+                                    'font-mono text-[11.5px] text-muted-foreground',
+                                sortBy: (p) => p.lat,
+                                cell: (p) =>
+                                    `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`,
+                            },
+                            {
+                                key: 'n',
+                                header: 'Laporan',
+                                align: 'right',
+                                className: 'font-medium',
+                                sortBy: (p) => p.n,
+                                cell: (p) => formatNumber(p.n),
+                            },
+                        ]}
+                    />
                 )}
 
                 {tableTab === 'klaster' && (
-                    <table className="ledger">
-                        <thead>
-                            <tr>
-                                <th scope="col">No. Laporan</th>
-                                <th scope="col">Diagnosis</th>
-                                <th scope="col">Sumber Lapor</th>
-                                <th scope="col">Kelurahan</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Klaster 100m</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {cases.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={6}
-                                        className="py-6 text-center text-muted-foreground"
+                    <TanStackDataTable
+                        rows={cases}
+                        getRowId={(c) => c.id}
+                        borderless
+                        compact
+                        minWidth={680}
+                        empty="Belum ada kasus dengan titik koordinat GPS."
+                        columns={[
+                            {
+                                key: 'reportNumber',
+                                header: 'No. Laporan',
+                                sortBy: (c) => c.reportNumber,
+                                cell: (c) => (
+                                    <Link
+                                        href={`/laporan/${c.id}`}
+                                        className="font-mono text-[12.5px] font-medium text-[var(--accent)] hover:underline"
                                     >
-                                        Belum ada kasus dengan titik koordinat
-                                        GPS.
-                                    </td>
-                                </tr>
-                            ) : (
-                                cases.map((c) => (
-                                    <tr key={c.id}>
-                                        <td>
-                                            <Link
-                                                href={`/laporan/${c.id}`}
-                                                className="font-mono text-[12.5px] font-medium text-[var(--accent)] hover:underline"
-                                            >
-                                                {c.reportNumber}
-                                            </Link>
-                                        </td>
-                                        <td>
-                                            <span className="text-[11px] font-semibold text-[var(--accent)]">
-                                                {c.caseType ?? 'DBD'}
-                                            </span>
-                                        </td>
-                                        <td className="text-[12px] text-muted-foreground">
-                                            {c.institutionName
-                                                ? `${c.institutionType === 'PUSKESMAS' ? 'PKM' : 'RS'} ${c.institutionName}`
-                                                : c.sourceType ===
-                                                    'PUSKESMAS_POLI'
-                                                  ? 'Puskesmas'
-                                                  : 'Rumah Sakit'}
-                                        </td>
-                                        <td>{c.kelurahan ?? '-'}</td>
-                                        <td className="text-[12px]">
-                                            {c.status}
-                                        </td>
-                                        <td className="font-mono text-[11.5px]">
-                                            {c.clusterId ? (
-                                                <span className="font-semibold text-[#e11d48]">
-                                                    {c.clusterId}
-                                                </span>
-                                            ) : (
-                                                <span className="text-muted-foreground">
-                                                    Tunggal
-                                                </span>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                                        {c.reportNumber}
+                                    </Link>
+                                ),
+                            },
+                            {
+                                key: 'caseType',
+                                header: 'Diagnosis',
+                                sortBy: (c) => c.caseType ?? 'DBD',
+                                cell: (c) => (
+                                    <span className="text-[11px] font-semibold text-[var(--accent)]">
+                                        {c.caseType ?? 'DBD'}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'source',
+                                header: 'Sumber Lapor',
+                                className: 'text-[12px] text-muted-foreground',
+                                sortBy: (c) =>
+                                    c.institutionName ?? c.sourceType ?? '',
+                                cell: (c) =>
+                                    c.institutionName
+                                        ? `${c.institutionType === 'PUSKESMAS' ? 'PKM' : 'RS'} ${c.institutionName}`
+                                        : c.sourceType === 'PUSKESMAS_POLI'
+                                          ? 'Puskesmas'
+                                          : 'Rumah Sakit',
+                            },
+                            {
+                                key: 'kelurahan',
+                                header: 'Kelurahan',
+                                sortBy: (c) => c.kelurahan ?? '',
+                                cell: (c) => c.kelurahan ?? '-',
+                            },
+                            {
+                                key: 'status',
+                                header: 'Status',
+                                className: 'text-[12px]',
+                                sortBy: (c) => c.status,
+                                cell: (c) => c.status,
+                            },
+                            {
+                                key: 'clusterId',
+                                header: 'Klaster 100m',
+                                className: 'font-mono text-[11.5px]',
+                                sortBy: (c) => c.clusterId ?? '',
+                                cell: (c) =>
+                                    c.clusterId ? (
+                                        <span className="font-semibold text-[#e11d48]">
+                                            {c.clusterId}
+                                        </span>
+                                    ) : (
+                                        <span className="text-muted-foreground">
+                                            Tunggal
+                                        </span>
+                                    ),
+                            },
+                        ]}
+                    />
                 )}
 
                 {tableTab === 'zona' && (
-                    <table className="ledger">
-                        <thead>
-                            <tr>
-                                <th scope="col">Kelurahan</th>
-                                <th scope="col">Kecamatan / Kota</th>
-                                <th scope="col">Puskesmas Pengampu</th>
-                                <th scope="col" className="text-right">
-                                    Kasus
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {zones.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={4}
-                                        className="py-6 text-center text-muted-foreground"
-                                    >
-                                        Belum ada poligon zonasi kelurahan.
-                                    </td>
-                                </tr>
-                            ) : (
-                                zones.map((z) => (
-                                    <tr key={z.id}>
-                                        <td className="font-medium">
-                                            Kel. {z.name}
-                                        </td>
-                                        <td className="text-muted-foreground">
-                                            {z.kecamatan}, {z.kota}
-                                        </td>
-                                        <td className="text-[12px]">
-                                            {z.puskesmasNames.length > 0
-                                                ? z.puskesmasNames.join(', ')
-                                                : 'Belum dipetakan'}
-                                        </td>
-                                        <td className="num font-medium">
-                                            {formatNumber(z.reportCount)}
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                    <TanStackDataTable
+                        rows={zones}
+                        getRowId={(z) => z.id}
+                        borderless
+                        compact
+                        minWidth={560}
+                        empty="Belum ada poligon zonasi kelurahan."
+                        columns={[
+                            {
+                                key: 'name',
+                                header: 'Kelurahan',
+                                className: 'font-medium',
+                                sortBy: (z) => z.name,
+                                cell: (z) => `Kel. ${z.name}`,
+                            },
+                            {
+                                key: 'kecamatan',
+                                header: 'Kecamatan / Kota',
+                                className: 'text-muted-foreground',
+                                sortBy: (z) => `${z.kecamatan}, ${z.kota}`,
+                                cell: (z) => `${z.kecamatan}, ${z.kota}`,
+                            },
+                            {
+                                key: 'puskesmas',
+                                header: 'Puskesmas Pengampu',
+                                className: 'text-[12px]',
+                                sortBy: (z) => z.puskesmasNames.join(', '),
+                                cell: (z) =>
+                                    z.puskesmasNames.length > 0
+                                        ? z.puskesmasNames.join(', ')
+                                        : 'Belum dipetakan',
+                            },
+                            {
+                                key: 'reportCount',
+                                header: 'Kasus',
+                                align: 'right',
+                                className: 'font-medium',
+                                sortBy: (z) => z.reportCount,
+                                cell: (z) => formatNumber(z.reportCount),
+                            },
+                        ]}
+                    />
                 )}
             </div>
         </div>

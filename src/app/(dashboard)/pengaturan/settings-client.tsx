@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useTheme } from 'next-themes';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import {
     Building2,
     Clock,
@@ -1134,77 +1135,80 @@ export function SettingsClient({
                                         title={`Kategori: ${category}`}
                                         subtitle={`${items.length} parameter terkonfigurasi`}
                                     >
-                                        <div className="overflow-x-auto">
-                                            <table className="ledger min-w-[700px]">
-                                                <thead>
-                                                    <tr>
-                                                        <th
-                                                            scope="col"
-                                                            className="w-[30%]"
-                                                        >
-                                                            Kunci Parameter
-                                                        </th>
-                                                        <th
-                                                            scope="col"
-                                                            className="w-[30%]"
-                                                        >
-                                                            Nilai Saat Ini
-                                                        </th>
-                                                        <th
-                                                            scope="col"
-                                                            className="w-[25%]"
-                                                        >
-                                                            Deskripsi
-                                                        </th>
-                                                        {isAdmin && (
-                                                            <th
-                                                                scope="col"
-                                                                className="w-[15%] text-right"
-                                                            >
-                                                                Aksi
-                                                            </th>
-                                                        )}
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {items.map((setting) => (
-                                                        <tr key={setting.id}>
-                                                            <td>
-                                                                <span className="font-mono text-[12.5px] font-medium text-foreground">
-                                                                    {
-                                                                        setting.key
-                                                                    }
-                                                                </span>
-                                                                <span className="ml-2 rounded bg-[var(--raised)] px-1.5 py-0.5 text-[10.5px] text-muted-foreground uppercase">
-                                                                    {
-                                                                        setting.type
-                                                                    }
-                                                                </span>
-                                                            </td>
-                                                            <td className="font-mono text-[12.5px] text-foreground">
-                                                                {setting.value}
-                                                            </td>
-                                                            <td className="text-[12px] text-muted-foreground">
-                                                                {setting.description ??
-                                                                    '—'}
-                                                            </td>
-                                                            {isAdmin && (
-                                                                <td className="text-right">
-                                                                    <SettingRowActions
-                                                                        row={
-                                                                            setting
-                                                                        }
-                                                                        categories={
-                                                                            categories
-                                                                        }
-                                                                    />
-                                                                </td>
-                                                            )}
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
+                                        <TanStackDataTable
+                                            rows={items}
+                                            getRowId={(setting) => setting.id}
+                                            borderless
+                                            minWidth={700}
+                                            empty="Belum ada parameter."
+                                            columns={[
+                                                {
+                                                    key: 'key',
+                                                    header: 'Kunci Parameter',
+                                                    headerClassName: 'w-[30%]',
+                                                    sortBy: (setting) =>
+                                                        setting.key,
+                                                    cell: (setting) => (
+                                                        <div>
+                                                            <span className="font-mono text-[12.5px] font-medium text-foreground">
+                                                                {setting.key}
+                                                            </span>
+                                                            <span className="ml-2 rounded bg-[var(--raised)] px-1.5 py-0.5 text-[10.5px] text-muted-foreground uppercase">
+                                                                {setting.type}
+                                                            </span>
+                                                        </div>
+                                                    ),
+                                                },
+                                                {
+                                                    key: 'value',
+                                                    header: 'Nilai Saat Ini',
+                                                    headerClassName: 'w-[30%]',
+                                                    className:
+                                                        'font-mono text-[12.5px] text-foreground',
+                                                    sortBy: (setting) =>
+                                                        setting.value,
+                                                    cell: (setting) =>
+                                                        setting.value,
+                                                },
+                                                {
+                                                    key: 'description',
+                                                    header: 'Deskripsi',
+                                                    headerClassName: 'w-[25%]',
+                                                    className:
+                                                        'text-[12px] text-muted-foreground',
+                                                    sortBy: (setting) =>
+                                                        setting.description ??
+                                                        '',
+                                                    cell: (setting) =>
+                                                        setting.description ??
+                                                        '—',
+                                                },
+                                                ...(isAdmin
+                                                    ? [
+                                                          {
+                                                              key: 'aksi',
+                                                              header: 'Aksi',
+                                                              align: 'right' as const,
+                                                              headerClassName:
+                                                                  'w-[15%]',
+                                                              sortable: false,
+                                                              cell: (
+                                                                  setting: (typeof items)[number],
+                                                              ) => (
+                                                                  <SettingRowActions
+                                                                      row={
+                                                                          setting
+                                                                      }
+                                                                      categories={
+                                                                          categories
+                                                                      }
+                                                                  />
+                                                              ),
+                                                          },
+                                                      ]
+                                                    : []),
+                                            ]}
+                                        />
                                     </Panel>
                                 );
                             })}

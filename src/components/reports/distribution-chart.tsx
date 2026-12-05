@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { BarChart3, Table2 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 
 export type DistributionItem = {
     key: string;
@@ -148,34 +149,38 @@ export function DistributionChart({
                     })}
                 </ul>
             ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)]">
-                    <table className="ledger">
-                        <thead>
-                            <tr>
-                                <th scope="col">Kategori</th>
-                                <th scope="col" className="text-right">
-                                    Jumlah
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Porsi
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {items.map((item) => (
-                                <tr key={item.key}>
-                                    <td>{item.label}</td>
-                                    <td className="num font-medium">
-                                        {formatNumber(item.count)}
-                                    </td>
-                                    <td className="num text-muted-foreground">
-                                        {Math.round((item.count / total) * 100)}%
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <TanStackDataTable
+                    rows={items}
+                    getRowId={(item) => item.key}
+                    minWidth={320}
+                    compact
+                    empty="Belum ada data distribusi."
+                    columns={[
+                        {
+                            key: 'label',
+                            header: 'Kategori',
+                            sortBy: (item) => item.label,
+                            cell: (item) => item.label,
+                        },
+                        {
+                            key: 'count',
+                            header: 'Jumlah',
+                            align: 'right',
+                            className: 'font-medium',
+                            sortBy: (item) => item.count,
+                            cell: (item) => formatNumber(item.count),
+                        },
+                        {
+                            key: 'share',
+                            header: 'Porsi',
+                            align: 'right',
+                            className: 'text-muted-foreground',
+                            sortBy: (item) => item.count / total,
+                            cell: (item) =>
+                                `${Math.round((item.count / total) * 100)}%`,
+                        },
+                    ]}
+                />
             )}
         </div>
     );

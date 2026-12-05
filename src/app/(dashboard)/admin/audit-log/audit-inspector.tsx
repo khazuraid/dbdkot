@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import {
     Dialog,
     DialogContent,
@@ -162,36 +163,51 @@ export function AuditInspectorModal({
                                     Aksi ini tidak menyertakan mutasi field bertahap (operasi baca atau penandaan status langsung).
                                 </div>
                             ) : (
-                                <div className="rounded-[var(--radius-control)] border border-[var(--border)] overflow-hidden">
-                                    <table className="w-full text-xs">
-                                        <thead className="bg-[var(--raised)]/70 text-muted-foreground border-b border-[var(--border)]">
-                                            <tr>
-                                                <th className="text-left py-2 px-3 font-medium">Kolom / Field</th>
-                                                <th className="text-left py-2 px-3 font-medium">Nilai Sebelum (From)</th>
-                                                <th className="text-left py-2 px-3 font-medium">Nilai Sesudah (To)</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-[var(--border)]">
-                                            {changesEntries.map(([field, delta]) => (
-                                                <tr key={field} className="hover:bg-[var(--raised)]/30">
-                                                    <td className="py-2 px-3 font-mono font-semibold text-foreground">
-                                                        {field}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-rose-600 dark:text-rose-400 bg-rose-500/5">
-                                                        {delta?.from !== undefined && delta?.from !== null
-                                                            ? String(delta.from)
-                                                            : '<kosong>'}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 font-medium">
-                                                        {delta?.to !== undefined && delta?.to !== null
-                                                            ? String(delta.to)
-                                                            : '<kosong>'}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <TanStackDataTable
+                                    rows={changesEntries.map(([field, delta]) => ({
+                                        field,
+                                        from:
+                                            delta?.from !== undefined &&
+                                            delta?.from !== null
+                                                ? String(delta.from)
+                                                : '<kosong>',
+                                        to:
+                                            delta?.to !== undefined &&
+                                            delta?.to !== null
+                                                ? String(delta.to)
+                                                : '<kosong>',
+                                    }))}
+                                    getRowId={(r) => r.field}
+                                    compact
+                                    minWidth={420}
+                                    empty="Tidak ada perubahan field."
+                                    columns={[
+                                        {
+                                            key: 'field',
+                                            header: 'Kolom / Field',
+                                            className:
+                                                'font-mono font-semibold text-foreground',
+                                            sortBy: (r) => r.field,
+                                            cell: (r) => r.field,
+                                        },
+                                        {
+                                            key: 'from',
+                                            header: 'Nilai Sebelum (From)',
+                                            className:
+                                                'font-mono text-rose-600 dark:text-rose-400 bg-rose-500/5',
+                                            sortBy: (r) => r.from,
+                                            cell: (r) => r.from,
+                                        },
+                                        {
+                                            key: 'to',
+                                            header: 'Nilai Sesudah (To)',
+                                            className:
+                                                'font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 font-medium',
+                                            sortBy: (r) => r.to,
+                                            cell: (r) => r.to,
+                                        },
+                                    ]}
+                                />
                             )}
                         </TabsContent>
 

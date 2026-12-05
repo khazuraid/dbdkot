@@ -2,14 +2,22 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { createColumnHelper, useTable } from '@tanstack/react-table';
 import {
     AlertTriangle,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     Building2,
     ChevronRight,
     Columns3,
     LayoutList,
     MoveHorizontal,
 } from 'lucide-react';
+import {
+    TanStackDataTable,
+    tanStackTableFeatures,
+} from '@/components/shell/tanstack-table-client';
 import {
     CASE_TYPE_LABEL,
     STATUS_LABEL,
@@ -23,6 +31,7 @@ import {
     type AgeGroupCounts,
     type DrillKey,
     type SurveillanceReportResult,
+    type SurveillanceRow,
 } from '@/lib/domain/surveillance-types';
 import { cn } from '@/lib/utils';
 
@@ -62,6 +71,17 @@ function dischargeLabel(raw: string | null): string {
     return DISCHARGE_STATUS_LABEL[raw as DischargeStatus] ?? raw;
 }
 
+const ageTableHelper = createColumnHelper<
+    typeof tanStackTableFeatures,
+    SurveillanceRow
+>();
+
+function SortGlyph({ sorted }: { sorted: false | 'asc' | 'desc' }) {
+    if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'desc') return <ArrowDown className="size-3 shrink-0" aria-hidden />;
+    return <ArrowUpDown className="size-2.5 shrink-0 opacity-35" aria-hidden />;
+}
+
 export function AgeTable({
     data,
     searchQuery,
@@ -86,6 +106,39 @@ export function AgeTable({
                 (r.dateIso?.includes(q) ?? false),
         );
     }, [data.rows, q]);
+
+    const tanStackColumns = useMemo(
+        () =>
+            ageTableHelper.columns([
+                ageTableHelper.accessor((r) => r.dateIso ?? r.name, {
+                    id: 'name',
+                }),
+                ageTableHelper.accessor((r) => r.totalCases.all, {
+                    id: 'totalCases',
+                }),
+                ageTableHelper.accessor((r) => r.diPe, { id: 'peCount' }),
+                ageTableHelper.accessor((r) => r.larvasidasi, {
+                    id: 'larvaPositive',
+                }),
+                ageTableHelper.accessor((r) => r.abj ?? -1, {
+                    id: 'avgAbj',
+                }),
+            ]),
+        [],
+    );
+
+    const tanStackTable = useTable({
+        features: tanStackTableFeatures,
+        columns: tanStackColumns,
+        data: filteredRows,
+        getRowId: (row) => row.id,
+    });
+
+    const sortedRows = tanStackTable.getRowModel().rows.map((r) => r.original);
+    const nameCol = tanStackTable.getColumn('name');
+    const totalCol = tanStackTable.getColumn('totalCases');
+    const peCol = tanStackTable.getColumn('peCount');
+    const larvaCol = tanStackTable.getColumn('larvaPositive');
 
     const filteredTotals = useMemo(
         () => computeSurveillanceTotals(filteredRows),
@@ -143,13 +196,35 @@ export function AgeTable({
                                         STICKY_RIGHT_SHADOW,
                                     )}
                                 >
-                                    TANGGAL MASUK
+                                    <button
+                                        type="button"
+                                        onClick={nameCol?.getToggleSortingHandler()}
+                                        className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        TANGGAL MASUK
+                                        <SortGlyph
+                                            sorted={
+                                                nameCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     scope="col"
                                     className="min-w-[74px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 whitespace-nowrap"
                                 >
-                                    JUMLAH
+                                    <button
+                                        type="button"
+                                        onClick={totalCol?.getToggleSortingHandler()}
+                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        JUMLAH
+                                        <SortGlyph
+                                            sorted={
+                                                totalCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     scope="col"
@@ -226,7 +301,7 @@ export function AgeTable({
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredRows.length === 0 ? (
+                            {sortedRows.length === 0 ? (
                                 <tr>
                                     <td
                                         colSpan={15}
@@ -237,7 +312,7 @@ export function AgeTable({
                                     </td>
                                 </tr>
                             ) : (
-                                filteredRows.map((r, idx) => {
+                                sortedRows.map((r, idx) => {
                                     const rowBg =
                                         idx % 2 === 0
                                             ? 'bg-[var(--surface)]'
@@ -492,7 +567,18 @@ export function AgeTable({
                                         STICKY_RIGHT_SHADOW,
                                     )}
                                 >
-                                    {locationHeaderLabel(data.level)}
+                                    <button
+                                        type="button"
+                                        onClick={nameCol?.getToggleSortingHandler()}
+                                        className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        {locationHeaderLabel(data.level)}
+                                        <SortGlyph
+                                            sorted={
+                                                nameCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     colSpan={ageSpan}
@@ -511,21 +597,54 @@ export function AgeTable({
                                     rowSpan={2}
                                     className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 text-amber-700 whitespace-nowrap dark:text-amber-300"
                                 >
-                                    KASUS
+                                    <button
+                                        type="button"
+                                        onClick={totalCol?.getToggleSortingHandler()}
+                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        KASUS
+                                        <SortGlyph
+                                            sorted={
+                                                totalCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     scope="col"
                                     rowSpan={3}
                                     className="min-w-[56px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
                                 >
-                                    DI PE
+                                    <button
+                                        type="button"
+                                        onClick={peCol?.getToggleSortingHandler()}
+                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        DI PE
+                                        <SortGlyph
+                                            sorted={
+                                                peCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     scope="col"
                                     rowSpan={3}
                                     className="min-w-[62px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
                                 >
-                                    LARVA
+                                    <button
+                                        type="button"
+                                        onClick={larvaCol?.getToggleSortingHandler()}
+                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                        LARVA
+                                        <SortGlyph
+                                            sorted={
+                                                larvaCol?.getIsSorted() ?? false
+                                            }
+                                        />
+                                    </button>
                                 </th>
                                 <th
                                     scope="col"
@@ -614,7 +733,7 @@ export function AgeTable({
                         </thead>
 
                         <tbody>
-                            {filteredRows.length === 0 ? (
+                            {sortedRows.length === 0 ? (
                                 <tr>
                                     <td
                                         colSpan={totalCols}
@@ -625,7 +744,7 @@ export function AgeTable({
                                     </td>
                                 </tr>
                             ) : (
-                                filteredRows.map((r, idx) => {
+                                sortedRows.map((r, idx) => {
                                     const rowBg =
                                         idx % 2 === 0
                                             ? 'bg-[var(--surface)]'
@@ -852,102 +971,91 @@ export function AgeTable({
                             {data.rtCases.length} kasus
                         </span>
                     </div>
-                    <div className="w-full overflow-x-auto">
-                        <table className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
-                            <thead className="text-[11px] font-semibold text-foreground">
-                                <tr>
-                                    <th className="w-[44px] min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-center whitespace-nowrap">
-                                        NO
-                                    </th>
-                                    <th className="min-w-[140px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        NO. LAPORAN
-                                    </th>
-                                    <th className="min-w-[104px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        TGL MASUK
-                                    </th>
-                                    <th className="min-w-[70px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-center whitespace-nowrap">
-                                        UMUR
-                                    </th>
-                                    <th className="min-w-[50px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-center whitespace-nowrap">
-                                        JK
-                                    </th>
-                                    <th className="min-w-[120px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        KLASIFIKASI
-                                    </th>
-                                    <th className="min-w-[130px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        STATUS
-                                    </th>
-                                    <th className="min-w-[120px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        KEPULANGAN
-                                    </th>
-                                    <th className="min-w-[160px] border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 whitespace-nowrap">
-                                        FASKES PENEMU
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data.rtCases.length === 0 ? (
-                                    <tr>
-                                        <td
-                                            colSpan={9}
-                                            className="border-b border-[var(--border)] py-8 text-center text-muted-foreground"
-                                        >
-                                            Tidak ada kasus tercatat pada RT ini
-                                            di periode terpilih (0 kasus).
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    data.rtCases.map((c, idx) => (
-                                        <tr
-                                            key={c.id}
-                                            className={
-                                                idx % 2 === 0
-                                                    ? 'bg-[var(--surface)]'
-                                                    : 'bg-[var(--raised)]'
-                                            }
-                                        >
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono text-[11px] tabular-nums whitespace-nowrap">
-                                                {idx + 1}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 whitespace-nowrap">
-                                                <Link
-                                                    href={`/laporan/${c.id}`}
-                                                    className="font-mono font-medium text-[var(--accent)] underline-offset-4 hover:underline"
-                                                >
-                                                    {c.reportNumber}
-                                                </Link>
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 font-mono text-muted-foreground tabular-nums whitespace-nowrap">
-                                                {c.admissionDateIso}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                                                {c.age} th
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono whitespace-nowrap">
-                                                {c.gender}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 whitespace-nowrap">
-                                                {CASE_TYPE_LABEL[c.caseType] ??
-                                                    c.caseType}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 whitespace-nowrap">
-                                                {STATUS_LABEL[c.status] ??
-                                                    c.status}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-3 py-2 text-muted-foreground whitespace-nowrap">
-                                                {dischargeLabel(
-                                                    c.dischargeStatus,
-                                                )}
-                                            </td>
-                                            <td className="border-b border-[var(--border)] px-3 py-2 text-muted-foreground whitespace-nowrap">
-                                                {c.faskesPenemu}
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                    <TanStackDataTable
+                        rows={data.rtCases}
+                        getRowId={(c) => c.id}
+                        borderless
+                        compact
+                        minWidth={860}
+                        empty="Tidak ada kasus tercatat pada RT ini di periode terpilih (0 kasus)."
+                        columns={[
+                            {
+                                key: 'no',
+                                header: 'NO',
+                                align: 'center',
+                                className: 'font-mono text-[11px] tabular-nums',
+                                sortable: false,
+                                cell: (_c, idx) => idx + 1,
+                            },
+                            {
+                                key: 'reportNumber',
+                                header: 'NO. LAPORAN',
+                                sortBy: (c) => c.reportNumber,
+                                cell: (c) => (
+                                    <Link
+                                        href={`/laporan/${c.id}`}
+                                        className="font-mono font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                    >
+                                        {c.reportNumber}
+                                    </Link>
+                                ),
+                            },
+                            {
+                                key: 'admissionDateIso',
+                                header: 'TGL MASUK',
+                                className:
+                                    'font-mono text-muted-foreground tabular-nums',
+                                sortBy: (c) => c.admissionDateIso,
+                                cell: (c) => c.admissionDateIso,
+                            },
+                            {
+                                key: 'age',
+                                header: 'UMUR',
+                                align: 'center',
+                                className: 'font-mono tabular-nums',
+                                sortBy: (c) => c.age,
+                                cell: (c) => `${c.age} th`,
+                            },
+                            {
+                                key: 'gender',
+                                header: 'JK',
+                                align: 'center',
+                                className: 'font-mono',
+                                sortBy: (c) => c.gender,
+                                cell: (c) => c.gender,
+                            },
+                            {
+                                key: 'caseType',
+                                header: 'KLASIFIKASI',
+                                sortBy: (c) =>
+                                    CASE_TYPE_LABEL[c.caseType] ?? c.caseType,
+                                cell: (c) =>
+                                    CASE_TYPE_LABEL[c.caseType] ?? c.caseType,
+                            },
+                            {
+                                key: 'status',
+                                header: 'STATUS',
+                                sortBy: (c) =>
+                                    STATUS_LABEL[c.status] ?? c.status,
+                                cell: (c) => STATUS_LABEL[c.status] ?? c.status,
+                            },
+                            {
+                                key: 'dischargeStatus',
+                                header: 'KEPULANGAN',
+                                className: 'text-muted-foreground',
+                                sortBy: (c) =>
+                                    dischargeLabel(c.dischargeStatus),
+                                cell: (c) => dischargeLabel(c.dischargeStatus),
+                            },
+                            {
+                                key: 'faskesPenemu',
+                                header: 'FASKES PENEMU',
+                                className: 'text-muted-foreground',
+                                sortBy: (c) => c.faskesPenemu,
+                                cell: (c) => c.faskesPenemu,
+                            },
+                        ]}
+                    />
                 </div>
             )}
 

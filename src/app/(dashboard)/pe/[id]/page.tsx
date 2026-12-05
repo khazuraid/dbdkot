@@ -19,6 +19,7 @@ import {
 import { requireActor } from '@/lib/session';
 import { peDetail } from '@/lib/domain/pe';
 import { formatDate } from '@/lib/format';
+import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
@@ -710,105 +711,120 @@ export default async function PeDetailPage({
                             untuk PE ini.
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                                <thead className="border-b border-[var(--border)] bg-muted/30 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                                    <tr>
-                                        <th className="px-3.5 py-2.5">No</th>
-                                        <th className="px-3.5 py-2.5">
-                                            Alamat / Kepala Keluarga
-                                        </th>
-                                        <th className="px-3.5 py-2.5 text-right">
-                                            Jiwa
-                                        </th>
-                                        <th className="px-3.5 py-2.5 text-right">
-                                            Jml Jentik
-                                        </th>
-                                        <th className="px-3.5 py-2.5">
-                                            Tipe Jentik
-                                        </th>
-                                        <th className="px-3.5 py-2.5">
-                                            Bubuk Abate
-                                        </th>
-                                        <th className="px-3.5 py-2.5 text-center">
-                                            Status
-                                        </th>
-                                        <th className="px-3.5 py-2.5">
-                                            Catatan
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-[var(--border)]">
-                                    {detail.households.map((h, i) => {
+                        <DataTable
+                            rows={detail.households.map((h, i) => ({
+                                ...h,
+                                id: h.id || `household-${i}`,
+                                index: i + 1,
+                            }))}
+                            borderless
+                            compact
+                            searchable={detail.households.length > 10}
+                            searchPlaceholder="Cari alamat / kepala keluarga…"
+                            minWidth={720}
+                            empty="Tidak ada data survei jentik individual tersimpan untuk PE ini."
+                            columns={[
+                                {
+                                    key: 'no',
+                                    header: 'No',
+                                    className:
+                                        'font-mono text-muted-foreground',
+                                    sortBy: (h) => h.index,
+                                    cell: (h) => h.index,
+                                },
+                                {
+                                    key: 'address',
+                                    header: 'Alamat / Kepala Keluarga',
+                                    className: 'font-medium text-foreground',
+                                    sortBy: (h) =>
+                                        h.address || `Rumah #${h.index}`,
+                                    cell: (h) =>
+                                        h.address || `Rumah #${h.index}`,
+                                },
+                                {
+                                    key: 'population',
+                                    header: 'Jiwa',
+                                    align: 'right',
+                                    className: 'font-mono tabular-nums',
+                                    sortBy: (h) => h.population ?? null,
+                                    cell: (h) => h.population ?? '—',
+                                },
+                                {
+                                    key: 'larvaCount',
+                                    header: 'Jml Jentik',
+                                    align: 'right',
+                                    className: 'font-mono tabular-nums',
+                                    sortBy: (h) => h.larvaCount ?? 0,
+                                    cell: (h) => (
+                                        <span
+                                            className={
+                                                (h.larvaCount ?? 0) > 0
+                                                    ? 'font-bold text-rose-600 dark:text-rose-400'
+                                                    : 'text-muted-foreground'
+                                            }
+                                        >
+                                            {h.larvaCount ?? 0}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    key: 'larvaType',
+                                    header: 'Tipe Jentik',
+                                    className: 'text-muted-foreground',
+                                    sortBy: (h) => h.larvaType || 'Aedes',
+                                    cell: (h) => h.larvaType || 'Aedes',
+                                },
+                                {
+                                    key: 'abateUsed',
+                                    header: 'Bubuk Abate',
+                                    sortBy: (h) => (h.abateUsed ? 1 : 0),
+                                    cell: (h) => (
+                                        <span
+                                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                                h.abateUsed
+                                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                                    : 'bg-muted text-muted-foreground'
+                                            }`}
+                                        >
+                                            {h.abateUsed
+                                                ? 'Diberikan'
+                                                : 'Tidak'}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    key: 'status',
+                                    header: 'Status',
+                                    align: 'center',
+                                    sortBy: (h) =>
+                                        (h.larvaCount ?? 0) > 0 ? 1 : 0,
+                                    cell: (h) => {
                                         const hasLarva =
                                             (h.larvaCount ?? 0) > 0;
                                         return (
-                                            <tr
-                                                key={h.id || i}
-                                                className="hover:bg-muted/20"
+                                            <span
+                                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                                    hasLarva
+                                                        ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+                                                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                                }`}
                                             >
-                                                <td className="px-3.5 py-2.5 font-mono text-muted-foreground">
-                                                    {i + 1}
-                                                </td>
-                                                <td className="px-3.5 py-2.5 font-medium text-foreground">
-                                                    {h.address ||
-                                                        `Rumah #${i + 1}`}
-                                                </td>
-                                                <td className="px-3.5 py-2.5 text-right font-mono tabular-nums">
-                                                    {h.population ?? '—'}
-                                                </td>
-                                                <td className="px-3.5 py-2.5 text-right font-mono tabular-nums">
-                                                    <span
-                                                        className={
-                                                            (h.larvaCount ??
-                                                                0) > 0
-                                                                ? 'font-bold text-rose-600 dark:text-rose-400'
-                                                                : 'text-muted-foreground'
-                                                        }
-                                                    >
-                                                        {h.larvaCount ?? 0}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3.5 py-2.5">
-                                                    <span className="text-muted-foreground">
-                                                        {h.larvaType || 'Aedes'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3.5 py-2.5">
-                                                    <span
-                                                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                                                            h.abateUsed
-                                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                                                                : 'bg-muted text-muted-foreground'
-                                                        }`}
-                                                    >
-                                                        {h.abateUsed
-                                                            ? 'Diberikan'
-                                                            : 'Tidak'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3.5 py-2.5 text-center">
-                                                    <span
-                                                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                                                            hasLarva
-                                                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
-                                                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                                                        }`}
-                                                    >
-                                                        {hasLarva
-                                                            ? 'Positif Jentik'
-                                                            : 'Bebas Jentik'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3.5 py-2.5 text-muted-foreground">
-                                                    {h.notes || '—'}
-                                                </td>
-                                            </tr>
+                                                {hasLarva
+                                                    ? 'Positif Jentik'
+                                                    : 'Bebas Jentik'}
+                                            </span>
                                         );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                                    },
+                                },
+                                {
+                                    key: 'notes',
+                                    header: 'Catatan',
+                                    className: 'text-muted-foreground',
+                                    sortBy: (h) => h.notes ?? '',
+                                    cell: (h) => h.notes || '—',
+                                },
+                            ]}
+                        />
                     )}
                 </Panel>
             </PageContent>

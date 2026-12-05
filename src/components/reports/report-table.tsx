@@ -14,8 +14,13 @@ import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
 import {
     createColumnHelper,
+    createSortedRowModel,
     FlexRender,
     rowSortingFeature,
+    sortFn_alphanumeric,
+    sortFn_basic,
+    sortFn_datetime,
+    sortFn_text,
     tableFeatures,
     useTable,
     type CellData,
@@ -137,13 +142,22 @@ declare module '@tanstack/table-core' {
         TData extends RowData,
         TValue extends CellData,
     > {
-        align?: 'right';
+        align?: 'right' | 'center';
         widthClass?: string;
     }
 }
 /* eslint-enable @typescript-eslint/no-unused-vars */
 
-const features = tableFeatures({ rowSortingFeature });
+const features = tableFeatures({
+    rowSortingFeature,
+    sortedRowModel: createSortedRowModel(),
+    sortFns: {
+        alphanumeric: sortFn_alphanumeric,
+        basic: sortFn_basic,
+        datetime: sortFn_datetime,
+        text: sortFn_text,
+    },
+});
 const helper = createColumnHelper<typeof features, ReportListRow>();
 
 function canRoleEditReport(userRole: Role | undefined, row: ReportListRow) {

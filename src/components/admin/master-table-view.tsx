@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { FolderOpen, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { DataTable, type Column } from '@/components/shell/data-table';
 import { Button } from '@/components/ui/button';
 
 type Row = { id: string } & Record<string, unknown>;
@@ -16,9 +17,9 @@ export type TableColumn<T> = {
 };
 
 /**
- * The ledger half of a master-data screen. Only the form needs React state,
- * so only the form is a client component (`MasterTable`); the rows and their
- * open/edit links are rendered here, on the server, from plain data.
+ * The ledger half of a master-data screen, backed by TanStack Table v9 via
+ * `<DataTable>`. Only the form needs React state, so rows and links are
+ * pre-rendered on the server and hydrated into an interactive sortable table.
  *
  * Open/edit/delete are links and query strings, not callbacks: `?tambah=1`
  * opens a blank form, `?ubah=<id>` opens that row, `?hapus=<id>` asks for the
@@ -59,82 +60,63 @@ export function MasterTableView<T extends Row>({
         );
     }
 
+    const tableColumns: Column<T>[] = [
+        ...columns.map((c) => ({
+            key: c.key,
+            header: c.header,
+            align: c.align,
+            className: c.className,
+            cell: c.cell,
+        })),
+        {
+            key: 'aksi',
+            header: 'Aksi',
+            align: 'right',
+            sortable: false,
+            cell: (row) => (
+                <div className="flex justify-end gap-1">
+                    <Button
+                        asChild
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                    >
+                        <Link
+                            href={`${pathname}?ubah=${row.id}`}
+                            scroll={false}
+                            title={`Ubah ${String(row.name ?? row.id)}`}
+                            aria-label={`Ubah ${String(row.name ?? row.id)}`}
+                        >
+                            <PencilIcon className="size-3.5" />
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
+                    >
+                        <Link
+                            href={`${pathname}?hapus=${row.id}`}
+                            scroll={false}
+                            title={`Hapus ${String(row.name ?? row.id)}`}
+                            aria-label={`Hapus ${String(row.name ?? row.id)}`}
+                        >
+                            <Trash2Icon className="size-3.5" />
+                        </Link>
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
     return (
-        <div className="overflow-x-auto">
-            <table className="ledger min-w-[720px]">
-                <thead>
-                    <tr>
-                        {columns.map((c) => (
-                            <th
-                                key={c.key}
-                                scope="col"
-                                className={
-                                    c.align === 'right'
-                                        ? 'text-right'
-                                        : undefined
-                                }
-                            >
-                                {c.header}
-                            </th>
-                        ))}
-                        <th scope="col" className="text-right">
-                            Aksi
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={row.id} data-row>
-                            {columns.map((c) => (
-                                <td
-                                    key={c.key}
-                                    className={
-                                        c.align === 'right'
-                                            ? 'num'
-                                            : c.className
-                                    }
-                                >
-                                    {c.cell(row)}
-                                </td>
-                            ))}
-                            <td>
-                                <div className="flex justify-end gap-1">
-                                    <Button
-                                        asChild
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="text-muted-foreground hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
-                                    >
-                                        <Link
-                                            href={`${pathname}?ubah=${row.id}`}
-                                            scroll={false}
-                                            title={`Ubah ${String(row.name ?? row.id)}`}
-                                            aria-label={`Ubah ${String(row.name ?? row.id)}`}
-                                        >
-                                            <PencilIcon className="size-3.5" />
-                                        </Link>
-                                    </Button>
-                                    <Button
-                                        asChild
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="text-muted-foreground hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
-                                    >
-                                        <Link
-                                            href={`${pathname}?hapus=${row.id}`}
-                                            scroll={false}
-                                            title={`Hapus ${String(row.name ?? row.id)}`}
-                                            aria-label={`Hapus ${String(row.name ?? row.id)}`}
-                                        >
-                                            <Trash2Icon className="size-3.5" />
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+        <DataTable<T>
+            rows={rows}
+            columns={tableColumns}
+            empty={empty}
+            minWidth={720}
+            borderless
+        />
     );
 }

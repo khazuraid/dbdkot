@@ -2,6 +2,7 @@ import { requireActor } from '@/lib/session';
 import { caseCounts, dailySeries, reportCounts } from '@/lib/domain/reports';
 import { CASE_TYPE_LABEL } from '@/lib/domain/report-labels';
 import { formatNumber } from '@/lib/format';
+import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
@@ -230,36 +231,39 @@ export default async function AnalitikPage({
                             </span>
                         }
                     >
-                        <div className="overflow-x-auto">
-                            <table className="ledger">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Kelurahan</th>
-                                        <th scope="col">Kecamatan</th>
-                                        <th scope="col" className="text-right">
-                                            Laporan tertahan
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {gaps.map((g) => (
-                                        <tr
-                                            key={`${g.kecamatan ?? ''}-${g.kelurahan}`}
-                                        >
-                                            <td className="font-medium">
-                                                {g.kelurahan}
-                                            </td>
-                                            <td className="text-muted-foreground">
-                                                {g.kecamatan ?? '-'}
-                                            </td>
-                                            <td className="num font-medium">
-                                                {formatNumber(g.n)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <DataTable
+                            rows={gaps.map((g) => ({
+                                ...g,
+                                id: `${g.kecamatan ?? ''}-${g.kelurahan}`,
+                            }))}
+                            borderless
+                            minWidth={480}
+                            empty="Semua kelurahan sudah terpetakan."
+                            columns={[
+                                {
+                                    key: 'kelurahan',
+                                    header: 'Kelurahan',
+                                    className: 'font-medium',
+                                    sortBy: (g) => g.kelurahan,
+                                    cell: (g) => g.kelurahan,
+                                },
+                                {
+                                    key: 'kecamatan',
+                                    header: 'Kecamatan',
+                                    className: 'text-muted-foreground',
+                                    sortBy: (g) => g.kecamatan ?? '',
+                                    cell: (g) => g.kecamatan ?? '-',
+                                },
+                                {
+                                    key: 'n',
+                                    header: 'Laporan tertahan',
+                                    align: 'right',
+                                    className: 'font-medium',
+                                    sortBy: (g) => g.n,
+                                    cell: (g) => formatNumber(g.n),
+                                },
+                            ]}
+                        />
                         {gapData.total > gaps.length && (
                             <p className="border-t border-[var(--rule)] px-4 py-2.5 text-[12px] text-muted-foreground">
                                 Menampilkan {formatNumber(gaps.length)} dari{' '}

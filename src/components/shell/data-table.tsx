@@ -1,21 +1,23 @@
-import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { isValidElement, type ReactNode } from 'react';
 import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import { Empty } from './page';
+    TanStackSerializedTable,
+    type SerializedTableColumn,
+    type SerializedTableRow,
+    type SortablePrimitive,
+} from './tanstack-table-client';
 
 export type Column<T> = {
     key: string;
     header: ReactNode;
     cell: (row: T) => ReactNode;
-    align?: 'right';
+    /** Optional explicit sort value extractor; auto-extracted from cell text when omitted. */
+    sortBy?: (row: T) => string | number | Date | null | undefined;
+    /** Defaults to true for non-action columns with extractable values. */
+    sortable?: boolean;
+    align?: 'right' | 'center';
     className?: string;
+    headerClassName?: string;
+    footer?: ReactNode;
 };
 
 /** A dash for "no value", in the faint tone so it never reads as data. */
@@ -27,8 +29,56 @@ export function Dash() {
     );
 }
 
+const NON_SORTABLE_KEYS = new Set([
+    'aksi',
+    'action',
+    'actions',
+    'kontrol',
+    'detail',
+    'menu',
+]);
+
+function extractNodeText(node: ReactNode, depth = 0): string {
+    if (depth > 6 || node == null || typeof node === 'boolean') return '';
+    if (typeof node === 'string' || typeof node === 'number') {
+        return String(node);
+    }
+    if (Array.isArray(node)) {
+        return node
+            .map((child) => extractNodeText(child, depth + 1))
+            .filter(Boolean)
+            .join(' ');
+    }
+    if (isValidElement<{ children?: ReactNode }>(node)) {
+        return extractNodeText(node.props?.children, depth + 1);
+    }
+    return '';
+}
+
+function toSortPrimitive(
+    value: string | number | Date | null | undefined,
+): SortablePrimitive {
+    if (value == null) return null;
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    const cleaned = String(value).trim();
+    if (!cleaned || cleaned === '-' || cleaned === '—') return null;
+    // Detect Indonesian/plain numbers (e.g. "1.250", "87,5%", "42") for numeric sort.
+    const numericCandidate = cleaned
+        .replace(/%$/, '')
+        .replace(/\./g, '')
+        .replace(',', '.');
+    if (/^-?\d+(\.\d+)?$/.test(numericCandidate)) {
+        const parsed = Number(numericCandidate);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return cleaned.toLowerCase();
+}
+
 /**
- * Shared ledger table for all operational list views.
+ * Shared ledger table for all operational list views (Server & Client compatible),
+ * powered by `@tanstack/react-table` v9 with interactive sorting, optional search,
+ * and optional pagination.
  */
 export function DataTable<T extends { id: string }>({
     rows,
@@ -39,6 +89,12 @@ export function DataTable<T extends { id: string }>({
     rowClassName,
     maxHeight,
     className,
+    tableClassName,
+    searchable = false,
+    searchPlaceholder,
+    pageSize,
+    compact = false,
+    borderless = false,
 }: {
     rows: T[];
     columns: Column<T>[];
@@ -48,65 +104,77 @@ export function DataTable<T extends { id: string }>({
     rowClassName?: (row: T) => string | undefined;
     maxHeight?: string | number;
     className?: string;
+    tableClassName?: string;
+    searchable?: boolean;
+    searchPlaceholder?: string;
+    pageSize?: number;
+    compact?: boolean;
+    borderless?: boolean;
 }) {
-    if (rows.length === 0) return <Empty>{empty}</Empty>;
+    const serializedRows: SerializedTableRow[] = rows.map((row) => {
+        const cells: Record<string, ReactNode> = {};
+        const sortValues: Record<string, SortablePrimitive> = {};
+        const searchParts: string[] = [];
+
+        for (const col of columns) {
+            const rendered = col.cell(row);
+            cells[col.key] = rendered;
+
+            const isActionCol = NON_SORTABLE_KEYS.has(col.key.toLowerCase());
+            const sortPrimitive = col.sortBy
+                ? toSortPrimitive(col.sortBy(row))
+                : isActionCol
+                  ? null
+                  : toSortPrimitive(extractNodeText(rendered));
+
+            sortValues[col.key] = sortPrimitive;
+
+            const text = extractNodeText(rendered).trim();
+            if (text && text !== '-') {
+                searchParts.push(text);
+            }
+        }
+
+        return {
+            id: row.id,
+            rowClassName: rowClassName?.(row),
+            cells,
+            sortValues,
+            searchText: searchParts.join(' ').toLowerCase(),
+        };
+    });
+
+    const serializedColumns: SerializedTableColumn[] = columns.map((col) => {
+        const isActionCol = NON_SORTABLE_KEYS.has(col.key.toLowerCase());
+        const hasAnySortValue = serializedRows.some(
+            (r) => r.sortValues[col.key] !== null,
+        );
+        return {
+            key: col.key,
+            header: col.header,
+            align: col.align,
+            className: col.className,
+            headerClassName: col.headerClassName,
+            sortable: col.sortable ?? (!isActionCol && hasAnySortValue),
+            footer: col.footer,
+        };
+    });
 
     return (
-        <div
-            className={cn(
-                'isolate relative w-full overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-xs',
-                maxHeight && 'overflow-y-auto',
-                className,
-            )}
-            style={maxHeight ? { maxHeight } : undefined}
-        >
-            <table
-                className="ledger w-full caption-bottom text-sm"
-                style={{ minWidth: `${minWidth}px` }}
-            >
-                {caption && <caption className="sr-only">{caption}</caption>}
-                <thead className="sticky top-0 z-20 bg-[var(--surface)] shadow-[0_1px_0_0_var(--border)]">
-                    <tr className="border-b border-[var(--border)] bg-[var(--raised)]/95 hover:bg-[var(--raised)]/95 backdrop-blur-xs">
-                        {columns.map((c) => (
-                            <th
-                                key={c.key}
-                                scope="col"
-                                className={cn(
-                                    'h-10 px-3.5 py-2 text-left text-[11px] font-bold tracking-wider text-muted-foreground uppercase bg-inherit select-none',
-                                    c.align === 'right' && 'text-right',
-                                    c.className,
-                                )}
-                            >
-                                {c.header}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)]">
-                    {rows.map((row) => (
-                        <tr
-                            key={row.id}
-                            className={cn(
-                                'border-b border-[var(--rule)] transition-colors hover:bg-[var(--raised)]/40',
-                                rowClassName?.(row),
-                            )}
-                        >
-                            {columns.map((c) => (
-                                <td
-                                    key={c.key}
-                                    className={cn(
-                                        'px-3.5 py-2.5 align-middle text-sm',
-                                        c.align === 'right' && 'text-right num',
-                                        c.className,
-                                    )}
-                                >
-                                    {c.cell(row)}
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+        <TanStackSerializedTable
+            rows={serializedRows}
+            columns={serializedColumns}
+            empty={empty}
+            caption={caption}
+            minWidth={minWidth}
+            maxHeight={maxHeight}
+            className={className}
+            tableClassName={tableClassName}
+            searchable={searchable}
+            searchPlaceholder={searchPlaceholder}
+            pageSize={pageSize}
+            compact={compact}
+            borderless={borderless}
+        />
     );
 }

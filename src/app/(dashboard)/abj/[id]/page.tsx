@@ -22,6 +22,7 @@ import {
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { requireRole } from '@/lib/session';
+import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
@@ -238,52 +239,64 @@ export default async function AbjSurveyDetailPage({
                         subtitle="Distribusi pemeriksaan per jenis tempat penampungan air"
                     >
                         {breakdownEntries.length > 0 ? (
-                            <div className="overflow-x-auto">
-                                <table className="ledger w-full text-left text-[13px]">
-                                    <thead>
-                                        <tr>
-                                            <th>Jenis TPA</th>
-                                            <th className="text-right">
-                                                Diperiksa
-                                            </th>
-                                            <th className="text-right">
-                                                Positif
-                                            </th>
-                                            <th className="text-right">
-                                                Rate %
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {breakdownEntries.map(([k, val]) => {
-                                            const rate =
-                                                val && val.inspected > 0
-                                                    ? (val.positive /
-                                                          val.inspected) *
-                                                      100
-                                                    : 0;
-                                            return (
-                                                <tr key={k}>
-                                                    <td className="font-medium text-foreground">
-                                                        {CONTAINER_TYPE_LABEL[
-                                                            k as ContainerTypeKey
-                                                        ] ?? k}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {val?.inspected ?? 0}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {val?.positive ?? 0}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {rate.toFixed(1)}%
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <DataTable
+                                rows={breakdownEntries.map(([k, val]) => {
+                                    const inspected = val?.inspected ?? 0;
+                                    const positive = val?.positive ?? 0;
+                                    const rate =
+                                        inspected > 0
+                                            ? (positive / inspected) * 100
+                                            : 0;
+                                    return {
+                                        id: k,
+                                        label:
+                                            CONTAINER_TYPE_LABEL[
+                                                k as ContainerTypeKey
+                                            ] ?? k,
+                                        inspected,
+                                        positive,
+                                        rate,
+                                    };
+                                })}
+                                borderless
+                                compact
+                                minWidth={420}
+                                empty="Tidak ada rincian jenis TPA dicatat pada survei ini."
+                                columns={[
+                                    {
+                                        key: 'label',
+                                        header: 'Jenis TPA',
+                                        className:
+                                            'font-medium text-foreground',
+                                        sortBy: (r) => r.label,
+                                        cell: (r) => r.label,
+                                    },
+                                    {
+                                        key: 'inspected',
+                                        header: 'Diperiksa',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (r) => r.inspected,
+                                        cell: (r) => r.inspected,
+                                    },
+                                    {
+                                        key: 'positive',
+                                        header: 'Positif',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (r) => r.positive,
+                                        cell: (r) => r.positive,
+                                    },
+                                    {
+                                        key: 'rate',
+                                        header: 'Rate %',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (r) => r.rate,
+                                        cell: (r) => `${r.rate.toFixed(1)}%`,
+                                    },
+                                ]}
+                            />
                         ) : (
                             <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">
                                 Tidak ada rincian jenis TPA dicatat pada survei
@@ -298,89 +311,100 @@ export default async function AbjSurveyDetailPage({
                         title={`Daftar Pemeriksaan Per Rumah / Bangunan (${survey.premises.length})`}
                         subtitle="Rincian pemeriksaan lapangan pada mode Detail"
                     >
-                        <div className="overflow-x-auto">
-                            <table className="ledger w-full text-left text-[13px]">
-                                <thead>
-                                    <tr>
-                                        <th>No</th>
-                                        <th>
-                                            {isNonRes
-                                                ? 'Nama Tempat / Gedung'
-                                                : 'Nama KK / Bangunan'}
-                                        </th>
-                                        <th>Jenis</th>
-                                        <th>
-                                            {isNonRes
-                                                ? 'Alamat / Area Gedung'
-                                                : 'RW/RT & Alamat'}
-                                        </th>
-                                        <th className="text-right">
-                                            Dalam (+/Tot)
-                                        </th>
-                                        <th className="text-right">
-                                            Luar (+/Tot)
-                                        </th>
-                                        <th>Abate</th>
-                                        <th>Hasil</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {survey.premises.map((p) => (
-                                        <tr key={p.id}>
-                                            <td className="num font-mono">
-                                                {p.sequenceNumber}
-                                            </td>
-                                            <td className="font-medium text-foreground">
-                                                {p.ownerOrPlaceName}
-                                            </td>
-                                            <td className="text-muted-foreground">
-                                                {
-                                                    ABJ_BUILDING_TYPE_LABEL[
-                                                        p.buildingType
-                                                    ]
-                                                }
-                                            </td>
-                                            <td className="text-muted-foreground">
-                                                {!isNonRes && (p.rw || p.rt)
-                                                    ? `RW ${p.rw ?? '-'}/RT ${p.rt ?? '-'}`
-                                                    : ''}
-                                                {p.addressDetail
-                                                    ? `${!isNonRes && (p.rw || p.rt) ? ' · ' : ''}${p.addressDetail}`
-                                                    : isNonRes
-                                                      ? '—'
-                                                      : !p.rw && !p.rt
-                                                        ? '—'
-                                                        : ''}
-                                            </td>
-                                            <td className="num text-right font-mono">
-                                                {p.insideContainersPositive}/
-                                                {p.insideContainersInspected}
-                                            </td>
-                                            <td className="num text-right font-mono">
-                                                {p.outsideContainersPositive}/
-                                                {p.outsideContainersInspected}
-                                            </td>
-                                            <td>
-                                                {p.abateGiven ? 'Ya' : 'Tidak'}
-                                            </td>
-                                            <td>
-                                                <StatusText
-                                                    tone={
-                                                        p.isPositive
-                                                            ? 'bad'
-                                                            : 'good'
-                                                    }
-                                                >
-                                                    {p.isPositive
-                                                        ? 'Positif (+)'
-                                                        : 'Bebas (-)'}
-                                                </StatusText>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <DataTable
+                            rows={survey.premises}
+                            borderless
+                            compact
+                            searchable={survey.premises.length > 10}
+                            searchPlaceholder="Cari nama, jenis, alamat…"
+                            minWidth={760}
+                            empty="Tidak ada pemeriksaan per rumah/bangunan."
+                            columns={[
+                                {
+                                    key: 'seq',
+                                    header: 'No',
+                                    className: 'num font-mono',
+                                    sortBy: (p) => p.sequenceNumber,
+                                    cell: (p) => p.sequenceNumber,
+                                },
+                                {
+                                    key: 'name',
+                                    header: isNonRes
+                                        ? 'Nama Tempat / Gedung'
+                                        : 'Nama KK / Bangunan',
+                                    className: 'font-medium text-foreground',
+                                    sortBy: (p) => p.ownerOrPlaceName,
+                                    cell: (p) => p.ownerOrPlaceName,
+                                },
+                                {
+                                    key: 'type',
+                                    header: 'Jenis',
+                                    className: 'text-muted-foreground',
+                                    sortBy: (p) =>
+                                        ABJ_BUILDING_TYPE_LABEL[p.buildingType],
+                                    cell: (p) =>
+                                        ABJ_BUILDING_TYPE_LABEL[p.buildingType],
+                                },
+                                {
+                                    key: 'address',
+                                    header: isNonRes
+                                        ? 'Alamat / Area Gedung'
+                                        : 'RW/RT & Alamat',
+                                    className: 'text-muted-foreground',
+                                    cell: (p) => {
+                                        const rtrw =
+                                            !isNonRes && (p.rw || p.rt)
+                                                ? `RW ${p.rw ?? '-'}/RT ${p.rt ?? '-'}`
+                                                : '';
+                                        if (p.addressDetail) {
+                                            return `${rtrw ? `${rtrw} · ` : ''}${p.addressDetail}`;
+                                        }
+                                        return rtrw || '—';
+                                    },
+                                },
+                                {
+                                    key: 'inside',
+                                    header: 'Dalam (+/Tot)',
+                                    align: 'right',
+                                    className: 'font-mono',
+                                    sortBy: (p) => p.insideContainersPositive,
+                                    cell: (p) =>
+                                        `${p.insideContainersPositive}/${p.insideContainersInspected}`,
+                                },
+                                {
+                                    key: 'outside',
+                                    header: 'Luar (+/Tot)',
+                                    align: 'right',
+                                    className: 'font-mono',
+                                    sortBy: (p) => p.outsideContainersPositive,
+                                    cell: (p) =>
+                                        `${p.outsideContainersPositive}/${p.outsideContainersInspected}`,
+                                },
+                                {
+                                    key: 'abate',
+                                    header: 'Abate',
+                                    sortBy: (p) => (p.abateGiven ? 1 : 0),
+                                    cell: (p) =>
+                                        p.abateGiven ? 'Ya' : 'Tidak',
+                                },
+                                {
+                                    key: 'result',
+                                    header: 'Hasil',
+                                    sortBy: (p) => (p.isPositive ? 1 : 0),
+                                    cell: (p) => (
+                                        <StatusText
+                                            tone={
+                                                p.isPositive ? 'bad' : 'good'
+                                            }
+                                        >
+                                            {p.isPositive
+                                                ? 'Positif (+)'
+                                                : 'Bebas (-)'}
+                                        </StatusText>
+                                    ),
+                                },
+                            ]}
+                        />
                     </Panel>
                 ) : null}
             </PageContent>

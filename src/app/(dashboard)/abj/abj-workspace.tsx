@@ -19,6 +19,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import { ABJ_TARGET_PERCENT } from '@/lib/abj-calculator';
 import type {
     AbjAnalyticsData,
@@ -569,25 +570,182 @@ export function AbjWorkspace({
                             </div>
                         }
                     >
-                        <div className="overflow-x-auto">
-                            <table className="ledger w-full text-left text-[13px]">
-                                <thead>
-                                    <tr>
-                                        <th>No. Survei &amp; Tanggal</th>
-                                        <th>Wilayah</th>
-                                        <th>Puskesmas / Petugas</th>
-                                        <th>Kategori &amp; Mode</th>
-                                        <th className="text-right">Rumah</th>
-                                        <th className="text-right">ABJ</th>
-                                        <th className="text-right">
-                                            HI / CI / BI
-                                        </th>
-                                        <th>Status</th>
-                                        <th className="text-right">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {surveys.rows.map((row) => {
+                        <TanStackDataTable
+                            rows={surveys.rows}
+                            getRowId={(row) => row.id}
+                            borderless
+                            compact
+                            minWidth={900}
+                            empty={
+                                <>
+                                    Belum ada laporan survei ABJ pada periode
+                                    &amp; filter ini.
+                                    {canCreate ? (
+                                        <>
+                                            {' '}
+                                            <Link
+                                                href="/abj/baru"
+                                                className="font-medium text-[var(--accent)] hover:underline"
+                                            >
+                                                Input survei baru →
+                                            </Link>
+                                        </>
+                                    ) : null}
+                                </>
+                            }
+                            columns={[
+                                {
+                                    key: 'surveyNumber',
+                                    header: 'No. Survei & Tanggal',
+                                    sortBy: (row) => row.surveyDate,
+                                    cell: (row) => (
+                                        <div>
+                                            <Link
+                                                href={`/abj/${row.id}`}
+                                                className="font-mono text-[12.5px] font-semibold text-[var(--accent)] hover:underline"
+                                            >
+                                                {row.surveyNumber}
+                                            </Link>
+                                            <p className="text-[11.5px] text-muted-foreground">
+                                                {formatDate(row.surveyDate)}
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'wilayah',
+                                    header: 'Wilayah',
+                                    sortBy: (row) =>
+                                        isNonResidentialCategory(row.category) &&
+                                        row.locationName
+                                            ? row.locationName
+                                            : row.kelurahanName,
+                                    cell: (row) => (
+                                        <div>
+                                            <p className="font-medium text-foreground">
+                                                {isNonResidentialCategory(
+                                                    row.category,
+                                                ) && row.locationName
+                                                    ? row.locationName
+                                                    : row.kelurahanName}
+                                            </p>
+                                            <p className="text-[11.5px] text-muted-foreground">
+                                                {isNonResidentialCategory(
+                                                    row.category,
+                                                )
+                                                    ? `Kel. ${row.kelurahanName}, Kec. ${row.kecamatan}${row.locationSubtype ? ` · ${getSubtypeLabel(row.locationSubtype)}` : ''}`
+                                                    : `Kec. ${row.kecamatan}${row.rw || row.rt ? ` · RW ${row.rw ?? '-'}/RT ${row.rt ?? '-'}` : ''}`}
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'institution',
+                                    header: 'Puskesmas / Petugas',
+                                    sortBy: (row) => row.institutionName,
+                                    cell: (row) => (
+                                        <div>
+                                            <p className="text-foreground">
+                                                {row.institutionName}
+                                            </p>
+                                            <p className="text-[11.5px] text-muted-foreground">
+                                                {row.officerName}
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'category',
+                                    header: 'Kategori & Mode',
+                                    sortBy: (row) =>
+                                        ABJ_CATEGORY_SHORT[row.category],
+                                    cell: (row) => (
+                                        <div>
+                                            <p className="text-foreground">
+                                                {
+                                                    ABJ_CATEGORY_SHORT[
+                                                        row.category
+                                                    ]
+                                                }
+                                            </p>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                {
+                                                    ABJ_INPUT_MODE_LABEL[
+                                                        row.inputMode
+                                                    ]
+                                                }
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'houses',
+                                    header: 'Rumah',
+                                    align: 'right',
+                                    className: 'font-mono',
+                                    sortBy: (row) => row.housesInspected,
+                                    cell: (row) => (
+                                        <div>
+                                            <span>
+                                                {formatNumber(
+                                                    row.housesInspected,
+                                                )}
+                                            </span>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                +{row.housesPositive} pos
+                                            </p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'abj',
+                                    header: 'ABJ',
+                                    align: 'right',
+                                    sortBy: (row) => row.abj,
+                                    cell: (row) => (
+                                        <span
+                                            className={cn(
+                                                'font-mono font-semibold',
+                                                row.abjZone === 'AMAN'
+                                                    ? 'text-[var(--positive)]'
+                                                    : row.abjZone === 'WASPADA'
+                                                      ? 'text-[var(--warning)]'
+                                                      : 'text-[var(--negative)]',
+                                            )}
+                                        >
+                                            {row.abj.toFixed(1)}%
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    key: 'indices',
+                                    header: 'HI / CI / BI',
+                                    align: 'right',
+                                    className:
+                                        'font-mono text-[12px] text-muted-foreground',
+                                    sortBy: (row) => row.houseIndex,
+                                    cell: (row) =>
+                                        `${row.houseIndex.toFixed(1)} / ${row.containerIndex.toFixed(1)} / ${row.breteauIndex.toFixed(0)}`,
+                                },
+                                {
+                                    key: 'status',
+                                    header: 'Status',
+                                    sortBy: (row) =>
+                                        ABJ_STATUS_LABEL[row.status],
+                                    cell: (row) => (
+                                        <StatusText
+                                            tone={ABJ_STATUS_TONE[row.status]}
+                                        >
+                                            {ABJ_STATUS_LABEL[row.status]}
+                                        </StatusText>
+                                    ),
+                                },
+                                {
+                                    key: 'aksi',
+                                    header: 'Aksi',
+                                    align: 'right',
+                                    sortable: false,
+                                    cell: (row) => {
                                         const canEdit = canManageAbjSurveyRow({
                                             actorRole: role,
                                             actorInstitutionId: institutionId,
@@ -603,187 +761,57 @@ export function AbjWorkspace({
                                             status: row.status,
                                         });
                                         return (
-                                            <tr key={row.id}>
-                                                <td>
+                                            <div className="inline-flex items-center gap-1">
+                                                <Button
+                                                    asChild
+                                                    variant="ghost"
+                                                    size="xs"
+                                                >
                                                     <Link
                                                         href={`/abj/${row.id}`}
-                                                        className="font-mono text-[12.5px] font-semibold text-[var(--accent)] hover:underline"
                                                     >
-                                                        {row.surveyNumber}
+                                                        Detail
                                                     </Link>
-                                                    <p className="text-[11.5px] text-muted-foreground">
-                                                        {formatDate(
-                                                            row.surveyDate,
-                                                        )}
-                                                    </p>
-                                                </td>
-                                                <td>
-                                                    <p className="font-medium text-foreground">
-                                                        {isNonResidentialCategory(
-                                                            row.category,
-                                                        ) && row.locationName
-                                                            ? row.locationName
-                                                            : row.kelurahanName}
-                                                    </p>
-                                                    <p className="text-[11.5px] text-muted-foreground">
-                                                        {isNonResidentialCategory(
-                                                            row.category,
-                                                        )
-                                                            ? `Kel. ${row.kelurahanName}, Kec. ${row.kecamatan}${row.locationSubtype ? ` · ${getSubtypeLabel(row.locationSubtype)}` : ''}`
-                                                            : `Kec. ${row.kecamatan}${row.rw || row.rt ? ` · RW ${row.rw ?? '-'}/RT ${row.rt ?? '-'}` : ''}`}
-                                                    </p>
-                                                </td>
-                                                <td>
-                                                    <p className="text-foreground">
-                                                        {row.institutionName}
-                                                    </p>
-                                                    <p className="text-[11.5px] text-muted-foreground">
-                                                        {row.officerName}
-                                                    </p>
-                                                </td>
-                                                <td>
-                                                    <p className="text-foreground">
-                                                        {
-                                                            ABJ_CATEGORY_SHORT[
-                                                                row.category
-                                                            ]
+                                                </Button>
+                                                {canSubmit ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="xs"
+                                                        disabled={pending}
+                                                        onClick={() =>
+                                                            handleQuickSubmit(
+                                                                row.id,
+                                                            )
                                                         }
-                                                    </p>
-                                                    <p className="text-[11px] text-muted-foreground">
-                                                        {
-                                                            ABJ_INPUT_MODE_LABEL[
-                                                                row.inputMode
-                                                            ]
-                                                        }
-                                                    </p>
-                                                </td>
-                                                <td className="num text-right font-mono">
-                                                    <span>
-                                                        {formatNumber(
-                                                            row.housesInspected,
-                                                        )}
-                                                    </span>
-                                                    <p className="text-[11px] text-muted-foreground">
-                                                        +{row.housesPositive} pos
-                                                    </p>
-                                                </td>
-                                                <td className="num text-right">
-                                                    <span
-                                                        className={cn(
-                                                            'font-mono font-semibold',
-                                                            row.abjZone ===
-                                                                'AMAN'
-                                                                ? 'text-[var(--positive)]'
-                                                                : row.abjZone ===
-                                                                    'WASPADA'
-                                                                  ? 'text-[var(--warning)]'
-                                                                  : 'text-[var(--negative)]',
-                                                        )}
+                                                        title="Kirim ke Dinkes"
                                                     >
-                                                        {row.abj.toFixed(1)}%
-                                                    </span>
-                                                </td>
-                                                <td className="num text-right font-mono text-[12px] text-muted-foreground">
-                                                    {row.houseIndex.toFixed(1)} /{' '}
-                                                    {row.containerIndex.toFixed(
-                                                        1,
-                                                    )}{' '}
-                                                    /{' '}
-                                                    {row.breteauIndex.toFixed(
-                                                        0,
-                                                    )}
-                                                </td>
-                                                <td>
-                                                    <StatusText
-                                                        tone={
-                                                            ABJ_STATUS_TONE[
-                                                                row.status
-                                                            ]
-                                                        }
-                                                    >
-                                                        {
-                                                            ABJ_STATUS_LABEL[
-                                                                row.status
-                                                            ]
-                                                        }
-                                                    </StatusText>
-                                                </td>
-                                                <td className="text-right">
-                                                    <div className="inline-flex items-center gap-1">
-                                                        <Button
-                                                            asChild
-                                                            variant="ghost"
-                                                            size="xs"
-                                                        >
-                                                            <Link
-                                                                href={`/abj/${row.id}`}
-                                                            >
-                                                                Detail
-                                                            </Link>
-                                                        </Button>
-                                                        {canSubmit ? (
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="xs"
-                                                                disabled={pending}
-                                                                onClick={() =>
-                                                                    handleQuickSubmit(
-                                                                        row.id,
-                                                                    )
-                                                                }
-                                                                title="Kirim ke Dinkes"
-                                                            >
-                                                                <Send className="size-3" />
-                                                            </Button>
-                                                        ) : null}
-                                                        {canEdit ? (
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="xs"
-                                                                disabled={pending}
-                                                                onClick={() =>
-                                                                    handleQuickDelete(
-                                                                        row.id,
-                                                                        row.surveyNumber,
-                                                                    )
-                                                                }
-                                                                title="Hapus"
-                                                            >
-                                                                <Trash2 className="size-3.5 text-[var(--negative)]" />
-                                                            </Button>
-                                                        ) : null}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                    {surveys.rows.length === 0 ? (
-                                        <tr>
-                                            <td
-                                                colSpan={9}
-                                                className="py-10 text-center text-muted-foreground"
-                                            >
-                                                Belum ada laporan survei ABJ
-                                                pada periode &amp; filter ini.
-                                                {canCreate ? (
-                                                    <>
-                                                        {' '}
-                                                        <Link
-                                                            href="/abj/baru"
-                                                            className="font-medium text-[var(--accent)] hover:underline"
-                                                        >
-                                                            Input survei baru →
-                                                        </Link>
-                                                    </>
+                                                        <Send className="size-3" />
+                                                    </Button>
                                                 ) : null}
-                                            </td>
-                                        </tr>
-                                    ) : null}
-                                </tbody>
-                            </table>
-                        </div>
+                                                {canEdit ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        disabled={pending}
+                                                        onClick={() =>
+                                                            handleQuickDelete(
+                                                                row.id,
+                                                                row.surveyNumber,
+                                                            )
+                                                        }
+                                                        title="Hapus"
+                                                    >
+                                                        <Trash2 className="size-3.5 text-[var(--negative)]" />
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        );
+                                    },
+                                },
+                            ]}
+                        />
                     </Panel>
                 ) : null}
 
@@ -847,52 +875,64 @@ export function AbjWorkspace({
                                     melaporkan ABJ pada periode ini.
                                 </div>
                             ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="ledger w-full text-left text-[13px]">
-                                        <thead>
-                                            <tr>
-                                                <th>Kelurahan</th>
-                                                <th>Kecamatan</th>
-                                                <th>Puskesmas Pembina</th>
-                                                <th className="text-right">
-                                                    Tindakan
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {analytics.unreportedKelurahan.map(
-                                                (u) => (
-                                                    <tr key={u.kelurahanId}>
-                                                        <td className="font-medium text-foreground">
-                                                            {u.kelurahanName}
-                                                        </td>
-                                                        <td className="text-muted-foreground">
-                                                            {u.kecamatan}
-                                                        </td>
-                                                        <td className="text-muted-foreground">
-                                                            {u.puskesmasName ??
-                                                                'Belum dipetakan'}
-                                                        </td>
-                                                        <td className="text-right">
-                                                            {canCreate ? (
-                                                                <Link
-                                                                    href="/abj/baru"
-                                                                    className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
-                                                                >
-                                                                    Input ABJ →
-                                                                </Link>
-                                                            ) : (
-                                                                <span className="text-[12px] text-muted-foreground">
-                                                                    Belum lapor
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
+                                <TanStackDataTable
+                                    rows={analytics.unreportedKelurahan}
+                                    getRowId={(u) => u.kelurahanId}
+                                    borderless
+                                    compact
+                                    searchable={
+                                        analytics.unreportedKelurahan.length > 8
+                                    }
+                                    searchPlaceholder="Cari kelurahan / puskesmas…"
+                                    minWidth={560}
+                                    empty="Seluruh kelurahan sudah melapor."
+                                    columns={[
+                                        {
+                                            key: 'kelurahan',
+                                            header: 'Kelurahan',
+                                            className:
+                                                'font-medium text-foreground',
+                                            sortBy: (u) => u.kelurahanName,
+                                            cell: (u) => u.kelurahanName,
+                                        },
+                                        {
+                                            key: 'kecamatan',
+                                            header: 'Kecamatan',
+                                            className: 'text-muted-foreground',
+                                            sortBy: (u) => u.kecamatan,
+                                            cell: (u) => u.kecamatan,
+                                        },
+                                        {
+                                            key: 'puskesmas',
+                                            header: 'Puskesmas Pembina',
+                                            className: 'text-muted-foreground',
+                                            sortBy: (u) =>
+                                                u.puskesmasName ?? '',
+                                            cell: (u) =>
+                                                u.puskesmasName ??
+                                                'Belum dipetakan',
+                                        },
+                                        {
+                                            key: 'aksi',
+                                            header: 'Tindakan',
+                                            align: 'right',
+                                            sortable: false,
+                                            cell: () =>
+                                                canCreate ? (
+                                                    <Link
+                                                        href="/abj/baru"
+                                                        className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+                                                    >
+                                                        Input ABJ →
+                                                    </Link>
+                                                ) : (
+                                                    <span className="text-[12px] text-muted-foreground">
+                                                        Belum lapor
+                                                    </span>
                                                 ),
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                        },
+                                    ]}
+                                />
                             )}
                         </Panel>
 
@@ -901,94 +941,99 @@ export function AbjWorkspace({
                             title="Kepatuhan & Capaian ABJ per Puskesmas"
                             subtitle="Rekap cakupan kelurahan melapor dan ABJ terboboti masing-masing Puskesmas"
                         >
-                            <div className="overflow-x-auto">
-                                <table className="ledger w-full text-left text-[13px]">
-                                    <thead>
-                                        <tr>
-                                            <th>Puskesmas</th>
-                                            <th className="text-right">
-                                                Cakupan Kel.
-                                            </th>
-                                            <th className="text-right">
-                                                Kepatuhan
-                                            </th>
-                                            <th className="text-right">
-                                                Survei
-                                            </th>
-                                            <th className="text-right">
-                                                Rumah Diperiksa
-                                            </th>
-                                            <th className="text-right">
-                                                ABJ Agregat
-                                            </th>
-                                            <th>Zona</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {analytics.puskesmasCompliance.map(
-                                            (p) => (
-                                                <tr key={p.institutionId}>
-                                                    <td>
-                                                        <p className="font-medium text-foreground">
-                                                            {p.institutionName}
-                                                        </p>
+                            <TanStackDataTable
+                                rows={analytics.puskesmasCompliance}
+                                getRowId={(p) => p.institutionId}
+                                borderless
+                                compact
+                                minWidth={760}
+                                empty="Belum ada data kepatuhan Puskesmas."
+                                columns={[
+                                    {
+                                        key: 'institutionName',
+                                        header: 'Puskesmas',
+                                        sortBy: (p) => p.institutionName,
+                                        cell: (p) => (
+                                            <div>
+                                                <p className="font-medium text-foreground">
+                                                    {p.institutionName}
+                                                </p>
+                                                {p.unreportedKelurahanNames
+                                                    .length > 0 ? (
+                                                    <p className="text-[11.5px] text-muted-foreground">
+                                                        Belum lapor:{' '}
+                                                        {p.unreportedKelurahanNames
+                                                            .slice(0, 3)
+                                                            .join(', ')}
                                                         {p
                                                             .unreportedKelurahanNames
-                                                            .length > 0 ? (
-                                                            <p className="text-[11.5px] text-muted-foreground">
-                                                                Belum lapor:{' '}
-                                                                {p.unreportedKelurahanNames
-                                                                    .slice(0, 3)
-                                                                    .join(', ')}
-                                                                {p
-                                                                    .unreportedKelurahanNames
-                                                                    .length > 3
-                                                                    ? ` +${p.unreportedKelurahanNames.length - 3}`
-                                                                    : ''}
-                                                            </p>
-                                                        ) : null}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {p.reportedKelurahan}/
-                                                        {p.totalKelurahan}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {p.compliancePercent}%
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {p.surveyCount}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {formatNumber(
-                                                            p.housesInspected,
-                                                        )}
-                                                    </td>
-                                                    <td className="num text-right font-mono font-semibold">
-                                                        {p.abj !== null
-                                                            ? `${p.abj.toFixed(1)}%`
-                                                            : '—'}
-                                                    </td>
-                                                    <td>
-                                                        <StatusText
-                                                            tone={
-                                                                ABJ_ZONE_TONE[
-                                                                    p.zone
-                                                                ]
-                                                            }
-                                                        >
-                                                            {
-                                                                ABJ_ZONE_LABEL[
-                                                                    p.zone
-                                                                ]
-                                                            }
-                                                        </StatusText>
-                                                    </td>
-                                                </tr>
-                                            ),
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                            .length > 3
+                                                            ? ` +${p.unreportedKelurahanNames.length - 3}`
+                                                            : ''}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'coverage',
+                                        header: 'Cakupan Kel.',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (p) => p.reportedKelurahan,
+                                        cell: (p) =>
+                                            `${p.reportedKelurahan}/${p.totalKelurahan}`,
+                                    },
+                                    {
+                                        key: 'compliancePercent',
+                                        header: 'Kepatuhan',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (p) => p.compliancePercent,
+                                        cell: (p) => `${p.compliancePercent}%`,
+                                    },
+                                    {
+                                        key: 'surveyCount',
+                                        header: 'Survei',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (p) => p.surveyCount,
+                                        cell: (p) => p.surveyCount,
+                                    },
+                                    {
+                                        key: 'housesInspected',
+                                        header: 'Rumah Diperiksa',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (p) => p.housesInspected,
+                                        cell: (p) =>
+                                            formatNumber(p.housesInspected),
+                                    },
+                                    {
+                                        key: 'abj',
+                                        header: 'ABJ Agregat',
+                                        align: 'right',
+                                        className: 'font-mono font-semibold',
+                                        sortBy: (p) => p.abj,
+                                        cell: (p) =>
+                                            p.abj !== null
+                                                ? `${p.abj.toFixed(1)}%`
+                                                : '—',
+                                    },
+                                    {
+                                        key: 'zone',
+                                        header: 'Zona',
+                                        sortBy: (p) => ABJ_ZONE_LABEL[p.zone],
+                                        cell: (p) => (
+                                            <StatusText
+                                                tone={ABJ_ZONE_TONE[p.zone]}
+                                            >
+                                                {ABJ_ZONE_LABEL[p.zone]}
+                                            </StatusText>
+                                        ),
+                                    },
+                                ]}
+                            />
                         </Panel>
 
                         {/* Non-residential location summary (TTU / PT / TPP) */}
@@ -997,89 +1042,107 @@ export function AbjWorkspace({
                                 title={`Rekap Lokasi Non-Pemukiman — TTU / PT / TPP (${analytics.nonResidentialLocations.length})`}
                                 subtitle="Pelacakan capaian ABJ per nama tempat fasilitas umum, perusahaan/perkantoran, dan tempat pengelolaan pangan"
                             >
-                                <div className="overflow-x-auto">
-                                    <table className="ledger w-full text-left text-[13px]">
-                                        <thead>
-                                            <tr>
-                                                <th>Nama Tempat / Lokasi</th>
-                                                <th>Kategori &amp; Sub-Jenis</th>
-                                                <th>Kelurahan</th>
-                                                <th className="text-right">
-                                                    Survei
-                                                </th>
-                                                <th className="text-right">
-                                                    Diperiksa
-                                                </th>
-                                                <th className="text-right">
-                                                    Positif
-                                                </th>
-                                                <th className="text-right">
-                                                    ABJ %
-                                                </th>
-                                                <th>Status</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {analytics.nonResidentialLocations.map(
-                                                (loc, idx) => (
-                                                    <tr
-                                                        key={`${loc.locationName}-${loc.kelurahanName}-${idx}`}
-                                                    >
-                                                        <td className="font-medium text-foreground">
-                                                            {loc.locationName}
-                                                        </td>
-                                                        <td className="text-muted-foreground">
-                                                            {
-                                                                ABJ_CATEGORY_SHORT[
-                                                                    loc.category
-                                                                ]
-                                                            }
-                                                            {loc.locationSubtype
-                                                                ? ` · ${getSubtypeLabel(loc.locationSubtype)}`
-                                                                : ''}
-                                                        </td>
-                                                        <td className="text-muted-foreground">
-                                                            {loc.kelurahanName},{' '}
-                                                            Kec. {loc.kecamatan}
-                                                        </td>
-                                                        <td className="num text-right font-mono">
-                                                            {loc.surveyCount}x
-                                                        </td>
-                                                        <td className="num text-right font-mono">
-                                                            {formatNumber(
-                                                                loc.housesInspected,
-                                                            )}
-                                                        </td>
-                                                        <td className="num text-right font-mono">
-                                                            {formatNumber(
-                                                                loc.housesPositive,
-                                                            )}
-                                                        </td>
-                                                        <td className="num text-right font-mono font-semibold">
-                                                            {loc.abj.toFixed(1)}
-                                                            %
-                                                        </td>
-                                                        <td>
-                                                            <StatusText
-                                                                tone={
-                                                                    ABJ_ZONE_TONE[
-                                                                        loc.zone
-                                                                    ]
-                                                                }
-                                                            >
-                                                                {
-                                                                    ABJ_ZONE_LABEL[
-                                                                        loc.zone
-                                                                    ]
-                                                                }
-                                                            </StatusText>
-                                                        </td>
-                                                    </tr>
+                                <TanStackDataTable
+                                    rows={analytics.nonResidentialLocations}
+                                    getRowId={(loc, idx) =>
+                                        `${loc.locationName}-${loc.kelurahanName}-${idx}`
+                                    }
+                                    borderless
+                                    compact
+                                    searchable={
+                                        analytics.nonResidentialLocations
+                                            .length > 8
+                                    }
+                                    searchPlaceholder="Cari lokasi TTU / PT / TPP…"
+                                    minWidth={820}
+                                    empty="Belum ada data lokasi non-pemukiman."
+                                    columns={[
+                                        {
+                                            key: 'locationName',
+                                            header: 'Nama Tempat / Lokasi',
+                                            className:
+                                                'font-medium text-foreground',
+                                            sortBy: (loc) => loc.locationName,
+                                            cell: (loc) => loc.locationName,
+                                        },
+                                        {
+                                            key: 'category',
+                                            header: 'Kategori & Sub-Jenis',
+                                            className: 'text-muted-foreground',
+                                            sortBy: (loc) =>
+                                                ABJ_CATEGORY_SHORT[
+                                                    loc.category
+                                                ],
+                                            cell: (loc) =>
+                                                `${ABJ_CATEGORY_SHORT[loc.category]}${loc.locationSubtype ? ` · ${getSubtypeLabel(loc.locationSubtype)}` : ''}`,
+                                        },
+                                        {
+                                            key: 'kelurahan',
+                                            header: 'Kelurahan',
+                                            className: 'text-muted-foreground',
+                                            sortBy: (loc) => loc.kelurahanName,
+                                            cell: (loc) =>
+                                                `${loc.kelurahanName}, Kec. ${loc.kecamatan}`,
+                                        },
+                                        {
+                                            key: 'surveyCount',
+                                            header: 'Survei',
+                                            align: 'right',
+                                            className: 'font-mono',
+                                            sortBy: (loc) => loc.surveyCount,
+                                            cell: (loc) =>
+                                                `${loc.surveyCount}x`,
+                                        },
+                                        {
+                                            key: 'housesInspected',
+                                            header: 'Diperiksa',
+                                            align: 'right',
+                                            className: 'font-mono',
+                                            sortBy: (loc) =>
+                                                loc.housesInspected,
+                                            cell: (loc) =>
+                                                formatNumber(
+                                                    loc.housesInspected,
                                                 ),
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                        },
+                                        {
+                                            key: 'housesPositive',
+                                            header: 'Positif',
+                                            align: 'right',
+                                            className: 'font-mono',
+                                            sortBy: (loc) => loc.housesPositive,
+                                            cell: (loc) =>
+                                                formatNumber(
+                                                    loc.housesPositive,
+                                                ),
+                                        },
+                                        {
+                                            key: 'abj',
+                                            header: 'ABJ %',
+                                            align: 'right',
+                                            className:
+                                                'font-mono font-semibold',
+                                            sortBy: (loc) => loc.abj,
+                                            cell: (loc) =>
+                                                `${loc.abj.toFixed(1)}%`,
+                                        },
+                                        {
+                                            key: 'zone',
+                                            header: 'Status',
+                                            sortBy: (loc) =>
+                                                ABJ_ZONE_LABEL[loc.zone],
+                                            cell: (loc) => (
+                                                <StatusText
+                                                    tone={
+                                                        ABJ_ZONE_TONE[loc.zone]
+                                                    }
+                                                >
+                                                    {ABJ_ZONE_LABEL[loc.zone]}
+                                                </StatusText>
+                                            ),
+                                        },
+                                    ]}
+                                />
                             </Panel>
                         ) : null}
 
@@ -1088,104 +1151,114 @@ export function AbjWorkspace({
                             title="Peringkat ABJ per Kelurahan (Risiko Tertinggi di Atas)"
                             subtitle="Diurutkan dari nilai ABJ terendah untuk prioritas intervensi PSN 3M Plus"
                         >
-                            <div className="overflow-x-auto">
-                                <table className="ledger w-full text-left text-[13px]">
-                                    <thead>
-                                        <tr>
-                                            <th>Kelurahan</th>
-                                            <th>Kecamatan</th>
-                                            <th>Puskesmas</th>
-                                            <th className="text-right">
-                                                Survei
-                                            </th>
-                                            <th className="text-right">
-                                                Diperiksa
-                                            </th>
-                                            <th className="text-right">
-                                                Positif
-                                            </th>
-                                            <th className="text-right">
-                                                ABJ %
-                                            </th>
-                                            <th className="text-right">HI %</th>
-                                            <th className="text-right">CI %</th>
-                                            <th className="text-right">BI %</th>
-                                            <th>Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {analytics.kelurahanRanking.map(
-                                            (k, idx) => (
-                                                <tr
-                                                    key={`${k.kelurahanName}-${idx}`}
-                                                >
-                                                    <td className="font-medium text-foreground">
-                                                        {k.kelurahanName}
-                                                    </td>
-                                                    <td className="text-muted-foreground">
-                                                        {k.kecamatan}
-                                                    </td>
-                                                    <td className="text-muted-foreground">
-                                                        {k.puskesmasName ?? '—'}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {k.surveyCount}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {formatNumber(
-                                                            k.housesInspected,
-                                                        )}
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {formatNumber(
-                                                            k.housesPositive,
-                                                        )}
-                                                    </td>
-                                                    <td className="num text-right font-mono font-semibold">
-                                                        {k.abj.toFixed(1)}%
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {k.hi.toFixed(1)}%
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {k.ci.toFixed(1)}%
-                                                    </td>
-                                                    <td className="num text-right font-mono">
-                                                        {k.bi.toFixed(1)}
-                                                    </td>
-                                                    <td>
-                                                        <StatusText
-                                                            tone={
-                                                                ABJ_ZONE_TONE[
-                                                                    k.zone
-                                                                ]
-                                                            }
-                                                        >
-                                                            {
-                                                                ABJ_ZONE_LABEL[
-                                                                    k.zone
-                                                                ]
-                                                            }
-                                                        </StatusText>
-                                                    </td>
-                                                </tr>
-                                            ),
-                                        )}
-                                        {analytics.kelurahanRanking.length ===
-                                        0 ? (
-                                            <tr>
-                                                <td
-                                                    colSpan={11}
-                                                    className="py-8 text-center text-muted-foreground"
-                                                >
-                                                    Belum ada data ABJ kelurahan
-                                                    pada periode ini.
-                                                </td>
-                                            </tr>
-                                        ) : null}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <TanStackDataTable
+                                rows={analytics.kelurahanRanking}
+                                getRowId={(k, idx) =>
+                                    `${k.kelurahanName}-${idx}`
+                                }
+                                borderless
+                                compact
+                                searchable={
+                                    analytics.kelurahanRanking.length > 8
+                                }
+                                searchPlaceholder="Cari kelurahan, kecamatan, puskesmas…"
+                                minWidth={880}
+                                empty="Belum ada data ABJ kelurahan pada periode ini."
+                                columns={[
+                                    {
+                                        key: 'kelurahan',
+                                        header: 'Kelurahan',
+                                        className:
+                                            'font-medium text-foreground',
+                                        sortBy: (k) => k.kelurahanName,
+                                        cell: (k) => k.kelurahanName,
+                                    },
+                                    {
+                                        key: 'kecamatan',
+                                        header: 'Kecamatan',
+                                        className: 'text-muted-foreground',
+                                        sortBy: (k) => k.kecamatan,
+                                        cell: (k) => k.kecamatan,
+                                    },
+                                    {
+                                        key: 'puskesmas',
+                                        header: 'Puskesmas',
+                                        className: 'text-muted-foreground',
+                                        sortBy: (k) => k.puskesmasName ?? '',
+                                        cell: (k) => k.puskesmasName ?? '—',
+                                    },
+                                    {
+                                        key: 'surveyCount',
+                                        header: 'Survei',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.surveyCount,
+                                        cell: (k) => k.surveyCount,
+                                    },
+                                    {
+                                        key: 'housesInspected',
+                                        header: 'Diperiksa',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.housesInspected,
+                                        cell: (k) =>
+                                            formatNumber(k.housesInspected),
+                                    },
+                                    {
+                                        key: 'housesPositive',
+                                        header: 'Positif',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.housesPositive,
+                                        cell: (k) =>
+                                            formatNumber(k.housesPositive),
+                                    },
+                                    {
+                                        key: 'abj',
+                                        header: 'ABJ %',
+                                        align: 'right',
+                                        className: 'font-mono font-semibold',
+                                        sortBy: (k) => k.abj,
+                                        cell: (k) => `${k.abj.toFixed(1)}%`,
+                                    },
+                                    {
+                                        key: 'hi',
+                                        header: 'HI %',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.hi,
+                                        cell: (k) => `${k.hi.toFixed(1)}%`,
+                                    },
+                                    {
+                                        key: 'ci',
+                                        header: 'CI %',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.ci,
+                                        cell: (k) => `${k.ci.toFixed(1)}%`,
+                                    },
+                                    {
+                                        key: 'bi',
+                                        header: 'BI %',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (k) => k.bi,
+                                        cell: (k) => k.bi.toFixed(1),
+                                    },
+                                    {
+                                        key: 'zone',
+                                        header: 'Status',
+                                        sortBy: (k) => ABJ_ZONE_LABEL[k.zone],
+                                        cell: (k) => (
+                                            <StatusText
+                                                tone={ABJ_ZONE_TONE[k.zone]}
+                                            >
+                                                {ABJ_ZONE_LABEL[k.zone]}
+                                            </StatusText>
+                                        ),
+                                    },
+                                ]}
+                            />
                         </Panel>
                     </div>
                 ) : null}
@@ -1207,97 +1280,113 @@ export function AbjWorkspace({
                             title="Tabel Komparasi Per Kelurahan"
                             subtitle="Baris dengan tanda Anomali perlu supervisi kualitas pemeriksaan jentik lapangan"
                         >
-                            <div className="overflow-x-auto">
-                                <table className="ledger w-full text-left text-[13px]">
-                                    <thead>
-                                        <tr>
-                                            <th>Kelurahan</th>
-                                            <th>Kecamatan</th>
-                                            <th className="text-right">
-                                                ABJ Rutin (%)
-                                            </th>
-                                            <th className="text-right">
-                                                Rumah Rutin
-                                            </th>
-                                            <th className="text-right">
-                                                ABJ PE DBD (%)
-                                            </th>
-                                            <th className="text-right">
-                                                Rumah PE
-                                            </th>
-                                            <th className="text-right">
-                                                Selisih
-                                            </th>
-                                            <th>Evaluasi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {analytics.peComparison.map((row) => (
-                                            <tr key={row.kelurahanName}>
-                                                <td className="font-medium text-foreground">
-                                                    {row.kelurahanName}
-                                                </td>
-                                                <td className="text-muted-foreground">
-                                                    {row.kecamatan}
-                                                </td>
-                                                <td className="num text-right font-mono font-semibold">
-                                                    {row.abjRutin !== null
-                                                        ? `${row.abjRutin.toFixed(1)}%`
-                                                        : '—'}
-                                                </td>
-                                                <td className="num text-right font-mono text-muted-foreground">
-                                                    {formatNumber(
-                                                        row.rutinHouses,
-                                                    )}{' '}
-                                                    ({row.rutinSurveys}x)
-                                                </td>
-                                                <td className="num text-right font-mono font-semibold">
-                                                    {row.abjPe !== null
-                                                        ? `${row.abjPe.toFixed(1)}%`
-                                                        : '—'}
-                                                </td>
-                                                <td className="num text-right font-mono text-muted-foreground">
-                                                    {formatNumber(row.peHouses)}{' '}
-                                                    ({row.peCount} PE)
-                                                </td>
-                                                <td className="num text-right font-mono">
-                                                    {row.delta !== null
-                                                        ? `${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)}%`
-                                                        : '—'}
-                                                </td>
-                                                <td>
-                                                    {row.hasAnomaly ? (
-                                                        <StatusText tone="bad">
-                                                            <AlertTriangle className="mr-1 inline size-3" />
-                                                            Anomali Surveilans
-                                                        </StatusText>
-                                                    ) : row.abjRutin !== null &&
-                                                      row.abjPe !== null ? (
-                                                        <StatusText tone="good">
-                                                            Selaras
-                                                        </StatusText>
-                                                    ) : (
-                                                        <StatusText tone="neutral">
-                                                            Parsial
-                                                        </StatusText>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {analytics.peComparison.length === 0 ? (
-                                            <tr>
-                                                <td
-                                                    colSpan={8}
-                                                    className="py-8 text-center text-muted-foreground"
-                                                >
-                                                    Belum ada data ABJ Rutin
-                                                    maupun PE pada periode ini.
-                                                </td>
-                                            </tr>
-                                        ) : null}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <TanStackDataTable
+                                rows={analytics.peComparison}
+                                getRowId={(row) => row.kelurahanName}
+                                borderless
+                                compact
+                                searchable={analytics.peComparison.length > 8}
+                                searchPlaceholder="Cari kelurahan / kecamatan…"
+                                minWidth={820}
+                                empty="Belum ada data ABJ Rutin maupun PE pada periode ini."
+                                columns={[
+                                    {
+                                        key: 'kelurahan',
+                                        header: 'Kelurahan',
+                                        className:
+                                            'font-medium text-foreground',
+                                        sortBy: (row) => row.kelurahanName,
+                                        cell: (row) => row.kelurahanName,
+                                    },
+                                    {
+                                        key: 'kecamatan',
+                                        header: 'Kecamatan',
+                                        className: 'text-muted-foreground',
+                                        sortBy: (row) => row.kecamatan,
+                                        cell: (row) => row.kecamatan,
+                                    },
+                                    {
+                                        key: 'abjRutin',
+                                        header: 'ABJ Rutin (%)',
+                                        align: 'right',
+                                        className: 'font-mono font-semibold',
+                                        sortBy: (row) => row.abjRutin,
+                                        cell: (row) =>
+                                            row.abjRutin !== null
+                                                ? `${row.abjRutin.toFixed(1)}%`
+                                                : '—',
+                                    },
+                                    {
+                                        key: 'rutinHouses',
+                                        header: 'Rumah Rutin',
+                                        align: 'right',
+                                        className:
+                                            'font-mono text-muted-foreground',
+                                        sortBy: (row) => row.rutinHouses,
+                                        cell: (row) =>
+                                            `${formatNumber(row.rutinHouses)} (${row.rutinSurveys}x)`,
+                                    },
+                                    {
+                                        key: 'abjPe',
+                                        header: 'ABJ PE DBD (%)',
+                                        align: 'right',
+                                        className: 'font-mono font-semibold',
+                                        sortBy: (row) => row.abjPe,
+                                        cell: (row) =>
+                                            row.abjPe !== null
+                                                ? `${row.abjPe.toFixed(1)}%`
+                                                : '—',
+                                    },
+                                    {
+                                        key: 'peHouses',
+                                        header: 'Rumah PE',
+                                        align: 'right',
+                                        className:
+                                            'font-mono text-muted-foreground',
+                                        sortBy: (row) => row.peHouses,
+                                        cell: (row) =>
+                                            `${formatNumber(row.peHouses)} (${row.peCount} PE)`,
+                                    },
+                                    {
+                                        key: 'delta',
+                                        header: 'Selisih',
+                                        align: 'right',
+                                        className: 'font-mono',
+                                        sortBy: (row) => row.delta,
+                                        cell: (row) =>
+                                            row.delta !== null
+                                                ? `${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)}%`
+                                                : '—',
+                                    },
+                                    {
+                                        key: 'eval',
+                                        header: 'Evaluasi',
+                                        sortBy: (row) =>
+                                            row.hasAnomaly
+                                                ? 0
+                                                : row.abjRutin !== null &&
+                                                    row.abjPe !== null
+                                                  ? 2
+                                                  : 1,
+                                        cell: (row) =>
+                                            row.hasAnomaly ? (
+                                                <StatusText tone="bad">
+                                                    <AlertTriangle className="mr-1 inline size-3" />
+                                                    Anomali Surveilans
+                                                </StatusText>
+                                            ) : row.abjRutin !== null &&
+                                              row.abjPe !== null ? (
+                                                <StatusText tone="good">
+                                                    Selaras
+                                                </StatusText>
+                                            ) : (
+                                                <StatusText tone="neutral">
+                                                    Parsial
+                                                </StatusText>
+                                            ),
+                                    },
+                                ]}
+                            />
                         </Panel>
                     </div>
                 ) : null}

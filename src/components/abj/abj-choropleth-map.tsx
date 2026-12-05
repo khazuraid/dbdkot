@@ -18,6 +18,7 @@ import { formatNumber } from '@/lib/format';
 import { escapeHtml } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { StatusText } from '@/components/shell/status-text';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import { Button } from '@/components/ui/button';
 
 const DEFAULT_CENTER: [number, number] = [-6.72, 108.55];
@@ -380,80 +381,99 @@ export function AbjChoroplethMap({
                     ) : null}
                 </div>
             ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)]">
-                    <table className="ledger w-full text-left text-[13px]">
-                        <thead>
-                            <tr>
-                                <th>Kelurahan</th>
-                                <th>Kecamatan</th>
-                                <th>Puskesmas</th>
-                                <th className="text-right">Survei</th>
-                                <th className="text-right">Rumah</th>
-                                <th className="text-right">ABJ %</th>
-                                <th className="text-right">HI %</th>
-                                <th className="text-right">CI %</th>
-                                <th className="text-right">Kasus DBD</th>
-                                <th>Status Zona</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredZones.map((z) => (
-                                <tr key={z.kelurahanId}>
-                                    <td className="font-medium text-foreground">
-                                        {z.kelurahanName}
-                                    </td>
-                                    <td className="text-muted-foreground">
-                                        {z.kecamatan}
-                                    </td>
-                                    <td className="text-muted-foreground">
-                                        {z.puskesmasName ?? '—'}
-                                    </td>
-                                    <td className="num text-right font-mono">
-                                        {z.surveyCount}
-                                    </td>
-                                    <td className="num text-right font-mono">
-                                        {formatNumber(z.housesInspected)}
-                                    </td>
-                                    <td className="num text-right font-mono font-semibold">
-                                        {z.abj !== null
-                                            ? `${z.abj.toFixed(1)}%`
-                                            : '—'}
-                                    </td>
-                                    <td className="num text-right font-mono">
-                                        {z.hi !== null
-                                            ? `${z.hi.toFixed(1)}%`
-                                            : '—'}
-                                    </td>
-                                    <td className="num text-right font-mono">
-                                        {z.ci !== null
-                                            ? `${z.ci.toFixed(1)}%`
-                                            : '—'}
-                                    </td>
-                                    <td className="num text-right font-mono">
-                                        {formatNumber(z.dbdCaseCount)}
-                                    </td>
-                                    <td>
-                                        <StatusText
-                                            tone={ABJ_ZONE_TONE[z.zone]}
-                                        >
-                                            {ABJ_ZONE_LABEL[z.zone]}
-                                        </StatusText>
-                                    </td>
-                                </tr>
-                            ))}
-                            {filteredZones.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={10}
-                                        className="py-8 text-center text-muted-foreground"
-                                    >
-                                        Tidak ada kelurahan pada filter zona ini.
-                                    </td>
-                                </tr>
-                            ) : null}
-                        </tbody>
-                    </table>
-                </div>
+                <TanStackDataTable
+                    rows={filteredZones}
+                    getRowId={(z) => z.kelurahanId}
+                    compact
+                    searchable={filteredZones.length > 8}
+                    searchPlaceholder="Cari kelurahan, kecamatan, puskesmas…"
+                    minWidth={860}
+                    empty="Tidak ada kelurahan pada filter zona ini."
+                    columns={[
+                        {
+                            key: 'kelurahan',
+                            header: 'Kelurahan',
+                            className: 'font-medium text-foreground',
+                            sortBy: (z) => z.kelurahanName,
+                            cell: (z) => z.kelurahanName,
+                        },
+                        {
+                            key: 'kecamatan',
+                            header: 'Kecamatan',
+                            className: 'text-muted-foreground',
+                            sortBy: (z) => z.kecamatan,
+                            cell: (z) => z.kecamatan,
+                        },
+                        {
+                            key: 'puskesmas',
+                            header: 'Puskesmas',
+                            className: 'text-muted-foreground',
+                            sortBy: (z) => z.puskesmasName ?? '',
+                            cell: (z) => z.puskesmasName ?? '—',
+                        },
+                        {
+                            key: 'surveyCount',
+                            header: 'Survei',
+                            align: 'right',
+                            className: 'font-mono',
+                            sortBy: (z) => z.surveyCount,
+                            cell: (z) => z.surveyCount,
+                        },
+                        {
+                            key: 'houses',
+                            header: 'Rumah',
+                            align: 'right',
+                            className: 'font-mono',
+                            sortBy: (z) => z.housesInspected,
+                            cell: (z) => formatNumber(z.housesInspected),
+                        },
+                        {
+                            key: 'abj',
+                            header: 'ABJ %',
+                            align: 'right',
+                            className: 'font-mono font-semibold',
+                            sortBy: (z) => z.abj,
+                            cell: (z) =>
+                                z.abj !== null ? `${z.abj.toFixed(1)}%` : '—',
+                        },
+                        {
+                            key: 'hi',
+                            header: 'HI %',
+                            align: 'right',
+                            className: 'font-mono',
+                            sortBy: (z) => z.hi,
+                            cell: (z) =>
+                                z.hi !== null ? `${z.hi.toFixed(1)}%` : '—',
+                        },
+                        {
+                            key: 'ci',
+                            header: 'CI %',
+                            align: 'right',
+                            className: 'font-mono',
+                            sortBy: (z) => z.ci,
+                            cell: (z) =>
+                                z.ci !== null ? `${z.ci.toFixed(1)}%` : '—',
+                        },
+                        {
+                            key: 'dbdCaseCount',
+                            header: 'Kasus DBD',
+                            align: 'right',
+                            className: 'font-mono',
+                            sortBy: (z) => z.dbdCaseCount,
+                            cell: (z) => formatNumber(z.dbdCaseCount),
+                        },
+                        {
+                            key: 'zone',
+                            header: 'Status Zona',
+                            sortBy: (z) => ABJ_ZONE_LABEL[z.zone],
+                            cell: (z) => (
+                                <StatusText tone={ABJ_ZONE_TONE[z.zone]}>
+                                    {ABJ_ZONE_LABEL[z.zone]}
+                                </StatusText>
+                            ),
+                        },
+                    ]}
+                />
             )}
         </div>
     );
