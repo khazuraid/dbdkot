@@ -5,11 +5,16 @@
 # compose, never copied in.
 node_modules
 .next
+dist-runtime
 .git
 .github
 .taste-skill
 .claude
 .agents
+.impeccable
+.ui-craft
+.open-design.json
+.mcp.json
 
 # Never ship secrets or local state.
 .env
@@ -18,8 +23,16 @@ node_modules
 uploads
 *.pem
 
-# Local noise.
+# Local noise, docs, and deploy configs not needed at build time.
 .DS_Store
 *.log
+*.tsbuildinfo
+*.md
+*.doc
 coverage
-README.md
+docs
+design-system
+deploy
+compose.yaml
+compose.coolify.yaml
+compose.lb.yaml

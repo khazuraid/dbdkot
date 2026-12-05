@@ -38,8 +38,9 @@ export type SumopodVillage = {
     tipe: 'kelurahan' | 'desa' | 'desa_adat';
 };
 
-// Cache sederhana di memory (TTL 30 menit)
+// Bounded LRU memory cache (TTL 30 menit, maks 256 entri agar heap tidak membengkak)
 type CacheEntry<T> = { data: T; expiresAt: number };
+const MEMORY_CACHE_MAX = 256;
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 
 function getFromCache<T>(key: string): T | null {
@@ -49,11 +50,26 @@ function getFromCache<T>(key: string): T | null {
         memoryCache.delete(key);
         return null;
     }
+    memoryCache.delete(key);
+    memoryCache.set(key, entry);
     return entry.data;
 }
 
 function setToCache<T>(key: string, data: T, ttlMs = 30 * 60 * 1000): void {
-    memoryCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+    const now = Date.now();
+    if (memoryCache.has(key)) {
+        memoryCache.delete(key);
+    } else if (memoryCache.size >= MEMORY_CACHE_MAX) {
+        for (const [k, v] of memoryCache) {
+            if (now > v.expiresAt) memoryCache.delete(k);
+        }
+        while (memoryCache.size >= MEMORY_CACHE_MAX) {
+            const oldest = memoryCache.keys().next().value;
+            if (oldest === undefined) break;
+            memoryCache.delete(oldest);
+        }
+    }
+    memoryCache.set(key, { data, expiresAt: now + ttlMs });
 }
 
 export async function getSumopodConfig() {

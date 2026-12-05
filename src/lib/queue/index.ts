@@ -97,8 +97,8 @@ export function getQueue(name: QueueName): Queue {
             defaultJobOptions: {
                 attempts: 3,
                 backoff: { type: 'exponential', delay: 5_000 },
-                removeOnComplete: { age: 24 * 3600, count: 1_000 },
-                removeOnFail: { age: 7 * 24 * 3600 },
+                removeOnComplete: { age: 24 * 3600, count: 500 },
+                removeOnFail: { age: 7 * 24 * 3600, count: 500 },
             },
         });
         queues.set(name, queue);

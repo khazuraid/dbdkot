@@ -7,6 +7,17 @@ const globalForDb = globalThis as unknown as {
     db?: ReturnType<typeof drizzle<typeof schema>>;
 };
 
+function resolvePoolMax(): number {
+    const raw = process.env.DB_POOL_MAX?.trim();
+    if (raw) {
+        const parsed = Number.parseInt(raw, 10);
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 50) {
+            return parsed;
+        }
+    }
+    return process.env.NODE_ENV === 'production' ? 8 : 1;
+}
+
 /**
  * Lazy so that merely importing this module (e.g. while Next collects page data
  * during `next build`, or in a unit test) never opens a connection or requires
@@ -21,7 +32,7 @@ export function getDb() {
         }
 
         globalForDb.sql ??= postgres(connectionString, {
-            max: process.env.NODE_ENV === 'production' ? 10 : 1,
+            max: resolvePoolMax(),
             idle_timeout: 20,
             connect_timeout: 10,
             max_lifetime: 60 * 30,
@@ -32,6 +43,15 @@ export function getDb() {
     }
 
     return globalForDb.db;
+}
+
+export async function closeDb(): Promise<void> {
+    if (globalForDb.sql) {
+        const client = globalForDb.sql;
+        globalForDb.sql = undefined;
+        globalForDb.db = undefined;
+        await client.end({ timeout: 5 });
+    }
 }
 
 export type DB = ReturnType<typeof getDb>;

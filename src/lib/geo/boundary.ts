@@ -24,7 +24,7 @@ type CacheEntry = {
 const NOMINATIM_SEARCH =
     process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org/search';
 const CACHE_TTL_MS = 60 * 60 * 1000;
-const CACHE_MAX = 128;
+const CACHE_MAX = 64;
 const cache = new Map<string, CacheEntry>();
 
 function cacheGet(key: string): BoundaryCandidate[] | null {

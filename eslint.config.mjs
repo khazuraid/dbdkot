@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
         '.next/**',
         'out/**',
         'build/**',
+        'dist-runtime/**',
         'next-env.d.ts',
         // Vendored skill bundles & generated output:
         '.claude/**',

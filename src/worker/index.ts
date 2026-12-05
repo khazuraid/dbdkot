@@ -23,7 +23,7 @@ import {
     ne,
     notInArray,
 } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { closeDb, getDb } from '@/db';
 import { foggingCycles, reportsRS } from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
 import {
@@ -912,8 +912,10 @@ async function main() {
             }),
         );
         clearInterval(heartbeatTimer);
+        clearInterval(exportCleanupTimer);
         await clearWaWorkerHeartbeat();
         await Promise.all(workers.map((w) => w.close()));
+        await closeDb();
         process.exit(0);
     };
 

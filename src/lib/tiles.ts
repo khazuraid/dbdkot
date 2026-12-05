@@ -38,13 +38,15 @@ export function resolveTileUpstream(style: TileStyle = 'osm'): string {
     return raw.replace(/\/+$/, '');
 }
 
-/** Tiles are immutable per coordinate; a small in-process cache stops a
- *  panning user from re-hitting the upstream for a tile already fetched. */
-const CACHE_MAX = 256;
+/** Tiles are immutable per coordinate; a bounded in-process LRU cache stops a
+ *  panning user from re-hitting the upstream while capping heap usage to 16 MB. */
+const CACHE_MAX = 128;
+const CACHE_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Well above a 512px PNG tile, well below anything that threatens the heap. */
 const MAX_TILE_BYTES = 1_000_000;
 const cache = new Map<string, ArrayBuffer>();
+let cacheBytes = 0;
 
 function cacheGet(key: string) {
     const hit = cache.get(key);
@@ -57,11 +59,23 @@ function cacheGet(key: string) {
 }
 
 function cacheSet(key: string, body: ArrayBuffer) {
-    if (cache.size >= CACHE_MAX) {
+    const existing = cache.get(key);
+    if (existing) {
+        cacheBytes -= existing.byteLength;
+        cache.delete(key);
+    }
+    while (
+        cache.size >= CACHE_MAX ||
+        (cache.size > 0 && cacheBytes + body.byteLength > CACHE_MAX_BYTES)
+    ) {
         const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
+        if (oldest === undefined) break;
+        const evicted = cache.get(oldest);
+        if (evicted) cacheBytes -= evicted.byteLength;
+        cache.delete(oldest);
     }
     cache.set(key, body);
+    cacheBytes += body.byteLength;
 }
 
 export async function proxyTile(

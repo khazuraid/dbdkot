@@ -3,10 +3,12 @@
 /.pnp
 .pnp.*
 
-# next.js
+# next.js & runtime bundles
 /.next/
 /out/
 /build
+/dist-runtime/
+next-env.tsbuildinfo
 next-env.d.ts
 
 # testing

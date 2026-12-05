@@ -1,6 +1,10 @@
-# Local / single-host deployment.
+# Local / single-host deployment (storage & RAM optimized).
 #
+# Single-instance:
 #   docker compose up -d --build
+#
+# Load-balanced (Nginx + multi-replica `app`, default 2 replicas):
+#   docker compose -f compose.yaml -f compose.lb.yaml up -d --build
 #
 # Values come from `.env` (gitignored). Only the postgres credentials are
 # defaulted here, and only for a local database that is not published to the
@@ -8,10 +12,30 @@
 
 name: wali-epi
 
+x-logging: &default-logging
+    driver: json-file
+    options:
+        max-size: '10m'
+        max-file: '3'
+
 services:
     postgres:
         image: postgres:18-alpine
         restart: unless-stopped
+        logging: *default-logging
+        mem_limit: ${POSTGRES_MEM_LIMIT:-384m}
+        command:
+            - postgres
+            - -c
+            - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
+            - -c
+            - work_mem=${POSTGRES_WORK_MEM:-4MB}
+            - -c
+            - maintenance_work_mem=32MB
+            - -c
+            - effective_cache_size=256MB
+            - -c
+            - max_connections=${POSTGRES_MAX_CONNECTIONS:-50}
         security_opt:
             - no-new-privileges:true
         environment:
@@ -40,10 +64,24 @@ services:
     redis:
         image: redis:8-alpine
         restart: unless-stopped
+        logging: *default-logging
+        mem_limit: ${REDIS_MEM_LIMIT:-192m}
         security_opt:
             - no-new-privileges:true
-        # BullMQ needs persistence across a restart, or queued jobs are lost.
-        command: redis-server --appendonly yes
+        # BullMQ requires `noeviction` so queued jobs are never silently evicted.
+        # Compact AOF more frequently (16 MB threshold) to keep VPS disk lean.
+        command:
+            - redis-server
+            - --appendonly
+            - 'yes'
+            - --auto-aof-rewrite-percentage
+            - '100'
+            - --auto-aof-rewrite-min-size
+            - 16mb
+            - --maxmemory
+            - ${REDIS_MAXMEMORY:-128mb}
+            - --maxmemory-policy
+            - noeviction
         volumes:
             - redisdata:/data
         ports:
@@ -54,14 +92,17 @@ services:
             timeout: 3s
             retries: 10
 
-    # One-shot: applies drizzle migrations, then exits. `app` and `worker`
-    # wait on it, so neither ever queries a schema that is not there yet.
+    # One-shot: applies Drizzle SQL migrations via pre-bundled runner, then exits.
+    # `app` and `worker` wait on it, so neither queries an unmigrated schema and
+    # multiple `app` replicas never race running migrations concurrently.
     migrate:
         image: wali-epi:latest
         build:
             context: .
             target: runner
-        command: ['npm', 'run', 'db:migrate']
+        logging: *default-logging
+        mem_limit: 256m
+        command: ['node', 'dist-runtime/migrate.cjs']
         security_opt:
             - no-new-privileges:true
         cap_drop:
@@ -70,6 +111,7 @@ services:
         # nothing else, so this service is given the one variable it needs
         # rather than the full secret set (auth, OAuth, PII keys, S3).
         environment:
+            NODE_OPTIONS: --max-old-space-size=192
             # Overrides any .env value: inside the network the database is a
             # service name, not localhost.
             DATABASE_URL: postgresql://${POSTGRES_USER:-wali_epi}:${POSTGRES_PASSWORD:-wali_epi_password}@postgres:5432/${POSTGRES_DB:-wali_epi_db}
@@ -84,6 +126,8 @@ services:
             context: .
             target: runner
         restart: unless-stopped
+        logging: *default-logging
+        mem_limit: ${APP_MEM_LIMIT:-512m}
         security_opt:
             - no-new-privileges:true
         cap_drop:
@@ -92,6 +136,9 @@ services:
             - path: .env
               required: false
         environment:
+            NODE_OPTIONS: --max-old-space-size=${APP_NODE_MAX_OLD_SPACE_MB:-384}
+            SKIP_DB_MIGRATE: 'true'
+            DB_POOL_MAX: ${APP_DB_POOL_MAX:-6}
             DATABASE_URL: postgresql://${POSTGRES_USER:-wali_epi}:${POSTGRES_PASSWORD:-wali_epi_password}@postgres:5432/${POSTGRES_DB:-wali_epi_db}
             REDIS_URL: redis://redis:6379
             WHATSAPP_ALLOWED_INTERNAL_ORIGINS: ${WHATSAPP_ALLOWED_INTERNAL_ORIGINS:-http://openwa:2785}
@@ -99,7 +146,7 @@ services:
             - '${APP_PORT:-3000}:3000'
         volumes:
             # Attachments are written to local disk; without this they are lost
-            # on every recreate.
+            # on every recreate. Shared across single-host `app` replicas.
             - uploads:/app/uploads
         depends_on:
             postgres:
@@ -114,14 +161,15 @@ services:
         build:
             context: .
             target: runner
+        logging: *default-logging
+        mem_limit: ${WORKER_MEM_LIMIT:-384m}
         security_opt:
             - no-new-privileges:true
         cap_drop:
             - ALL
-        # Runs the TypeScript source through tsx, the same way `npm run worker`
-        # does locally. It is a separate service because a long job must not
-        # occupy a web request, and restarting the web app must not kill it.
-        command: ['npm', 'run', 'worker']
+        # Runs the pre-bundled CJS worker directly with Node (no npm/tsx
+        # runtime transpiler overhead, saving ~150-200 MB RAM).
+        command: ['node', 'dist-runtime/worker.cjs']
         restart: unless-stopped
         # The worker inherits the image's HTTP healthcheck but serves no port,
         # so it reported unhealthy forever. Liveness here is "the process is
@@ -132,6 +180,9 @@ services:
             - path: .env
               required: false
         environment:
+            NODE_OPTIONS: --max-old-space-size=${WORKER_NODE_MAX_OLD_SPACE_MB:-256}
+            WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-3}
+            DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-4}
             DATABASE_URL: postgresql://${POSTGRES_USER:-wali_epi}:${POSTGRES_PASSWORD:-wali_epi_password}@postgres:5432/${POSTGRES_DB:-wali_epi_db}
             REDIS_URL: redis://redis:6379
             WHATSAPP_ALLOWED_INTERNAL_ORIGINS: ${WHATSAPP_ALLOWED_INTERNAL_ORIGINS:-http://openwa:2785}
@@ -148,10 +199,12 @@ services:
                 condition: service_completed_successfully
 
     # Self-hosted WhatsApp gateway (OpenWA, Baileys engine + SQLite).
+    # Keep strictly at 1 replica: a WhatsApp session cannot be load-balanced.
     # Dashboard & QR pairing bound to loopback only; app/worker reach it via http://openwa:2785.
     openwa:
         image: ghcr.io/rmyndharis/openwa:latest
         restart: unless-stopped
+        logging: *default-logging
         security_opt:
             - no-new-privileges:true
         cap_drop:
@@ -166,12 +219,13 @@ services:
         read_only: true
         tmpfs:
             - /tmp
-        pids_limit: ${OPENWA_PIDS_LIMIT:-2048}
-        mem_limit: ${OPENWA_MEM_LIMIT:-1g}
+        pids_limit: ${OPENWA_PIDS_LIMIT:-1024}
+        mem_limit: ${OPENWA_MEM_LIMIT:-512m}
         ports:
             - '127.0.0.1:${OPENWA_PORT:-2785}:2785'
         environment:
             NODE_ENV: production
+            NODE_OPTIONS: --max-old-space-size=${OPENWA_NODE_MAX_OLD_SPACE_MB:-384}
             TZ: ${TZ:-Asia/Jakarta}
             HOME: /tmp
             XDG_CONFIG_HOME: /tmp/.config

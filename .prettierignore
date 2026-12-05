@@ -1,6 +1,7 @@
 .next
 out
 build
+dist-runtime
 coverage
 node_modules
 drizzle/meta

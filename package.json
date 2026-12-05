@@ -5,6 +5,7 @@
     "scripts": {
         "dev": "next dev",
         "build": "next build",
+        "build:runtime": "node scripts/build-runtime.mjs",
         "start": "next start",
         "lint": "eslint .",
         "test": "vitest run",
@@ -12,12 +13,16 @@
         "typecheck": "tsc --noEmit",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "drizzle-kit migrate",
+        "db:migrate:prod": "node dist-runtime/migrate.cjs",
         "db:push": "drizzle-kit push",
         "db:studio": "drizzle-kit studio",
         "worker": "tsx --tsconfig tsconfig.worker.json src/worker/index.ts",
+        "worker:prod": "node dist-runtime/worker.cjs",
         "worker:dev": "tsx watch --tsconfig tsconfig.worker.json src/worker/index.ts",
         "db:seed-admin": "tsx --env-file-if-exists=.env --tsconfig tsconfig.worker.json src/scripts/seed-admin.ts",
-        "docker:up": "docker compose up -d --build --remove-orphans && docker image prune -f"
+        "db:seed-admin:prod": "node dist-runtime/seed-admin.cjs",
+        "docker:up": "docker compose up -d --build --remove-orphans && docker image prune -f",
+        "docker:up:lb": "docker compose -f compose.yaml -f compose.lb.yaml up -d --build --remove-orphans && docker image prune -f"
     },
     "dependencies": {
         "@hookform/resolvers": "^7.0.6",

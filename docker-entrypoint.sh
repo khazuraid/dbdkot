@@ -1,18 +1,25 @@
 #!/bin/sh
 set -eu
 
-# Run Drizzle SQL migrations automatically before starting the Next.js server.
-# Safe in both standalone Dockerfile deploys (e.g. Coolify Dockerfile build pack)
-# and Docker Compose stacks where a dedicated `migrate` service also exists
-# because every migration is idempotent.
+# Run Drizzle SQL migrations automatically before starting the Next.js server
+# when deployed as a single standalone container. In Docker Compose / Coolify
+# multi-service stacks (or multi-replica load-balanced setups), set
+# `SKIP_DB_MIGRATE=true` on `app` so only the one-shot `migrate` service runs
+# migrations once and replicas never race each other.
 if [ "${SKIP_DB_MIGRATE:-false}" != "true" ] && [ -n "${DATABASE_URL:-}" ]; then
-    echo "[entrypoint] Menjalankan migrasi database (npm run db:migrate)..."
+    echo "[entrypoint] Menjalankan migrasi database..."
     attempt=1
     max_attempts=5
     migrated=false
 
     while [ "$attempt" -le "$max_attempts" ]; do
-        if npm run db:migrate; then
+        if [ -f /app/dist-runtime/migrate.cjs ]; then
+            if node /app/dist-runtime/migrate.cjs; then
+                echo "[entrypoint] Migrasi database selesai."
+                migrated=true
+                break
+            fi
+        elif npm run db:migrate; then
             echo "[entrypoint] Migrasi database selesai."
             migrated=true
             break
@@ -23,7 +30,7 @@ if [ "${SKIP_DB_MIGRATE:-false}" != "true" ] && [ -n "${DATABASE_URL:-}" ]; then
     done
 
     if [ "$migrated" != "true" ]; then
-        echo "[entrypoint] PERINGATAN: npm run db:migrate gagal setelah ${max_attempts} percobaan; lanjut start server dengan schema guard runtime." >&2
+        echo "[entrypoint] PERINGATAN: migrasi database gagal setelah ${max_attempts} percobaan; lanjut start server dengan schema guard runtime." >&2
     fi
 fi
 
