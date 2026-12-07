@@ -1,7 +1,11 @@
 import { Search, PlusIcon } from 'lucide-react';
 import Link from 'next/link';
 import { requireRole } from '@/lib/session';
-import { institutionChoices, listAssetsPaged } from '@/lib/domain/master';
+import {
+    getAssetRowById,
+    institutionChoices,
+    listAssetsPaged,
+} from '@/lib/domain/master';
 import { formatNumber } from '@/lib/format';
 import {
     PageBody,
@@ -55,6 +59,21 @@ export default async function AsetPage({
         actor.role === 'PUSKESMAS' && actor.institutionId
             ? allInstitutions.filter((i) => i.id === actor.institutionId)
             : allInstitutions;
+
+    const targetId = sp.ubah ?? sp.hapus;
+    const fallbackRow =
+        targetId && !rows.some((r) => r.id === targetId)
+            ? await getAssetRowById(actor, targetId)
+            : null;
+
+    const preservedQuery = {
+        ...(q ? { q } : {}),
+        ...(page > 1 ? { page: String(page) } : {}),
+    };
+
+    const addParams = new URLSearchParams(preservedQuery);
+    addParams.set('tambah', '1');
+    const addHref = `/aset?${addParams.toString()}`;
 
     const low = rows.filter(
         (a) => Number(a.currentStock) < Number(a.minimumStock),
@@ -169,7 +188,7 @@ export default async function AsetPage({
                     title={`${formatNumber(total)} jenis aset${q ? ` · “${q}”` : ''}`}
                     aside={
                         <Button asChild size="sm">
-                            <Link href="/aset?tambah=1" scroll={false}>
+                            <Link href={addHref} scroll={false}>
                                 <PlusIcon aria-hidden /> Tambah aset
                             </Link>
                         </Button>
@@ -180,6 +199,7 @@ export default async function AsetPage({
                         pathname="/aset"
                         rows={rows}
                         columns={columns}
+                        preservedQuery={preservedQuery}
                         empty={
                             <span className="text-[13px] normal-case">
                                 Belum ada aset terdaftar untuk institusi
@@ -193,6 +213,8 @@ export default async function AsetPage({
                         rows={rows}
                         editId={sp.ubah ?? (sp.tambah ? 'tambah' : null)}
                         deleteId={sp.hapus}
+                        preservedQuery={preservedQuery}
+                        fallbackRow={fallbackRow}
                         fields={[
                             {
                                 name: 'name',

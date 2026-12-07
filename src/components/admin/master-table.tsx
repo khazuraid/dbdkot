@@ -126,6 +126,8 @@ export function MasterTable<T extends Row>({
     deleteAction,
     editId,
     deleteId,
+    preservedQuery,
+    fallbackRow,
 }: {
     singular: string;
     /** Only used to seed the edit form: the row being changed is in the URL. */
@@ -137,6 +139,8 @@ export function MasterTable<T extends Row>({
     editId?: string | null;
     /** `?hapus=<id>` asks to confirm a delete. */
     deleteId?: string | null;
+    preservedQuery?: Record<string, string | undefined>;
+    fallbackRow?: T | null;
 }) {
     const router = useRouter();
     const pathname = usePathname();
@@ -144,15 +148,26 @@ export function MasterTable<T extends Row>({
     const [deletePending, setDeletePending] = useState(false);
 
     function close() {
-        router.push(pathname, { scroll: false });
+        const params = new URLSearchParams();
+        if (preservedQuery) {
+            for (const [k, v] of Object.entries(preservedQuery)) {
+                if (v) params.set(k, v);
+            }
+        }
+        const qs = params.toString();
+        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
 
     const editing =
         editId && editId !== 'tambah'
-            ? (rows.find((r) => r.id === editId) ?? null)
+            ? (rows.find((r) => r.id === editId) ??
+              (fallbackRow?.id === editId ? fallbackRow : null))
             : null;
     const open = editId === 'tambah' || Boolean(editing);
-    const deleting = deleteId ? rows.find((r) => r.id === deleteId) : null;
+    const deleting = deleteId
+        ? (rows.find((r) => r.id === deleteId) ??
+          (fallbackRow?.id === deleteId ? fallbackRow : null))
+        : null;
 
     async function confirmDelete() {
         if (!deleting || deletePending) return;
@@ -544,31 +559,32 @@ function FieldControl({
 
     if (field.kind === 'select') {
         return (
-            <Select
-                name={field.name}
-                value={strValue || undefined}
-                required={field.required}
-                onValueChange={onChange}
-            >
-                <SelectTrigger
-                    {...base}
-                    className="w-full"
-                    aria-label={field.label}
+            <>
+                <input type="hidden" name={field.name} value={strValue} />
+                <Select
+                    value={strValue || undefined}
+                    onValueChange={onChange}
                 >
-                    <SelectValue placeholder={field.placeholder ?? 'Pilih…'} />
-                </SelectTrigger>
-                <SelectContent>
-                    {field.options?.map((option) => (
-                        <SelectItem
-                            key={option.value}
-                            value={option.value}
-                            disabled={option.disabled}
-                        >
-                            {option.label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+                    <SelectTrigger
+                        {...base}
+                        className="w-full"
+                        aria-label={field.label}
+                    >
+                        <SelectValue placeholder={field.placeholder ?? 'Pilih…'} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {field.options?.map((option) => (
+                            <SelectItem
+                                key={option.value}
+                                value={option.value}
+                                disabled={option.disabled}
+                            >
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </>
         );
     }
 

@@ -9,6 +9,7 @@ import {
 import Link from 'next/link';
 import { requireRole } from '@/lib/session';
 import {
+    getInstitutionRowById,
     listInstitutionsPaged,
     listKelurahanOptionsWithCoverage,
     type InstitutionTypeFilter,
@@ -99,6 +100,22 @@ export default async function InstitusiPage({
             }),
             listKelurahanOptionsWithCoverage(sp.ubah ?? null),
         ]);
+
+    const targetId = sp.ubah ?? sp.hapus;
+    const fallbackRow =
+        targetId && !rows.some((r) => r.id === targetId)
+            ? await getInstitutionRowById(targetId)
+            : null;
+
+    const preservedQuery = {
+        ...(q ? { q } : {}),
+        ...(type ? { type } : {}),
+        ...(page > 1 ? { page: String(page) } : {}),
+    };
+
+    const addParams = new URLSearchParams(preservedQuery);
+    addParams.set('tambah', '1');
+    const addHref = `/admin/institusi?${addParams.toString()}`;
 
     const buildQuery = (overrides: { page?: number; type?: string; q?: string }) => {
         const nextQ = overrides.q !== undefined ? overrides.q : q;
@@ -315,10 +332,7 @@ export default async function InstitusiPage({
                     title={`${formatNumber(total)} institusi${type ? ` · ${TYPE_LABEL[type]}` : ''}${q ? ` · “${q}”` : ''}`}
                     aside={
                         <Button asChild size="sm">
-                            <Link
-                                href="/admin/institusi?tambah=1"
-                                scroll={false}
-                            >
+                            <Link href={addHref} scroll={false}>
                                 <PlusIcon aria-hidden /> Tambah institusi
                             </Link>
                         </Button>
@@ -329,6 +343,7 @@ export default async function InstitusiPage({
                         pathname="/admin/institusi"
                         rows={rows}
                         columns={columns}
+                        preservedQuery={preservedQuery}
                         empty={
                             q || type ? (
                                 <span className="text-[13px] normal-case">
@@ -350,6 +365,8 @@ export default async function InstitusiPage({
                         rows={rows}
                         editId={sp.ubah ?? (sp.tambah ? 'tambah' : null)}
                         deleteId={sp.hapus}
+                        preservedQuery={preservedQuery}
+                        fallbackRow={fallbackRow}
                         fields={[
                             {
                                 name: 'name',

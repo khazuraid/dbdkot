@@ -9,6 +9,7 @@ import {
 import Link from 'next/link';
 import { requireRole } from '@/lib/session';
 import {
+    getKelurahanRowById,
     listKelurahanPaged,
     listKelurahanZoneOptions,
 } from '@/lib/domain/master';
@@ -67,6 +68,21 @@ export default async function KelurahanPage({
             }),
             listKelurahanZoneOptions(),
         ]);
+
+    const targetId = sp.ubah ?? sp.hapus;
+    const fallbackRow =
+        targetId && !rows.some((r) => r.id === targetId)
+            ? await getKelurahanRowById(targetId)
+            : null;
+
+    const preservedQuery = {
+        ...(q ? { q } : {}),
+        ...(page > 1 ? { page: String(page) } : {}),
+    };
+
+    const addParams = new URLSearchParams(preservedQuery);
+    addParams.set('tambah', '1');
+    const addHref = `/admin/kelurahan?${addParams.toString()}`;
 
     const columns: TableColumn<Row>[] = [
         {
@@ -214,10 +230,7 @@ export default async function KelurahanPage({
                                 </Button>
                             )}
                             <Button asChild size="sm">
-                                <Link
-                                    href="/admin/kelurahan?tambah=1"
-                                    scroll={false}
-                                >
+                                <Link href={addHref} scroll={false}>
                                     <PlusIcon aria-hidden /> Tambah kelurahan
                                 </Link>
                             </Button>
@@ -229,6 +242,7 @@ export default async function KelurahanPage({
                         pathname="/admin/kelurahan"
                         rows={rows}
                         columns={columns}
+                        preservedQuery={preservedQuery}
                         empty={
                             q ? (
                                 <span className="text-[13px] normal-case">
@@ -248,6 +262,8 @@ export default async function KelurahanPage({
                         rows={rows}
                         editId={sp.ubah ?? (sp.tambah ? 'tambah' : null)}
                         deleteId={sp.hapus}
+                        preservedQuery={preservedQuery}
+                        fallbackRow={fallbackRow}
                         fields={[
                             {
                                 name: 'name',

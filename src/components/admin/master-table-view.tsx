@@ -16,6 +16,22 @@ export type TableColumn<T> = {
     cell: (row: T) => React.ReactNode;
 };
 
+function buildActionHref(
+    pathname: string,
+    preservedQuery: Record<string, string | undefined> | undefined,
+    key: string,
+    value: string,
+) {
+    const params = new URLSearchParams();
+    if (preservedQuery) {
+        for (const [k, v] of Object.entries(preservedQuery)) {
+            if (v) params.set(k, v);
+        }
+    }
+    params.set(key, value);
+    return `${pathname}?${params.toString()}`;
+}
+
 /**
  * The ledger half of a master-data screen, backed by TanStack Table v9 via
  * `<DataTable>`. Only the form needs React state, so rows and links are
@@ -32,12 +48,14 @@ export function MasterTableView<T extends Row>({
     rows,
     columns,
     empty,
+    preservedQuery,
 }: {
     singular: string;
     pathname: string;
     rows: T[];
     columns: TableColumn<T>[];
     empty: React.ReactNode;
+    preservedQuery?: Record<string, string | undefined>;
 }) {
     if (rows.length === 0) {
         return (
@@ -52,7 +70,10 @@ export function MasterTableView<T extends Row>({
                     {empty}
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-4">
-                    <Link href={`${pathname}?tambah=1`} scroll={false}>
+                    <Link
+                        href={buildActionHref(pathname, preservedQuery, 'tambah', '1')}
+                        scroll={false}
+                    >
                         <PlusIcon /> Tambah {singular.toLowerCase()}
                     </Link>
                 </Button>
@@ -82,7 +103,12 @@ export function MasterTableView<T extends Row>({
                         className="text-muted-foreground hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                     >
                         <Link
-                            href={`${pathname}?ubah=${row.id}`}
+                            href={buildActionHref(
+                                pathname,
+                                preservedQuery,
+                                'ubah',
+                                row.id,
+                            )}
                             scroll={false}
                             title={`Ubah ${String(row.name ?? row.id)}`}
                             aria-label={`Ubah ${String(row.name ?? row.id)}`}
@@ -97,7 +123,12 @@ export function MasterTableView<T extends Row>({
                         className="text-muted-foreground hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
                     >
                         <Link
-                            href={`${pathname}?hapus=${row.id}`}
+                            href={buildActionHref(
+                                pathname,
+                                preservedQuery,
+                                'hapus',
+                                row.id,
+                            )}
                             scroll={false}
                             title={`Hapus ${String(row.name ?? row.id)}`}
                             aria-label={`Hapus ${String(row.name ?? row.id)}`}

@@ -13,7 +13,7 @@ import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { getDb } from '@/db';
 import { assets, institutions, kelurahan, users } from '@/db/schema';
 import { audit } from '@/lib/audit';
-import { escapeLike } from '@/lib/security';
+import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { Role } from '@/lib/roles';
 import type {
@@ -228,6 +228,40 @@ export async function institutionChoices() {
         .from(institutions)
         .where(eq(institutions.isActive, true))
         .orderBy(institutions.name);
+}
+
+export async function getInstitutionRowById(id: string) {
+    if (!isValidUuid(id)) return null;
+    const db = getDb();
+    const [row] = await db
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            type: institutions.type,
+            city: institutions.city,
+            province: institutions.province,
+            address: institutions.address,
+            phoneNumber: institutions.phoneNumber,
+            latitude: institutions.latitude,
+            longitude: institutions.longitude,
+            kelurahanList: institutions.kelurahanList,
+            isActive: institutions.isActive,
+        })
+        .from(institutions)
+        .where(eq(institutions.id, id))
+        .limit(1);
+
+    if (!row) return null;
+
+    const [userCountRow] = await db
+        .select({ n: count() })
+        .from(users)
+        .where(eq(users.institutionId, id));
+
+    return {
+        ...row,
+        userCount: Number(userCountRow?.n ?? 0),
+    };
 }
 
 function institutionValues(input: InstitutionInput) {
@@ -947,6 +981,52 @@ export async function listKelurahanPaged(q: ListQuery = {}) {
     };
 }
 
+export async function getKelurahanRowById(id: string) {
+    if (!isValidUuid(id)) return null;
+    const db = getDb();
+    const [row] = await db
+        .select({
+            id: kelurahan.id,
+            name: kelurahan.name,
+            kecamatan: kelurahan.kecamatan,
+            kota: kelurahan.kota,
+            provinsi: kelurahan.provinsi,
+            boundaryGeojson: kelurahan.boundaryGeojson,
+        })
+        .from(kelurahan)
+        .where(eq(kelurahan.id, id))
+        .limit(1);
+
+    if (!row) return null;
+
+    const puskesmasRows = await db
+        .select({
+            name: institutions.name,
+            kelurahanList: institutions.kelurahanList,
+        })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.type, 'PUSKESMAS'),
+                eq(institutions.isActive, true),
+            ),
+        );
+
+    const normName = row.name.trim().toLowerCase();
+    const puskesmasNames = puskesmasRows
+        .filter((p) =>
+            (p.kelurahanList ?? []).some(
+                (k) => k.trim().toLowerCase() === normName,
+            ),
+        )
+        .map((p) => p.name);
+
+    return {
+        ...row,
+        puskesmasNames,
+    };
+}
+
 export type KelurahanZoneOption = {
     id: string;
     name: string;
@@ -1253,6 +1333,34 @@ export async function listAssetsPaged(actor: Actor, q: ListQuery = {}) {
     ]);
 
     return { rows, page, perPage: size, total: Number(totals?.n ?? 0) };
+}
+
+export async function getAssetRowById(actor: Actor, id: string) {
+    if (!isValidUuid(id)) return null;
+    const db = getDb();
+    const scoped = scopeToInstitution(actor);
+    const conditions: SQL[] = [eq(assets.id, id)];
+    if (scoped) conditions.push(eq(assets.institutionId, scoped));
+
+    const [row] = await db
+        .select({
+            id: assets.id,
+            code: assets.code,
+            name: assets.name,
+            category: assets.category,
+            unit: assets.unit,
+            currentStock: assets.currentStock,
+            minimumStock: assets.minimumStock,
+            isActive: assets.isActive,
+            institutionId: assets.institutionId,
+            institutionName: institutions.name,
+        })
+        .from(assets)
+        .leftJoin(institutions, eq(institutions.id, assets.institutionId))
+        .where(and(...conditions))
+        .limit(1);
+
+    return row ?? null;
 }
 
 function assetValues(input: AssetInput) {
