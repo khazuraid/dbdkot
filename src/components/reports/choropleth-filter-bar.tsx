@@ -21,10 +21,9 @@ type OptionItem = { value: string; label: string; sub?: string };
 
 const CASE_TYPE_OPTIONS: OptionItem[] = [
     { value: '', label: 'Semua Kategori' },
-    { value: 'DENGUE', label: 'DBD (Dengue)' },
-    { value: 'DHF', label: 'DHF (Demam Berdarah)' },
+    { value: 'SUSPECTED_DENGUE', label: 'DD (Demam Dengue / Suspek)' },
+    { value: 'DENGUE', label: 'DBD (DHF)' },
     { value: 'DSS', label: 'DSS (Syok Dengue)' },
-    { value: 'SUSPECTED_DENGUE', label: 'Suspek DBD' },
 ];
 
 const INDICATOR_OPTIONS: OptionItem[] = [

@@ -1,7 +1,11 @@
 import Link from 'next/link';
+import { and, asc, eq } from 'drizzle-orm';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, FileDown } from 'lucide-react';
+import { getDb } from '@/db';
+import { institutions } from '@/db/schema';
 import { requireRole } from '@/lib/session';
-import { listReportsPE } from '@/lib/domain/queries';
+import { listReportsPE, type PeListFilters } from '@/lib/domain/queries';
+import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import { canManagePeRow } from '@/lib/domain/report-labels';
 import { formatDate } from '@/lib/format';
 import {
@@ -15,6 +19,7 @@ import { DataTable, Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { StatusText } from '@/components/shell/status-text';
 import { PeActionToolbar } from './pe-actions';
+import { PeFilterBar } from './pe-filter-bar';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
 export const instant = false;
@@ -37,18 +42,71 @@ function index(value: string | null) {
 export default async function PePage({
     searchParams,
 }: {
-    searchParams: Promise<{ page?: string }>;
+    searchParams: Promise<{
+        page?: string;
+        q?: string;
+        kecamatan?: string;
+        kelurahan?: string;
+        puskesmasId?: string;
+        status?: string;
+        fogging?: string;
+    }>;
 }) {
     const sp = await searchParams;
     const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
-    const { rows, page, perPage, total } = await listReportsPE(
-        actor,
-        readPage(sp.page),
+    const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
+
+    const filters: PeListFilters = {
+        q: sp.q?.trim() || undefined,
+        kecamatan: sp.kecamatan?.trim() || undefined,
+        kelurahan: sp.kelurahan?.trim() || undefined,
+        puskesmasId: isDinkesOrAdmin ? sp.puskesmasId?.trim() || undefined : undefined,
+        status: sp.status?.trim() || undefined,
+        fogging:
+            sp.fogging === 'YA' || sp.fogging === 'TIDAK'
+                ? sp.fogging
+                : undefined,
+    };
+
+    const [{ rows, page, perPage, total, summary }, wilayahHierarchy, puskesmasOptions] =
+        await Promise.all([
+            listReportsPE(actor, readPage(sp.page), undefined, filters),
+            getWilayahHierarchy(actor),
+            isDinkesOrAdmin
+                ? getDb()
+                      .select({ id: institutions.id, name: institutions.name })
+                      .from(institutions)
+                      .where(
+                          and(
+                              eq(institutions.type, 'PUSKESMAS'),
+                              eq(institutions.isActive, true),
+                          ),
+                      )
+                      .orderBy(asc(institutions.name))
+                : Promise.resolve([]),
+        ]);
+
+    const hasActiveFilter = Boolean(
+        filters.q ||
+            filters.kecamatan ||
+            filters.kelurahan ||
+            filters.puskesmasId ||
+            filters.status ||
+            filters.fogging,
     );
 
-    const verifiedCount = rows.filter((r) => r.status === 'VERIFIED').length;
-    const pendingCount = rows.filter((r) => r.status === 'SUBMITTED').length;
-    const rejectedCount = rows.filter((r) => r.status === 'REJECTED').length;
+    const buildPageHref = (n: number) => {
+        const params = new URLSearchParams();
+        if (filters.q) params.set('q', filters.q);
+        if (filters.kecamatan) params.set('kecamatan', filters.kecamatan);
+        if (filters.kelurahan) params.set('kelurahan', filters.kelurahan);
+        if (filters.puskesmasId) params.set('puskesmasId', filters.puskesmasId);
+        if (filters.status) params.set('status', filters.status);
+        if (filters.fogging) params.set('fogging', filters.fogging);
+        if (n > 1) params.set('page', String(n));
+        const qs = params.toString();
+        return qs ? `/pe?${qs}` : '/pe';
+    };
 
     return (
         <PageBody>
@@ -63,36 +121,47 @@ export default async function PePage({
                         label="Total Laporan PE"
                         value={total}
                         signal="neutral"
-                        hint="Data tersimpan di sistem"
+                        hint={hasActiveFilter ? 'Sesuai filter aktif' : 'Data tersimpan di sistem'}
                         icon={ClipboardCheck}
                     />
                     <Stat
                         label="Terverifikasi Dinkes"
-                        value={verifiedCount}
+                        value={summary.verifiedCount}
                         signal="good"
                         hint="Investigasi tuntas"
                         icon={CheckCircle2}
                     />
                     <Stat
                         label="Menunggu Verifikasi"
-                        value={pendingCount}
-                        signal={pendingCount > 0 ? 'warn' : 'good'}
-                        hint={pendingCount > 0 ? 'Perlu tindakan verifikator' : 'Nol antrian verifikasi'}
+                        value={summary.pendingCount}
+                        signal={summary.pendingCount > 0 ? 'warn' : 'good'}
+                        hint={summary.pendingCount > 0 ? 'Perlu tindakan verifikator' : 'Nol antrian verifikasi'}
                         icon={Clock}
                     />
                     <Stat
                         label="Perlu Revisi / Ditolak"
-                        value={rejectedCount}
-                        signal={rejectedCount > 0 ? 'bad' : 'neutral'}
-                        hint={rejectedCount > 0 ? 'Perbaiki temuan lapangan' : 'Nol laporan ditolak'}
+                        value={summary.rejectedCount}
+                        signal={summary.rejectedCount > 0 ? 'bad' : 'neutral'}
+                        hint={summary.rejectedCount > 0 ? 'Perbaiki temuan lapangan' : 'Nol laporan ditolak'}
                         icon={AlertTriangle}
                     />
                 </StatRow>
 
+                <PeFilterBar
+                    filters={filters}
+                    kelurahanOptions={wilayahHierarchy.kelurahanList}
+                    puskesmasOptions={puskesmasOptions}
+                    showPuskesmasFilter={isDinkesOrAdmin}
+                />
+
                 <Panel title={`${total} laporan PE`}>
                     <DataTable<PeRow>
                         rows={rows}
-                        empty="Belum ada laporan PE di wilayah Anda."
+                        empty={
+                            hasActiveFilter
+                                ? 'Tidak ada laporan PE yang cocok dengan filter wilayah/status saat ini.'
+                                : 'Belum ada laporan PE di wilayah Anda.'
+                        }
                         caption="Daftar laporan penyelidikan epidemiologi"
                         columns={[
                             {
@@ -119,12 +188,24 @@ export default async function PePage({
                             },
                             {
                                 key: 'officer',
-                                header: 'Petugas',
+                                header: 'Petugas & Wilayah',
                                 cell: (r) => (
                                     <div>
                                         <div className="font-medium text-foreground">{r.officerName}</div>
-                                        {r.kelurahan && (
-                                            <div className="text-[11px] text-muted-foreground">Kel. {r.kelurahan}</div>
+                                        {(r.kelurahan || r.kecamatan) && (
+                                            <div className="text-[11px] text-muted-foreground">
+                                                {[
+                                                    r.kelurahan ? `Kel. ${r.kelurahan}` : null,
+                                                    r.kecamatan ? `Kec. ${r.kecamatan}` : null,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(', ')}
+                                            </div>
+                                        )}
+                                        {r.institutionName && (
+                                            <div className="text-[10.5px] text-muted-foreground/80">
+                                                {r.institutionName}
+                                            </div>
                                         )}
                                     </div>
                                 ),
@@ -246,7 +327,7 @@ export default async function PePage({
                     <Pager
                         info={{ page, perPage, total }}
                         label="laporan"
-                        buildHref={(n) => (n > 1 ? `/pe?page=${n}` : '/pe')}
+                        buildHref={buildPageHref}
                     />
                 </Panel>
             </PageContent>

@@ -42,24 +42,18 @@ export function RekapSummaryCards({
         {
             key: 'SUSPECTED_DENGUE',
             label: DIAGNOSIS_FILTER_OPTIONS[0].label,
-            count: dxCounts.suspectedDengue,
+            count: dxCounts.dd,
             toneClass: 'text-sky-700 dark:text-sky-300',
         },
         {
             key: 'DENGUE',
             label: DIAGNOSIS_FILTER_OPTIONS[1].label,
-            count: dxCounts.dengue,
-            toneClass: 'text-teal-700 dark:text-teal-300',
-        },
-        {
-            key: 'DHF',
-            label: DIAGNOSIS_FILTER_OPTIONS[2].label,
-            count: dxCounts.dhf,
+            count: dxCounts.dbd,
             toneClass: 'text-amber-700 dark:text-amber-300',
         },
         {
             key: 'DSS',
-            label: DIAGNOSIS_FILTER_OPTIONS[3].label,
+            label: DIAGNOSIS_FILTER_OPTIONS[2].label,
             count: dxCounts.dss,
             toneClass: 'text-rose-700 dark:text-rose-300',
         },

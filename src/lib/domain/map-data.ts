@@ -93,16 +93,16 @@ function buildMapReportConditions(
     }
 
     if (filters?.caseType && VALID_CASE_TYPES.has(filters.caseType)) {
-        conditions.push(
-            eq(
-                reportsRS.caseType,
-                filters.caseType as
-                    | 'DENGUE'
-                    | 'DHF'
-                    | 'DSS'
-                    | 'SUSPECTED_DENGUE',
-            ),
-        );
+        if (filters.caseType === 'DENGUE' || filters.caseType === 'DHF') {
+            conditions.push(inArray(reportsRS.caseType, ['DENGUE', 'DHF']));
+        } else {
+            conditions.push(
+                eq(
+                    reportsRS.caseType,
+                    filters.caseType as 'DSS' | 'SUSPECTED_DENGUE',
+                ),
+            );
+        }
     }
 
     if (filters?.indicator === 'active') {
@@ -386,8 +386,9 @@ export async function kelurahanZones(
         if (!r.key) continue;
         const n = Number(r.n);
         reportCountMap.set(r.key, (reportCountMap.get(r.key) ?? 0) + n);
+        const normType = r.caseType === 'DHF' ? 'DENGUE' : r.caseType;
         const byType = caseTypeMap.get(r.key) ?? {};
-        byType[r.caseType] = (byType[r.caseType] ?? 0) + n;
+        byType[normType] = (byType[normType] ?? 0) + n;
         caseTypeMap.set(r.key, byType);
     }
 

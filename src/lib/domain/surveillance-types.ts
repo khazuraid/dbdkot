@@ -25,16 +25,14 @@ export type AgeGroupCounts = {
 export const DIAGNOSIS_KEYS = [
     'SUSPECTED_DENGUE',
     'DENGUE',
-    'DHF',
     'DSS',
 ] as const;
 
 export type DiagnosisKey = (typeof DIAGNOSIS_KEYS)[number];
 
 export type DiagnosisCounts = {
-    suspectedDengue: number;
-    dengue: number;
-    dhf: number;
+    dd: number;
+    dbd: number;
     dss: number;
     total: number;
 };
@@ -44,11 +42,20 @@ export const DIAGNOSIS_FILTER_OPTIONS: ReadonlyArray<{
     shortLabel: string;
     label: string;
 }> = [
-    { key: 'SUSPECTED_DENGUE', shortLabel: 'Suspek/DD', label: 'Suspek / DD' },
-    { key: 'DENGUE', shortLabel: 'DBD', label: 'DBD' },
-    { key: 'DHF', shortLabel: 'DHF', label: 'DHF' },
+    { key: 'SUSPECTED_DENGUE', shortLabel: 'DD', label: 'DD' },
+    { key: 'DENGUE', shortLabel: 'DBD', label: 'DBD (DHF)' },
     { key: 'DSS', shortLabel: 'DSS', label: 'DSS' },
 ];
+
+export function normalizeCaseTypeToDiagnosisKey(
+    caseType?: string | null,
+): DiagnosisKey | null {
+    const norm = (caseType ?? '').trim().toUpperCase();
+    if (norm === 'SUSPECTED_DENGUE' || norm === 'DD') return 'SUSPECTED_DENGUE';
+    if (norm === 'DENGUE' || norm === 'DBD' || norm === 'DHF') return 'DENGUE';
+    if (norm === 'DSS') return 'DSS';
+    return null;
+}
 
 export function parseDiagnosisFilter(
     raw?: string | null,
@@ -63,8 +70,9 @@ export function parseDiagnosisFilter(
     ) {
         return 'SUSPECTED_DENGUE';
     }
-    if (clean === 'DENGUE' || clean === 'DBD') return 'DENGUE';
-    if (clean === 'DHF') return 'DHF';
+    if (clean === 'DENGUE' || clean === 'DBD' || clean === 'DHF') {
+        return 'DENGUE';
+    }
     if (clean === 'DSS') return 'DSS';
     return undefined;
 }
@@ -77,16 +85,15 @@ export function diagnosisLabel(key?: DiagnosisKey | null): string {
 }
 
 export function createEmptyDiagnosisCounts(): DiagnosisCounts {
-    return { suspectedDengue: 0, dengue: 0, dhf: 0, dss: 0, total: 0 };
+    return { dd: 0, dbd: 0, dss: 0, total: 0 };
 }
 
 export function addDiagnosisCounts(
     target: DiagnosisCounts,
     source: DiagnosisCounts,
 ): void {
-    target.suspectedDengue += source.suspectedDengue;
-    target.dengue += source.dengue;
-    target.dhf += source.dhf;
+    target.dd += source.dd;
+    target.dbd += source.dbd;
     target.dss += source.dss;
     target.total += source.total;
 }
@@ -95,11 +102,10 @@ export function incrementDiagnosisCounts(
     target: DiagnosisCounts,
     caseType: string,
 ): void {
-    const norm = caseType.trim().toUpperCase();
-    if (norm === 'SUSPECTED_DENGUE') target.suspectedDengue += 1;
-    else if (norm === 'DENGUE') target.dengue += 1;
-    else if (norm === 'DHF') target.dhf += 1;
-    else if (norm === 'DSS') target.dss += 1;
+    const key = normalizeCaseTypeToDiagnosisKey(caseType);
+    if (key === 'SUSPECTED_DENGUE') target.dd += 1;
+    else if (key === 'DENGUE') target.dbd += 1;
+    else if (key === 'DSS') target.dss += 1;
     target.total += 1;
 }
 
@@ -1234,7 +1240,11 @@ export function buildDailyCaseReportsFromRecords(params: {
     };
 
     const filtered = params.records.filter((r) => {
-        if (params.diagnosisFilter && r.caseType !== params.diagnosisFilter) {
+        if (
+            params.diagnosisFilter &&
+            normalizeCaseTypeToDiagnosisKey(r.caseType) !==
+                params.diagnosisFilter
+        ) {
             return false;
         }
         if (params.genderFilter && r.patientGender !== params.genderFilter) {
@@ -1311,8 +1321,8 @@ export function buildDailyCaseReportsFromRecords(params: {
             const tlBucket = classifyFollowUpStatus(r.status);
             addDay(tlMap, tlBucket, admIdx);
 
-            const normCase = r.caseType.trim().toUpperCase();
-            if (dxMap.has(normCase)) {
+            const normCase = normalizeCaseTypeToDiagnosisKey(r.caseType);
+            if (normCase && dxMap.has(normCase)) {
                 addDay(dxMap, normCase, admIdx);
             }
 
@@ -1442,9 +1452,9 @@ export function buildDailyCaseReportsFromRecords(params: {
         finalizeSimpleDailyTable({
             id: 'diagnosa',
             shortTitle: 'Diagnosa',
-            title: `LAPORAN KASUS HARIAN DEMAM BERDARAH ${params.titlePrefix} BERDASARKAN DIAGNOSA (DD/DBD/DHF/DSS) ${monthUpper} ${year}`,
+            title: `LAPORAN KASUS HARIAN DEMAM BERDARAH ${params.titlePrefix} BERDASARKAN DIAGNOSA (DD/DBD/DSS) ${monthUpper} ${year}`,
             dateBasisNote:
-                'Tanggal kolom: Tanggal Masuk RS (Suspek/DD, DBD, DHF, DSS)',
+                'Tanggal kolom: Tanggal Masuk RS (DD, DBD/DHF, DSS)',
             daysCount,
             orderedCategories: DIAGNOSIS_FILTER_OPTIONS.map((o) => ({
                 key: o.key,

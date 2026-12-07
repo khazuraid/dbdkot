@@ -73,8 +73,8 @@ export const STATUS_TONE: Record<ReportStatus, StatusTone> = {
 
 export const CASE_TYPE_LABEL: Record<string, string> = {
     DENGUE: 'DBD',
-    SUSPECTED_DENGUE: 'Suspek DBD',
-    DHF: 'DHF',
+    SUSPECTED_DENGUE: 'DD',
+    DHF: 'DBD',
     DSS: 'DSS',
 };
 
@@ -365,11 +365,11 @@ export function isReportSlaOverdue(
 }
 
 export const CASE_TYPE_BADGE_CLASS: Record<string, string> = {
-    DENGUE: 'bg-sky-50 text-sky-700 ring-1 ring-sky-600/20 ring-inset dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30',
+    DENGUE: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/25 ring-inset dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30',
     DHF: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/25 ring-inset dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30',
     DSS: 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/25 ring-inset dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-500/30',
     SUSPECTED_DENGUE:
-        'bg-slate-100 text-slate-700 ring-1 ring-slate-500/20 ring-inset dark:bg-slate-800/70 dark:text-slate-300 dark:ring-slate-500/30',
+        'bg-sky-50 text-sky-700 ring-1 ring-sky-600/20 ring-inset dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30',
 };
 
 export type Transition =

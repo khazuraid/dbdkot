@@ -80,9 +80,9 @@ export async function generateSurveillanceWorkbook(
         pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
 
-    // Columns: NO (1) + Location (1) + Age 5x4 (20) + Total L/P P/M (4) + Jumlah Kasus P/M (2) + Diagnosa (5) + DI PE + LARVASIDASI + DIFOGGING + ABJ = 37 cols
+    // Columns: NO (1) + Location (1) + Age 5x4 (20) + Total L/P P/M (4) + Jumlah Kasus P/M (2) + Diagnosa (4) + DI PE + LARVASIDASI + DIFOGGING + ABJ = 36 cols
     const offset = 2;
-    const totalCols = 37;
+    const totalCols = 36;
 
     const headerFont: Partial<ExcelJS.Font> = {
         name: 'Arial',
@@ -111,7 +111,7 @@ export async function generateSurveillanceWorkbook(
     for (let c = offset + 1; c <= totalCols; c++) {
         if (c >= totalCols - 3) {
             ws.getColumn(c).width = 10;
-        } else if (c >= totalCols - 8) {
+        } else if (c >= totalCols - 7) {
             ws.getColumn(c).width = 8.5;
         } else {
             ws.getColumn(c).width = 4.8;
@@ -174,15 +174,15 @@ export async function generateSurveillanceWorkbook(
     ws.getCell(6, currCol + 1).alignment = { horizontal: 'center', vertical: 'middle' };
     currCol += 2;
 
-    // DIAGNOSA (DD/Suspek, DBD, DHF, DSS, TOTAL)
-    ws.mergeCells(4, currCol, 5, currCol + 4);
+    // DIAGNOSA (DD, DBD, DSS, TOTAL)
+    ws.mergeCells(4, currCol, 5, currCol + 3);
     ws.getCell(4, currCol).value = 'DIAGNOSA';
     ws.getCell(4, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
-    for (const [idx, dxLbl] of ['Suspek/DD', 'DBD', 'DHF', 'DSS', 'TOTAL'].entries()) {
+    for (const [idx, dxLbl] of ['DD', 'DBD', 'DSS', 'TOTAL'].entries()) {
         ws.getCell(6, currCol + idx).value = dxLbl;
         ws.getCell(6, currCol + idx).alignment = { horizontal: 'center', vertical: 'middle' };
     }
-    currCol += 5;
+    currCol += 4;
 
     for (const metric of ['DI PE', 'LARVASIDASI', 'DIFOGGING', 'ABJ (%)']) {
         ws.mergeCells(4, currCol, 6, currCol);
@@ -236,9 +236,8 @@ export async function generateSurveillanceWorkbook(
             r.totalGender.p_m,
             r.totalCases.p,
             r.totalCases.m,
-            r.diagnosisCounts.suspectedDengue,
-            r.diagnosisCounts.dengue,
-            r.diagnosisCounts.dhf,
+            r.diagnosisCounts.dd,
+            r.diagnosisCounts.dbd,
             r.diagnosisCounts.dss,
             r.diagnosisCounts.total,
             r.diPe,
@@ -297,9 +296,8 @@ export async function generateSurveillanceWorkbook(
         data.totals.totalGender.p_m,
         data.totals.totalCases.p,
         data.totals.totalCases.m,
-        data.totals.diagnosisCounts.suspectedDengue,
-        data.totals.diagnosisCounts.dengue,
-        data.totals.diagnosisCounts.dhf,
+        data.totals.diagnosisCounts.dd,
+        data.totals.diagnosisCounts.dbd,
         data.totals.diagnosisCounts.dss,
         data.totals.diagnosisCounts.total,
         data.totals.diPe,

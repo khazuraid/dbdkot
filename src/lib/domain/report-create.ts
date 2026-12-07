@@ -272,6 +272,9 @@ export async function createReport(
     const computedAge = calculateAgeFromBirthDate(input.patientBirthDate).years;
     const now = new Date();
 
+    const normalizedCaseType =
+        input.caseType === 'DHF' ? 'DENGUE' : input.caseType;
+
     const values = {
         reportNumber,
         patientNameEncrypted: encryptPii(input.patientName),
@@ -283,7 +286,7 @@ export async function createReport(
         patientAddressEncrypted: encryptPii(input.patientAddress),
         patientAge: computedAge,
         patientGender: input.patientGender,
-        caseType: input.caseType,
+        caseType: normalizedCaseType,
         kelurahan: input.kelurahan,
         kecamatan: input.kecamatan,
         kota: input.kota,
@@ -364,7 +367,7 @@ export async function createReport(
             patientName: input.patientName,
             patientAddress: input.patientAddress,
             patientPhone: input.phoneNumber ?? null,
-            caseType: input.caseType,
+            caseType: normalizedCaseType,
             kelurahan: input.kelurahan,
             kecamatan: input.kecamatan,
             rt: values.rt,

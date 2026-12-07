@@ -37,6 +37,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Props = {
+    activeTab?: 'age' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
     periodSpec: PeriodSpec;
     periodShortLabel: string;
     availableYears: number[];
@@ -58,6 +59,7 @@ const selectCls =
     'h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:bg-[var(--raised)] disabled:text-muted-foreground';
 
 export function RekapToolbar({
+    activeTab = 'age',
     periodSpec,
     periodShortLabel,
     availableYears,
@@ -180,6 +182,20 @@ export function RekapToolbar({
     }
 
     const wilayahFilterCount = activeWilayahChips.length;
+    const activeFilterCount = wilayahFilterCount + (diagnosis ? 1 : 0);
+    const activeMonthValue =
+        periodSpec.type === 'bulanan'
+            ? (periodSpec.value ?? 1)
+            : periodSpec.type === 'harian' && periodSpec.date
+              ? parseInt(periodSpec.date.slice(5, 7), 10) || 1
+              : 1;
+    const showSearch = !isRs && activeTab !== 'daily';
+    const searchPlaceholder =
+        activeTab === 'pe_compliance'
+            ? 'Cari Puskesmas…'
+            : activeTab === 'endemicity'
+              ? 'Cari kelurahan / kecamatan…'
+              : 'Cari wilayah di tabel…';
 
     const handlePeriodTypeClick = (type: PeriodType) => {
         if (type === periodSpec.type) return;
@@ -206,134 +222,9 @@ export function RekapToolbar({
         }
     };
 
-    const periodPickerControls = (
-        <div className="flex flex-wrap items-center gap-2">
-            <div
-                role="group"
-                aria-label="Jenis periode"
-                className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
-            >
-                {PERIOD_TYPES.map((pt) => {
-                    const active = periodSpec.type === pt;
-                    return (
-                        <button
-                            key={pt}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => handlePeriodTypeClick(pt)}
-                            className={cn(
-                                'h-7 shrink-0 cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors active:scale-[0.98]',
-                                active
-                                    ? 'bg-[var(--surface)] text-foreground shadow-2xs ring-1 ring-[var(--border)]'
-                                    : 'text-muted-foreground hover:text-foreground',
-                            )}
-                        >
-                            {PERIOD_LABEL[pt]}
-                        </button>
-                    );
-                })}
-            </div>
-
-            {periodSpec.type === 'harian' && (
-                <input
-                    type="date"
-                    aria-label="Tanggal laporan"
-                    value={periodSpec.date ?? ''}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) return;
-                        const y = parseInt(val.slice(0, 4), 10);
-                        onPeriodChange({
-                            type: 'harian',
-                            year: Number.isInteger(y) ? y : periodSpec.year,
-                            date: val,
-                        });
-                    }}
-                    className={cn(selectCls, 'font-mono tabular-nums')}
-                />
-            )}
-
-            {periodSpec.type === 'mingguan' && (
-                <select
-                    aria-label="Minggu ISO"
-                    value={periodSpec.value ?? 1}
-                    onChange={(e) =>
-                        onPeriodChange({
-                            type: 'mingguan',
-                            year: periodSpec.year,
-                            value: Number(e.target.value),
-                        })
-                    }
-                    className={cn(selectCls, 'font-mono tabular-nums')}
-                >
-                    {Array.from({ length: maxWeeks }, (_, i) => (
-                        <option key={i + 1} value={i + 1}>
-                            Minggu W{i + 1}
-                        </option>
-                    ))}
-                </select>
-            )}
-
-            {periodSpec.type === 'bulanan' && (
-                <select
-                    aria-label="Bulan"
-                    value={periodSpec.value ?? 1}
-                    onChange={(e) =>
-                        onPeriodChange({
-                            type: 'bulanan',
-                            year: periodSpec.year,
-                            value: Number(e.target.value),
-                        })
-                    }
-                    className={selectCls}
-                >
-                    {MONTH_NAMES_ID.slice(1).map((label, idx) => (
-                        <option key={idx + 1} value={idx + 1}>
-                            {label}
-                        </option>
-                    ))}
-                </select>
-            )}
-
-            {periodSpec.type === 'triwulan' && (
-                <select
-                    aria-label="Triwulan"
-                    value={periodSpec.value ?? 1}
-                    onChange={(e) =>
-                        onPeriodChange({
-                            type: 'triwulan',
-                            year: periodSpec.year,
-                            value: Number(e.target.value),
-                        })
-                    }
-                    className={selectCls}
-                >
-                    <option value={1}>Triwulan 1 (Jan–Mar)</option>
-                    <option value={2}>Triwulan 2 (Apr–Jun)</option>
-                    <option value={3}>Triwulan 3 (Jul–Sep)</option>
-                    <option value={4}>Triwulan 4 (Okt–Des)</option>
-                </select>
-            )}
-
-            {periodSpec.type === 'semester' && (
-                <select
-                    aria-label="Semester"
-                    value={periodSpec.value ?? 1}
-                    onChange={(e) =>
-                        onPeriodChange({
-                            type: 'semester',
-                            year: periodSpec.year,
-                            value: Number(e.target.value),
-                        })
-                    }
-                    className={selectCls}
-                >
-                    <option value={1}>Semester 1 (Jan–Jun)</option>
-                    <option value={2}>Semester 2 (Jul–Des)</option>
-                </select>
-            )}
-
-            {periodSpec.type !== 'harian' && (
+    const periodPickerControls =
+        activeTab === 'epiweek' || activeTab === 'endemicity' ? (
+            <div className="flex flex-wrap items-center gap-2">
                 <select
                     aria-label="Tahun"
                     value={periodSpec.year}
@@ -351,9 +242,202 @@ export function RekapToolbar({
                         </option>
                     ))}
                 </select>
-            )}
-        </div>
-    );
+                <span className="text-[11.5px] text-muted-foreground">
+                    {activeTab === 'epiweek'
+                        ? `SKDR Mingguan W1–W${maxWeeks}`
+                        : `Analisis 3 Tahun (${periodSpec.year - 2}–${periodSpec.year})`}
+                </span>
+            </div>
+        ) : activeTab === 'daily' ? (
+            <div className="flex flex-wrap items-center gap-2">
+                <select
+                    aria-label="Bulan"
+                    value={activeMonthValue}
+                    onChange={(e) =>
+                        onPeriodChange({
+                            type: 'bulanan',
+                            year: periodSpec.year,
+                            value: Number(e.target.value),
+                        })
+                    }
+                    className={selectCls}
+                >
+                    {MONTH_NAMES_ID.slice(1).map((label, idx) => (
+                        <option key={idx + 1} value={idx + 1}>
+                            {label}
+                        </option>
+                    ))}
+                </select>
+                <select
+                    aria-label="Tahun"
+                    value={periodSpec.year}
+                    onChange={(e) =>
+                        onPeriodChange({
+                            type: 'bulanan',
+                            year: Number(e.target.value),
+                            value: activeMonthValue,
+                        })
+                    }
+                    className={cn(selectCls, 'font-mono tabular-nums')}
+                >
+                    {availableYears.map((y) => (
+                        <option key={y} value={y}>
+                            {y}
+                        </option>
+                    ))}
+                </select>
+                <span className="text-[11.5px] text-muted-foreground">
+                    Matriks tgl 1–31
+                </span>
+            </div>
+        ) : (
+            <div className="flex flex-wrap items-center gap-2">
+                <div
+                    role="group"
+                    aria-label="Jenis periode"
+                    className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                >
+                    {PERIOD_TYPES.map((pt) => {
+                        const active = periodSpec.type === pt;
+                        return (
+                            <button
+                                key={pt}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => handlePeriodTypeClick(pt)}
+                                className={cn(
+                                    'h-7 shrink-0 cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors active:scale-[0.98]',
+                                    active
+                                        ? 'bg-[var(--surface)] text-foreground shadow-2xs ring-1 ring-[var(--border)]'
+                                        : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                {PERIOD_LABEL[pt]}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {periodSpec.type === 'harian' && (
+                    <input
+                        type="date"
+                        aria-label="Tanggal laporan"
+                        value={periodSpec.date ?? ''}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            const y = parseInt(val.slice(0, 4), 10);
+                            onPeriodChange({
+                                type: 'harian',
+                                year: Number.isInteger(y) ? y : periodSpec.year,
+                                date: val,
+                            });
+                        }}
+                        className={cn(selectCls, 'font-mono tabular-nums')}
+                    />
+                )}
+
+                {periodSpec.type === 'mingguan' && (
+                    <select
+                        aria-label="Minggu ISO"
+                        value={periodSpec.value ?? 1}
+                        onChange={(e) =>
+                            onPeriodChange({
+                                type: 'mingguan',
+                                year: periodSpec.year,
+                                value: Number(e.target.value),
+                            })
+                        }
+                        className={cn(selectCls, 'font-mono tabular-nums')}
+                    >
+                        {Array.from({ length: maxWeeks }, (_, i) => (
+                            <option key={i + 1} value={i + 1}>
+                                Minggu W{i + 1}
+                            </option>
+                        ))}
+                    </select>
+                )}
+
+                {periodSpec.type === 'bulanan' && (
+                    <select
+                        aria-label="Bulan"
+                        value={periodSpec.value ?? 1}
+                        onChange={(e) =>
+                            onPeriodChange({
+                                type: 'bulanan',
+                                year: periodSpec.year,
+                                value: Number(e.target.value),
+                            })
+                        }
+                        className={selectCls}
+                    >
+                        {MONTH_NAMES_ID.slice(1).map((label, idx) => (
+                            <option key={idx + 1} value={idx + 1}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                )}
+
+                {periodSpec.type === 'triwulan' && (
+                    <select
+                        aria-label="Triwulan"
+                        value={periodSpec.value ?? 1}
+                        onChange={(e) =>
+                            onPeriodChange({
+                                type: 'triwulan',
+                                year: periodSpec.year,
+                                value: Number(e.target.value),
+                            })
+                        }
+                        className={selectCls}
+                    >
+                        <option value={1}>Triwulan 1 (Jan–Mar)</option>
+                        <option value={2}>Triwulan 2 (Apr–Jun)</option>
+                        <option value={3}>Triwulan 3 (Jul–Sep)</option>
+                        <option value={4}>Triwulan 4 (Okt–Des)</option>
+                    </select>
+                )}
+
+                {periodSpec.type === 'semester' && (
+                    <select
+                        aria-label="Semester"
+                        value={periodSpec.value ?? 1}
+                        onChange={(e) =>
+                            onPeriodChange({
+                                type: 'semester',
+                                year: periodSpec.year,
+                                value: Number(e.target.value),
+                            })
+                        }
+                        className={selectCls}
+                    >
+                        <option value={1}>Semester 1 (Jan–Jun)</option>
+                        <option value={2}>Semester 2 (Jul–Des)</option>
+                    </select>
+                )}
+
+                {periodSpec.type !== 'harian' && (
+                    <select
+                        aria-label="Tahun"
+                        value={periodSpec.year}
+                        onChange={(e) =>
+                            onPeriodChange({
+                                ...periodSpec,
+                                year: Number(e.target.value),
+                            })
+                        }
+                        className={cn(selectCls, 'font-mono tabular-nums')}
+                    >
+                        {availableYears.map((y) => (
+                            <option key={y} value={y}>
+                                {y}
+                            </option>
+                        ))}
+                    </select>
+                )}
+            </div>
+        );
 
     const diagnosisControls = (
         <div
@@ -569,35 +653,59 @@ export function RekapToolbar({
                 {periodPickerControls}
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {diagnosisControls}
+                    <select
+                        aria-label="Filter diagnosa kasus"
+                        value={diagnosis ?? ''}
+                        onChange={(e) =>
+                            onDiagnosisChange(
+                                (e.target.value as DiagnosisKey) || '',
+                            )
+                        }
+                        className={cn(
+                            selectCls,
+                            diagnosis &&
+                                'border-[var(--accent)]/60 bg-[var(--accent-soft)] font-semibold text-[var(--accent)]',
+                        )}
+                    >
+                        <option value="">Diagnosa: Semua (TOTAL)</option>
+                        {DIAGNOSIS_FILTER_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                                Diagnosa: {opt.label}
+                            </option>
+                        ))}
+                    </select>
+
+                    {showSearch && (
+                        <div className="relative w-48 xl:w-56">
+                            <Search
+                                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden
+                            />
+                            <input
+                                type="search"
+                                placeholder={searchPlaceholder}
+                                aria-label="Cari baris di tabel"
+                                value={searchQuery}
+                                onChange={(e) =>
+                                    onSearchChange(e.target.value)
+                                }
+                                className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)]/60 pr-7 pl-8 text-xs text-foreground transition-colors outline-none placeholder:text-muted-foreground/80 focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    aria-label="Hapus pencarian"
+                                    onClick={() => onSearchChange('')}
+                                    className="absolute top-1/2 right-2 grid size-4 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="size-3" aria-hidden />
+                                </button>
+                            )}
+                        </div>
+                    )}
+
                     {!isRs && (
                         <>
-                            <div className="relative w-48 xl:w-56">
-                                <Search
-                                    className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                                    aria-hidden
-                                />
-                                <input
-                                    type="search"
-                                    placeholder="Cari wilayah di tabel…"
-                                    aria-label="Cari baris di tabel"
-                                    value={searchQuery}
-                                    onChange={(e) =>
-                                        onSearchChange(e.target.value)
-                                    }
-                                    className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)]/60 pr-7 pl-8 text-xs text-foreground transition-colors outline-none placeholder:text-muted-foreground/80 focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--accent)]/15"
-                                />
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        aria-label="Hapus pencarian"
-                                        onClick={() => onSearchChange('')}
-                                        className="absolute top-1/2 right-2 grid size-4 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:text-foreground"
-                                    >
-                                        <X className="size-3" aria-hidden />
-                                    </button>
-                                )}
-                            </div>
 
                             <Popover
                                 open={wilayahOpen}
@@ -743,9 +851,9 @@ export function RekapToolbar({
                     >
                         <SlidersHorizontal className="size-3.5" aria-hidden />
                         Filter
-                        {wilayahFilterCount > 0 && (
+                        {activeFilterCount > 0 && (
                             <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 font-mono text-[10px] font-semibold text-white">
-                                {wilayahFilterCount}
+                                {activeFilterCount}
                             </span>
                         )}
                     </Button>
@@ -791,26 +899,28 @@ export function RekapToolbar({
                                     </p>
                                     {wilayahFields}
                                 </div>
-                                <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
-                                    <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                        Cari di Tabel
-                                    </p>
-                                    <div className="relative">
-                                        <Search
-                                            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                                            aria-hidden
-                                        />
-                                        <input
-                                            type="search"
-                                            placeholder="Nama kecamatan, kelurahan, RW…"
-                                            value={searchQuery}
-                                            onChange={(e) =>
-                                                onSearchChange(e.target.value)
-                                            }
-                                            className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] pr-3 pl-8 text-xs text-foreground outline-none focus:border-[var(--accent)]"
-                                        />
+                                {showSearch && (
+                                    <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
+                                        <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                            Cari di Tabel
+                                        </p>
+                                        <div className="relative">
+                                            <Search
+                                                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                                                aria-hidden
+                                            />
+                                            <input
+                                                type="search"
+                                                placeholder={searchPlaceholder}
+                                                value={searchQuery}
+                                                onChange={(e) =>
+                                                    onSearchChange(e.target.value)
+                                                }
+                                                className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] pr-3 pl-8 text-xs text-foreground outline-none focus:border-[var(--accent)]"
+                                            />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </>
                         )}
 

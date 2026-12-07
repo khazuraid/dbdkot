@@ -316,6 +316,7 @@ export function SurveillanceReportView({
 
             {/* Clean Single-Row Command Filter Bar */}
             <RekapToolbar
+                activeTab={activeTab}
                 periodSpec={initialData.periodSpec}
                 periodShortLabel={initialData.periodShortLabel}
                 availableYears={availableYears}

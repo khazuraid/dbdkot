@@ -295,7 +295,11 @@ export function ReportFilterBar({
                                             Diagnosa
                                         </span>
                                         <select
-                                            value={filters.caseType ?? ''}
+                                            value={
+                                                filters.caseType === 'DHF'
+                                                    ? 'DENGUE'
+                                                    : (filters.caseType ?? '')
+                                            }
                                             onChange={(e) =>
                                                 applyFilters({
                                                     caseType:
@@ -306,13 +310,12 @@ export function ReportFilterBar({
                                             className="h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px] text-foreground outline-none focus:border-[var(--accent)]"
                                         >
                                             <option value="">Semua</option>
-                                            <option value="DENGUE">
-                                                DBD (Dengue)
-                                            </option>
                                             <option value="SUSPECTED_DENGUE">
-                                                Suspek DBD
+                                                DD (Demam Dengue / Suspek)
                                             </option>
-                                            <option value="DHF">DHF</option>
+                                            <option value="DENGUE">
+                                                DBD (DHF)
+                                            </option>
                                             <option value="DSS">DSS</option>
                                         </select>
                                     </label>

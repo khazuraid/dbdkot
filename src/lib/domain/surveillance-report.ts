@@ -542,7 +542,11 @@ async function fetchNormalizedReports(
     const sourceInst = alias(institutions, 'source_inst');
     const conditions = [...buildReportScopeConditions(ctx), dateCondition];
     if (options?.diagnosis) {
-        conditions.push(eq(reportsRS.caseType, options.diagnosis));
+        if (options.diagnosis === 'DENGUE') {
+            conditions.push(inArray(reportsRS.caseType, ['DENGUE', 'DHF']));
+        } else {
+            conditions.push(eq(reportsRS.caseType, options.diagnosis));
+        }
     }
 
     const rawReports = await db

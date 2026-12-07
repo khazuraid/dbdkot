@@ -136,7 +136,7 @@ describe('wa-templates formal format, full address & conditional phone contract'
             expect(msg).toContain('• No. Laporan: RS-20261203-0042');
             expect(msg).toContain('• NIK: 3274010101900001');
             expect(msg).toContain('• Nama Pasien: Budi Santoso');
-            expect(msg).toContain('• Klasifikasi: DHF');
+            expect(msg).toContain('• Klasifikasi: DBD');
             expect(msg).toContain(
                 '• Alamat Lengkap: Jl. Ciremai Raya No. 12, RT 03/RW 05, Kel. Kalijaga, Kec. Harjamukti, Kota Cirebon',
             );

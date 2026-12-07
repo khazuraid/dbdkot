@@ -9,6 +9,7 @@ import {
     users,
 } from '@/db/schema';
 import { scopeToInstitution, type Actor } from '@/lib/session';
+import { isValidUuid } from '@/lib/security';
 import { reportTenantScopeSql } from './reports';
 
 /** Offset paging shared by every server-paginated list on this module. */
@@ -115,20 +116,78 @@ export async function listNotifications(
 }
 
 /** PE reports, scoped the same way as ReportRS: the PE copy carries the PII. */
+export type PeListFilters = {
+    q?: string;
+    kecamatan?: string;
+    kelurahan?: string;
+    puskesmasId?: string;
+    status?: string;
+    fogging?: 'YA' | 'TIDAK';
+};
+
+const VALID_PE_STATUSES = new Set(['DRAFT', 'SUBMITTED', 'VERIFIED', 'REJECTED']);
+
 export async function listReportsPE(
     actor: Actor,
     page?: number,
     perPage = PER_PAGE,
+    filters: PeListFilters = {},
 ) {
     const db = getDb();
     const institutionId = scopeToInstitution(actor);
     const tenantScope = reportTenantScopeSql(actor);
     const { current, size, offset } = pageSlice(page, perPage);
 
-    const scope =
-        institutionId && tenantScope
-            ? sql`(${reportsPE.institutionId} = ${institutionId} or ${tenantScope})`
-            : sql`true`;
+    const conditions: SQL[] = [];
+    if (institutionId && tenantScope) {
+        conditions.push(
+            sql`(${reportsPE.institutionId} = ${institutionId} or ${tenantScope})`,
+        );
+    }
+
+    const q = filters.q?.trim();
+    if (q) {
+        const escaped = q.replace(/[%_\\]/g, '\\$&');
+        const pattern = `%${escaped}%`;
+        const qMatch = or(
+            ilike(reportsRS.reportNumber, pattern),
+            ilike(reportsPE.officerName, pattern),
+            ilike(reportsRS.kelurahan, pattern),
+            ilike(reportsRS.kecamatan, pattern),
+            ilike(institutions.name, pattern),
+        );
+        if (qMatch) conditions.push(qMatch);
+    }
+
+    const kec = filters.kecamatan?.trim().toLowerCase();
+    if (kec) {
+        conditions.push(
+            sql`lower(trim(coalesce(${reportsRS.kecamatan}, ''))) = ${kec}`,
+        );
+    }
+
+    const kel = filters.kelurahan?.trim().toLowerCase();
+    if (kel) {
+        conditions.push(
+            sql`lower(trim(coalesce(${reportsRS.kelurahan}, ''))) = ${kel}`,
+        );
+    }
+
+    if (filters.puskesmasId && isValidUuid(filters.puskesmasId)) {
+        conditions.push(eq(reportsPE.institutionId, filters.puskesmasId));
+    }
+
+    if (filters.status && VALID_PE_STATUSES.has(filters.status)) {
+        conditions.push(sql`${reportsPE.status}::text = ${filters.status}`);
+    }
+
+    if (filters.fogging === 'YA') {
+        conditions.push(eq(reportsPE.foggingRecommended, true));
+    } else if (filters.fogging === 'TIDAK') {
+        conditions.push(eq(reportsPE.foggingRecommended, false));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions)! : sql`true`;
 
     const [rows, [totals]] = await Promise.all([
         db
@@ -146,6 +205,7 @@ export async function listReportsPE(
                 transmissionRisk: reportsPE.transmissionRisk,
                 foggingRecommended: reportsPE.foggingRecommended,
                 kelurahan: reportsRS.kelurahan,
+                kecamatan: reportsRS.kecamatan,
                 caseType: reportsRS.caseType,
                 conclusion: reportsPE.conclusion,
                 status: reportsPE.status,
@@ -157,15 +217,24 @@ export async function listReportsPE(
                 institutions,
                 eq(institutions.id, reportsPE.institutionId),
             )
-            .where(scope)
+            .where(whereClause)
             .orderBy(desc(reportsPE.peDate))
             .limit(size)
             .offset(offset),
         db
-            .select({ n: count() })
+            .select({
+                n: count(),
+                verifiedCount: sql<number>`count(*) filter (where ${reportsPE.status} = 'VERIFIED')`,
+                pendingCount: sql<number>`count(*) filter (where ${reportsPE.status} = 'SUBMITTED')`,
+                rejectedCount: sql<number>`count(*) filter (where ${reportsPE.status} = 'REJECTED')`,
+            })
             .from(reportsPE)
             .innerJoin(reportsRS, eq(reportsRS.id, reportsPE.reportRSId))
-            .where(scope),
+            .leftJoin(
+                institutions,
+                eq(institutions.id, reportsPE.institutionId),
+            )
+            .where(whereClause),
     ]);
 
     return {
@@ -173,6 +242,11 @@ export async function listReportsPE(
         page: current,
         perPage: size,
         total: Number(totals?.n ?? 0),
+        summary: {
+            verifiedCount: Number(totals?.verifiedCount ?? 0),
+            pendingCount: Number(totals?.pendingCount ?? 0),
+            rejectedCount: Number(totals?.rejectedCount ?? 0),
+        },
     };
 }
 

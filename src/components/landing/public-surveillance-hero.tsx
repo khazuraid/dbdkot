@@ -222,6 +222,10 @@ export function PublicSurveillanceHero({
     const showLogo = Boolean(
         branding.logoUrl && failedLogoUrl !== branding.logoUrl,
     );
+    const activeLogoUrl =
+        showLogo && branding.logoUrl
+            ? branding.logoUrl
+            : '/logo-p2-cirebon.png';
 
     const metrics: readonly {
         key: MetricKey;
@@ -301,7 +305,7 @@ export function PublicSurveillanceHero({
                             className={cn(
                                 'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                                 showLogo && branding.logoUrl
-                                    ? 'h-10 w-auto min-w-10 max-w-[82px] border border-[var(--border)] bg-white p-1 shadow-2xs'
+                                    ? 'h-10 w-auto min-w-10 max-w-[82px] border border-[var(--border)] bg-white p-0.5 shadow-2xs'
                                     : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -438,20 +442,20 @@ export function PublicSurveillanceHero({
                         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-10 xl:gap-12">
                             {/* Left Editorial Column */}
                             <div className="min-w-0 lg:col-span-5">
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <span className="flex h-11 w-auto min-w-11 max-w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-2 py-1 shadow-2xs">
+                                <div className="flex flex-wrap items-center gap-3.5">
+                                    <span className="flex h-16 w-auto min-w-16 max-w-[168px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-white p-1.5 shadow-xs sm:h-[72px]">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
-                                            src="/logo-p2-cirebon.png"
-                                            alt={`${institutionName} — Logo P2`}
+                                            src={activeLogoUrl}
+                                            alt={`${institutionName} — ${title}`}
                                             decoding="async"
                                             className="block h-auto max-h-full w-auto max-w-full object-contain"
                                         />
                                     </span>
-                                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 text-[12px] font-medium text-muted-foreground">
+                                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         <span
                                             aria-hidden
-                                            className="size-1.5 shrink-0 rounded-full bg-[var(--positive)]"
+                                            className="size-2 shrink-0 rounded-full bg-[var(--positive)]"
                                         />
                                         <span className="truncate">
                                             {institutionName} · Surveilans Aktif
@@ -1085,30 +1089,16 @@ export function PublicSurveillanceHero({
                 <div className="mx-auto flex max-w-[1280px] flex-col justify-between gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center lg:px-8">
                     <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-3">
-                            {showLogo && branding.logoUrl ? (
-                                <span className="flex h-10 w-auto min-w-10 max-w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white p-1 shadow-2xs">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                        src={branding.logoUrl}
-                                        alt={title}
-                                        loading="lazy"
-                                        decoding="async"
-                                        className="block h-auto max-h-full w-auto max-w-full object-contain"
-                                    />
-                                </span>
-                            ) : null}
-                            {branding.logoUrl !== '/logo-p2-cirebon.png' ? (
-                                <span className="flex h-10 w-auto min-w-10 max-w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                        src="/logo-p2-cirebon.png"
-                                        alt={`${institutionName} — Logo P2`}
-                                        loading="lazy"
-                                        decoding="async"
-                                        className="block h-auto max-h-full w-auto max-w-full object-contain"
-                                    />
-                                </span>
-                            ) : null}
+                            <span className="flex h-11 w-auto min-w-11 max-w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white p-1 shadow-2xs">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={activeLogoUrl}
+                                    alt={`${institutionName} — ${title}`}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="block h-auto max-h-full w-auto max-w-full object-contain"
+                                />
+                            </span>
                             <p className="text-[13.5px] font-semibold text-foreground">
                                 {title} · {institutionName}
                             </p>

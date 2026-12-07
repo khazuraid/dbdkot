@@ -46,30 +46,23 @@ export const CASE_TYPES: {
 }[] = [
     {
         value: 'DENGUE',
-        label: 'DBD (Dengue)',
+        label: 'DBD (DHF / Demam Berdarah Dengue)',
         badge: 'Terkonfirmasi',
-        hint: 'Demam Berdarah Dengue dengan manifestasi perdarahan / efusi',
+        hint: 'Demam Berdarah Dengue (DHF Grade I–II) dengan kebocoran plasma / trombositopenia (<100.000)',
         tone: 'warn',
     },
     {
         value: 'SUSPECTED_DENGUE',
-        label: 'Suspek DBD',
+        label: 'DD (Demam Dengue / Suspek)',
         badge: 'Observasi',
-        hint: 'Gejala klinis mengarah ke dengue, menunggu hasil lab lanjutan',
+        hint: 'Demam Dengue tanpa tanda kebocoran plasma / kasus suspek observasi',
         tone: 'info',
     },
     {
-        value: 'DHF',
-        label: 'DHF (Grade I-II)',
-        badge: 'Serius',
-        hint: 'Kebocoran plasma, hemokonsentrasi, trombositopenia (<100.000)',
-        tone: 'bad',
-    },
-    {
         value: 'DSS',
-        label: 'DSS (Dengue Shock)',
+        label: 'DSS (Dengue Shock Syndrome)',
         badge: 'Kritis',
-        hint: 'Kegagalan sirkulasi darah, nadi cepat dan lemah, hipotensi',
+        hint: 'Sindrom Syok Dengue (DHF Grade III–IV) dengan kegagalan sirkulasi darah / hipotensi',
         tone: 'bad',
     },
 ];

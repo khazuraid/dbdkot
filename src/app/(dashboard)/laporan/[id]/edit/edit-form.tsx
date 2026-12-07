@@ -702,20 +702,21 @@ export function EditReportForm({
                             <select
                                 id="caseType"
                                 name="caseType"
-                                defaultValue={report.caseType}
+                                defaultValue={
+                                    report.caseType === 'DHF'
+                                        ? 'DENGUE'
+                                        : report.caseType
+                                }
                                 className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="DENGUE">
-                                    DBD (Dengue) — Terkonfirmasi
+                                    DBD (DHF / Demam Berdarah Dengue) — Terkonfirmasi
                                 </option>
                                 <option value="SUSPECTED_DENGUE">
-                                    Suspek DBD — Observasi
-                                </option>
-                                <option value="DHF">
-                                    DHF (Grade I-II) — Serius
+                                    DD (Demam Dengue / Suspek) — Observasi
                                 </option>
                                 <option value="DSS">
-                                    DSS (Dengue Shock) — Kritis
+                                    DSS (Dengue Shock Syndrome) — Kritis
                                 </option>
                             </select>
                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />

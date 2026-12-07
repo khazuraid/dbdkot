@@ -111,6 +111,7 @@ export function ReportForm({
     >([]);
 
     const isHospitalActor = actorRole === 'RUMAH_SAKIT';
+    const isDinkesActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
     const [hospitalSelectValue, setHospitalSelectValue] = useState<string>(() =>
         hospitalOptions.length === 0 ? 'MANUAL' : '',
     );
@@ -132,7 +133,7 @@ export function ReportForm({
         defaultValues: {
             patientGender: 'L',
             caseType: 'DENGUE',
-            sourceType: isHospitalActor ? 'RS' : sourceType,
+            sourceType: isHospitalActor || isDinkesActor ? 'RS' : sourceType,
             ns1Result: 'TIDAK_DIPERIKSA',
             igmResult: 'TIDAK_DIPERIKSA',
             iggResult: 'TIDAK_DIPERIKSA',
@@ -782,71 +783,8 @@ export function ReportForm({
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setValue(
-                                                'sourceType',
-                                                'PUSKESMAS_POLI',
-                                                { shouldValidate: true },
-                                            );
-                                            setValue(
-                                                'sourceInstitutionId',
-                                                undefined,
-                                            );
-                                            setValue('sourceFacilityName', '');
-                                            clearErrors([
-                                                'sourceInstitutionId',
-                                                'sourceFacilityName',
-                                            ]);
-                                        }}
-                                        className={cn(
-                                            'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
-                                            watched.sourceType ===
-                                                'PUSKESMAS_POLI'
-                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
-                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
-                                        )}
-                                    >
-                                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]">
-                                            <Stethoscope
-                                                className="size-4"
-                                                aria-hidden
-                                            />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
-                                                Puskesmas (Poli / IGD)
-                                                {watched.sourceType ===
-                                                    'PUSKESMAS_POLI' && (
-                                                    <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-                                                        Aktif
-                                                    </span>
-                                                )}
-                                            </p>
-                                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                                                {actorInstitutionName
-                                                    ? `Temuan langsung ${actorInstitutionName} untuk alur PE terpadu.`
-                                                    : 'Temuan langsung Poli/IGD Puskesmas untuk alur PE terpadu.'}
-                                            </p>
-                                        </div>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setValue('sourceType', 'RS', {
-                                                shouldValidate: true,
-                                            })
-                                        }
-                                        className={cn(
-                                            'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
-                                            watched.sourceType === 'RS'
-                                                ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
-                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
-                                        )}
-                                    >
+                                {isDinkesActor ? (
+                                    <div className="flex items-start gap-3 rounded-xl border border-sky-500/40 bg-sky-500/8 p-3.5">
                                         <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
                                             <Building2
                                                 className="size-4"
@@ -856,23 +794,114 @@ export function ReportForm({
                                         <div className="min-w-0">
                                             <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
                                                 Sumber Rumah Sakit (RS)
-                                                {watched.sourceType ===
-                                                    'RS' && (
-                                                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                                                        Aktif
-                                                    </span>
-                                                )}
+                                                <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                                    Aktif
+                                                </span>
                                             </p>
                                             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                                                Kasus rujukan/rawat dari Rumah
-                                                Sakit terdaftar atau ketik
-                                                manual bila belum ada.
+                                                Pilih Rumah Sakit sumber laporan
+                                                atau ketik nama Rumah Sakit secara
+                                                manual bila belum terdaftar.
                                             </p>
                                         </div>
-                                    </button>
-                                </div>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setValue(
+                                                    'sourceType',
+                                                    'PUSKESMAS_POLI',
+                                                    { shouldValidate: true },
+                                                );
+                                                setValue(
+                                                    'sourceInstitutionId',
+                                                    undefined,
+                                                );
+                                                setValue(
+                                                    'sourceFacilityName',
+                                                    '',
+                                                );
+                                                clearErrors([
+                                                    'sourceInstitutionId',
+                                                    'sourceFacilityName',
+                                                ]);
+                                            }}
+                                            className={cn(
+                                                'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                                watched.sourceType ===
+                                                    'PUSKESMAS_POLI'
+                                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
+                                                    : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
+                                            )}
+                                        >
+                                            <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]">
+                                                <Stethoscope
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                    Puskesmas (Poli / IGD)
+                                                    {watched.sourceType ===
+                                                        'PUSKESMAS_POLI' && (
+                                                        <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+                                                            Aktif
+                                                        </span>
+                                                    )}
+                                                </p>
+                                                <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                    {actorInstitutionName
+                                                        ? `Temuan langsung ${actorInstitutionName} untuk alur PE terpadu.`
+                                                        : 'Temuan langsung Poli/IGD Puskesmas untuk alur PE terpadu.'}
+                                                </p>
+                                            </div>
+                                        </button>
 
-                                {watched.sourceType === 'RS' && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setValue('sourceType', 'RS', {
+                                                    shouldValidate: true,
+                                                })
+                                            }
+                                            className={cn(
+                                                'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                                watched.sourceType === 'RS'
+                                                    ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
+                                                    : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
+                                            )}
+                                        >
+                                            <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                                <Building2
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                    Sumber Rumah Sakit (RS)
+                                                    {watched.sourceType ===
+                                                        'RS' && (
+                                                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                                            Aktif
+                                                        </span>
+                                                    )}
+                                                </p>
+                                                <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                    Kasus rujukan/rawat dari
+                                                    Rumah Sakit terdaftar atau
+                                                    ketik manual bila belum ada.
+                                                </p>
+                                            </div>
+                                        </button>
+                                    </div>
+                                )}
+
+                                {(isDinkesActor ||
+                                    watched.sourceType === 'RS') && (
                                     <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
                                         {hospitalOptions.length > 0 && (
                                             <div>

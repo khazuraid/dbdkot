@@ -130,7 +130,15 @@ function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
     }
 
     if (filters.caseType) {
-        conditions.push(sql`${reportsRS.caseType}::text = ${filters.caseType}`);
+        if (filters.caseType === 'DENGUE' || filters.caseType === 'DHF') {
+            conditions.push(
+                sql`${reportsRS.caseType}::text in ('DENGUE', 'DHF')`,
+            );
+        } else {
+            conditions.push(
+                sql`${reportsRS.caseType}::text = ${filters.caseType}`,
+            );
+        }
     }
 
     if (filters.gender) {
@@ -413,7 +421,15 @@ export async function caseCounts(
         .groupBy(reportsRS.caseType)
         .orderBy(sql`count(*) desc`);
 
-    return rows.map((r) => ({ caseType: r.caseType, n: Number(r.n) }));
+    const merged = new Map<string, number>();
+    for (const r of rows) {
+        const key = r.caseType === 'DHF' ? 'DENGUE' : r.caseType;
+        merged.set(key, (merged.get(key) ?? 0) + Number(r.n));
+    }
+
+    return Array.from(merged.entries())
+        .map(([caseType, n]) => ({ caseType, n }))
+        .sort((a, b) => b.n - a.n);
 }
 
 /** Daily submissions for the last 14 days (WIB / Asia/Jakarta); gaps filled with zero, not omitted. */

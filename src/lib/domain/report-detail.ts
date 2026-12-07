@@ -999,7 +999,9 @@ export async function updateReport(
             : null;
     }
     if (input.patientGender) updates.patientGender = input.patientGender;
-    if (input.caseType) updates.caseType = input.caseType;
+    if (input.caseType) {
+        updates.caseType = input.caseType === 'DHF' ? 'DENGUE' : input.caseType;
+    }
     if (input.kelurahan) updates.kelurahan = input.kelurahan;
     if (input.kecamatan) updates.kecamatan = input.kecamatan;
     if (input.kota) updates.kota = input.kota;

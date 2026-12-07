@@ -253,7 +253,7 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         expect(parseDiagnosisFilter('SUSPECTED_DENGUE')).toBe('SUSPECTED_DENGUE');
         expect(parseDiagnosisFilter('dd')).toBe('SUSPECTED_DENGUE');
         expect(parseDiagnosisFilter('dbd')).toBe('DENGUE');
-        expect(parseDiagnosisFilter('dhf')).toBe('DHF');
+        expect(parseDiagnosisFilter('dhf')).toBe('DENGUE');
         expect(parseDiagnosisFilter('dss')).toBe('DSS');
         expect(parseDiagnosisFilter('TOTAL')).toBeUndefined();
         expect(parseDiagnosisFilter('')).toBeUndefined();
@@ -281,16 +281,14 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         });
 
         expect(ageReport.rows[0].diagnosisCounts).toEqual({
-            suspectedDengue: 1,
-            dengue: 2,
-            dhf: 1,
+            dd: 1,
+            dbd: 3,
             dss: 1,
             total: 5,
         });
         expect(ageReport.totals.diagnosisCounts).toEqual({
-            suspectedDengue: 1,
-            dengue: 2,
-            dhf: 1,
+            dd: 1,
+            dbd: 3,
             dss: 1,
             total: 5,
         });
@@ -310,8 +308,8 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
             diagnosisFilter: 'DENGUE',
         });
         const dxTable = dailyFiltered.tables.find((t) => t.id === 'diagnosa')!;
-        expect(dxTable.grandTotal).toBe(2);
-        expect(dxTable.rows.find((r) => r.key === 'DENGUE')?.total).toBe(2);
+        expect(dxTable.grandTotal).toBe(3);
+        expect(dxTable.rows.find((r) => r.key === 'DENGUE')?.total).toBe(3);
         expect(dxTable.rows.find((r) => r.key === 'DSS')?.total).toBe(0);
 
         const wb = await generateSurveillanceWorkbook({
@@ -334,13 +332,14 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         });
         const ws = wb.getWorksheet('Rekap Golongan Umur')!;
         expect(ws.getCell(4, 29).value).toBe('DIAGNOSA');
-        expect(ws.getCell(6, 29).value).toBe('Suspek/DD');
-        expect(ws.getCell(6, 33).value).toBe('TOTAL');
-        // Row 7 (Kec. Harjamukti): cols 29..33 => 1, 2, 1, 1, 5
+        expect(ws.getCell(6, 29).value).toBe('DD');
+        expect(ws.getCell(6, 30).value).toBe('DBD');
+        expect(ws.getCell(6, 31).value).toBe('DSS');
+        expect(ws.getCell(6, 32).value).toBe('TOTAL');
+        // Row 7 (Kec. Harjamukti): cols 29..32 => 1, 3, 1, 5
         expect(ws.getCell(7, 29).value).toBe(1);
-        expect(ws.getCell(7, 30).value).toBe(2);
+        expect(ws.getCell(7, 30).value).toBe(3);
         expect(ws.getCell(7, 31).value).toBe(1);
-        expect(ws.getCell(7, 32).value).toBe(1);
-        expect(ws.getCell(7, 33).value).toBe(5);
+        expect(ws.getCell(7, 32).value).toBe(5);
     });
 });
