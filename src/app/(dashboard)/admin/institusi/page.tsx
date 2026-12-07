@@ -400,16 +400,14 @@ export default async function InstitusiPage({
                                 label: 'Kota',
                                 kind: 'text',
                                 defaultValue: 'Kota Cirebon',
-                                readOnly: true,
-                                hint: 'Otomatis terisi sesuai wilayah kerja institusi',
+                                hint: 'Terisi otomatis saat memilih kelurahan binaan Puskesmas, atau isi manual',
                             },
                             {
                                 name: 'province',
                                 label: 'Provinsi',
                                 kind: 'text',
                                 defaultValue: 'Jawa Barat',
-                                readOnly: true,
-                                hint: 'Otomatis terisi sesuai wilayah operasional',
+                                hint: 'Terisi otomatis saat memilih kelurahan binaan Puskesmas, atau isi manual',
                             },
                             {
                                 name: 'address',

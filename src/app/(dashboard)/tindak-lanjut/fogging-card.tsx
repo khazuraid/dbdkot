@@ -69,8 +69,10 @@ export function FoggingCard({
     };
 
     const isDoneAll =
-        item.cycles.length >= 2 &&
-        item.cycles.every((c) => c.status === 'DONE');
+        item.status === 'CLOSED' ||
+        item.status === 'SIKLUS_2_DONE' ||
+        (item.cycles.length >= 2 &&
+            item.cycles.every((c) => c.status === 'DONE'));
 
     function handleExecute(e: React.FormEvent) {
         e.preventDefault();

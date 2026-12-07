@@ -141,7 +141,7 @@ export function PeFilterBar({
                     className={cn(
                         'flex items-center gap-1.5',
                         showPuskesmasFilter
-                            ? 'sm:col-span-2 lg:col-span-4'
+                            ? 'sm:col-span-2 lg:col-span-3'
                             : 'sm:col-span-2 lg:col-span-4',
                     )}
                 >
@@ -290,7 +290,7 @@ export function PeFilterBar({
                     className={cn(
                         'grid grid-cols-2 gap-2',
                         showPuskesmasFilter
-                            ? 'sm:col-span-2 lg:col-span-2'
+                            ? 'sm:col-span-2 lg:col-span-3'
                             : 'sm:col-span-2 lg:col-span-4',
                     )}
                 >

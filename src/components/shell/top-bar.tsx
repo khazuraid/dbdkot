@@ -62,7 +62,7 @@ export function TopBar({
     brandTitle?: string;
 }) {
     const pathname = usePathname();
-    const { theme, setTheme } = useTheme();
+    const { resolvedTheme, setTheme } = useTheme();
 
     const segments = pathname.split('/').filter(Boolean);
     const breadcrumbItems = segments.map((seg, idx) => {
@@ -81,7 +81,7 @@ export function TopBar({
     }
 
     function toggleTheme() {
-        setTheme(theme === 'dark' ? 'light' : 'dark');
+        setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
     }
 
     return (
@@ -156,7 +156,7 @@ export function TopBar({
                     variant="ghost"
                     size="icon-sm"
                     onClick={toggleTheme}
-                    className="text-muted-foreground hover:text-foreground"
+                    className="relative text-muted-foreground hover:text-foreground"
                     aria-label="Ganti mode tampilan"
                 >
                     <Sun

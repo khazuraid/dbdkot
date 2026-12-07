@@ -1,21 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-    Activity,
-    ArrowRight,
-    CheckCircle2,
-    Clock,
-    Code2,
-    Eye,
-    Globe,
-    Laptop,
-    Lock,
-    Shield,
-    ShieldAlert,
-    User,
-    X,
-} from 'lucide-react';
+import { Eye, Globe, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
@@ -65,9 +51,9 @@ export function AuditInspectorModal({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-                <DialogHeader className="border-b border-[var(--border)] pb-3">
-                    <div className="flex items-center gap-2">
+            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+                <DialogHeader className="min-w-0 border-b border-[var(--border)] pb-3 pr-10">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Badge
                             variant={
                                 isDestructive
@@ -84,11 +70,11 @@ export function AuditInspectorModal({
                         >
                             {log.action}
                         </Badge>
-                        <span className="text-xs font-mono text-muted-foreground">
+                        <span className="break-all font-mono text-xs text-muted-foreground">
                             ID: {log.id}
                         </span>
                     </div>
-                    <DialogTitle className="text-base font-semibold pt-1">
+                    <DialogTitle className="pt-1 text-base font-semibold">
                         Inspeksi Keamanan & Forensik Audit
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
@@ -97,57 +83,57 @@ export function AuditInspectorModal({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4 py-2">
+                <div className="min-w-0 space-y-4 py-2">
                     {/* Metadata Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 space-y-1.5">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                                <User className="size-3.5 text-[var(--accent)]" />
+                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                        <div className="min-w-0 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                <User className="size-3.5 shrink-0 text-[var(--accent)]" />
                                 Aktor / Operator
                             </div>
-                            <div className="font-semibold text-foreground">
+                            <div className="break-words font-semibold text-foreground">
                                 {log.userName ?? 'Sistem / Anonim'}
                             </div>
-                            <div className="text-muted-foreground font-mono text-[11px]">
+                            <div className="break-all font-mono text-[11px] text-muted-foreground">
                                 {log.userEmail ?? '-'}
                             </div>
                             {log.userRole && (
-                                <Badge variant="outline" className="text-[10px] mt-1">
+                                <Badge variant="outline" className="mt-1 text-[10px]">
                                     {ROLE_LABEL[log.userRole] ?? log.userRole}
                                 </Badge>
                             )}
                         </div>
 
-                        <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 space-y-1.5">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                                <Globe className="size-3.5 text-[var(--accent)]" />
+                        <div className="min-w-0 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                <Globe className="size-3.5 shrink-0 text-[var(--accent)]" />
                                 Jaringan & Klien
                             </div>
-                            <div className="font-mono text-foreground font-semibold">
+                            <div className="break-all font-mono font-semibold text-foreground">
                                 {log.ipAddress ?? '127.0.0.1 (Internal Proxy)'}
                             </div>
-                            <div className="text-muted-foreground text-[11px] line-clamp-2">
+                            <div className="break-words text-[11px] text-muted-foreground line-clamp-2">
                                 {log.userAgent ?? 'Koneksi Internal / Server Session'}
                             </div>
                         </div>
                     </div>
 
-                    <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-xs space-y-1">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="min-w-0 space-y-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-xs">
+                        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                             Entitas Sasaran:
                         </span>
-                        <div className="flex items-center gap-2 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             <Badge variant="outline" className="font-mono text-xs">
                                 {log.entityType}
                             </Badge>
-                            <span className="font-mono text-[12px] text-foreground font-medium">
+                            <span className="break-all font-mono text-[12px] font-medium text-foreground">
                                 {log.entityId}
                             </span>
                         </div>
                     </div>
 
                     {/* Changes & Payload View */}
-                    <Tabs defaultValue="diff" className="w-full">
+                    <Tabs defaultValue="diff" className="min-w-0 w-full">
                         <TabsList className="h-8">
                             <TabsTrigger value="diff" className="text-xs">
                                 Perubahan Nilai ({changesEntries.length})
@@ -157,7 +143,7 @@ export function AuditInspectorModal({
                             </TabsTrigger>
                         </TabsList>
 
-                        <TabsContent value="diff" className="pt-2">
+                        <TabsContent value="diff" className="min-w-0 pt-2">
                             {changesEntries.length === 0 ? (
                                 <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-muted-foreground">
                                     Aksi ini tidak menyertakan mutasi field bertahap (operasi baca atau penandaan status langsung).
@@ -200,7 +186,7 @@ export function AuditInspectorModal({
                                             key: 'from',
                                             header: 'Nilai Sebelum (From)',
                                             className:
-                                                'font-mono text-rose-600 dark:text-rose-400 bg-rose-500/5',
+                                                'break-words whitespace-pre-wrap font-mono text-rose-600 dark:text-rose-400 bg-rose-500/5',
                                             sortBy: (r) => r.from,
                                             cell: (r) => r.from,
                                         },
@@ -208,7 +194,7 @@ export function AuditInspectorModal({
                                             key: 'to',
                                             header: 'Nilai Sesudah (To)',
                                             className:
-                                                'font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 font-medium',
+                                                'break-words whitespace-pre-wrap font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 font-medium',
                                             sortBy: (r) => r.to,
                                             cell: (r) => r.to,
                                         },
@@ -217,7 +203,7 @@ export function AuditInspectorModal({
                             )}
                         </TabsContent>
 
-                        <TabsContent value="raw" className="pt-2">
+                        <TabsContent value="raw" className="min-w-0 pt-2">
                             <pre className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-3 text-[11px] font-mono text-foreground overflow-x-auto max-h-60">
                                 {JSON.stringify(
                                     {

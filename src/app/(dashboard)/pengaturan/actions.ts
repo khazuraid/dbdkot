@@ -1,7 +1,7 @@
 'use server';
 
 import { eq } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getDb } from '@/db';
@@ -466,7 +466,13 @@ const brandingSchema = z.object({
         .trim()
         .min(3, 'Nomor darurat wajib diisi')
         .max(50),
-    supportEmail: z.string().trim().email('Email dukungan tidak valid'),
+    supportEmail: z
+        .string()
+        .trim()
+        .refine(
+            (v) => v === '' || z.email().safeParse(v).success,
+            'Email dukungan tidak valid',
+        ),
 });
 
 export async function saveBrandingSettingsAction(input: BrandingConfig) {
@@ -559,6 +565,7 @@ export async function saveBrandingSettingsAction(input: BrandingConfig) {
         changes: { brandingSettings: { from: null, to: parsed.data.appTitle } },
     });
 
+    revalidateTag('portal-branding', 'max');
     revalidatePath('/pengaturan');
     revalidatePath('/(dashboard)', 'layout');
     revalidatePath('/');

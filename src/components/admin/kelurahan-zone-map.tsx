@@ -596,7 +596,7 @@ export default function KelurahanZoneMap({
             {/* Main Interactive Map Canvas */}
             <div
                 className={cn(
-                    'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
+                    'relative isolate z-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
                     basemap === 'carto'
                         ? 'map-basemap-positron'
                         : 'map-basemap-osm',

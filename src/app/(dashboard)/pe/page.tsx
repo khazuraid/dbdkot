@@ -33,12 +33,6 @@ const PE_STATUS_LABEL: Record<string, string> = {
 
 type PeRow = Awaited<ReturnType<typeof listReportsPE>>['rows'][number];
 
-/** Index figures are ratios, so they are shown to two decimals and no unit. */
-function index(value: string | null) {
-    if (value === null) return <Dash />;
-    return Number(value).toFixed(2);
-}
-
 export default async function PePage({
     searchParams,
 }: {
@@ -157,6 +151,8 @@ export default async function PePage({
                 <Panel title={`${total} laporan PE`}>
                     <DataTable<PeRow>
                         rows={rows}
+                        compact
+                        minWidth={680}
                         empty={
                             hasActiveFilter
                                 ? 'Tidak ada laporan PE yang cocok dengan filter wilayah/status saat ini.'
@@ -166,11 +162,12 @@ export default async function PePage({
                         columns={[
                             {
                                 key: 'report',
-                                header: 'No. laporan RS',
+                                header: 'Laporan RS',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
                                     <Link
                                         href={`/laporan/${r.reportRSId}`}
-                                        className="font-mono text-[13px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                        className="font-mono text-[13px] font-medium whitespace-nowrap text-[var(--accent)] underline-offset-4 hover:underline"
                                     >
                                         {r.reportNumber}
                                     </Link>
@@ -178,8 +175,9 @@ export default async function PePage({
                             },
                             {
                                 key: 'date',
-                                header: 'Tanggal PE',
+                                header: 'Tgl PE',
                                 align: 'right',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
                                     <span className="whitespace-nowrap text-muted-foreground">
                                         {formatDate(r.peDate)}
@@ -189,11 +187,14 @@ export default async function PePage({
                             {
                                 key: 'officer',
                                 header: 'Petugas & Wilayah',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
-                                    <div>
-                                        <div className="font-medium text-foreground">{r.officerName}</div>
+                                    <div className="max-w-[120px]">
+                                        <div className="truncate font-medium text-foreground">
+                                            {r.officerName}
+                                        </div>
                                         {(r.kelurahan || r.kecamatan) && (
-                                            <div className="text-[11px] text-muted-foreground">
+                                            <div className="truncate text-[11px] text-muted-foreground">
                                                 {[
                                                     r.kelurahan ? `Kel. ${r.kelurahan}` : null,
                                                     r.kecamatan ? `Kec. ${r.kecamatan}` : null,
@@ -203,7 +204,7 @@ export default async function PePage({
                                             </div>
                                         )}
                                         {r.institutionName && (
-                                            <div className="text-[10.5px] text-muted-foreground/80">
+                                            <div className="truncate text-[10.5px] text-muted-foreground/80">
                                                 {r.institutionName}
                                             </div>
                                         )}
@@ -214,12 +215,13 @@ export default async function PePage({
                                 key: 'abj',
                                 header: 'ABJ',
                                 align: 'right',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => {
                                     if (!r.abj) return <Dash />;
                                     const val = Number(r.abj);
                                     return (
                                         <span
-                                            className={`font-mono text-[12.5px] font-semibold tabular-nums ${
+                                            className={`font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums ${
                                                 val >= 95 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                                             }`}
                                         >
@@ -229,35 +231,50 @@ export default async function PePage({
                                 },
                             },
                             {
-                                key: 'hi',
-                                header: 'HI',
+                                key: 'hici',
+                                header: 'HI / CI',
                                 align: 'right',
-                                cell: (r) => index(r.houseIndex),
-                            },
-                            {
-                                key: 'ci',
-                                header: 'CI',
-                                align: 'right',
-                                cell: (r) => index(r.containerIndex),
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
+                                sortBy: (r) => (r.houseIndex ? Number(r.houseIndex) : null),
+                                cell: (r) => {
+                                    if (r.houseIndex === null && r.containerIndex === null) {
+                                        return <Dash />;
+                                    }
+                                    const hiStr =
+                                        r.houseIndex !== null
+                                            ? Number(r.houseIndex).toFixed(2)
+                                            : '-';
+                                    const ciStr =
+                                        r.containerIndex !== null
+                                            ? Number(r.containerIndex).toFixed(2)
+                                            : '-';
+                                    return (
+                                        <span className="font-mono text-[12px] whitespace-nowrap tabular-nums text-muted-foreground">
+                                            {hiStr} / {ciStr}
+                                        </span>
+                                    );
+                                },
                             },
                             {
                                 key: 'risk',
-                                header: 'Hasil / Fogging',
+                                header: 'Fogging',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
                                     <span
-                                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
                                             r.foggingRecommended
                                                 ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
                                                 : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
                                         }`}
                                     >
-                                        {r.foggingRecommended ? 'Positif Fogging' : 'Bebas Jentik / Aman'}
+                                        {r.foggingRecommended ? 'Positif Fogging' : 'Bebas Jentik'}
                                     </span>
                                 ),
                             },
                             {
                                 key: 'status',
                                 header: 'Status',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
                                     <StatusText
                                         tone={
@@ -276,25 +293,28 @@ export default async function PePage({
                             },
                             {
                                 key: 'export',
-                                header: 'Export Berkas',
+                                header: 'Export',
                                 align: 'right',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
-                                    <div className="inline-flex items-center justify-end gap-2">
+                                    <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                         <a
                                             href={`/api/pdf/pe-lengkap/${r.reportRSId}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-[var(--raised)]"
+                                            title="Unduh Form PE Lengkap (PDF)"
+                                            className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-[11px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-[var(--raised)]"
                                         >
-                                            <FileDown className="size-3 text-[var(--accent)]" aria-hidden />
-                                            PDF Lengkap
+                                            <FileDown className="size-3 shrink-0 text-[var(--accent)]" aria-hidden />
+                                            PDF
                                         </a>
                                         <a
                                             href={`/api/export/pe/${r.reportRSId}/excel`}
                                             download
-                                            className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-[var(--raised)]"
+                                            title="Unduh Data PE (Excel)"
+                                            className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-[11px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-[var(--raised)]"
                                         >
-                                            <FileDown className="size-3" aria-hidden />
+                                            <FileDown className="size-3 shrink-0" aria-hidden />
                                             Excel
                                         </a>
                                     </div>
@@ -304,12 +324,14 @@ export default async function PePage({
                                 key: 'actions',
                                 header: 'Aksi',
                                 align: 'right',
+                                className: 'px-2 first:pl-3.5 last:pr-3.5',
                                 cell: (r) => (
                                     <div className="flex items-center justify-end">
                                         <PeActionToolbar
                                             peId={r.id}
                                             reportNumber={r.reportNumber}
                                             showDetail={true}
+                                            compactLabels={true}
                                             canManage={canManagePeRow({
                                                 actorRole: actor.role,
                                                 actorInstitutionId:

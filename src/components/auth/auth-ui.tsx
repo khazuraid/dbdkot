@@ -170,7 +170,7 @@ export function AuthSteps({
                             ) : (
                                 <span
                                     className={cn(
-                                        'font-mono tabular-nums',
+                                        'shrink-0 font-mono whitespace-nowrap tabular-nums',
                                         active
                                             ? 'text-[var(--accent)]'
                                             : 'text-muted-foreground',

@@ -7,6 +7,7 @@ import {
     useState,
     useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -161,13 +162,15 @@ export function MobileNav({
                 </div>
             </header>
 
-            {open && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Navigasi utama"
-                    className="fixed inset-0 z-50 flex md:hidden"
-                >
+            {open &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Navigasi utama"
+                        className="fixed inset-0 z-[60] flex md:hidden"
+                    >
                     <div
                         className="fixed inset-0 bg-[var(--text)]/25 backdrop-blur-[1px]"
                         aria-hidden
@@ -309,8 +312,9 @@ export function MobileNav({
                             />
                         </div>
                     </nav>
-                </div>
-            )}
+                </div>,
+                    document.body,
+                )}
         </>
     );
 }

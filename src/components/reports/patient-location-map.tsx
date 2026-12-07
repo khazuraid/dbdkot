@@ -175,7 +175,7 @@ export default function PatientLocationMap({
     return (
         <div
             className={cn(
-                'relative w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] shadow-2xs dark:bg-[#0f172a]',
+                'relative isolate z-0 w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] shadow-2xs dark:bg-[#0f172a]',
                 basemap === 'carto'
                     ? 'map-basemap-positron'
                     : 'map-basemap-osm',

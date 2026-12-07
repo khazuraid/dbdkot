@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys, reportsPE, reportsRS } from '@/db/schema';
 import { audit } from '@/lib/audit';
@@ -58,6 +58,21 @@ function decryptOrDash(value: string | null | undefined): string {
     }
 }
 
+function normalizeLabChoice(
+    val: string | null | undefined,
+): 'POSITIF' | 'NEGATIF' | 'TIDAK_DIPERIKSA' | null {
+    if (!val) return null;
+    const upper = val.trim().toUpperCase();
+    if (upper === 'POSITIF' || upper === 'POSITIVE' || upper === '+') {
+        return 'POSITIF';
+    }
+    if (upper === 'NEGATIF' || upper === 'NEGATIVE' || upper === '-') {
+        return 'NEGATIF';
+    }
+    if (upper === 'TIDAK_DIPERIKSA') return 'TIDAK_DIPERIKSA';
+    return null;
+}
+
 /**
  * Reports a Puskesmas has accepted but not yet investigated. Includes decrypted
  * patient identity and laboratory results for auto-population into the PE form.
@@ -74,6 +89,12 @@ export async function peCandidates(
 
     const whereConditions = [
         inArray(reportsRS.status, ['ASSIGNED_ACCEPTED', 'PE_IN_PROGRESS']),
+        notExists(
+            db
+                .select({ id: reportsPE.id })
+                .from(reportsPE)
+                .where(eq(reportsPE.reportRSId, reportsRS.id)),
+        ),
     ];
 
     if (institutionId) {
@@ -134,13 +155,9 @@ export async function peCandidates(
         rw: r.rw ?? null,
         latitude: r.latitude ? Number(r.latitude) : null,
         longitude: r.longitude ? Number(r.longitude) : null,
-        dengueBlot:
-            (r.dengueBlot as
-                'POSITIF' | 'NEGATIF' | 'TIDAK_DIPERIKSA' | null) ?? null,
-        igm:
-            (r.igm as 'POSITIF' | 'NEGATIF' | 'TIDAK_DIPERIKSA' | null) ?? null,
-        igg:
-            (r.igg as 'POSITIF' | 'NEGATIF' | 'TIDAK_DIPERIKSA' | null) ?? null,
+        dengueBlot: normalizeLabChoice(r.dengueBlot),
+        igm: normalizeLabChoice(r.igm),
+        igg: normalizeLabChoice(r.igg),
         plateletCount: r.plateletCount,
         hematocrit: r.hematocrit ? Number(r.hematocrit) : null,
         admissionDate: r.admissionDate,

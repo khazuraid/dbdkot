@@ -574,7 +574,7 @@ export default function FacilityMap({
     const mapCanvas = (
         <div
             className={cn(
-                'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
+                'relative isolate z-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[#eef2f6] dark:bg-[#0f172a]',
                 basemap === 'carto' ? 'map-basemap-positron' : 'map-basemap-osm',
             )}
             style={{ height }}

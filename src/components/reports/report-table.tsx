@@ -375,7 +375,7 @@ export function ReportTable({
                             {row.reporterName ? (
                                 <span
                                     title={row.reporterName}
-                                    className="max-w-[190px] truncate text-[12px] text-muted-foreground"
+                                    className="max-w-[165px] truncate text-[12px] text-muted-foreground"
                                 >
                                     {row.reporterName}
                                 </span>
@@ -403,7 +403,7 @@ export function ReportTable({
                                 {place ? (
                                     <span
                                         title={place}
-                                        className="max-w-[210px] truncate text-[13px] font-medium text-foreground"
+                                        className="max-w-[175px] truncate text-[13px] font-medium text-foreground"
                                     >
                                         {place}
                                     </span>
@@ -428,7 +428,7 @@ export function ReportTable({
                                     'Belum dipetakan ke Puskesmas'
                                 }
                                 className={cn(
-                                    'max-w-[210px] truncate text-[11.5px]',
+                                    'max-w-[175px] truncate text-[11.5px]',
                                     row.assignedPuskesmasName
                                         ? 'text-muted-foreground'
                                         : 'text-muted-foreground/70 italic',
@@ -911,7 +911,7 @@ export function ReportTable({
                                                             : undefined
                                                     }
                                                     className={cn(
-                                                        'sticky top-0 z-10 h-10 border-b border-[var(--border)] bg-[var(--raised)]/80 px-4 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-xs whitespace-nowrap',
+                                                        'sticky top-0 z-10 h-10 border-b border-[var(--border)] bg-[var(--raised)]/80 px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-xs whitespace-nowrap first:pl-4 last:pr-4',
                                                         right && 'text-right',
                                                     )}
                                                 >
@@ -1003,7 +1003,7 @@ export function ReportTable({
                                                 <td
                                                     key={cell.id}
                                                     className={cn(
-                                                        'border-b border-[var(--rule)] px-4 align-middle',
+                                                        'border-b border-[var(--rule)] px-2.5 align-middle first:pl-4 last:pr-4',
                                                         isRowCompact
                                                             ? 'py-2'
                                                             : 'py-3',

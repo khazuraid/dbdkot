@@ -445,7 +445,7 @@ export default function PublicCaseMapInner({
             {/* Native Leaflet Map Container with smooth loading crossfade */}
             <div
                 className={cn(
-                    fill ? 'relative min-h-0 flex-1' : 'relative',
+                    fill ? 'relative isolate z-0 min-h-0 flex-1' : 'relative isolate z-0',
                     basemap === 'carto'
                         ? 'map-basemap-positron'
                         : 'map-basemap-osm',

@@ -1,3 +1,4 @@
+import { cacheLife, cacheTag } from 'next/cache';
 import { inArray } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { systemSettings } from '@/db/schema';
@@ -47,6 +48,10 @@ function sanitizeBrandingUrl(raw: string | undefined): string | null {
  * fallbacks so no single city/region is hardcoded across the portal.
  */
 export async function getPortalBranding(): Promise<PortalBranding> {
+    'use cache';
+    cacheTag('portal-branding');
+    cacheLife('minutes');
+
     try {
         const rows = await getDb()
             .select({ key: systemSettings.key, value: systemSettings.value })

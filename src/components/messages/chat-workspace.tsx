@@ -648,7 +648,7 @@ export function ChatWorkspace({
 
     return (
         <>
-            <div className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] md:min-h-[520px]">
+            <div className="flex h-[calc(100dvh-15.5rem)] min-h-[400px] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] md:h-[calc(100dvh-11.5rem)] md:min-h-[520px]">
                 {/* LEFT PANE: Inbox & Search */}
                 <aside
                     className={cn(

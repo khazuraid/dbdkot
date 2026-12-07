@@ -45,9 +45,9 @@ export function PageHeader({
                         {aside}
                     </div>
                     {context && (
-                        <p className="mt-1 text-[13px] text-muted-foreground">
+                        <div className="mt-1 text-[13px] text-muted-foreground">
                             {context}
-                        </p>
+                        </div>
                     )}
                 </div>
                 {action && (

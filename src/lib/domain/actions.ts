@@ -774,7 +774,14 @@ export async function listConversations(
             return {
                 id: r.id,
                 title: r.title ?? 'Percakapan',
-                subtitle: r.subtitle ?? '',
+                subtitle: Array.from(
+                    new Set(
+                        (r.subtitle ?? '')
+                            .split(' · ')
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                    ),
+                ).join(' · '),
                 lastMessage: r.last_message,
                 lastAt,
                 lastAtIso: lastAt ? lastAt.toISOString() : null,
@@ -1020,10 +1027,13 @@ export async function getConversationHeader(
         conv?.name?.trim() ||
         others.map((o) => o.name).join(', ') ||
         'Percakapan';
-    const subtitle = others
-        .map((o) => o.institutionName || o.role)
-        .filter(Boolean)
-        .join(' · ');
+    const subtitle = Array.from(
+        new Set(
+            others
+                .map((o) => o.institutionName || o.role)
+                .filter(Boolean),
+        ),
+    ).join(' · ');
 
     return { title, subtitle };
 }

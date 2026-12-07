@@ -25,6 +25,7 @@ export function PeActionToolbar({
     canManage = true,
     size = 'sm',
     showDetail = false,
+    compactLabels = false,
     redirectTo,
 }: {
     peId: string;
@@ -32,6 +33,7 @@ export function PeActionToolbar({
     canManage?: boolean;
     size?: 'sm' | 'default';
     showDetail?: boolean;
+    compactLabels?: boolean;
     redirectTo?: string;
 }) {
     const router = useRouter();
@@ -62,7 +64,7 @@ export function PeActionToolbar({
     };
 
     return (
-        <div className="flex items-center gap-1.5">
+        <div className={compactLabels ? 'flex items-center gap-1' : 'flex items-center gap-1.5'}>
             {showDetail && (
                 <Button
                     asChild
@@ -70,9 +72,9 @@ export function PeActionToolbar({
                     size={size}
                     className="h-7 text-xs font-medium gap-1 px-2 border-[var(--border)] hover:bg-[var(--raised)]"
                 >
-                    <Link href={`/pe/${peId}`}>
+                    <Link href={`/pe/${peId}`} title="Detail PE">
                         <Eye className="size-3 text-foreground" />
-                        <span>Detail PE</span>
+                        <span>{compactLabels ? 'Detail' : 'Detail PE'}</span>
                     </Link>
                 </Button>
             )}
@@ -85,9 +87,9 @@ export function PeActionToolbar({
                         size={size}
                         className="h-7 text-xs font-medium gap-1 px-2 border-[var(--border)] hover:bg-[var(--raised)]"
                     >
-                        <Link href={`/pe/${peId}/edit`}>
+                        <Link href={`/pe/${peId}/edit`} title="Edit PE">
                             <Edit3 className="size-3 text-foreground" />
-                            <span>Edit PE</span>
+                            <span>{compactLabels ? 'Edit' : 'Edit PE'}</span>
                         </Link>
                     </Button>
 
@@ -102,10 +104,12 @@ export function PeActionToolbar({
                                 variant="outline"
                                 size={size}
                                 disabled={isDeleting}
+                                title="Hapus PE"
+                                aria-label="Hapus PE"
                                 className="h-7 text-xs font-medium gap-1 px-2 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800/40 hover:bg-rose-50 dark:hover:bg-rose-950/20"
                             >
                                 <Trash2 className="size-3" />
-                                <span>Hapus PE</span>
+                                <span>{compactLabels ? 'Hapus' : 'Hapus PE'}</span>
                             </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>

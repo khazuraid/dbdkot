@@ -84,9 +84,18 @@ export function LoginForm({
                             'Terlalu banyak percobaan masuk yang gagal. Silakan tunggu 15 menit atau atur ulang kata sandi.',
                     );
                 } else {
+                    const rawMsg = res.error.message ?? '';
+                    const isBadCreds =
+                        status === 401 ||
+                        code === 'INVALID_EMAIL_OR_PASSWORD' ||
+                        code === 'INVALID_USERNAME_OR_PASSWORD' ||
+                        /invalid email or password|invalid username or password/i.test(
+                            rawMsg,
+                        );
                     setError(
-                        res.error.message ||
-                            'Kombinasi email/username atau kata sandi tidak cocok. Silakan periksa kembali.',
+                        isBadCreds || !rawMsg
+                            ? 'Kombinasi email/username atau kata sandi tidak cocok. Silakan periksa kembali.'
+                            : rawMsg,
                     );
                 }
                 setPending(false);

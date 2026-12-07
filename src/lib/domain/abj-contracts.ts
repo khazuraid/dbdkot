@@ -203,7 +203,7 @@ export const abjSurveyInputSchema = z
             'Kontainer luar positif',
         ).default(0),
         containerBreakdown: z
-            .record(containerTypeSchema, containerBreakdownEntrySchema)
+            .partialRecord(containerTypeSchema, containerBreakdownEntrySchema)
             .optional(),
 
         // DETAIL rows

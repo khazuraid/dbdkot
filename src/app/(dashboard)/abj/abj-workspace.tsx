@@ -538,7 +538,7 @@ export function AbjWorkspace({
                                             setSearchText(e.target.value)
                                         }
                                         placeholder="Cari kelurahan / no. survei..."
-                                        className="h-8 w-[200px] pl-8 text-[12.5px]"
+                                        className="h-8 w-full pl-8 text-[12.5px] sm:w-[235px]"
                                     />
                                 </form>
                                 <select

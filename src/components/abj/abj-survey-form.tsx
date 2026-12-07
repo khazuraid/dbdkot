@@ -1479,22 +1479,26 @@ export function AbjSurveyForm({
                                                     value={
                                                         p.insideContainersInspected
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        const nextInsp = Math.max(
+                                                            0,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 0,
+                                                        );
                                                         updatePremise(
                                                             p.localId,
                                                             {
                                                                 insideContainersInspected:
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
+                                                                    nextInsp,
+                                                                insideContainersPositive:
+                                                                    Math.min(
+                                                                        nextInsp,
+                                                                        p.insideContainersPositive,
                                                                     ),
                                                             },
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 />
                                             </div>
                                             <div className="space-y-1">
@@ -1510,22 +1514,24 @@ export function AbjSurveyForm({
                                                     value={
                                                         p.insideContainersPositive
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        const nextPos = Math.max(
+                                                            0,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 0,
+                                                        );
                                                         updatePremise(
                                                             p.localId,
                                                             {
                                                                 insideContainersPositive:
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
+                                                                    Math.min(
+                                                                        p.insideContainersInspected,
+                                                                        nextPos,
                                                                     ),
                                                             },
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 />
                                             </div>
                                             <div className="space-y-1">
@@ -1538,22 +1544,26 @@ export function AbjSurveyForm({
                                                     value={
                                                         p.outsideContainersInspected
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        const nextInsp = Math.max(
+                                                            0,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 0,
+                                                        );
                                                         updatePremise(
                                                             p.localId,
                                                             {
                                                                 outsideContainersInspected:
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
+                                                                    nextInsp,
+                                                                outsideContainersPositive:
+                                                                    Math.min(
+                                                                        nextInsp,
+                                                                        p.outsideContainersPositive,
                                                                     ),
                                                             },
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 />
                                             </div>
                                             <div className="space-y-1">
@@ -1569,22 +1579,24 @@ export function AbjSurveyForm({
                                                     value={
                                                         p.outsideContainersPositive
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        const nextPos = Math.max(
+                                                            0,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 0,
+                                                        );
                                                         updatePremise(
                                                             p.localId,
                                                             {
                                                                 outsideContainersPositive:
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
+                                                                    Math.min(
+                                                                        p.outsideContainersInspected,
+                                                                        nextPos,
                                                                     ),
                                                             },
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 />
                                             </div>
                                         </div>

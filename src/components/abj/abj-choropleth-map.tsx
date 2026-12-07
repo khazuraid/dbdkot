@@ -272,7 +272,7 @@ export function AbjChoroplethMap({
             </div>
 
             {viewMode === 'map' ? (
-                <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)]">
+                <div className="relative isolate z-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)]">
                     <div
                         ref={containerRef}
                         className="map-basemap-positron w-full bg-[#eef2f6] dark:bg-[#0f172a]"

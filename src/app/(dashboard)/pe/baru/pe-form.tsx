@@ -7,7 +7,14 @@ import {
     useWatch,
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    useTransition,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -156,6 +163,32 @@ function extractRw(addr?: string | null): string {
     return match ? String(parseInt(match[1], 10)).padStart(2, '0') : '';
 }
 
+function normalizeLabResult(
+    val: string | null | undefined,
+): 'POSITIF' | 'NEGATIF' | 'TIDAK_DIPERIKSA' {
+    if (!val) return 'TIDAK_DIPERIKSA';
+    const upper = val.trim().toUpperCase();
+    if (upper === 'POSITIF' || upper === 'POSITIVE' || upper === '+') {
+        return 'POSITIF';
+    }
+    if (upper === 'NEGATIF' || upper === 'NEGATIVE' || upper === '-') {
+        return 'NEGATIF';
+    }
+    return 'TIDAK_DIPERIKSA';
+}
+
+function subscribeDesktopQuery(cb: () => void) {
+    if (typeof window === 'undefined') return () => {};
+    const mql = window.matchMedia('(min-width: 768px)');
+    mql.addEventListener('change', cb);
+    return () => mql.removeEventListener('change', cb);
+}
+
+function getIsDesktop() {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(min-width: 768px)').matches;
+}
+
 export function PeForm({
     candidates,
     initialReportId,
@@ -172,6 +205,11 @@ export function PeForm({
     const [step, setStep] = useState(0);
     const [customSymptom, setCustomSymptom] = useState('');
     const [houseFilter, setHouseFilter] = useState<'ALL' | 'POS' | 'NEG'>('ALL');
+    const isDesktop = useSyncExternalStore(
+        subscribeDesktopQuery,
+        getIsDesktop,
+        () => true,
+    );
 
     const effectiveReportId = initialPe?.reportRSId ?? initialReportId;
     const initialCandidate =
@@ -202,9 +240,18 @@ export function PeForm({
             symptomOnsetDate: toIsoDate((initialFormData.symptomOnsetDate as Date) || initialCandidate?.symptomOnsetDate),
             clinicalSymptoms: (initialFormData.clinicalSymptoms as string[]) || (initialCandidate?.diagnosis ? ['Demam'] : []),
             dengueAttackOrder: (initialFormData.dengueAttackOrder as 'Kesatu' | 'Kedua' | 'Ketiga' | 'Lebih dari 3x') || 'Kesatu',
-            labRdtNs1: (initialFormData.labRdtNs1 as any) || initialCandidate?.dengueBlot || 'TIDAK_DIPERIKSA',
-            labIgm: (initialFormData.labIgm as any) || initialCandidate?.igm || 'TIDAK_DIPERIKSA',
-            labIgg: (initialFormData.labIgg as any) || initialCandidate?.igg || 'TIDAK_DIPERIKSA',
+            labRdtNs1: normalizeLabResult(
+                (initialFormData.labRdtNs1 as string | undefined) ??
+                    initialCandidate?.dengueBlot,
+            ),
+            labIgm: normalizeLabResult(
+                (initialFormData.labIgm as string | undefined) ??
+                    initialCandidate?.igm,
+            ),
+            labIgg: normalizeLabResult(
+                (initialFormData.labIgg as string | undefined) ??
+                    initialCandidate?.igg,
+            ),
             labPlatelet: (initialFormData.labPlatelet as number) ?? initialCandidate?.plateletCount ?? undefined,
             labHematocrit: (initialFormData.labHematocrit as number) ?? initialCandidate?.hematocrit ?? undefined,
             hasOtherDenguePatients: Boolean(initialFormData.hasOtherDenguePatients),
@@ -274,9 +321,9 @@ export function PeForm({
         if (prevReportIdRef.current === activeReport.id) return;
         prevReportIdRef.current = activeReport.id;
 
-        setValue('labRdtNs1', activeReport.dengueBlot ?? 'TIDAK_DIPERIKSA');
-        setValue('labIgm', activeReport.igm ?? 'TIDAK_DIPERIKSA');
-        setValue('labIgg', activeReport.igg ?? 'TIDAK_DIPERIKSA');
+        setValue('labRdtNs1', normalizeLabResult(activeReport.dengueBlot));
+        setValue('labIgm', normalizeLabResult(activeReport.igm));
+        setValue('labIgg', normalizeLabResult(activeReport.igg));
         setValue('labPlatelet', activeReport.plateletCount ?? undefined);
         setValue('labHematocrit', activeReport.hematocrit ?? undefined);
         setValue('symptomOnsetDate', toIsoDate(activeReport.symptomOnsetDate));
@@ -452,12 +499,75 @@ export function PeForm({
             });
         },
         (fieldErrors) => {
-            const count = Object.keys(fieldErrors).length;
-            if (count > 0) {
-                toast.error(
-                    `Ada ${count} bagian formulir yang belum valid. Periksa kembali isian yang ditandai merah.`,
-                );
+            const keys = Object.keys(fieldErrors);
+            if (keys.length === 0) return;
+
+            const step0Keys = new Set([
+                'reportRSId',
+                'peDate',
+                'officerName',
+                'respondentName',
+                'respondentRelation',
+                'respondentAge',
+                'respondentAddress',
+                'respondentJob',
+                'patientJob',
+                'rt',
+                'rw',
+            ]);
+            const step1Keys = new Set([
+                'mainComplaint',
+                'symptomOnsetDate',
+                'firstActionTaken',
+                'dengueAttackOrder',
+                'comorbidity',
+                'clinicalSymptoms',
+                'travelHistory14d',
+                'otherFeverCasesCount',
+                'labRdtNs1',
+                'labIgm',
+                'labIgg',
+                'labPlatelet',
+                'labHematocrit',
+            ]);
+            const targetStep = keys.some((k) => step0Keys.has(k))
+                ? 0
+                : keys.some((k) => step1Keys.has(k))
+                  ? 1
+                  : keys.includes('households')
+                    ? 2
+                    : 3;
+            setStep(targetStep);
+
+            const firstVal = Object.values(fieldErrors)[0] as
+                | { message?: string }
+                | Array<{ message?: string } | Record<string, { message?: string }>>
+                | undefined;
+            let detailMsg: string | undefined =
+                firstVal && !Array.isArray(firstVal)
+                    ? firstVal.message
+                    : undefined;
+            if (!detailMsg && Array.isArray(firstVal)) {
+                for (const item of firstVal) {
+                    if (!item) continue;
+                    if ('message' in item && typeof item.message === 'string') {
+                        detailMsg = item.message;
+                        break;
+                    }
+                    const nested = Object.values(item).find(
+                        (v) => v && typeof v === 'object' && 'message' in v,
+                    ) as { message?: string } | undefined;
+                    if (nested?.message) {
+                        detailMsg = nested.message;
+                        break;
+                    }
+                }
             }
+            toast.error(
+                detailMsg
+                    ? `Periksa langkah ${targetStep + 1}: ${detailMsg}`
+                    : `Ada ${keys.length} bagian formulir yang belum valid. Periksa kembali isian yang ditandai merah.`,
+            );
         },
     );
 
@@ -1237,8 +1347,9 @@ export function PeForm({
                         ))}
                     </div>
 
-                    {/* Desktop Dense Clinical Table */}
-                    <div className="hidden overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] md:block">
+                    {isDesktop ? (
+                        /* Desktop Dense Clinical Table */
+                        <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)]">
                         <table className="ledger min-w-[820px]">
                             <thead>
                                 <tr>
@@ -1386,10 +1497,10 @@ export function PeForm({
                                 })}
                             </tbody>
                         </table>
-                    </div>
-
-                    {/* Mobile Compact Cards */}
-                    <div className="flex flex-col gap-2.5 md:hidden">
+                        </div>
+                    ) : (
+                        /* Mobile Compact Cards */
+                        <div className="flex flex-col gap-2.5">
                         {filteredIndices.map(({ idx, isPos }) => {
                             const item = fields[idx];
                             const row = watchedHouseholds?.[idx];
@@ -1521,7 +1632,8 @@ export function PeForm({
                                 </div>
                             );
                         })}
-                    </div>
+                        </div>
+                    )}
                 </div>
             )}
 

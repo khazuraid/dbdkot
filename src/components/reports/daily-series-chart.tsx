@@ -72,7 +72,7 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
     }
 
     return (
-        <figure className="space-y-4">
+        <figure className="min-w-0 space-y-4 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
                 <p data-numeric className="tabular-nums">
                     Total{' '}
@@ -134,7 +134,7 @@ export function DailySeriesChart({ data }: { data: DayPoint[] }) {
             </div>
 
             {view === 'chart' ? (
-                <div className="h-[280px]">
+                <div className="h-[280px] w-full min-w-0 overflow-hidden">
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart
                             accessibilityLayer

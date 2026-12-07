@@ -352,7 +352,7 @@ export default async function PeDetailPage({
                         </span>
                         <div className="flex items-baseline gap-1">
                             <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
-                                {pe.breteauIndex ? `${biVal.toFixed(1)}%` : '—'}
+                                {pe.breteauIndex ? biVal.toFixed(1) : '—'}
                             </span>
                         </div>
                         <p className="text-[10px] text-muted-foreground">

@@ -1164,8 +1164,8 @@ export function ReportForm({
                                                       )
                                                     : ''
                                             }
-                                            placeholder="Otomatis dari tgl lahir"
-                                            className="cursor-not-allowed bg-[var(--raised)]/65 pr-14 font-mono tabular-nums"
+                                            placeholder="Otomatis"
+                                            className="cursor-not-allowed bg-[var(--raised)]/65 pr-16 font-mono tabular-nums"
                                         />
                                         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11.5px] font-medium text-muted-foreground">
                                             Tahun

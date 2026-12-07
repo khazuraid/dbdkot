@@ -82,13 +82,13 @@ export function UploadedFileRowActions({
             </div>
 
             <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-                <DialogContent className="max-w-xl">
-                    <DialogHeader>
+                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+                    <DialogHeader className="min-w-0 pr-10">
                         <DialogTitle className="flex items-center gap-2 text-[15px]">
                             {isImage ? (
-                                <ImageIcon className="size-4 text-[var(--accent)]" />
+                                <ImageIcon className="size-4 shrink-0 text-[var(--accent)]" />
                             ) : (
-                                <FileText className="size-4 text-[var(--accent)]" />
+                                <FileText className="size-4 shrink-0 text-[var(--accent)]" />
                             )}
                             <span className="truncate">{row.fileName}</span>
                         </DialogTitle>
@@ -120,31 +120,31 @@ export function UploadedFileRowActions({
                         </div>
                     )}
 
-                    <dl className="grid grid-cols-1 gap-2 rounded-[var(--radius-card)] border border-border bg-[var(--surface)] p-3 text-[12.5px] sm:grid-cols-2">
-                        <div>
+                    <dl className="grid min-w-0 grid-cols-1 gap-2 rounded-[var(--radius-card)] border border-border bg-[var(--surface)] p-3 text-[12.5px] sm:grid-cols-2">
+                        <div className="min-w-0">
                             <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                                 ID Berkas
                             </dt>
-                            <dd className="font-mono text-foreground">{row.id}</dd>
+                            <dd className="break-all font-mono text-foreground">{row.id}</dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Tipe MIME & Ukuran
                             </dt>
-                            <dd className="font-mono text-foreground tabular-nums">
+                            <dd className="break-words font-mono text-foreground tabular-nums">
                                 {row.fileType} · {formatBytes(row.fileSize)}
                             </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Pengunggah
                             </dt>
-                            <dd className="text-foreground">
+                            <dd className="break-words text-foreground">
                                 {row.uploaderName || 'Pengguna'}{' '}
                                 {row.uploaderEmail ? `(${row.uploaderEmail})` : ''}
                             </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Waktu Unggah
                             </dt>
@@ -152,11 +152,11 @@ export function UploadedFileRowActions({
                                 {row.createdAtLabel}
                             </dd>
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="min-w-0 sm:col-span-2">
                             <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Lokasi Penyimpanan Server
                             </dt>
-                            <dd className="truncate font-mono text-[11.5px] text-muted-foreground">
+                            <dd className="break-all font-mono text-[11.5px] text-muted-foreground">
                                 uploads/{row.filePath}
                             </dd>
                         </div>
@@ -182,11 +182,11 @@ export function UploadedFileRowActions({
             </Dialog>
 
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader className="min-w-0 pr-8">
                         <DialogTitle>Hapus berkas unggahan?</DialogTitle>
                         <DialogDescription>
-                            Berkas <strong className="text-foreground">{row.fileName}</strong>{' '}
+                            Berkas <strong className="break-words text-foreground">{row.fileName}</strong>{' '}
                             akan dihapus permanen dari disk server dan database. Tindakan ini dicatat di Audit Log.
                         </DialogDescription>
                     </DialogHeader>

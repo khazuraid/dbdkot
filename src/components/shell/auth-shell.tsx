@@ -122,9 +122,9 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
                         <AuthMark branding={branding} />
                         <Link
                             href="/"
-                            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
+                            className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
                         >
-                            <ArrowLeft className="size-3.5" />
+                            <ArrowLeft className="size-3.5 shrink-0" />
                             <span>Beranda</span>
                         </Link>
                     </div>
@@ -135,7 +135,9 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
             </main>
 
             <footer className="relative border-t border-[var(--rule)] bg-[var(--surface)]/50 px-4 py-3.5 text-center text-[12px] text-muted-foreground sm:px-6">
-                {branding.title} · {branding.footerText}
+                {branding.footerText.toLowerCase().startsWith(branding.title.toLowerCase())
+                    ? branding.footerText
+                    : `${branding.title} · ${branding.footerText}`}
             </footer>
         </div>
     );
@@ -152,7 +154,7 @@ export function AuthMark({
         'Vektor dan Zoonosis Reporting Information System';
     const logoUrl = branding?.logoUrl ?? null;
     return (
-        <Link href="/" className="inline-flex items-center gap-2.5 group">
+        <Link href="/" className="group inline-flex min-w-0 items-center gap-2.5">
             <span
                 className={cn(
                     'flex shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
@@ -173,11 +175,11 @@ export function AuthMark({
                     <Activity className="size-[18px]" strokeWidth={2} />
                 )}
             </span>
-            <span className="flex flex-col leading-none">
-                <span className="text-[14px] font-semibold tracking-tight text-foreground">
+            <span className="flex min-w-0 flex-col leading-none">
+                <span className="truncate text-[14px] font-semibold tracking-tight text-foreground">
                     {title}
                 </span>
-                <span className="mt-0.5 text-[11px] font-medium text-muted-foreground">
+                <span className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">
                     {tagline}
                 </span>
             </span>

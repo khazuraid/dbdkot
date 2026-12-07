@@ -109,12 +109,23 @@ const optionalInt = (min: number, max: number, label: string) =>
 
 const requiredDate = (label: string) =>
     z.preprocess(
-        (v) => (v === '' || v === null ? undefined : v),
-        z
-            .union([z.string(), z.date()], {
-                error: `${label} wajib diisi`,
-            })
-            .pipe(z.coerce.date({ error: `${label} tidak valid` })),
+        (v) => {
+            if (v === '' || v === null || v === undefined) return undefined;
+            if (v instanceof Date) {
+                return Number.isNaN(v.getTime()) ? 'INVALID_DATE' : v;
+            }
+            if (typeof v === 'string') {
+                const d = new Date(v);
+                return Number.isNaN(d.getTime()) ? 'INVALID_DATE' : d;
+            }
+            return 'INVALID_DATE';
+        },
+        z.date({
+            error: (iss) =>
+                iss.input === undefined
+                    ? `${label} wajib diisi`
+                    : `${label} tidak valid`,
+        }),
     );
 
 const optionalDate = z.preprocess(
@@ -217,8 +228,15 @@ const createReportObjectSchema = z.object({
         .optional(),
     plateletCount: optionalInt(0, 2_000_000, 'Trombosit'),
     hematocrit: z.preprocess(
-        (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
-        z.number().min(0).max(100).optional(),
+        (v) =>
+            v === '' || v === null || v === undefined || Number.isNaN(v)
+                ? undefined
+                : Number(v),
+        z
+            .number({ error: 'Hematokrit harus berupa angka' })
+            .min(0, 'Hematokrit minimal 0%')
+            .max(100, 'Hematokrit maksimal 100%')
+            .optional(),
     ),
     ns1Result: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     igmResult: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
@@ -373,8 +391,15 @@ export const createPeSchema = z.object({
     labIgg: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     labPlatelet: optionalInt(0, 2_000_000, 'Trombosit'),
     labHematocrit: z.preprocess(
-        (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
-        z.number().min(0).max(100).optional(),
+        (v) =>
+            v === '' || v === null || v === undefined || Number.isNaN(v)
+                ? undefined
+                : Number(v),
+        z
+            .number({ error: 'Hematokrit harus berupa angka' })
+            .min(0, 'Hematokrit minimal 0%')
+            .max(100, 'Hematokrit maksimal 100%')
+            .optional(),
     ),
     otherFeverCasesCount: optionalInt(0, 500, 'Penderita demam lain'),
     hasOtherDenguePatients: z.boolean().optional(),
