@@ -157,7 +157,7 @@ export function AuthMark({
                 className={cn(
                     'grid shrink-0 place-items-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
                     logoUrl
-                        ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-2 py-1'
+                        ? 'h-12 w-[92px] border border-[var(--border)] bg-white px-1.5 py-1'
                         : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                 )}
             >

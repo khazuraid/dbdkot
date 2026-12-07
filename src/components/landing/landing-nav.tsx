@@ -39,7 +39,7 @@ export function LandingNav({
                         className={cn(
                             'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
                             logoUrl
-                                ? 'h-10 w-[74px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
                                 : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
                         )}
                     >

@@ -120,7 +120,7 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                             className={cn(
                                 'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
                                 brandLogo
-                                    ? 'h-9 w-[66px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                    ? 'h-10 w-[72px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
                                     : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >

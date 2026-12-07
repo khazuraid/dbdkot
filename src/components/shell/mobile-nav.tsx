@@ -101,7 +101,7 @@ export function MobileNav({
                             className={cn(
                                 'grid shrink-0 place-items-center overflow-hidden rounded-[7px]',
                                 brandLogo
-                                    ? 'h-8 w-[58px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
+                                    ? 'h-9 w-[66px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
                                     : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -180,7 +180,7 @@ export function MobileNav({
                                     className={cn(
                                         'grid shrink-0 place-items-center overflow-hidden rounded-[7px]',
                                         brandLogo
-                                            ? 'h-8 w-[58px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
+                                            ? 'h-9 w-[66px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
                                             : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
                                     )}
                                 >

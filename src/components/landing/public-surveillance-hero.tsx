@@ -295,13 +295,13 @@ export function PublicSurveillanceHero({
                 <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                     <Link
                         href="/"
-                        className="flex max-w-[300px] min-w-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
+                        className="flex max-w-[320px] min-w-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
                     >
                         <span
                             className={cn(
                                 'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
                                 showLogo && branding.logoUrl
-                                    ? 'h-10 w-[74px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                    ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
                                     : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -1068,10 +1068,22 @@ export function PublicSurveillanceHero({
             {/* Institutional Footer */}
             <footer className="bg-[var(--ground)]">
                 <div className="mx-auto flex max-w-[1280px] flex-col justify-between gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center lg:px-8">
-                    <div className="min-w-0 space-y-1">
-                        <p className="text-[13.5px] font-semibold text-foreground">
-                            {title} · {institutionName}
-                        </p>
+                    <div className="min-w-0 space-y-2">
+                        <div className="flex items-center gap-3">
+                            {showLogo && branding.logoUrl ? (
+                                <span className="grid h-10 w-[74px] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={branding.logoUrl}
+                                        alt={title}
+                                        className="h-full w-full object-contain"
+                                    />
+                                </span>
+                            ) : null}
+                            <p className="text-[13.5px] font-semibold text-foreground">
+                                {title} · {institutionName}
+                            </p>
+                        </div>
                         <p className="max-w-[62ch] text-[12px] leading-relaxed text-muted-foreground">
                             Koordinat publik dianonimkan ke tingkat kelurahan.
                             Seluruh identitas pasien terenkripsi dan hanya dapat
