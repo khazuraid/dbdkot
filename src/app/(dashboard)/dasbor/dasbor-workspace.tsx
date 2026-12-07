@@ -505,7 +505,7 @@ export function DasborWorkspace({
 
     return (
         <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-[calc(var(--topbar-height)+env(safe-area-inset-top,0px))] z-10 border-b border-[var(--border)] bg-[var(--surface)]/92 px-4 py-3 backdrop-blur-md md:top-0 md:px-[var(--pad)]">
+            <header className="border-b border-[var(--border)] bg-[var(--surface)]/92 px-4 py-3 backdrop-blur-md md:sticky md:top-0 md:z-10 md:px-[var(--pad)]">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <div className="min-w-0">
@@ -885,7 +885,7 @@ export function DasborWorkspace({
                         >
                             <ResizablePanelGroup
                                 orientation="horizontal"
-                                className="h-[calc(100dvh-16.5rem)] min-h-[520px] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
+                                className="h-[calc(100dvh-16.5rem)] min-h-[400px] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] md:min-h-[520px]"
                             >
                                 <ResizablePanel defaultSize={36} minSize={28}>
                                     {queueListContent}

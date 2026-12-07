@@ -48,7 +48,8 @@ export function LandingNav({
                             <img
                                 src={logoUrl}
                                 alt={title}
-                                className="block h-full w-auto max-w-full object-contain"
+                                decoding="async"
+                                className="block h-auto max-h-full w-auto max-w-full object-contain"
                             />
                         ) : (
                             <Activity className="size-4" strokeWidth={1.75} />

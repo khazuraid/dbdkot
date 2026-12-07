@@ -78,8 +78,8 @@ export function MobileNav({
     }, [open]);
 
     return (
-        <div className="md:hidden">
-            <header className="sticky top-0 z-40 flex h-[calc(var(--topbar-height)+env(safe-area-inset-top,0px))] items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
+        <>
+            <header className="sticky top-0 z-40 flex h-[calc(var(--topbar-height)+env(safe-area-inset-top,0px))] w-full shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md md:hidden">
                 <div className="flex min-w-0 items-center gap-2.5">
                     <Button
                         type="button"
@@ -110,7 +110,8 @@ export function MobileNav({
                                 <img
                                     src={brandLogo}
                                     alt={brandTitle}
-                                    className="block h-full w-auto max-w-full object-contain"
+                                    decoding="async"
+                                    className="block h-auto max-h-full w-auto max-w-full object-contain"
                                 />
                             ) : (
                                 <Activity
@@ -165,7 +166,7 @@ export function MobileNav({
                     role="dialog"
                     aria-modal="true"
                     aria-label="Navigasi utama"
-                    className="fixed inset-0 z-50 flex"
+                    className="fixed inset-0 z-50 flex md:hidden"
                 >
                     <div
                         className="fixed inset-0 bg-[var(--text)]/25 backdrop-blur-[1px]"
@@ -189,7 +190,8 @@ export function MobileNav({
                                         <img
                                             src={brandLogo}
                                             alt={brandTitle}
-                                            className="block h-full w-auto max-w-full object-contain"
+                                            decoding="async"
+                                            className="block h-auto max-h-full w-auto max-w-full object-contain"
                                         />
                                     ) : (
                                         <Activity
@@ -309,6 +311,6 @@ export function MobileNav({
                     </nav>
                 </div>
             )}
-        </div>
+        </>
     );
 }

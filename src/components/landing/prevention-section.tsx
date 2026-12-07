@@ -426,14 +426,32 @@ export function PreventionSection({
                                             Pengendalian Penyakit)
                                         </p>
                                     </div>
-                                    {supportEmail && (
-                                        <a
-                                            href={`mailto:${supportEmail}`}
-                                            className="shrink-0 font-mono text-[12px] font-medium text-foreground transition-colors duration-150 hover:text-[var(--accent)]"
-                                        >
-                                            {supportEmail}
-                                        </a>
-                                    )}
+                                    {supportEmail &&
+                                        (() => {
+                                            const [mailUser, mailHost] =
+                                                supportEmail.split('@');
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        window.location.href = `mailto:${supportEmail}`;
+                                                    }}
+                                                    className="shrink-0 cursor-pointer font-mono text-[12px] font-medium text-foreground transition-colors duration-150 hover:text-[var(--accent)]"
+                                                >
+                                                    {mailHost ? (
+                                                        <>
+                                                            <span>{mailUser}</span>
+                                                            <wbr />
+                                                            <span>@</span>
+                                                            <wbr />
+                                                            <span>{mailHost}</span>
+                                                        </>
+                                                    ) : (
+                                                        supportEmail
+                                                    )}
+                                                </button>
+                                            );
+                                        })()}
                                 </div>
                             </div>
                         </div>

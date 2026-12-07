@@ -310,10 +310,11 @@ export function PublicSurveillanceHero({
                                 <img
                                     src={branding.logoUrl}
                                     alt={title}
+                                    decoding="async"
                                     onError={() =>
                                         setFailedLogoUrl(branding.logoUrl)
                                     }
-                                    className="block h-full w-auto max-w-full object-contain"
+                                    className="block h-auto max-h-full w-auto max-w-full object-contain"
                                 />
                             ) : (
                                 <Activity
@@ -437,14 +438,25 @@ export function PublicSurveillanceHero({
                         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-10 xl:gap-12">
                             {/* Left Editorial Column */}
                             <div className="min-w-0 lg:col-span-5">
-                                <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 text-[12px] font-medium text-muted-foreground">
-                                    <span
-                                        aria-hidden
-                                        className="size-1.5 shrink-0 rounded-full bg-[var(--positive)]"
-                                    />
-                                    <span className="truncate">
-                                        {institutionName} · Surveilans Aktif
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <span className="flex h-11 w-auto min-w-11 max-w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-2 py-1 shadow-2xs">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src="/logo-p2-cirebon.png"
+                                            alt={`${institutionName} — Logo P2`}
+                                            decoding="async"
+                                            className="block h-auto max-h-full w-auto max-w-full object-contain"
+                                        />
                                     </span>
+                                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 text-[12px] font-medium text-muted-foreground">
+                                        <span
+                                            aria-hidden
+                                            className="size-1.5 shrink-0 rounded-full bg-[var(--positive)]"
+                                        />
+                                        <span className="truncate">
+                                            {institutionName} · Surveilans Aktif
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <h1 className="mt-5 text-[30px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-foreground sm:text-[38px] lg:text-[42px]">
@@ -1047,16 +1059,19 @@ export function PublicSurveillanceHero({
                                         Panggil {hotline}
                                     </a>
                                     {branding.supportEmail ? (
-                                        <a
-                                            href={`mailto:${branding.supportEmail}`}
-                                            className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-4 text-[13.5px] font-medium text-foreground transition-colors duration-150 hover:bg-[var(--raised)]"
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                window.location.href = `mailto:${branding.supportEmail}`;
+                                            }}
+                                            className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-4 text-[13.5px] font-medium text-foreground transition-colors duration-150 hover:bg-[var(--raised)]"
                                         >
                                             <Mail
                                                 className="size-4 text-muted-foreground"
                                                 aria-hidden
                                             />
                                             Email Posko
-                                        </a>
+                                        </button>
                                     ) : null}
                                 </div>
                             </div>
@@ -1069,14 +1084,28 @@ export function PublicSurveillanceHero({
             <footer className="bg-[var(--ground)]">
                 <div className="mx-auto flex max-w-[1280px] flex-col justify-between gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center lg:px-8">
                     <div className="min-w-0 space-y-2">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             {showLogo && branding.logoUrl ? (
                                 <span className="flex h-10 w-auto min-w-10 max-w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white p-1 shadow-2xs">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
                                         src={branding.logoUrl}
                                         alt={title}
-                                        className="block h-full w-auto max-w-full object-contain"
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="block h-auto max-h-full w-auto max-w-full object-contain"
+                                    />
+                                </span>
+                            ) : null}
+                            {branding.logoUrl !== '/logo-p2-cirebon.png' ? (
+                                <span className="flex h-10 w-auto min-w-10 max-w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src="/logo-p2-cirebon.png"
+                                        alt={`${institutionName} — Logo P2`}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="block h-auto max-h-full w-auto max-w-full object-contain"
                                     />
                                 </span>
                             ) : null}

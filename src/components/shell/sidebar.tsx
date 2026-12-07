@@ -129,7 +129,8 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                                 <img
                                     src={brandLogo}
                                     alt={brandTitle}
-                                    className="block h-full w-auto max-w-full object-contain"
+                                    decoding="async"
+                                    className="block h-auto max-h-full w-auto max-w-full object-contain"
                                 />
                             ) : (
                                 <Activity

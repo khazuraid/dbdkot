@@ -118,7 +118,8 @@ export function BrandingSettings({ settings, canManage }: Props) {
                                     <img
                                         src={logoUrl}
                                         alt="Logo Preview"
-                                        className="block h-full w-auto max-w-full object-contain"
+                                        decoding="async"
+                                        className="block h-auto max-h-full w-auto max-w-full object-contain"
                                         onError={(e) => {
                                             (
                                                 e.currentTarget as HTMLImageElement
