@@ -118,9 +118,9 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                         <span
                             aria-hidden
                             className={cn(
-                                'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                                'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                                 brandLogo
-                                    ? 'h-10 w-[72px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
+                                    ? 'h-9 w-auto min-w-9 max-w-[74px] border border-[var(--border)] bg-white p-1 shadow-2xs'
                                     : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -129,7 +129,7 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                                 <img
                                     src={brandLogo}
                                     alt={brandTitle}
-                                    className="h-full w-full object-contain"
+                                    className="block h-full w-auto max-w-full object-contain"
                                 />
                             ) : (
                                 <Activity

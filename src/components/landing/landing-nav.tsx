@@ -37,9 +37,9 @@ export function LandingNav({
                 >
                     <span
                         className={cn(
-                            'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                            'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                             logoUrl
-                                ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                ? 'h-10 w-auto min-w-10 max-w-[82px] border border-[var(--border)] bg-white p-1 shadow-2xs'
                                 : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
                         )}
                     >
@@ -48,7 +48,7 @@ export function LandingNav({
                             <img
                                 src={logoUrl}
                                 alt={title}
-                                className="h-full w-full object-contain"
+                                className="block h-full w-auto max-w-full object-contain"
                             />
                         ) : (
                             <Activity className="size-4" strokeWidth={1.75} />

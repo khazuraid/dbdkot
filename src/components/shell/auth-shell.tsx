@@ -155,9 +155,9 @@ export function AuthMark({
         <Link href="/" className="inline-flex items-center gap-2.5 group">
             <span
                 className={cn(
-                    'grid shrink-0 place-items-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
+                    'flex shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
                     logoUrl
-                        ? 'h-12 w-[92px] border border-[var(--border)] bg-white px-1.5 py-1'
+                        ? 'h-11 w-auto min-w-11 max-w-[92px] border border-[var(--border)] bg-white p-1'
                         : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                 )}
             >
@@ -166,7 +166,7 @@ export function AuthMark({
                     <img
                         src={logoUrl}
                         alt={title}
-                        className="h-full w-full object-contain"
+                        className="block h-full w-auto max-w-full object-contain"
                     />
                 ) : (
                     <Activity className="size-[18px]" strokeWidth={2} />

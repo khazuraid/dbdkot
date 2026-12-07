@@ -110,7 +110,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
                             <div
                                 className={
                                     logoUrl
-                                        ? 'flex h-14 w-[104px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
+                                        ? 'flex h-14 w-auto min-w-14 max-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
                                         : 'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent)] text-lg font-bold text-[var(--accent-ink)] shadow-xs'
                                 }
                             >
@@ -118,7 +118,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
                                     <img
                                         src={logoUrl}
                                         alt="Logo Preview"
-                                        className="h-full w-full object-contain"
+                                        className="block h-full w-auto max-w-full object-contain"
                                         onError={(e) => {
                                             (
                                                 e.currentTarget as HTMLImageElement

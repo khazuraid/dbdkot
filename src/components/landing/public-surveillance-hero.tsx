@@ -299,9 +299,9 @@ export function PublicSurveillanceHero({
                     >
                         <span
                             className={cn(
-                                'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                                'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                                 showLogo && branding.logoUrl
-                                    ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                    ? 'h-10 w-auto min-w-10 max-w-[82px] border border-[var(--border)] bg-white p-1 shadow-2xs'
                                     : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -313,7 +313,7 @@ export function PublicSurveillanceHero({
                                     onError={() =>
                                         setFailedLogoUrl(branding.logoUrl)
                                     }
-                                    className="h-full w-full object-contain"
+                                    className="block h-full w-auto max-w-full object-contain"
                                 />
                             ) : (
                                 <Activity
@@ -1071,12 +1071,12 @@ export function PublicSurveillanceHero({
                     <div className="min-w-0 space-y-2">
                         <div className="flex items-center gap-3">
                             {showLogo && branding.logoUrl ? (
-                                <span className="grid h-10 w-[74px] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs">
+                                <span className="flex h-10 w-auto min-w-10 max-w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-white p-1 shadow-2xs">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
                                         src={branding.logoUrl}
                                         alt={title}
-                                        className="h-full w-full object-contain"
+                                        className="block h-full w-auto max-w-full object-contain"
                                     />
                                 </span>
                             ) : null}
