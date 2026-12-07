@@ -212,8 +212,10 @@ export function PublicSurveillanceHero({
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
-    const title = branding.title || 'WALI-EPI';
-    const tagline = branding.tagline || 'Surveilans Epidemiologi DBD';
+    const title = branding.title || 'VEKTORIS';
+    const tagline =
+        branding.tagline ||
+        'Vektor dan Zoonosis Reporting Information System';
     const institutionName = branding.institutionName || 'Dinas Kesehatan Kota';
     const hotline = branding.emergencyHotline || '119';
     const hotlineHref = sanitizeTelHref(hotline);

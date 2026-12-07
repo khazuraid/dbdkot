@@ -67,8 +67,10 @@ function subscribeCollapse(onChange: () => void) {
  * chrome noise.
  */
 export function Sidebar({ role, name, email, institution, branding }: Props) {
-    const brandTitle = branding?.title || 'WALI-EPI';
-    const brandTagline = branding?.tagline || 'Surveilans DBD';
+    const brandTitle = branding?.title || 'VEKTORIS';
+    const brandTagline =
+        branding?.tagline ||
+        'Vektor dan Zoonosis Reporting Information System';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
     const groups = useMemo(() => NAV[role] ?? [], [role]);
@@ -135,7 +137,10 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                             <span className="block truncate text-[14px] leading-tight font-medium text-foreground">
                                 {brandTitle}
                             </span>
-                            <span className="block truncate text-[12px] text-muted-foreground">
+                            <span
+                                className="block truncate text-[12px] text-muted-foreground"
+                                title={brandTagline}
+                            >
                                 {brandTagline}
                             </span>
                         </span>

@@ -557,13 +557,13 @@ export function buildDefaultManualNotifyMessage(params: {
 }): string {
     const kelLabel = params.kelurahan ?? '-';
     if (params.context === 'PE') {
-        return `[WALI-EPI] Pengingat Penyelidikan Epidemiologi (PE) kasus ${params.reportNumber} (Kel. ${kelLabel}). Mohon cek detail di /laporan/${params.reportId}.`;
+        return `[VEKTORIS] Pengingat Penyelidikan Epidemiologi (PE) kasus ${params.reportNumber} (Kel. ${kelLabel}). Mohon cek detail di /laporan/${params.reportId}.`;
     }
     if (params.context === 'FOGGING') {
-        return `[WALI-EPI] Pengingat pelaksanaan Fogging Fokus kasus ${params.reportNumber} (Kel. ${kelLabel}). Mohon cek jadwal di /tindak-lanjut.`;
+        return `[VEKTORIS] Pengingat pelaksanaan Fogging Fokus kasus ${params.reportNumber} (Kel. ${kelLabel}). Mohon cek jadwal di /tindak-lanjut.`;
     }
     if (params.locationUnconfirmed) {
-        return `[WALI-EPI] Mohon konfirmasi lokasi/koordinat pasien untuk laporan ${params.reportNumber} (Kel. ${kelLabel}). Cek detail di /laporan/${params.reportId}.`;
+        return `[VEKTORIS] Mohon konfirmasi lokasi/koordinat pasien untuk laporan ${params.reportNumber} (Kel. ${kelLabel}). Cek detail di /laporan/${params.reportId}.`;
     }
-    return `[WALI-EPI] Pengingat tindak lanjut laporan ${params.reportNumber} (Kel. ${kelLabel}). Cek detail di /laporan/${params.reportId}.`;
+    return `[VEKTORIS] Pengingat tindak lanjut laporan ${params.reportNumber} (Kel. ${kelLabel}). Cek detail di /laporan/${params.reportId}.`;
 }

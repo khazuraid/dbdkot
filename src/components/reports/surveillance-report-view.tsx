@@ -15,6 +15,7 @@ import type {
     AgeBracketKey,
     DailyCaseReportsResult,
     DailyTableId,
+    DiagnosisKey,
     DrillKey,
     EndemicityResult,
     EpiWeekReportResult,
@@ -81,6 +82,7 @@ export function SurveillanceReportView({
             period?: PeriodSpec;
             scope?: WilayahScope;
             dailyMonth?: number | null;
+            diagnosis?: '' | DiagnosisKey;
             gender?: '' | 'L' | 'P';
             ageBracket?: '' | AgeBracketKey;
         }) => {
@@ -91,6 +93,10 @@ export function SurveillanceReportView({
                 overrides.dailyMonth !== undefined
                     ? overrides.dailyMonth
                     : dailyMonthOverride;
+            const dx =
+                overrides.diagnosis !== undefined
+                    ? overrides.diagnosis
+                    : (initialData.diagnosisFilter ?? '');
             const jk =
                 overrides.gender !== undefined
                     ? overrides.gender
@@ -123,6 +129,7 @@ export function SurveillanceReportView({
             if (dm && period.type !== 'bulanan') {
                 params.set('dm', String(dm));
             }
+            if (dx) params.set('dx', dx);
             if (jk) params.set('jk', jk);
             if (umur) params.set('umur', umur);
 
@@ -132,6 +139,7 @@ export function SurveillanceReportView({
             activeTab,
             initialData.periodSpec,
             initialData.scope,
+            initialData.diagnosisFilter,
             dailyMonthOverride,
             dailyData.genderFilter,
             dailyData.ageBracketFilter,
@@ -231,7 +239,7 @@ export function SurveillanceReportView({
         },
         {
             id: 'daily',
-            label: 'Harian (5 Tabel)',
+            label: 'Harian (6 Tabel)',
             icon: FileSpreadsheet,
         },
         ...(isDinkesOrAdmin
@@ -312,6 +320,7 @@ export function SurveillanceReportView({
                 periodShortLabel={initialData.periodShortLabel}
                 availableYears={availableYears}
                 scope={initialData.scope}
+                diagnosis={initialData.diagnosisFilter}
                 kelurahanOptions={kelurahanOptions}
                 puskesmasOptions={puskesmasOptions}
                 userRole={userRole}
@@ -321,12 +330,17 @@ export function SurveillanceReportView({
                     navigate({ period: nextPeriod, dailyMonth: null })
                 }
                 onScopeChange={(nextScope) => navigate({ scope: nextScope })}
+                onDiagnosisChange={(dx) => navigate({ diagnosis: dx })}
                 onSearchChange={setSearchQuery}
                 onExportExcel={() => handleExportExcel()}
             />
 
-            {/* Unified Compact 4-Metric Strip */}
-            <RekapSummaryCards totals={initialData.totals} />
+            {/* Unified Compact 4-Metric Strip + Per-Diagnosis Strip */}
+            <RekapSummaryCards
+                totals={initialData.totals}
+                activeDiagnosis={initialData.diagnosisFilter}
+                onDiagnosisChange={(dx) => navigate({ diagnosis: dx })}
+            />
 
             {/* Contextual Drill-Down Breadcrumb (only rendered when drilled down) */}
             {!isRs && (

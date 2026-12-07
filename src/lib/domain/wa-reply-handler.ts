@@ -160,7 +160,7 @@ function buildConfirmationMessage(params: {
         `Yth. ${params.recipientName},`,
         ...params.bodyLines,
         '',
-        '_Tim Surveilans DBD — Dinas Kesehatan (WALI-EPI)_',
+        '_Tim Surveilans DBD — Dinas Kesehatan (VEKTORIS)_',
     ].join('\n');
 }
 
@@ -253,7 +253,7 @@ export async function handleInboundWaReplyCommand(params: {
     if (officer.role !== 'PUSKESMAS' && officer.role !== 'ADMIN') {
         await sendReply(
             buildConfirmationMessage({
-                title: '[WALI-EPI] Akses Konfirmasi Tidak Tersedia',
+                title: '[VEKTORIS] Akses Konfirmasi Tidak Tersedia',
                 recipientName: officer.name,
                 bodyLines: [
                     'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas Puskesmas atau Administrator.',
@@ -350,11 +350,11 @@ export async function handleInboundWaReplyCommand(params: {
             : 'Tidak ditemukan laporan berstatus *Menunggu Verifikasi* yang ditugaskan ke Puskesmas Anda.';
         await sendReply(
             buildConfirmationMessage({
-                title: '[WALI-EPI] Laporan Tidak Ditemukan',
+                title: '[VEKTORIS] Laporan Tidak Ditemukan',
                 recipientName: officer.name,
                 bodyLines: [
                     refHint,
-                    'Silakan sertakan nomor laporan secara lengkap, contoh: *TERIMA RS-2026-0042* atau cek langsung di aplikasi WALI-EPI.',
+                    'Silakan sertakan nomor laporan secara lengkap, contoh: *TERIMA RS-2026-0042* atau cek langsung di aplikasi VEKTORIS.',
                 ],
             }),
         );
@@ -369,7 +369,7 @@ export async function handleInboundWaReplyCommand(params: {
     if (cmd.action === 'REJECT' && cmd.reason.trim().length < 5) {
         await sendReply(
             buildConfirmationMessage({
-                title: '[WALI-EPI] Alasan Penolakan Diperlukan',
+                title: '[VEKTORIS] Alasan Penolakan Diperlukan',
                 recipientName: officer.name,
                 bodyLines: [
                     `Untuk mengembalikan kasus *${target.reportNumber}*, mohon sertakan alasan minimal 5 karakter.`,
@@ -415,7 +415,7 @@ export async function handleInboundWaReplyCommand(params: {
 
         await sendReply(
             buildConfirmationMessage({
-                title: '[WALI-EPI] Informasi Status Laporan',
+                title: '[VEKTORIS] Informasi Status Laporan',
                 recipientName: officer.name,
                 bodyLines: [explanation, `• Tautan: ${detailUrl}`],
             }),
@@ -432,7 +432,7 @@ export async function handleInboundWaReplyCommand(params: {
     if (cmd.action === 'ACCEPT') {
         await sendReply(
             buildConfirmationMessage({
-                title: '[WALI-EPI] Konfirmasi Penerimaan Kasus Berhasil',
+                title: '[VEKTORIS] Konfirmasi Penerimaan Kasus Berhasil',
                 recipientName: officer.name,
                 bodyLines: [
                     `Dengan hormat, konfirmasi penerimaan kasus *${target.reportNumber}* telah berhasil dicatat di sistem.`,
@@ -454,7 +454,7 @@ export async function handleInboundWaReplyCommand(params: {
 
     await sendReply(
         buildConfirmationMessage({
-            title: '[WALI-EPI] Konfirmasi Pengembalian Kasus Tercatat',
+            title: '[VEKTORIS] Konfirmasi Pengembalian Kasus Tercatat',
             recipientName: officer.name,
             bodyLines: [
                 `Dengan hormat, kasus *${target.reportNumber}* telah dicatat dikembalikan ke Dinas Kesehatan untuk pemeriksaan dan disposisi ulang wilayah.`,

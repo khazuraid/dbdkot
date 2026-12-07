@@ -51,7 +51,7 @@ export function MobileNav({
     institution: string | null;
     branding?: { title: string; tagline: string; logoUrl: string | null };
 }) {
-    const brandTitle = branding?.title || 'WALI-EPI';
+    const brandTitle = branding?.title || 'VEKTORIS';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
     const [open, setOpen] = useState(false);

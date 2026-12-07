@@ -204,113 +204,113 @@ type EventHeaderMeta = {
 
 const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     ASSIGNMENT: {
-        title: '[WALI-EPI] Penugasan Kasus DBD Baru',
+        title: '[VEKTORIS] Penugasan Kasus DBD Baru',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, kami sampaikan penugasan kasus DBD berikut untuk segera diverifikasi dan ditindaklanjuti:',
         defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
         defaultReplyInstructions: true,
     },
     NEW_REPORT: {
-        title: '[WALI-EPI] Laporan Kasus DBD Baru',
+        title: '[VEKTORIS] Laporan Kasus DBD Baru',
         salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
         intro: 'Dengan hormat, berikut kami sampaikan informasi laporan kasus DBD baru yang telah tercatat di sistem:',
         defaultStatus: 'Laporan masuk dan tercatat di sistem surveilans',
     },
     CROSS_BORDER: {
-        title: '[WALI-EPI] Kasus Lintas Wilayah Domisili',
+        title: '[VEKTORIS] Kasus Lintas Wilayah Domisili',
         salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
         intro: 'Dengan hormat, terdeteksi laporan kasus DBD dengan domisili luar wilayah yang memerlukan disposisi:',
         defaultStatus: 'Menunggu disposisi Dinas Kesehatan',
     },
     REPORT_REJECTED: {
-        title: '[WALI-EPI] Laporan Dikembalikan Puskesmas',
+        title: '[VEKTORIS] Laporan Dikembalikan Puskesmas',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, kami informasikan bahwa laporan kasus DBD berikut dikembalikan oleh Puskesmas:',
         defaultStatus: 'Perlu pemeriksaan / disposisi ulang',
     },
     CLUSTER_ALERT: {
-        title: '[WALI-EPI] Peringatan Klaster Spasial <=100m',
+        title: '[VEKTORIS] Peringatan Klaster Spasial <=100m',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, sistem mendeteksi potensi klaster kasus DBD berdekatan (radius <=100m dalam 14 hari):',
         defaultStatus: 'Terdeteksi klaster kasus berdekatan dalam 14 hari',
     },
     PE_COMPLETED: {
-        title: '[WALI-EPI] Hasil PE Selesai Dilaporkan',
+        title: '[VEKTORIS] Hasil PE Selesai Dilaporkan',
         salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
         intro: 'Dengan hormat, laporan hasil Penyelidikan Epidemiologi (PE) kasus DBD berikut telah disubmit:',
         defaultStatus: 'Menunggu verifikasi Dinas Kesehatan',
     },
     PE_VERIFIED: {
-        title: '[WALI-EPI] Hasil PE Terverifikasi Dinkes',
+        title: '[VEKTORIS] Hasil PE Terverifikasi Dinkes',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, kami informasikan hasil verifikasi Penyelidikan Epidemiologi (PE) dari Dinas Kesehatan:',
         defaultStatus: 'Terverifikasi Dinkes (tanpa fogging fokus)',
     },
     PE_REJECTED: {
-        title: '[WALI-EPI] Hasil PE Dikembalikan Dinkes',
+        title: '[VEKTORIS] Hasil PE Dikembalikan Dinkes',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, laporan hasil Penyelidikan Epidemiologi (PE) berikut dikembalikan untuk dilengkapi:',
         defaultStatus: 'Perlu revisi / PE ulang oleh Puskesmas',
     },
     FOGGING_REQUIRED: {
-        title: '[WALI-EPI] Wajib Fogging Fokus — Siklus 1',
+        title: '[VEKTORIS] Wajib Fogging Fokus — Siklus 1',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, berdasarkan hasil verifikasi PE positif penularan, dimohon segera melaksanakan Fogging Fokus:',
         defaultStatus: 'PE positif penularan, segera laksanakan Fogging Siklus 1',
     },
     FOGGING_SCHEDULED: {
-        title: '[WALI-EPI] Jadwal Fogging Siklus 2 (H+7)',
+        title: '[VEKTORIS] Jadwal Fogging Siklus 2 (H+7)',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, kami informasikan pembaruan jadwal pelaksanaan Fogging Fokus Siklus 2:',
         defaultStatus: 'Siklus 1 selesai, Siklus 2 terjadwal H+7',
     },
     FOGGING_H_MINUS_1: {
-        title: '[WALI-EPI] Pengingat H-1 Fogging Siklus 2',
+        title: '[VEKTORIS] Pengingat H-1 Fogging Siklus 2',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pelaksanaan Fogging Fokus Siklus 2:',
         defaultStatus: 'Besok jadwal pelaksanaan Fogging Siklus 2',
     },
     FOGGING_DAY_0: {
-        title: '[WALI-EPI] Jatuh Tempo Fogging Siklus 2 (Hari Ini)',
+        title: '[VEKTORIS] Jatuh Tempo Fogging Siklus 2 (Hari Ini)',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, hari ini merupakan jadwal pelaksanaan Fogging Fokus Siklus 2 untuk kasus berikut:',
         defaultStatus: 'Hari ini jadwal pelaksanaan Fogging Siklus 2',
     },
     FOGGING_COMPLETED: {
-        title: '[WALI-EPI] Fogging Fokus Selesai',
+        title: '[VEKTORIS] Fogging Fokus Selesai',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, kami informasikan bahwa pelaksanaan Fogging Fokus untuk kasus berikut telah selesai:',
         defaultStatus: 'Pelaksanaan fogging telah tercatat selesai',
     },
     SLA_WARNING_6H: {
-        title: '[WALI-EPI] Peringatan SLA Verifikasi (Sisa 6 Jam)',
+        title: '[VEKTORIS] Peringatan SLA Verifikasi (Sisa 6 Jam)',
         salutation: 'Yth. Petugas Surveilans Puskesmas,',
         intro: 'Dengan hormat, kami mengingatkan bahwa batas waktu penerimaan kasus DBD berikut tersisa 6 jam:',
         defaultStatus: 'Tersisa 6 jam sebelum batas penerimaan 24 jam',
         defaultReplyInstructions: true,
     },
     SLA_ESCALATION_24H: {
-        title: '[WALI-EPI] Eskalasi SLA 24 Jam Terlampaui',
+        title: '[VEKTORIS] Eskalasi SLA 24 Jam Terlampaui',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, kasus DBD berikut telah melewati batas waktu verifikasi 24 jam dan dieskalasikan:',
         defaultStatus: 'Belum diterima Puskesmas dalam 24 jam (dieskalasi ke Dinkes)',
     },
     PE_SLA_WARNING: {
-        title: '[WALI-EPI] Eskalasi SLA Investigasi PE 72 Jam',
+        title: '[VEKTORIS] Eskalasi SLA Investigasi PE 72 Jam',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, laporan Penyelidikan Epidemiologi (PE) kasus berikut telah melewati batas SLA 72 jam:',
         defaultStatus: 'Laporan PE belum disubmit dalam 72 jam sejak diterima',
     },
     MANUAL_ALERT: {
-        title: '[WALI-EPI] Pemberitahuan Kasus DBD',
+        title: '[VEKTORIS] Pemberitahuan Kasus DBD',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, mohon perhatian dan tindak lanjut atas laporan kasus DBD berikut:',
         defaultStatus: 'Mohon segera ditindaklanjuti di aplikasi',
     },
     TEST: {
-        title: '[WALI-EPI] Uji Koneksi Gateway WhatsApp',
+        title: '[VEKTORIS] Uji Koneksi Gateway WhatsApp',
         salutation: 'Yth. Administrator Sistem,',
-        intro: 'Dengan hormat, berikut merupakan pesan pengujian koneksi gateway WhatsApp WALI-EPI:',
+        intro: 'Dengan hormat, berikut merupakan pesan pengujian koneksi gateway WhatsApp VEKTORIS:',
         defaultStatus: 'Pengujian pengiriman pesan aktif',
     },
 };
@@ -403,7 +403,7 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
 
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
-    lines.push('_Tim Surveilans DBD — Dinas Kesehatan (WALI-EPI)_');
+    lines.push('_Tim Surveilans DBD — Dinas Kesehatan (VEKTORIS)_');
 
     return lines.join('\n');
 }
@@ -489,7 +489,7 @@ export function buildManualWaTemplate(params: {
         sourceFacilityName: params.sourceFacilityName,
         statusOrSla: params.locationUnconfirmed
             ? 'Mohon konfirmasi lokasi/koordinat pasien dan tindak lanjut laporan'
-            : 'Mohon segera ditindaklanjuti di aplikasi WALI-EPI',
+            : 'Mohon segera ditindaklanjuti di aplikasi VEKTORIS',
         includeReplyInstructions: params.includeReplyInstructions,
         origin: params.origin,
     });

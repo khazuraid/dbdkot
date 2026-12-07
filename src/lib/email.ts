@@ -62,7 +62,7 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
         map.get('SMTP_FROM_EMAIL') ||
         process.env.SMTP_FROM_EMAIL ||
         user ||
-        'noreply@wali-epi.id';
+        'noreply@vektoris.id';
     const branding = await getPortalBranding();
     const fromName =
         map.get('SMTP_FROM_NAME') ||

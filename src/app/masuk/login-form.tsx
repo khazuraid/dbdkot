@@ -200,7 +200,7 @@ export function LoginForm({
 
             <AuthCardFooter>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>Instansi belum terdaftar di WALI-EPI?</span>
+                    <span>Instansi belum terdaftar di VEKTORIS?</span>
                     <Link
                         href="/daftar"
                         className="font-semibold text-[var(--accent)] hover:underline"

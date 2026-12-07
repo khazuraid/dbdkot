@@ -842,7 +842,7 @@ export async function updatePe(
                 recipientRole: 'DINKES',
                 reportRSId: row.reportRSId,
                 eventKind: 'PE_COMPLETED',
-                message: `[WALI-EPI] Revisi PE ${row.reportNumber} (Kel. ${row.kelurahan ?? '-'}) telah diperbaiki Puskesmas dan menunggu verifikasi ulang Dinkes.`,
+                message: `[VEKTORIS] Revisi PE ${row.reportNumber} (Kel. ${row.kelurahan ?? '-'}) telah diperbaiki Puskesmas dan menunggu verifikasi ulang Dinkes.`,
             });
         } catch (err) {
             console.error('[pe] notify dinkes revision error:', err);

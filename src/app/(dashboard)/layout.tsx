@@ -98,6 +98,7 @@ export default async function DashboardLayout({
                     name={name}
                     email={email}
                     institution={institution}
+                    brandTitle={branding.title}
                 />
                 <main
                     id="main-content"
@@ -109,7 +110,7 @@ export default async function DashboardLayout({
             </div>
 
             <MobileBottomDock role={role} />
-            <CommandPalette role={role} />
+            <CommandPalette role={role} brandTitle={branding.title} />
         </div>
     );
 }

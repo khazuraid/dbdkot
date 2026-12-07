@@ -16,8 +16,10 @@ import {
     getPeComplianceReport,
     getSurveillanceReportData,
     getWilayahHierarchy,
+    parseDiagnosisFilter,
     type AgeBracketKey,
     type DailyCaseReportsResult,
+    type DiagnosisKey,
     type EndemicityResult,
     type EpiWeekReportResult,
     type PeComplianceResult,
@@ -142,6 +144,8 @@ export default async function RekapLaporanPage({
         pk?: string;
         jk?: string;
         umur?: string;
+        dx?: string;
+        caseType?: string;
         // Legacy params retained for backward compatibility
         m?: string;
         month?: string;
@@ -192,6 +196,9 @@ export default async function RekapLaporanPage({
         sp.umur && VALID_AGE_BRACKETS.has(sp.umur as AgeBracketKey)
             ? (sp.umur as AgeBracketKey)
             : undefined;
+    const diagnosis: DiagnosisKey | undefined = parseDiagnosisFilter(
+        sp.dx ?? sp.caseType,
+    );
 
     const db = getDb();
 
@@ -232,11 +239,13 @@ export default async function RekapLaporanPage({
             getSurveillanceReportData(actor, {
                 period: resolvedPeriod.spec,
                 scope,
+                diagnosis,
             }),
             activeTab === 'epiweek'
                 ? getEpiWeekReportData(actor, {
                       year: resolvedPeriod.referenceYear,
                       scope,
+                      diagnosis,
                   })
                 : Promise.resolve(
                       emptyEpiWeekData(resolvedPeriod.referenceYear),
@@ -246,6 +255,7 @@ export default async function RekapLaporanPage({
                       year: resolvedPeriod.referenceYear,
                       month: dailyMonth,
                       scope,
+                      diagnosis,
                       gender,
                       ageBracket,
                   })
@@ -262,6 +272,7 @@ export default async function RekapLaporanPage({
                       actor,
                       resolvedPeriod.referenceYear,
                       scope,
+                      diagnosis,
                   )
                 : Promise.resolve(
                       emptyEndemicityData(resolvedPeriod.referenceYear),
@@ -270,6 +281,7 @@ export default async function RekapLaporanPage({
                 ? getPeComplianceReport(actor, {
                       period: resolvedPeriod.spec,
                       scope,
+                      diagnosis,
                   })
                 : Promise.resolve(
                       emptyPeComplianceData(

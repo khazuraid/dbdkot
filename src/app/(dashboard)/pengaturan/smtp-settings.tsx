@@ -45,10 +45,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
     const hasStoredPass = Boolean(map.get('SMTP_PASS'));
     const [pass, setPass] = useState(map.get('SMTP_PASS') || '');
     const [fromEmail, setFromEmail] = useState(
-        map.get('SMTP_FROM_EMAIL') || 'noreply@wali-epi.id',
+        map.get('SMTP_FROM_EMAIL') || 'noreply@vektoris.id',
     );
     const [fromName, setFromName] = useState(
-        map.get('SMTP_FROM_NAME') || 'WALI-EPI Kota Cirebon',
+        map.get('SMTP_FROM_NAME') || 'VEKTORIS',
     );
 
     const handleSave = (e: React.FormEvent) => {
@@ -248,7 +248,7 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                 type="email"
                                 value={fromEmail}
                                 onChange={(e) => setFromEmail(e.target.value)}
-                                placeholder="noreply@wali-epi.id"
+                                placeholder="noreply@vektoris.id"
                                 disabled={!canManage || isSaving}
                                 required
                             />
@@ -265,7 +265,7 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                 id="smtp-from-name"
                                 value={fromName}
                                 onChange={(e) => setFromName(e.target.value)}
-                                placeholder="WALI-EPI Kota Cirebon"
+                                placeholder="VEKTORIS"
                                 disabled={!canManage || isSaving}
                                 required
                             />

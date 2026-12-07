@@ -295,8 +295,8 @@ function KopSurat({
                 <Text style={styles.kopLine2}>DINAS KESEHATAN</Text>
                 <Text style={styles.kopLine3}>{unit}</Text>
                 <Text style={styles.kopSub}>
-                    Sistem Surveilans Epidemiologi Demam Berdarah Dengue
-                    (WALI-EPI) · Standar Kemenkes RI
+                    VEKTORIS — Vektor dan Zoonosis Reporting Information System
+                    · Standar Kemenkes RI
                 </Text>
             </View>
             <View style={styles.kopThinLine} />
@@ -600,7 +600,7 @@ function renderPeFormulirPages(
 
             <View style={styles.pageFooter} fixed>
                 <Text>
-                    WALI-EPI · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
+                    VEKTORIS · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
                 </Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
@@ -833,7 +833,7 @@ function renderPeFormulirPages(
 
             <View style={styles.pageFooter} fixed>
                 <Text>
-                    WALI-EPI · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
+                    VEKTORIS · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
                 </Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
@@ -1363,7 +1363,7 @@ export function PeLampiranDocument({
     return (
         <Document
             title={`Formulir PE & Lampiran 1 — ${report.reportNumber}`}
-            author="WALI-EPI Surveilans DBD"
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderPeFormulirPages(report, households)}
         </Document>
@@ -1378,7 +1378,7 @@ export function SuratHasilKadinkesDocument({
     return (
         <Document
             title={`Surat Hasil PE Kadinkes — ${report.reportNumber}`}
-            author="WALI-EPI Surveilans DBD"
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderSuratKadinkesPage(report)}
         </Document>
@@ -1389,7 +1389,7 @@ export function SuratCamatLurahDocument({ report }: { report: ReportDetail }) {
     return (
         <Document
             title={`Surat Pemberitahuan Camat & Lurah — ${report.reportNumber}`}
-            author="WALI-EPI Surveilans DBD"
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderSuratCamatLurahPage(report)}
         </Document>
@@ -1406,7 +1406,7 @@ export function PeLengkapDocument({
     return (
         <Document
             title={`Berkas Lengkap PE DBD — ${report.reportNumber}`}
-            author="WALI-EPI Surveilans DBD"
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderPeFormulirPages(report, households)}
             {renderSuratKadinkesPage(report)}

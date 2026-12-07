@@ -218,13 +218,37 @@ export function AgeTable({
                                         onClick={totalCol?.getToggleSortingHandler()}
                                         className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
                                     >
-                                        JUMLAH
+                                        TOTAL
                                         <SortGlyph
                                             sorted={
                                                 totalCol?.getIsSorted() ?? false
                                             }
                                         />
                                     </button>
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="min-w-[74px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-sky-700 whitespace-nowrap dark:text-sky-300"
+                                >
+                                    SUSPEK/DD
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-teal-700 whitespace-nowrap dark:text-teal-300"
+                                >
+                                    DBD
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-amber-700 whitespace-nowrap dark:text-amber-300"
+                                >
+                                    DHF
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-rose-700 whitespace-nowrap dark:text-rose-300"
+                                >
+                                    DSS
                                 </th>
                                 <th
                                     scope="col"
@@ -304,7 +328,7 @@ export function AgeTable({
                             {sortedRows.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={15}
+                                        colSpan={19}
                                         className="border-b border-[var(--border)] py-10 text-center text-muted-foreground"
                                     >
                                         Belum ada kasus Rumah Sakit pada periode
@@ -352,6 +376,18 @@ export function AgeTable({
                                                 )}
                                             >
                                                 {r.totalCases.all}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.suspectedDengue}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dengue}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dhf}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dss}
                                             </td>
                                             <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
                                                 {male}
@@ -413,6 +449,18 @@ export function AgeTable({
                                 </td>
                                 <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
                                     {filteredTotals.totalCases.all}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
+                                    {filteredTotals.diagnosisCounts.suspectedDengue}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-teal-700 tabular-nums whitespace-nowrap dark:text-teal-300">
+                                    {filteredTotals.diagnosisCounts.dengue}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
+                                    {filteredTotals.diagnosisCounts.dhf}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
+                                    {filteredTotals.diagnosisCounts.dss}
                                 </td>
                                 <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
                                     {filteredTotals.totalGender.l_p +
@@ -477,7 +525,7 @@ export function AgeTable({
 
     const isCompact = mode === 'ringkas';
     const ageSpan = isCompact ? 10 : 20;
-    const totalCols = 2 + ageSpan + 4 + 2 + 4; // NO + Wilayah + Age + Total L/P(4) + Jumlah Kasus(2) + Intervensi(4)
+    const totalCols = 2 + ageSpan + 4 + 2 + 5 + 4; // NO + Wilayah + Age + Total L/P(4) + Jumlah Kasus(2) + Diagnosa(5) + Intervensi(4)
 
     return (
         <div className="min-w-0 space-y-4">
@@ -611,6 +659,13 @@ export function AgeTable({
                                     </button>
                                 </th>
                                 <th
+                                    colSpan={5}
+                                    rowSpan={2}
+                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 text-[var(--accent)] whitespace-nowrap"
+                                >
+                                    DIAGNOSA
+                                </th>
+                                <th
                                     scope="col"
                                     rowSpan={3}
                                     className="min-w-[56px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
@@ -728,6 +783,21 @@ export function AgeTable({
                                 </th>
                                 <th className="min-w-[36px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400">
                                     M
+                                </th>
+                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-sky-700 whitespace-nowrap dark:text-sky-300">
+                                    DD
+                                </th>
+                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-teal-700 whitespace-nowrap dark:text-teal-300">
+                                    DBD
+                                </th>
+                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-amber-700 whitespace-nowrap dark:text-amber-300">
+                                    DHF
+                                </th>
+                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-700 whitespace-nowrap dark:text-rose-300">
+                                    DSS
+                                </th>
+                                <th className="min-w-[48px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 font-semibold whitespace-nowrap">
+                                    TOTAL
                                 </th>
                             </tr>
                         </thead>
@@ -857,6 +927,23 @@ export function AgeTable({
                                                 {r.totalCases.m}
                                             </td>
 
+                                            {/* Diagnosa (DD, DBD, DHF, DSS, TOTAL) */}
+                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.suspectedDengue}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dengue}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dhf}
+                                            </td>
+                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.dss}
+                                            </td>
+                                            <td className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)]/40 px-1.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap">
+                                                {r.diagnosisCounts.total}
+                                            </td>
+
                                             <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
                                                 {r.diPe}
                                             </td>
@@ -939,6 +1026,21 @@ export function AgeTable({
                                 </td>
                                 <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
                                     {filteredTotals.totalCases.m}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
+                                    {filteredTotals.diagnosisCounts.suspectedDengue}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-teal-700 tabular-nums whitespace-nowrap dark:text-teal-300">
+                                    {filteredTotals.diagnosisCounts.dengue}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
+                                    {filteredTotals.diagnosisCounts.dhf}
+                                </td>
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
+                                    {filteredTotals.diagnosisCounts.dss}
+                                </td>
+                                <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono font-bold tabular-nums whitespace-nowrap">
+                                    {filteredTotals.diagnosisCounts.total}
                                 </td>
                                 <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
                                     {filteredTotals.diPe}

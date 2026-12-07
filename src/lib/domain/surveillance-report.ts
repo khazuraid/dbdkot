@@ -38,6 +38,7 @@ import {
     buildAgeReportFromRecords,
     buildDailyCaseReportsFromRecords,
     buildSkeletonEntries,
+    diagnosisLabel,
     extractRtRw,
     formatRtRwLabel,
     parseRtRwNumber,
@@ -46,6 +47,7 @@ import {
     type AgeBracketKey,
     type BreadcrumbItem,
     type DailyCaseReportsResult,
+    type DiagnosisKey,
     type DrillLevel,
     type EndemicityResult,
     type EndemicityRow,
@@ -521,15 +523,27 @@ function buildReportScopeConditions(ctx: FetchScopeContext): SQL[] {
     return conditions;
 }
 
+function withDiagnosisSuffix(
+    baseSubtitle: string,
+    diagnosis?: DiagnosisKey,
+): string {
+    return diagnosis
+        ? `${baseSubtitle} · Diagnosa: ${diagnosisLabel(diagnosis)}`
+        : baseSubtitle;
+}
+
 async function fetchNormalizedReports(
     ctx: FetchScopeContext,
     dateCondition: SQL,
-    options?: { decryptAddressFallback?: boolean },
+    options?: { decryptAddressFallback?: boolean; diagnosis?: DiagnosisKey },
 ): Promise<NormalizedSurveillanceRecord[]> {
     const db = getDb();
     const reporterInst = alias(institutions, 'reporter_inst');
     const sourceInst = alias(institutions, 'source_inst');
     const conditions = [...buildReportScopeConditions(ctx), dateCondition];
+    if (options?.diagnosis) {
+        conditions.push(eq(reportsRS.caseType, options.diagnosis));
+    }
 
     const rawReports = await db
         .select({
@@ -716,6 +730,7 @@ export async function getSurveillanceReportData(
         month?: number;
         scope?: WilayahScope;
         puskesmasId?: string;
+        diagnosis?: DiagnosisKey;
     } = {},
 ): Promise<SurveillanceReportResult> {
     const resolved = resolvePeriod(
@@ -735,7 +750,9 @@ export async function getSurveillanceReportData(
         gte(reportsRS.admissionDate, resolved.start),
         lt(reportsRS.admissionDate, resolved.end),
     )!;
-    const records = await fetchNormalizedReports(ctx, dateCond);
+    const records = await fetchNormalizedReports(ctx, dateCond, {
+        diagnosis: params.diagnosis,
+    });
 
     const skeleton = buildSkeletonEntries({
         level: ctx.level,
@@ -757,7 +774,10 @@ export async function getSurveillanceReportData(
         title: ctx.isRs
             ? `REKAPITULASI KASUS DBD HARIAN — ${(ctx.rsName ?? 'RUMAH SAKIT').toUpperCase()}`
             : 'LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR',
-        subtitle: `${ctx.locationName} — ${resolved.label}`,
+        subtitle: withDiagnosisSuffix(
+            `${ctx.locationName} — ${resolved.label}`,
+            params.diagnosis,
+        ),
         locationName: ctx.locationName,
         periodLabel: resolved.label,
         periodShortLabel: resolved.shortLabel,
@@ -767,6 +787,7 @@ export async function getSurveillanceReportData(
         year: resolved.referenceYear,
         level: ctx.level,
         scope: ctx.resolvedScope,
+        diagnosisFilter: params.diagnosis,
         breadcrumbs: ctx.breadcrumbs,
         puskesmasName: ctx.puskesmasName,
         rtRwUnconfigured: ctx.rtRwUnconfigured,
@@ -785,6 +806,7 @@ export async function getEpiWeekReportData(
         year?: number;
         scope?: WilayahScope;
         puskesmasId?: string;
+        diagnosis?: DiagnosisKey;
     } = {},
 ): Promise<EpiWeekReportResult> {
     const todayYear = todayJakartaParts().year;
@@ -808,6 +830,7 @@ export async function getEpiWeekReportData(
     const records = await fetchNormalizedReports(
         ctx,
         and(gte(reportsRS.admissionDate, start), lt(reportsRS.admissionDate, end))!,
+        { diagnosis: params.diagnosis },
     );
 
     const skeleton = buildSkeletonEntries({
@@ -938,10 +961,14 @@ export async function getEpiWeekReportData(
 
     return {
         title: `LAPORAN MINGGUAN EPIDEMIOLOGI SKDR (W1 - W${weekCount})`,
-        subtitle: `${ctx.locationName} — TAHUN ${year}`,
+        subtitle: withDiagnosisSuffix(
+            `${ctx.locationName} — TAHUN ${year}`,
+            params.diagnosis,
+        ),
         year,
         weekCount,
         level: ctx.level,
+        diagnosisFilter: params.diagnosis,
         puskesmasName: ctx.puskesmasName,
         faskesPenemu: Array.from(faskesMap.values()).sort(
             (a, b) => b.count - a.count,
@@ -960,6 +987,7 @@ export async function getDailyCaseReports(
         year: number;
         month: number;
         scope?: WilayahScope;
+        diagnosis?: DiagnosisKey;
         gender?: 'L' | 'P';
         ageBracket?: AgeBracketKey;
     },
@@ -1017,6 +1045,7 @@ export async function getDailyCaseReports(
 
     const records = await fetchNormalizedReports(ctx, dateCond, {
         decryptAddressFallback: Boolean(ctx.selectedRwNum || ctx.selectedRtNum),
+        diagnosis: params.diagnosis,
     });
 
     const seedHospitals = ctx.isRs
@@ -1049,6 +1078,7 @@ export async function getDailyCaseReports(
         rsName: ctx.rsName,
         seedHospitals,
         seedPuskesmas,
+        diagnosisFilter: params.diagnosis,
         genderFilter: params.gender,
         ageBracketFilter: params.ageBracket,
     });
@@ -1060,6 +1090,7 @@ export async function getEndemicityStratification(
     actor: Actor,
     currentYear: number = todayJakartaParts().year,
     scope: WilayahScope = {},
+    diagnosis?: DiagnosisKey,
 ): Promise<EndemicityResult> {
     const todayYear = todayJakartaParts().year;
     const safeYear =
@@ -1082,7 +1113,7 @@ export async function getEndemicityStratification(
             gte(reportsRS.admissionDate, start3Years),
             lt(reportsRS.admissionDate, end3Years),
         )!,
-        { decryptAddressFallback: false },
+        { decryptAddressFallback: false, diagnosis },
     );
 
     const kelMap = new Map<
@@ -1214,9 +1245,13 @@ export async function getEndemicityStratification(
 
     return {
         title: 'STRATIFIKASI ENDEMISITAS DBD TINGKAT KELURAHAN (ANALISIS 3 TAHUN)',
-        subtitle: `${ctx.locationName} — Evaluasi Tren Kasus DBD ${y2}, ${y1}, dan ${y0}`,
+        subtitle: withDiagnosisSuffix(
+            `${ctx.locationName} — Evaluasi Tren Kasus DBD ${y2}, ${y1}, dan ${y0}`,
+            diagnosis,
+        ),
         currentYear: y0,
         years: [y2, y1, y0],
+        diagnosisFilter: diagnosis,
         rows,
         summary,
     };
@@ -1231,6 +1266,7 @@ export async function getPeComplianceReport(
         year?: number;
         month?: number;
         scope?: WilayahScope;
+        diagnosis?: DiagnosisKey;
     } = {},
 ): Promise<PeComplianceResult> {
     const db = getDb();
@@ -1249,7 +1285,7 @@ export async function getPeComplianceReport(
             gte(reportsRS.admissionDate, resolved.start),
             lt(reportsRS.admissionDate, resolved.end),
         )!,
-        { decryptAddressFallback: false },
+        { decryptAddressFallback: false, diagnosis: params.diagnosis },
     );
 
     const puskesmasList = await db
@@ -1377,11 +1413,15 @@ export async function getPeComplianceReport(
 
     return {
         title: 'LAPORAN REKAPITULASI KEPATUHAN WAKTU RESPON PE PUSKESMAS',
-        subtitle: `Standar Kemenkes RI: Maksimal 72 Jam dari Tanggal Masuk RS (${resolved.shortLabel})`,
+        subtitle: withDiagnosisSuffix(
+            `Standar Kemenkes RI: Maksimal 72 Jam dari Tanggal Masuk RS (${resolved.shortLabel})`,
+            params.diagnosis,
+        ),
         periodLabel: resolved.shortLabel,
         periodFileSlug: resolved.fileSlug,
         year: resolved.referenceYear,
         month: resolved.referenceMonth,
+        diagnosisFilter: params.diagnosis,
         rows,
         totals,
     };

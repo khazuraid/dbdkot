@@ -744,7 +744,7 @@ export function WhatsAppSettings({
                                 {internalCallbackUrl}
                             </p>
                             <p className="mt-1 text-[11px] text-muted-foreground">
-                                Gunakan ini jika OpenWA &amp; WALI-EPI dalam 1
+                                Gunakan ini jika OpenWA &amp; VEKTORIS dalam 1
                                 stack Docker Compose Coolify.
                             </p>
                         </div>

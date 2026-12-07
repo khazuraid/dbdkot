@@ -5,12 +5,16 @@ import {
     buildSkeletonEntries,
     classifyDayInterval,
     classifyDischargeStatus,
+    parseDiagnosisFilter,
     parseRtRwNumber,
     resolveFaskesPenemu,
     type NormalizedSurveillanceRecord,
     type WilayahKelurahanOption,
 } from '../domain/surveillance-types';
-import { generateDailyWorkbook } from '../domain/surveillance-excel';
+import {
+    generateDailyWorkbook,
+    generateSurveillanceWorkbook,
+} from '../domain/surveillance-excel';
 import { wibMidnight } from '../domain/report-period';
 
 const SAMPLE_KEL: WilayahKelurahanOption[] = [
@@ -208,13 +212,15 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         });
 
         expect(daily.daysInMonth).toBe(30);
-        expect(daily.tables).toHaveLength(5);
+        expect(daily.tables).toHaveLength(6);
 
         // Table 3 (Tindak Lanjut) and Table 5 (Faskes Penemu) share admissionDate => exact parity
         const t3 = daily.tables.find((t) => t.id === 'tindaklanjut')!;
         const t5 = daily.tables.find((t) => t.id === 'faskes')!;
+        const tDx = daily.tables.find((t) => t.id === 'diagnosa')!;
         expect(t3.grandTotal).toBe(2);
         expect(t5.grandTotal).toBe(2);
+        expect(tDx.grandTotal).toBe(2);
 
         // Table 2 (PE vs SO) only includes r1 (r2 has no valid PE)
         const t2 = daily.tables.find((t) => t.id === 'pevsso')!;
@@ -238,8 +244,103 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
             t5.rows.find((row) => row.label === 'RS Sumber Kasih')?.total,
         ).toBe(0);
 
-        // ExcelJS workbook builds cleanly with 5 sheets
+        // ExcelJS workbook builds cleanly with 6 sheets
         const wb = await generateDailyWorkbook(daily);
-        expect(wb.worksheets).toHaveLength(5);
+        expect(wb.worksheets).toHaveLength(6);
+    });
+
+    it('parses diagnosis filter aliases and computes per-diagnosis breakdown in AgeReport, Daily, and Excel', async () => {
+        expect(parseDiagnosisFilter('SUSPECTED_DENGUE')).toBe('SUSPECTED_DENGUE');
+        expect(parseDiagnosisFilter('dd')).toBe('SUSPECTED_DENGUE');
+        expect(parseDiagnosisFilter('dbd')).toBe('DENGUE');
+        expect(parseDiagnosisFilter('dhf')).toBe('DHF');
+        expect(parseDiagnosisFilter('dss')).toBe('DSS');
+        expect(parseDiagnosisFilter('TOTAL')).toBeUndefined();
+        expect(parseDiagnosisFilter('')).toBeUndefined();
+
+        const records = [
+            makeRecord({ id: 'd1', caseType: 'SUSPECTED_DENGUE' }),
+            makeRecord({ id: 'd2', caseType: 'DENGUE' }),
+            makeRecord({ id: 'd3', caseType: 'DENGUE' }),
+            makeRecord({ id: 'd4', caseType: 'DHF' }),
+            makeRecord({ id: 'd5', caseType: 'DSS' }),
+        ];
+
+        const kecSkel = buildSkeletonEntries({
+            level: 'kecamatan',
+            allowedKelurahan: SAMPLE_KEL,
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        const ageReport = buildAgeReportFromRecords({
+            records,
+            level: 'kecamatan',
+            skeleton: kecSkel,
+            allowedKelurahan: SAMPLE_KEL,
+        });
+
+        expect(ageReport.rows[0].diagnosisCounts).toEqual({
+            suspectedDengue: 1,
+            dengue: 2,
+            dhf: 1,
+            dss: 1,
+            total: 5,
+        });
+        expect(ageReport.totals.diagnosisCounts).toEqual({
+            suspectedDengue: 1,
+            dengue: 2,
+            dhf: 1,
+            dss: 1,
+            total: 5,
+        });
+        expect(ageReport.totals.diagnosisCounts.total).toBe(
+            ageReport.totals.totalCases.all,
+        );
+
+        const dailyFiltered = buildDailyCaseReportsFromRecords({
+            records,
+            year: 2026,
+            month: 11,
+            locationName: 'KOTA CIREBON',
+            titlePrefix: 'KOTA CIREBON',
+            isRs: false,
+            seedHospitals: [],
+            seedPuskesmas: [],
+            diagnosisFilter: 'DENGUE',
+        });
+        const dxTable = dailyFiltered.tables.find((t) => t.id === 'diagnosa')!;
+        expect(dxTable.grandTotal).toBe(2);
+        expect(dxTable.rows.find((r) => r.key === 'DENGUE')?.total).toBe(2);
+        expect(dxTable.rows.find((r) => r.key === 'DSS')?.total).toBe(0);
+
+        const wb = await generateSurveillanceWorkbook({
+            title: 'TEST REKAP',
+            subtitle: 'KOTA CIREBON',
+            locationName: 'KOTA CIREBON',
+            periodLabel: 'November 2026',
+            periodShortLabel: 'Nov 2026',
+            periodFileSlug: '2026-11',
+            periodSpec: { type: 'bulanan', year: 2026, value: 11 },
+            month: 11,
+            year: 2026,
+            level: 'kecamatan',
+            scope: {},
+            breadcrumbs: [{ label: 'Kota Cirebon', scope: {} }],
+            faskesPenemu: ageReport.faskesPenemu,
+            rows: ageReport.rows,
+            rtCases: [],
+            totals: ageReport.totals,
+        });
+        const ws = wb.getWorksheet('Rekap Golongan Umur')!;
+        expect(ws.getCell(4, 29).value).toBe('DIAGNOSA');
+        expect(ws.getCell(6, 29).value).toBe('Suspek/DD');
+        expect(ws.getCell(6, 33).value).toBe('TOTAL');
+        // Row 7 (Kec. Harjamukti): cols 29..33 => 1, 2, 1, 1, 5
+        expect(ws.getCell(7, 29).value).toBe(1);
+        expect(ws.getCell(7, 30).value).toBe(2);
+        expect(ws.getCell(7, 31).value).toBe(1);
+        expect(ws.getCell(7, 32).value).toBe(1);
+        expect(ws.getCell(7, 33).value).toBe(5);
     });
 });

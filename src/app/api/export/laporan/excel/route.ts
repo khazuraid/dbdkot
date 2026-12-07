@@ -104,7 +104,7 @@ export async function GET(req: Request) {
     });
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans DBD';
+    wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
     wb.created = new Date();
 
     const ws = wb.addWorksheet('Daftar Kasus DBD', {
@@ -114,7 +114,7 @@ export async function GET(req: Request) {
     // Header Judul
     ws.mergeCells('A1:Q1');
     const titleCell = ws.getCell('A1');
-    titleCell.value = 'SISTEM SURVEILANS EPIDEMIOLOGI DENGUE (WALI-EPI)';
+    titleCell.value = 'VEKTORIS — VEKTOR DAN ZOONOSIS REPORTING INFORMATION SYSTEM';
     titleCell.font = {
         name: 'Arial',
         size: 14,

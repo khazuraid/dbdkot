@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 {
                     ok: false,
-                    error: 'WHATSAPP_WEBHOOK_SECRET belum dikonfigurasi di server WALI-EPI.',
+                    error: 'WHATSAPP_WEBHOOK_SECRET belum dikonfigurasi di server VEKTORIS.',
                 },
                 { status: 503 },
             );

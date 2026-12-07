@@ -22,6 +22,87 @@ export type AgeGroupCounts = {
     p_m: number; // Perempuan Meninggal
 };
 
+export const DIAGNOSIS_KEYS = [
+    'SUSPECTED_DENGUE',
+    'DENGUE',
+    'DHF',
+    'DSS',
+] as const;
+
+export type DiagnosisKey = (typeof DIAGNOSIS_KEYS)[number];
+
+export type DiagnosisCounts = {
+    suspectedDengue: number;
+    dengue: number;
+    dhf: number;
+    dss: number;
+    total: number;
+};
+
+export const DIAGNOSIS_FILTER_OPTIONS: ReadonlyArray<{
+    key: DiagnosisKey;
+    shortLabel: string;
+    label: string;
+}> = [
+    { key: 'SUSPECTED_DENGUE', shortLabel: 'Suspek/DD', label: 'Suspek / DD' },
+    { key: 'DENGUE', shortLabel: 'DBD', label: 'DBD' },
+    { key: 'DHF', shortLabel: 'DHF', label: 'DHF' },
+    { key: 'DSS', shortLabel: 'DSS', label: 'DSS' },
+];
+
+export function parseDiagnosisFilter(
+    raw?: string | null,
+): DiagnosisKey | undefined {
+    const clean = (raw ?? '').trim().toUpperCase();
+    if (!clean || clean === 'ALL' || clean === 'TOTAL') return undefined;
+    if (
+        clean === 'SUSPECTED_DENGUE' ||
+        clean === 'DD' ||
+        clean === 'SUSPEK' ||
+        clean === 'SUSPEK_DBD'
+    ) {
+        return 'SUSPECTED_DENGUE';
+    }
+    if (clean === 'DENGUE' || clean === 'DBD') return 'DENGUE';
+    if (clean === 'DHF') return 'DHF';
+    if (clean === 'DSS') return 'DSS';
+    return undefined;
+}
+
+export function diagnosisLabel(key?: DiagnosisKey | null): string {
+    if (!key) return 'Semua Diagnosa (TOTAL)';
+    return (
+        DIAGNOSIS_FILTER_OPTIONS.find((o) => o.key === key)?.label ?? key
+    );
+}
+
+export function createEmptyDiagnosisCounts(): DiagnosisCounts {
+    return { suspectedDengue: 0, dengue: 0, dhf: 0, dss: 0, total: 0 };
+}
+
+export function addDiagnosisCounts(
+    target: DiagnosisCounts,
+    source: DiagnosisCounts,
+): void {
+    target.suspectedDengue += source.suspectedDengue;
+    target.dengue += source.dengue;
+    target.dhf += source.dhf;
+    target.dss += source.dss;
+    target.total += source.total;
+}
+
+export function incrementDiagnosisCounts(
+    target: DiagnosisCounts,
+    caseType: string,
+): void {
+    const norm = caseType.trim().toUpperCase();
+    if (norm === 'SUSPECTED_DENGUE') target.suspectedDengue += 1;
+    else if (norm === 'DENGUE') target.dengue += 1;
+    else if (norm === 'DHF') target.dhf += 1;
+    else if (norm === 'DSS') target.dss += 1;
+    target.total += 1;
+}
+
 export type AgeBracketKey = 'under1' | 'age1_4' | 'age5_14' | 'age15_44' | 'over44';
 
 export const AGE_BRACKET_LABELS: Record<AgeBracketKey, string> = {
@@ -96,6 +177,7 @@ export type SurveillanceRow = {
         m: number;
         all: number;
     };
+    diagnosisCounts: DiagnosisCounts;
     diPe: number;
     larvasidasi: number;
     difogging: number;
@@ -138,6 +220,7 @@ export type SurveillanceReportResult = {
     year: number;
     level: DrillLevel;
     scope: WilayahScope;
+    diagnosisFilter?: DiagnosisKey;
     breadcrumbs: BreadcrumbItem[];
     puskesmasName?: string;
     rtRwUnconfigured?: boolean;
@@ -157,6 +240,7 @@ export type SurveillanceReportResult = {
             m: number;
             all: number;
         };
+        diagnosisCounts: DiagnosisCounts;
         diPe: number;
         larvasidasi: number;
         difogging: number;
@@ -185,6 +269,7 @@ export type EpiWeekReportResult = {
     year: number;
     weekCount: 52 | 53;
     level: DrillLevel;
+    diagnosisFilter?: DiagnosisKey;
     puskesmasName?: string;
     faskesPenemu: FaskesPenemuItem[];
     rows: EpiWeekRow[];
@@ -197,6 +282,7 @@ export type DailyTableId =
     | 'pevsso'
     | 'tindaklanjut'
     | 'kepulangan'
+    | 'diagnosa'
     | 'faskes';
 
 export type DailyTableRow = {
@@ -228,6 +314,7 @@ export type DailyCaseReportsResult = {
     weekendDays: number[]; // 1-based day numbers that are Sat/Sun
     locationName: string;
     signatureDateLabel: string;
+    diagnosisFilter?: DiagnosisKey;
     genderFilter?: 'L' | 'P';
     ageBracketFilter?: AgeBracketKey;
     tables: DailyReportTable[];
@@ -254,6 +341,7 @@ export type EndemicityResult = {
     subtitle: string;
     currentYear: number;
     years: [number, number, number];
+    diagnosisFilter?: DiagnosisKey;
     rows: EndemicityRow[];
     summary: {
         endemis: number;
@@ -285,6 +373,7 @@ export type PeComplianceResult = {
     periodFileSlug: string;
     year: number;
     month?: number;
+    diagnosisFilter?: DiagnosisKey;
     rows: PeComplianceRow[];
     totals: {
         totalCases: number;
@@ -564,6 +653,7 @@ export function computeSurveillanceTotals(rows: SurveillanceRow[]) {
     const age15_44 = createEmptyAgeCounts();
     const over44 = createEmptyAgeCounts();
     const totalGender = createEmptyAgeCounts();
+    const diagnosisCounts = createEmptyDiagnosisCounts();
     let p = 0;
     let m = 0;
     let all = 0;
@@ -580,6 +670,7 @@ export function computeSurveillanceTotals(rows: SurveillanceRow[]) {
         addAgeCounts(age15_44, r.age15_44);
         addAgeCounts(over44, r.over44);
         addAgeCounts(totalGender, r.totalGender);
+        addDiagnosisCounts(diagnosisCounts, r.diagnosisCounts);
         p += r.totalCases.p;
         m += r.totalCases.m;
         all += r.totalCases.all;
@@ -600,6 +691,7 @@ export function computeSurveillanceTotals(rows: SurveillanceRow[]) {
         over44,
         totalGender,
         totalCases: { p, m, all },
+        diagnosisCounts,
         diPe,
         larvasidasi,
         difogging,
@@ -883,6 +975,7 @@ export function buildAgeReportFromRecords(params: {
         age5_14: AgeGroupCounts;
         age15_44: AgeGroupCounts;
         over44: AgeGroupCounts;
+        diagnosisCounts: DiagnosisCounts;
         diPeCount: number;
         larvasidasiCount: number;
         difoggingCount: number;
@@ -904,6 +997,7 @@ export function buildAgeReportFromRecords(params: {
         age5_14: createEmptyAgeCounts(),
         age15_44: createEmptyAgeCounts(),
         over44: createEmptyAgeCounts(),
+        diagnosisCounts: createEmptyDiagnosisCounts(),
         diPeCount: 0,
         larvasidasiCount: 0,
         difoggingCount: 0,
@@ -953,6 +1047,7 @@ export function buildAgeReportFromRecords(params: {
         }
 
         group.rsPenemuSet.add(r.faskesName);
+        incrementDiagnosisCounts(group.diagnosisCounts, r.caseType);
         const bracket = ageToBracket(r.patientAge);
         const deceased = isDeceasedStatus(r.dischargeStatus);
         const target = group[bracket];
@@ -1030,6 +1125,7 @@ export function buildAgeReportFromRecords(params: {
             over44: g.over44,
             totalGender,
             totalCases: { p: totalP, m: totalM, all: totalAll },
+            diagnosisCounts: g.diagnosisCounts,
             diPe: g.diPeCount,
             larvasidasi: g.larvasidasiCount,
             difogging: g.difoggingCount,
@@ -1118,6 +1214,7 @@ export function buildDailyCaseReportsFromRecords(params: {
     rsName?: string;
     seedHospitals: string[];
     seedPuskesmas: string[];
+    diagnosisFilter?: DiagnosisKey;
     genderFilter?: 'L' | 'P';
     ageBracketFilter?: AgeBracketKey;
 }): DailyCaseReportsResult {
@@ -1137,6 +1234,9 @@ export function buildDailyCaseReportsFromRecords(params: {
     };
 
     const filtered = params.records.filter((r) => {
+        if (params.diagnosisFilter && r.caseType !== params.diagnosisFilter) {
+            return false;
+        }
         if (params.genderFilter && r.patientGender !== params.genderFilter) {
             return false;
         }
@@ -1159,6 +1259,7 @@ export function buildDailyCaseReportsFromRecords(params: {
     const peSoMap = initBuckets(INTERVAL_BUCKET_ROWS.map((b) => b.key));
     const tlMap = initBuckets(FOLLOW_UP_BUCKET_ROWS.map((b) => b.key));
     const kepMap = initBuckets(DISCHARGE_BUCKET_ROWS.map((b) => b.key));
+    const dxMap = initBuckets(DIAGNOSIS_KEYS);
 
     const rsMap = new Map<string, number[]>();
     const pkmMap = new Map<string, number[]>();
@@ -1209,6 +1310,11 @@ export function buildDailyCaseReportsFromRecords(params: {
         if (admIdx !== null) {
             const tlBucket = classifyFollowUpStatus(r.status);
             addDay(tlMap, tlBucket, admIdx);
+
+            const normCase = r.caseType.trim().toUpperCase();
+            if (dxMap.has(normCase)) {
+                addDay(dxMap, normCase, admIdx);
+            }
 
             if (r.faskesCategory === 'RUMAH_SAKIT') {
                 addDay(rsMap, r.faskesName, admIdx);
@@ -1333,6 +1439,19 @@ export function buildDailyCaseReportsFromRecords(params: {
             orderedCategories: DISCHARGE_BUCKET_ROWS,
             countsByKey: kepMap,
         }),
+        finalizeSimpleDailyTable({
+            id: 'diagnosa',
+            shortTitle: 'Diagnosa',
+            title: `LAPORAN KASUS HARIAN DEMAM BERDARAH ${params.titlePrefix} BERDASARKAN DIAGNOSA (DD/DBD/DHF/DSS) ${monthUpper} ${year}`,
+            dateBasisNote:
+                'Tanggal kolom: Tanggal Masuk RS (Suspek/DD, DBD, DHF, DSS)',
+            daysCount,
+            orderedCategories: DIAGNOSIS_FILTER_OPTIONS.map((o) => ({
+                key: o.key,
+                label: o.label,
+            })),
+            countsByKey: dxMap,
+        }),
         {
             id: 'faskes',
             shortTitle: 'Faskes Penemu',
@@ -1359,6 +1478,7 @@ export function buildDailyCaseReportsFromRecords(params: {
         weekendDays,
         locationName: params.locationName,
         signatureDateLabel: `Cirebon, ${daysCount} ${monthTitle} ${year}`,
+        diagnosisFilter: params.diagnosisFilter,
         genderFilter: params.genderFilter,
         ageBracketFilter: params.ageBracketFilter,
         tables,

@@ -59,7 +59,7 @@ export async function GET(
         : [];
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans DBD';
+    wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
     wb.created = new Date();
 
     const fd = (report.pe?.formData ?? {}) as Record<string, unknown>;

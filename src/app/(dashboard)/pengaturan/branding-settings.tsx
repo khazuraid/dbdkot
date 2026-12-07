@@ -35,11 +35,11 @@ export function BrandingSettings({ settings, canManage }: Props) {
     }
 
     const [appTitle, setAppTitle] = useState(
-        settingsMap.get('APP_TITLE') || 'WALI-EPI',
+        settingsMap.get('APP_TITLE') || 'VEKTORIS',
     );
     const [appTagline, setAppTagline] = useState(
         settingsMap.get('APP_TAGLINE') ||
-            'Sistem Surveilans & Respons Cepat DBD Berbasis Wilayah',
+            'Vektor dan Zoonosis Reporting Information System',
     );
     const [institutionName, setInstitutionName] = useState(
         settingsMap.get('INSTITUTION_NAME') || 'Dinas Kesehatan',
@@ -52,7 +52,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
     );
     const [footerText, setFooterText] = useState(
         settingsMap.get('APP_FOOTER_TEXT') ||
-            'Platform Surveilans Demam Berdarah Dengue Lintas Fasilitas Kesehatan',
+            'VEKTORIS — Vektor dan Zoonosis Reporting Information System.',
     );
     const [emergencyHotline, setEmergencyHotline] = useState(
         settingsMap.get('EMERGENCY_HOTLINE') || '119',
@@ -120,16 +120,21 @@ export function BrandingSettings({ settings, canManage }: Props) {
                                         }}
                                     />
                                 ) : (
-                                    <span>W</span>
+                                    <span>
+                                        {(appTitle || 'VEKTORIS')
+                                            .trim()
+                                            .charAt(0)
+                                            .toUpperCase() || 'V'}
+                                    </span>
                                 )}
                             </div>
                             <div className="min-w-0">
                                 <h4 className="truncate text-base font-bold text-foreground">
-                                    {appTitle || 'WALI-EPI Kota Cirebon'}
+                                    {appTitle || 'VEKTORIS'}
                                 </h4>
                                 <p className="truncate text-xs text-muted-foreground">
                                     {appTagline ||
-                                        'Sistem Surveilans & Respons Cepat DBD Berbasis Wilayah'}
+                                        'Vektor dan Zoonosis Reporting Information System'}
                                 </p>
                             </div>
                         </div>
@@ -147,7 +152,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
                                 id="app-title"
                                 value={appTitle}
                                 onChange={(e) => setAppTitle(e.target.value)}
-                                placeholder="WALI-EPI Kota Cirebon"
+                                placeholder="VEKTORIS"
                                 className="text-sm font-medium"
                                 disabled={!canManage}
                             />

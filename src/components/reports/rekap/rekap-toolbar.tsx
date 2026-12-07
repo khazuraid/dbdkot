@@ -27,8 +27,10 @@ import {
     type PeriodType,
 } from '@/lib/domain/report-period';
 import {
+    DIAGNOSIS_FILTER_OPTIONS,
     formatRtRwLabel,
     parseRtRwNumber,
+    type DiagnosisKey,
     type WilayahKelurahanOption,
     type WilayahScope,
 } from '@/lib/domain/surveillance-types';
@@ -39,6 +41,7 @@ type Props = {
     periodShortLabel: string;
     availableYears: number[];
     scope: WilayahScope;
+    diagnosis?: DiagnosisKey;
     kelurahanOptions: WilayahKelurahanOption[];
     puskesmasOptions: Array<{ id: string; name: string }>;
     userRole: string;
@@ -46,6 +49,7 @@ type Props = {
     downloading: boolean;
     onPeriodChange: (next: PeriodSpec) => void;
     onScopeChange: (next: WilayahScope) => void;
+    onDiagnosisChange: (next: DiagnosisKey | '') => void;
     onSearchChange: (q: string) => void;
     onExportExcel: () => void;
 };
@@ -58,6 +62,7 @@ export function RekapToolbar({
     periodShortLabel,
     availableYears,
     scope,
+    diagnosis,
     kelurahanOptions,
     puskesmasOptions,
     userRole,
@@ -65,6 +70,7 @@ export function RekapToolbar({
     downloading,
     onPeriodChange,
     onScopeChange,
+    onDiagnosisChange,
     onSearchChange,
     onExportExcel,
 }: Props) {
@@ -349,6 +355,49 @@ export function RekapToolbar({
         </div>
     );
 
+    const diagnosisControls = (
+        <div
+            role="group"
+            aria-label="Filter diagnosa kasus"
+            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+        >
+            <button
+                type="button"
+                aria-pressed={!diagnosis}
+                onClick={() => onDiagnosisChange('')}
+                className={cn(
+                    'h-7 shrink-0 cursor-pointer rounded-[6px] px-2.5 text-[11.5px] font-medium whitespace-nowrap transition-colors active:scale-[0.98]',
+                    !diagnosis
+                        ? 'bg-[var(--surface)] font-semibold text-foreground shadow-2xs ring-1 ring-[var(--border)]'
+                        : 'text-muted-foreground hover:text-foreground',
+                )}
+            >
+                TOTAL
+            </button>
+            {DIAGNOSIS_FILTER_OPTIONS.map((opt) => {
+                const active = diagnosis === opt.key;
+                return (
+                    <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                            onDiagnosisChange(active ? '' : opt.key)
+                        }
+                        className={cn(
+                            'h-7 shrink-0 cursor-pointer rounded-[6px] px-2.5 text-[11.5px] font-medium whitespace-nowrap transition-colors active:scale-[0.98]',
+                            active
+                                ? 'bg-[var(--surface)] font-semibold text-[var(--accent)] shadow-2xs ring-1 ring-[var(--accent)]/40'
+                                : 'text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        {opt.shortLabel}
+                    </button>
+                );
+            })}
+        </div>
+    );
+
     const wilayahFields = (
         <div className="space-y-3">
             {isDinkesOrAdmin && (
@@ -519,7 +568,8 @@ export function RekapToolbar({
             <div className="hidden flex-wrap items-center justify-between gap-2.5 lg:flex">
                 {periodPickerControls}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    {diagnosisControls}
                     {!isRs && (
                         <>
                             <div className="relative w-48 xl:w-56">
@@ -724,6 +774,13 @@ export function RekapToolbar({
                                 Periode
                             </p>
                             {periodPickerControls}
+                        </div>
+
+                        <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                            <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                Diagnosa Kasus
+                            </p>
+                            {diagnosisControls}
                         </div>
 
                         {!isRs && (

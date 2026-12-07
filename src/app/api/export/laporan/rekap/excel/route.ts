@@ -14,6 +14,7 @@ import {
     generateEndemicityWorkbook,
     getPeComplianceReport,
     generatePeComplianceWorkbook,
+    parseDiagnosisFilter,
     type AgeBracketKey,
     type DailyTableId,
     type WilayahScope,
@@ -24,6 +25,7 @@ const VALID_DAILY_TABLES = new Set<DailyTableId>([
     'pevsso',
     'tindaklanjut',
     'kepulangan',
+    'diagnosa',
     'faskes',
 ]);
 
@@ -117,6 +119,11 @@ export async function GET(req: Request) {
             ? (rawTable as DailyTableId)
             : undefined;
 
+    const diagnosis = parseDiagnosisFilter(
+        searchParams.get('dx') ?? searchParams.get('caseType'),
+    );
+    const dxSlug = diagnosis ? `_${diagnosis}` : '';
+
     try {
         let workbook;
         let filename = '';
@@ -125,14 +132,16 @@ export async function GET(req: Request) {
             const data = await getEpiWeekReportData(actor, {
                 year: resolvedPeriod.referenceYear,
                 scope,
+                diagnosis,
             });
             workbook = await generateEpiWeekWorkbook(data);
-            filename = `LAPORAN_SKDR_MINGGUAN_W1_W${data.weekCount}_${data.year}.xlsx`;
+            filename = `LAPORAN_SKDR_MINGGUAN_W1_W${data.weekCount}_${data.year}${dxSlug}.xlsx`;
         } else if (type === 'daily') {
             const data = await getDailyCaseReports(actor, {
                 year: resolvedPeriod.referenceYear,
                 month: dailyMonth,
                 scope,
+                diagnosis,
                 gender,
                 ageBracket,
             });
@@ -140,31 +149,34 @@ export async function GET(req: Request) {
             const locSlug = safeSlug(data.locationName);
             const tableSlug = singleDailyTable
                 ? `_${singleDailyTable.toUpperCase()}`
-                : '_5TABEL';
-            filename = `LAPORAN_HARIAN_DBD_${locSlug}${tableSlug}_${data.year}_${String(data.month).padStart(2, '0')}.xlsx`;
+                : '_6TABEL';
+            filename = `LAPORAN_HARIAN_DBD_${locSlug}${tableSlug}${dxSlug}_${data.year}_${String(data.month).padStart(2, '0')}.xlsx`;
         } else if (type === 'endemicity') {
             const data = await getEndemicityStratification(
                 actor,
                 resolvedPeriod.referenceYear,
                 scope,
+                diagnosis,
             );
             workbook = await generateEndemicityWorkbook(data);
-            filename = `STRATIFIKASI_ENDEMISITAS_KELURAHAN_3TAHUN_${data.currentYear}.xlsx`;
+            filename = `STRATIFIKASI_ENDEMISITAS_KELURAHAN_3TAHUN${dxSlug}_${data.currentYear}.xlsx`;
         } else if (type === 'pe_compliance') {
             const data = await getPeComplianceReport(actor, {
                 period: resolvedPeriod.spec,
                 scope,
+                diagnosis,
             });
             workbook = await generatePeComplianceWorkbook(data);
-            filename = `KEPATUHAN_WAKTU_RESPON_PE_${data.periodFileSlug}.xlsx`;
+            filename = `KEPATUHAN_WAKTU_RESPON_PE${dxSlug}_${data.periodFileSlug}.xlsx`;
         } else {
             const reportData = await getSurveillanceReportData(actor, {
                 period: resolvedPeriod.spec,
                 scope,
+                diagnosis,
             });
             workbook = await generateSurveillanceWorkbook(reportData);
             const locSlug = safeSlug(reportData.locationName);
-            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${locSlug}_${reportData.periodFileSlug}.xlsx`;
+            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${locSlug}${dxSlug}_${reportData.periodFileSlug}.xlsx`;
         }
 
         await audit({
@@ -180,6 +192,7 @@ export async function GET(req: Request) {
                         period: resolvedPeriod.spec,
                         dailyMonth,
                         scope,
+                        diagnosis,
                         gender,
                         ageBracket,
                         singleDailyTable,

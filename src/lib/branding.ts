@@ -15,12 +15,12 @@ export type PortalBranding = {
 };
 
 export const DEFAULT_BRANDING: PortalBranding = {
-    title: 'WALI-EPI',
-    tagline: 'Surveilans DBD',
+    title: 'VEKTORIS',
+    tagline: 'Vektor dan Zoonosis Reporting Information System',
     institutionName: 'Dinas Kesehatan',
     logoUrl: null,
     faviconUrl: null,
-    footerText: 'Sistem Surveilans Epidemiologi Demam Berdarah Dengue.',
+    footerText: 'VEKTORIS — Vektor dan Zoonosis Reporting Information System.',
     emergencyHotline: '119',
     supportEmail: '',
 };

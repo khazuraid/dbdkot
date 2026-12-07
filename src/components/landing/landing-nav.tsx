@@ -16,8 +16,10 @@ export function LandingNav({
 }: {
     branding?: { title: string; tagline: string; logoUrl: string | null };
 }) {
-    const title = branding?.title || 'WALI-EPI';
-    const tagline = branding?.tagline || 'Surveilans DBD';
+    const title = branding?.title || 'VEKTORIS';
+    const tagline =
+        branding?.tagline ||
+        'Vektor dan Zoonosis Reporting Information System';
     const logoUrl = branding?.logoUrl ?? null;
     const [menuOpen, setMenuOpen] = useState(false);
 
@@ -48,7 +50,10 @@ export function LandingNav({
                         <span className="text-[14px] leading-tight font-medium text-foreground">
                             {title}
                         </span>
-                        <span className="text-[12px] leading-tight text-muted-foreground">
+                        <span
+                            className="max-w-[180px] truncate text-[12px] leading-tight text-muted-foreground sm:max-w-[260px]"
+                            title={tagline}
+                        >
                             {tagline}
                         </span>
                     </span>

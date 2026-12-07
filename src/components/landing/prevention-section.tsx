@@ -154,7 +154,7 @@ export function PreventionSection({
         });
     }
 
-    const title = branding?.title || 'WALI-EPI';
+    const title = branding?.title || 'VEKTORIS';
     const institutionName = branding?.institutionName || 'Dinas Kesehatan';
     const hotline = branding?.emergencyHotline || '119';
     const telHref = `tel:${hotline.replace(/[^\d+]/g, '') || '119'}`;

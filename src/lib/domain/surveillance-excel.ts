@@ -1,13 +1,14 @@
 import ExcelJS from 'exceljs';
 import { sanitizeWorkbookStrings } from '../security';
-import type {
-    DailyCaseReportsResult,
-    DailyReportTable,
-    DailyTableId,
-    EndemicityResult,
-    EpiWeekReportResult,
-    PeComplianceResult,
-    SurveillanceReportResult,
+import {
+    diagnosisLabel,
+    type DailyCaseReportsResult,
+    type DailyReportTable,
+    type DailyTableId,
+    type EndemicityResult,
+    type EpiWeekReportResult,
+    type PeComplianceResult,
+    type SurveillanceReportResult,
 } from './surveillance-types';
 
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
@@ -70,7 +71,7 @@ export async function generateSurveillanceWorkbook(
     data: SurveillanceReportResult,
 ): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans DBD';
+    wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
     wb.created = new Date();
 
     const locLabel = locationColumnLabel(data.level);
@@ -79,9 +80,9 @@ export async function generateSurveillanceWorkbook(
         pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
 
-    // Columns: NO (1) + Location (1) + Age 5x4 (20) + Total L/P P/M (4) + Jumlah Kasus P/M (2) + DI PE + LARVASIDASI + DIFOGGING + ABJ = 32 cols
+    // Columns: NO (1) + Location (1) + Age 5x4 (20) + Total L/P P/M (4) + Jumlah Kasus P/M (2) + Diagnosa (5) + DI PE + LARVASIDASI + DIFOGGING + ABJ = 37 cols
     const offset = 2;
-    const totalCols = 32;
+    const totalCols = 37;
 
     const headerFont: Partial<ExcelJS.Font> = {
         name: 'Arial',
@@ -108,7 +109,13 @@ export async function generateSurveillanceWorkbook(
     ws.getColumn(1).width = 5;
     ws.getColumn(2).width = 28;
     for (let c = offset + 1; c <= totalCols; c++) {
-        ws.getColumn(c).width = c >= totalCols - 3 ? 10 : 4.8;
+        if (c >= totalCols - 3) {
+            ws.getColumn(c).width = 10;
+        } else if (c >= totalCols - 8) {
+            ws.getColumn(c).width = 8.5;
+        } else {
+            ws.getColumn(c).width = 4.8;
+        }
     }
 
     ws.mergeCells(4, 1, 6, 1);
@@ -167,6 +174,16 @@ export async function generateSurveillanceWorkbook(
     ws.getCell(6, currCol + 1).alignment = { horizontal: 'center', vertical: 'middle' };
     currCol += 2;
 
+    // DIAGNOSA (DD/Suspek, DBD, DHF, DSS, TOTAL)
+    ws.mergeCells(4, currCol, 5, currCol + 4);
+    ws.getCell(4, currCol).value = 'DIAGNOSA';
+    ws.getCell(4, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    for (const [idx, dxLbl] of ['Suspek/DD', 'DBD', 'DHF', 'DSS', 'TOTAL'].entries()) {
+        ws.getCell(6, currCol + idx).value = dxLbl;
+        ws.getCell(6, currCol + idx).alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+    currCol += 5;
+
     for (const metric of ['DI PE', 'LARVASIDASI', 'DIFOGGING', 'ABJ (%)']) {
         ws.mergeCells(4, currCol, 6, currCol);
         ws.getCell(4, currCol).value = metric;
@@ -219,6 +236,11 @@ export async function generateSurveillanceWorkbook(
             r.totalGender.p_m,
             r.totalCases.p,
             r.totalCases.m,
+            r.diagnosisCounts.suspectedDengue,
+            r.diagnosisCounts.dengue,
+            r.diagnosisCounts.dhf,
+            r.diagnosisCounts.dss,
+            r.diagnosisCounts.total,
             r.diPe,
             r.larvasidasi,
             r.difogging,
@@ -275,6 +297,11 @@ export async function generateSurveillanceWorkbook(
         data.totals.totalGender.p_m,
         data.totals.totalCases.p,
         data.totals.totalCases.m,
+        data.totals.diagnosisCounts.suspectedDengue,
+        data.totals.diagnosisCounts.dengue,
+        data.totals.diagnosisCounts.dhf,
+        data.totals.diagnosisCounts.dss,
+        data.totals.diagnosisCounts.total,
         data.totals.diPe,
         data.totals.larvasidasi,
         data.totals.difogging,
@@ -305,7 +332,7 @@ export async function generateEpiWeekWorkbook(
     data: EpiWeekReportResult,
 ): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
+    wb.creator = 'VEKTORIS Surveilans Kemenkes';
     wb.created = new Date();
 
     const weekCount = data.weekCount;
@@ -423,7 +450,9 @@ function addDailyTableWorksheet(
     ws.getRow(1).height = 22;
 
     ws.mergeCells(2, 1, 2, totalCols);
-    ws.getCell(2, 1).value = `${data.locationName} — ${data.monthLabel} ${data.year}`;
+    ws.getCell(2, 1).value = data.diagnosisFilter
+        ? `${data.locationName} — ${data.monthLabel} ${data.year} · Diagnosa: ${diagnosisLabel(data.diagnosisFilter)}`
+        : `${data.locationName} — ${data.monthLabel} ${data.year}`;
     ws.getCell(2, 1).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF334155' } };
     ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(2).height = 17;
@@ -574,7 +603,7 @@ export async function generateDailyWorkbook(
     singleTableId?: DailyTableId,
 ): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
+    wb.creator = 'VEKTORIS Surveilans Kemenkes';
     wb.created = new Date();
 
     const selectedTables = singleTableId
@@ -594,7 +623,7 @@ export async function generateEndemicityWorkbook(
     data: EndemicityResult,
 ): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
+    wb.creator = 'VEKTORIS Surveilans Kemenkes';
     const ws = wb.addWorksheet('Stratifikasi Endemisitas', {
         pageSetup: { orientation: 'portrait', paperSize: 9 },
     });
@@ -675,7 +704,7 @@ export async function generatePeComplianceWorkbook(
     data: PeComplianceResult,
 ): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'WALI-EPI Surveilans Kemenkes';
+    wb.creator = 'VEKTORIS Surveilans Kemenkes';
     const ws = wb.addWorksheet('Kepatuhan Respon PE', {
         pageSetup: { orientation: 'landscape', paperSize: 9 },
     });

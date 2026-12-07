@@ -84,7 +84,7 @@ export async function generateAbjRekapWorkbook(
     ]);
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = branding.title || 'WALI-EPI';
+    wb.creator = branding.title || 'VEKTORIS';
     wb.created = new Date();
 
     // ── Sheet 1: Rekap Per Kelurahan ────────────────────────────────────────

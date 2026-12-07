@@ -53,11 +53,13 @@ export function TopBar({
     name,
     email,
     institution,
+    brandTitle,
 }: {
     role: Role;
     name: string;
     email: string;
     institution: string | null;
+    brandTitle?: string;
 }) {
     const pathname = usePathname();
     const { theme, setTheme } = useTheme();
@@ -93,7 +95,7 @@ export function TopBar({
                     href="/dasbor"
                     className="font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
                 >
-                    WALI-EPI
+                    {brandTitle || 'VEKTORIS'}
                 </Link>
                 {breadcrumbItems.map((item, index) => (
                     <span key={item.href} className="flex items-center gap-2">

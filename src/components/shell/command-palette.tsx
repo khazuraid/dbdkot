@@ -29,7 +29,13 @@ type QuickReportHit = {
     caseType: string;
 };
 
-export function CommandPalette({ role }: { role: Role }) {
+export function CommandPalette({
+    role,
+    brandTitle,
+}: {
+    role: Role;
+    brandTitle?: string;
+}) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [hits, setHits] = useState<QuickReportHit[]>([]);
@@ -126,7 +132,7 @@ export function CommandPalette({ role }: { role: Role }) {
                     setSearchError(null);
                 }
             }}
-            title="Pencarian cepat WALI-EPI"
+            title={`Pencarian cepat ${brandTitle || 'VEKTORIS'}`}
             description="Cari nomor KDRS, kelurahan, atau navigasi cepat antar modul."
         >
             <CommandInput

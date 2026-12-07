@@ -613,7 +613,7 @@ export function SettingsClient({
                                                         className="shrink-0"
                                                     >
                                                         <a
-                                                            href={`https://wa.me/${userWaWarmth.gatewayPhone}?text=${encodeURIComponent('Halo WALI-EPI, aktifkan notifikasi petugas.')}`}
+                                                            href={`https://wa.me/${userWaWarmth.gatewayPhone}?text=${encodeURIComponent('Halo VEKTORIS, aktifkan notifikasi petugas.')}`}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                         >

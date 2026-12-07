@@ -145,8 +145,10 @@ export function AuthMark({
 }: {
     branding?: Pick<PortalBranding, 'title' | 'tagline' | 'logoUrl'>;
 }) {
-    const title = branding?.title || 'WALI-EPI';
-    const tagline = branding?.tagline || 'Surveilans DBD';
+    const title = branding?.title || 'VEKTORIS';
+    const tagline =
+        branding?.tagline ||
+        'Vektor dan Zoonosis Reporting Information System';
     const logoUrl = branding?.logoUrl ?? null;
     return (
         <Link href="/" className="inline-flex items-center gap-2.5 group">

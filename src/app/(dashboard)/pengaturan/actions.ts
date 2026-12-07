@@ -729,14 +729,14 @@ export async function testSmtpConnectionAction(targetEmail?: string) {
             await sendEmail({
                 to,
                 subject:
-                    '[WALI-EPI] Uji Coba Pengiriman Email SMTP Sumopod Berhasil',
+                    '[VEKTORIS] Uji Coba Pengiriman Email SMTP Sumopod Berhasil',
                 text: 'Koneksi ke server SMTP Sumopod berhasil! Layanan pengiriman email siap digunakan untuk verifikasi OTP pendaftaran dan reset kata sandi.',
                 html: `
                     <div style="font-family: sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
                         <h2 style="color: #0d9488; margin-top: 0;">Uji Coba SMTP Sumopod Berhasil!</h2>
-                        <p>Koneksi server SMTP berjalan normal dan siap mengirim email verifikasi OTP serta notifikasi sistem WALI-EPI.</p>
+                        <p>Koneksi server SMTP berjalan normal dan siap mengirim email verifikasi OTP serta notifikasi sistem VEKTORIS.</p>
                         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 16px 0;" />
-                        <small style="color: #64748b;">WALI-EPI Kota Cirebon &bull; Layanan Email Sumopod</small>
+                        <small style="color: #64748b;">VEKTORIS &bull; Layanan Email Sumopod</small>
                     </div>
                 `,
             });
@@ -903,7 +903,7 @@ export async function testWhatsAppGatewayAction(targetPhone: string) {
         recipientRole: actor.role,
         eventKind: 'TEST',
         message:
-            '[WALI-EPI] Tes koneksi WhatsApp Gateway berhasil. Notifikasi surveilans siap dikirim.',
+            '[VEKTORIS] Tes koneksi WhatsApp Gateway berhasil. Notifikasi surveilans siap dikirim.',
     });
 
     return {

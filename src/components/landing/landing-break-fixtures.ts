@@ -166,7 +166,7 @@ export function getLandingBreakFixture(
             },
         },
         branding: {
-            title: 'WALI-EPI KOTA CIREBON SURVEILANS TERPADU',
+            title: 'VEKTORIS KOTA CIREBON SURVEILANS TERPADU',
             tagline:
                 'Sistem Kewaspadaan Dini & Respons Cepat Demam Berdarah Dengue Terintegrasi',
             logoUrl: '/_break-ui-missing-logo.png',
