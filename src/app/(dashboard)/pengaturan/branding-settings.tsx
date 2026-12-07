@@ -45,10 +45,10 @@ export function BrandingSettings({ settings, canManage }: Props) {
         settingsMap.get('INSTITUTION_NAME') || 'Dinas Kesehatan',
     );
     const [logoUrl, setLogoUrl] = useState(
-        settingsMap.get('APP_LOGO_URL') || '',
+        settingsMap.get('APP_LOGO_URL') || '/logo-p2-cirebon.png',
     );
     const [faviconUrl, setFaviconUrl] = useState(
-        settingsMap.get('APP_FAVICON_URL') || '',
+        settingsMap.get('APP_FAVICON_URL') || '/favicon-p2.png',
     );
     const [footerText, setFooterText] = useState(
         settingsMap.get('APP_FOOTER_TEXT') ||
@@ -107,12 +107,18 @@ export function BrandingSettings({ settings, canManage }: Props) {
                             Pratinjau Header & Identitas
                         </div>
                         <div className="flex items-center gap-3.5">
-                            <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent)] text-lg font-bold text-[var(--accent-ink)] shadow-xs">
+                            <div
+                                className={
+                                    logoUrl
+                                        ? 'flex h-14 w-[104px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
+                                        : 'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent)] text-lg font-bold text-[var(--accent-ink)] shadow-xs'
+                                }
+                            >
                                 {logoUrl ? (
                                     <img
                                         src={logoUrl}
                                         alt="Logo Preview"
-                                        className="size-full object-contain p-1"
+                                        className="h-full w-full object-contain"
                                         onError={(e) => {
                                             (
                                                 e.currentTarget as HTMLImageElement
@@ -214,7 +220,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
                             />
                             <p className="text-[11px] text-muted-foreground">
                                 Format PNG atau SVG transparan direkomendasikan
-                                (rasio 1:1).
+                                (mendukung rasio 1:1 maupun lanskap).
                             </p>
                         </div>
 

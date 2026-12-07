@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Activity, Menu, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 const NAV_LINKS = [
     { href: '#alur', label: 'Alur kerja' },
@@ -34,13 +35,20 @@ export function LandingNav({
                     className="flex items-center gap-3 transition-opacity duration-150 hover:opacity-85"
                     aria-label={`${title} Beranda`}
                 >
-                    <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-ink)]">
+                    <span
+                        className={cn(
+                            'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                            logoUrl
+                                ? 'h-10 w-[74px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
+                        )}
+                    >
                         {logoUrl ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                                 src={logoUrl}
                                 alt={title}
-                                className="size-8 object-contain"
+                                className="h-full w-full object-contain"
                             />
                         ) : (
                             <Activity className="size-4" strokeWidth={1.75} />

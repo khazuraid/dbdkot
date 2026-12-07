@@ -117,14 +117,19 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                     >
                         <span
                             aria-hidden
-                            className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                            className={cn(
+                                'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                                brandLogo
+                                    ? 'h-9 w-[66px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                    : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
+                            )}
                         >
                             {brandLogo ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img
                                     src={brandLogo}
                                     alt={brandTitle}
-                                    className="size-8 rounded-[var(--radius-control)] object-contain"
+                                    className="h-full w-full object-contain"
                                 />
                             ) : (
                                 <Activity

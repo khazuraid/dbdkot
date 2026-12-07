@@ -18,8 +18,8 @@ export const DEFAULT_BRANDING: PortalBranding = {
     title: 'VEKTORIS',
     tagline: 'Vektor dan Zoonosis Reporting Information System',
     institutionName: 'Dinas Kesehatan',
-    logoUrl: null,
-    faviconUrl: null,
+    logoUrl: '/logo-p2-cirebon.png',
+    faviconUrl: '/favicon-p2.png',
     footerText: 'VEKTORIS — Vektor dan Zoonosis Reporting Information System.',
     emergencyHotline: '119',
     supportEmail: '',
@@ -65,8 +65,12 @@ export async function getPortalBranding(): Promise<PortalBranding> {
             tagline: map.get('APP_TAGLINE') ?? DEFAULT_BRANDING.tagline,
             institutionName:
                 map.get('INSTITUTION_NAME') ?? DEFAULT_BRANDING.institutionName,
-            logoUrl: sanitizeBrandingUrl(map.get('APP_LOGO_URL')),
-            faviconUrl: sanitizeBrandingUrl(map.get('APP_FAVICON_URL')),
+            logoUrl:
+                sanitizeBrandingUrl(map.get('APP_LOGO_URL')) ??
+                DEFAULT_BRANDING.logoUrl,
+            faviconUrl:
+                sanitizeBrandingUrl(map.get('APP_FAVICON_URL')) ??
+                DEFAULT_BRANDING.faviconUrl,
             footerText: map.get('APP_FOOTER_TEXT') ?? DEFAULT_BRANDING.footerText,
             emergencyHotline:
                 map.get('EMERGENCY_HOTLINE') ??

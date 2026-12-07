@@ -295,20 +295,25 @@ export function PublicSurveillanceHero({
                 <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                     <Link
                         href="/"
-                        className="flex max-w-[230px] min-w-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
+                        className="flex max-w-[300px] min-w-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
                     >
-                        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-ink)]">
+                        <span
+                            className={cn(
+                                'grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)]',
+                                showLogo && branding.logoUrl
+                                    ? 'h-10 w-[74px] border border-[var(--border)] bg-white px-1.5 py-1 shadow-2xs'
+                                    : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
+                            )}
+                        >
                             {showLogo && branding.logoUrl ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img
                                     src={branding.logoUrl}
                                     alt={title}
-                                    width={36}
-                                    height={36}
                                     onError={() =>
                                         setFailedLogoUrl(branding.logoUrl)
                                     }
-                                    className="size-9 object-contain"
+                                    className="h-full w-full object-contain"
                                 />
                             ) : (
                                 <Activity

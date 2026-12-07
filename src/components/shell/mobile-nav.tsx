@@ -98,14 +98,19 @@ export function MobileNav({
                     >
                         <span
                             aria-hidden
-                            className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[7px] bg-[var(--accent)] text-[var(--accent-ink)]"
+                            className={cn(
+                                'grid shrink-0 place-items-center overflow-hidden rounded-[7px]',
+                                brandLogo
+                                    ? 'h-8 w-[58px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
+                                    : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
+                            )}
                         >
                             {brandLogo ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img
                                     src={brandLogo}
                                     alt={brandTitle}
-                                    className="size-7 object-contain"
+                                    className="h-full w-full object-contain"
                                 />
                             ) : (
                                 <Activity
@@ -172,14 +177,19 @@ export function MobileNav({
                             <div className="flex items-center gap-2">
                                 <span
                                     aria-hidden
-                                    className="grid size-7 place-items-center overflow-hidden rounded-[7px] bg-[var(--accent)] text-[var(--accent-ink)]"
+                                    className={cn(
+                                        'grid shrink-0 place-items-center overflow-hidden rounded-[7px]',
+                                        brandLogo
+                                            ? 'h-8 w-[58px] border border-[var(--border)] bg-white px-1 py-0.5 shadow-2xs'
+                                            : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
+                                    )}
                                 >
                                     {brandLogo ? (
                                         /* eslint-disable-next-line @next/next/no-img-element */
                                         <img
                                             src={brandLogo}
                                             alt={brandTitle}
-                                            className="size-7 object-contain"
+                                            className="h-full w-full object-contain"
                                         />
                                     ) : (
                                         <Activity

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { AuthTabNav } from '@/components/auth/auth-ui';
 import { getPortalBranding, type PortalBranding } from '@/lib/branding';
+import { cn } from '@/lib/utils';
 
 const CHAIN = [
     {
@@ -152,13 +153,20 @@ export function AuthMark({
     const logoUrl = branding?.logoUrl ?? null;
     return (
         <Link href="/" className="inline-flex items-center gap-2.5 group">
-            <span className="grid size-9 place-items-center overflow-hidden rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] shadow-xs transition-transform group-hover:scale-[1.03]">
+            <span
+                className={cn(
+                    'grid shrink-0 place-items-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
+                    logoUrl
+                        ? 'h-11 w-[82px] border border-[var(--border)] bg-white px-2 py-1'
+                        : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
+                )}
+            >
                 {logoUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                         src={logoUrl}
                         alt={title}
-                        className="size-9 object-contain"
+                        className="h-full w-full object-contain"
                     />
                 ) : (
                     <Activity className="size-[18px]" strokeWidth={2} />
