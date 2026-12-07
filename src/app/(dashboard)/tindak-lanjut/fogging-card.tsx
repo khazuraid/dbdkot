@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { CheckCircle2, Flame } from 'lucide-react';
@@ -53,6 +53,7 @@ export function FoggingCard({
         puskesmasName: item.puskesmasName,
     });
 
+    const fieldPrefix = useId();
     const [abateUsedKg, setAbateUsedKg] = useState(1.5);
     const [insecticideUsedLiter, setInsecticideUsedLiter] = useState(2);
     const [foggerMachinesCount, setFoggerMachinesCount] = useState(2);
@@ -205,8 +206,9 @@ export function FoggingCard({
                     </p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">Abate (kg)</Label>
+                            <Label htmlFor={`${fieldPrefix}-abate`} className="text-[11px]">Abate (kg)</Label>
                             <Input
+                                id={`${fieldPrefix}-abate`}
                                 type="number"
                                 step="0.1"
                                 min={0}
@@ -217,10 +219,11 @@ export function FoggingCard({
                             />
                         </div>
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">
+                            <Label htmlFor={`${fieldPrefix}-insecticide`} className="text-[11px]">
                                 Insektisida (L)
                             </Label>
                             <Input
+                                id={`${fieldPrefix}-insecticide`}
                                 type="number"
                                 step="0.1"
                                 min={0}
@@ -233,8 +236,9 @@ export function FoggingCard({
                             />
                         </div>
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">Mesin Fogger</Label>
+                            <Label htmlFor={`${fieldPrefix}-fogger`} className="text-[11px]">Mesin Fogger</Label>
                             <Input
+                                id={`${fieldPrefix}-fogger`}
                                 type="number"
                                 min={1}
                                 value={foggerMachinesCount}
@@ -246,10 +250,11 @@ export function FoggingCard({
                             />
                         </div>
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">
+                            <Label htmlFor={`${fieldPrefix}-material`} className="text-[11px]">
                                 Biaya Bahan (Rp)
                             </Label>
                             <Input
+                                id={`${fieldPrefix}-material`}
                                 type="number"
                                 min={0}
                                 step={10_000}
@@ -260,10 +265,11 @@ export function FoggingCard({
                             />
                         </div>
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">
+                            <Label htmlFor={`${fieldPrefix}-honor`} className="text-[11px]">
                                 Honor Petugas (Rp)
                             </Label>
                             <Input
+                                id={`${fieldPrefix}-honor`}
                                 type="number"
                                 min={0}
                                 step={10_000}
@@ -274,10 +280,11 @@ export function FoggingCard({
                             />
                         </div>
                         <div className="flex flex-col gap-1">
-                            <Label className="text-[11px]">
+                            <Label htmlFor={`${fieldPrefix}-maintenance`} className="text-[11px]">
                                 Pemeliharaan (Rp)
                             </Label>
                             <Input
+                                id={`${fieldPrefix}-maintenance`}
                                 type="number"
                                 min={0}
                                 step={10_000}
@@ -291,6 +298,8 @@ export function FoggingCard({
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <Input
+                            id={`${fieldPrefix}-notes`}
+                            aria-label="Catatan lapangan atau lokasi fokus"
                             placeholder="Catatan lapangan / lokasi fokus..."
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}

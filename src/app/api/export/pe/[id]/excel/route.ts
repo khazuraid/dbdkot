@@ -189,7 +189,9 @@ export async function GET(
 
     sanitizeWorkbookStrings(wb);
     const buffer = await wb.xlsx.writeBuffer();
-    const filename = `Data-PE-${report.reportNumber}.xlsx`;
+    const safeReportNum =
+        report.reportNumber.replace(/[^a-zA-Z0-9._-]/g, '_') || report.id;
+    const filename = `Data-PE-${safeReportNum}.xlsx`;
 
     return new NextResponse(new Uint8Array(buffer as ArrayBuffer), {
         status: 200,

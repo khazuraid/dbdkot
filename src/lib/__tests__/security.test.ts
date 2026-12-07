@@ -12,10 +12,13 @@ import {
 } from '../security';
 import {
     assertSafeExternalUrl,
+    assertSafeSmtpHost,
     decryptSettingValue,
     encryptSettingValue,
+    getTrustedSmtpHosts,
     getTrustedWhatsAppOrigins,
     isPrivateIp,
+    sanitizeEmailHeaderValue,
 } from '../security-server';
 import { assertInsideUploadRoot } from '../attachments';
 import { hashOtp } from '../rate-limit';
@@ -235,5 +238,55 @@ describe('security server-only helpers', () => {
         const d2 = hashOtp('reset-otp:a@b.com', '123456');
         expect(d1).toBe(d2);
         expect(d1).toHaveLength(64);
+    });
+
+    it('blocks internal/private/loopback/metadata SMTP hosts (CWE-918) unless trusted by env', async () => {
+        for (const bad of [
+            '127.0.0.1',
+            '169.254.169.254',
+            '10.0.0.5',
+            '192.168.1.10',
+            'localhost',
+            'redis.local',
+            'postgres.internal',
+            'smtp://smtp.example.org',
+            'smtp.example.org:587',
+            "evil.com\r\nBcc: pwn@evil",
+        ]) {
+            await expect(
+                assertSafeSmtpHost(bad, { skipDnsLookup: true }),
+            ).rejects.toThrow();
+        }
+
+        expect(
+            await assertSafeSmtpHost('8.8.8.8', { skipDnsLookup: true }),
+        ).toBe('8.8.8.8');
+        expect(
+            await assertSafeSmtpHost('smtp.sumopod.com', { skipDnsLookup: true }),
+        ).toBe('smtp.sumopod.com');
+
+        const origSmtpAllowed = process.env.SMTP_ALLOWED_INTERNAL_HOSTS;
+        try {
+            process.env.SMTP_ALLOWED_INTERNAL_HOSTS = 'mailpit';
+            const trusted = getTrustedSmtpHosts();
+            expect(
+                await assertSafeSmtpHost('mailpit', {
+                    skipDnsLookup: true,
+                    allowedInternalHosts: trusted,
+                }),
+            ).toBe('mailpit');
+        } finally {
+            if (origSmtpAllowed === undefined) {
+                delete process.env.SMTP_ALLOWED_INTERNAL_HOSTS;
+            } else {
+                process.env.SMTP_ALLOWED_INTERNAL_HOSTS = origSmtpAllowed;
+            }
+        }
+    });
+
+    it('strips CR/LF/NUL characters from email header values (CWE-93)', () => {
+        expect(sanitizeEmailHeaderValue("VEKTORIS\r\nBcc: attacker@evil.tld\n")).toBe(
+            'VEKTORIS Bcc: attacker@evil.tld',
+        );
     });
 });

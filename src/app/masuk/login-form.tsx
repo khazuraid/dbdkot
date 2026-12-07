@@ -171,14 +171,14 @@ export function LoginForm({
                             placeholder="••••••••"
                             disabled={pending}
                             aria-invalid={Boolean(fieldErrors.password)}
-                            className="h-10 bg-[var(--ground)] pr-10 text-[13.5px]"
+                            className="h-10 bg-[var(--ground)] pr-11 text-[13.5px]"
                         />
                         <button
                             type="button"
                             onClick={() => setShowPassword((prev) => !prev)}
                             disabled={pending}
                             aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                            className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
+                            className="absolute top-1/2 right-1.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none"
                         >
                             {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>

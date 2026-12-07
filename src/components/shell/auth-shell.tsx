@@ -42,12 +42,22 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[var(--ground)]">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+            >
+                Lompat ke konten utama
+            </a>
             <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_15%_10%,var(--accent-soft),transparent_65%)] opacity-45 dark:opacity-20"
             />
 
-            <main className="relative mx-auto grid w-full max-w-[1120px] flex-1 grid-cols-1 items-center gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1.05fr_460px] lg:gap-14 lg:py-12">
+            <main
+                id="main-content"
+                tabIndex={-1}
+                className="relative mx-auto grid w-full max-w-[1120px] flex-1 grid-cols-1 items-center gap-8 px-4 py-8 outline-none sm:px-6 lg:grid-cols-[1.05fr_460px] lg:gap-14 lg:py-12"
+            >
                 <section
                     aria-label="Ringkasan platform surveilans"
                     className="hidden space-y-8 pr-2 lg:block"

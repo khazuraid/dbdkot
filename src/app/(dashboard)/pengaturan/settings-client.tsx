@@ -358,9 +358,9 @@ export function SettingsClient({
                                 <div className="grid size-20 place-items-center rounded-2xl bg-[var(--accent)]/15 text-2xl font-bold text-[var(--accent)] shadow-xs">
                                     {initials}
                                 </div>
-                                <h3 className="mt-3 text-base font-semibold text-foreground">
+                                <h2 className="mt-3 text-base font-semibold text-foreground">
                                     {name}
-                                </h3>
+                                </h2>
                                 <p className="text-[12.5px] text-muted-foreground">
                                     {user.email}
                                 </p>
@@ -944,9 +944,12 @@ export function SettingsClient({
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
                                     <div className="space-y-0.5">
-                                        <p className="text-[13px] font-medium text-foreground">
+                                        <Label
+                                            htmlFor="alert-case"
+                                            className="cursor-pointer text-[13px] font-medium text-foreground"
+                                        >
                                             Laporan Kasus Masuk Baru
-                                        </p>
+                                        </Label>
                                         <p className="text-[11.5px] text-muted-foreground">
                                             Pemberitahuan instan saat ada faskes
                                             yang menginput kasus DBD baru di
@@ -954,6 +957,7 @@ export function SettingsClient({
                                         </p>
                                     </div>
                                     <Switch
+                                        id="alert-case"
                                         checked={alertCase}
                                         onCheckedChange={setAlertCase}
                                     />
@@ -961,10 +965,13 @@ export function SettingsClient({
 
                                 <div className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
                                     <div className="space-y-0.5">
-                                        <p className="text-[13px] font-medium text-foreground">
+                                        <Label
+                                            htmlFor="alert-sla"
+                                            className="cursor-pointer text-[13px] font-medium text-foreground"
+                                        >
                                             Peringatan Batas SLA Kritis (24j /
                                             72j)
-                                        </p>
+                                        </Label>
                                         <p className="text-[11.5px] text-muted-foreground">
                                             Peringatan darurat saat kasus belum
                                             direspon mendekati batas waktu SLA
@@ -972,6 +979,7 @@ export function SettingsClient({
                                         </p>
                                     </div>
                                     <Switch
+                                        id="alert-sla"
                                         checked={alertSla}
                                         onCheckedChange={setAlertSla}
                                     />
@@ -979,15 +987,19 @@ export function SettingsClient({
 
                                 <div className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3.5">
                                     <div className="space-y-0.5">
-                                        <p className="text-[13px] font-medium text-foreground">
+                                        <Label
+                                            htmlFor="alert-task"
+                                            className="cursor-pointer text-[13px] font-medium text-foreground"
+                                        >
                                             Tugas Penyelidikan Epidemiologi (PE)
-                                        </p>
+                                        </Label>
                                         <p className="text-[11.5px] text-muted-foreground">
                                             Instruksi investigasi lapangan dan
                                             jadwal fogging fokus siklus 1 & 2.
                                         </p>
                                     </div>
                                     <Switch
+                                        id="alert-task"
                                         checked={alertTask}
                                         onCheckedChange={setAlertTask}
                                     />

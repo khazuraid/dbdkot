@@ -1884,14 +1884,13 @@ export function ReportForm({
                                         control={control}
                                         error={errors.plateletCount?.message}
                                         render={({
-                                            id,
                                             value,
                                             onChange,
                                             invalid,
                                         }) => (
                                             <div className="relative mt-1.5">
                                                 <NumericFormat
-                                                    id={id}
+                                                    id="f-platelet"
                                                     value={
                                                         typeof value ===
                                                             'number' ||

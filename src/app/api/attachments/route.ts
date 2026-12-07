@@ -144,7 +144,10 @@ async function serve(request: Request) {
 export async function GET(request: Request) {
     if (new URL(request.url).searchParams.has('id')) return serve(request);
 
-    const actor = await requireActor();
+    const actor = await requireActor().catch(() => null);
+    if (!actor) {
+        return NextResponse.json({ error: 'Tidak masuk.' }, { status: 401 });
+    }
     scopeToInstitution(actor);
 
     const reportPEId = new URL(request.url).searchParams.get('reportPEId');

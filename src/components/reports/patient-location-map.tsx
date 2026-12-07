@@ -213,7 +213,7 @@ export default function PatientLocationMap({
                     onClick={() => setBasemap('carto')}
                     aria-pressed={basemap === 'carto'}
                     className={cn(
-                        'h-5 cursor-pointer rounded-[4px] px-1.5 font-medium transition-colors',
+                        'h-6 cursor-pointer rounded-[4px] px-2 font-medium transition-colors',
                         basemap === 'carto'
                             ? 'bg-[var(--raised)] text-foreground shadow-2xs'
                             : 'text-muted-foreground hover:text-foreground',
@@ -226,7 +226,7 @@ export default function PatientLocationMap({
                     onClick={() => setBasemap('osm')}
                     aria-pressed={basemap === 'osm'}
                     className={cn(
-                        'h-5 cursor-pointer rounded-[4px] px-1.5 font-medium transition-colors',
+                        'h-6 cursor-pointer rounded-[4px] px-2 font-medium transition-colors',
                         basemap === 'osm'
                             ? 'bg-[var(--raised)] text-foreground shadow-2xs'
                             : 'text-muted-foreground hover:text-foreground',

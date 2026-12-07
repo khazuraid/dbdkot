@@ -4,7 +4,12 @@ import { getDb } from '@/db';
 import { systemSettings } from '@/db/schema';
 import { getPortalBranding } from './branding';
 import { escapeHtml } from './security';
-import { decryptSettingValue } from './security-server';
+import {
+    assertSafeSmtpHost,
+    decryptSettingValue,
+    getTrustedSmtpHosts,
+    sanitizeEmailHeaderValue,
+} from './security-server';
 
 export type SmtpConfig = {
     host: string;
@@ -88,10 +93,17 @@ export async function createTransporter(config?: SmtpConfig) {
         );
     }
 
+    const safeHost = await assertSafeSmtpHost(cfg.host, {
+        allowedInternalHosts: getTrustedSmtpHosts(),
+    });
+
     return nodemailer.createTransport({
-        host: cfg.host,
+        host: safeHost,
         port: cfg.port,
         secure: cfg.secure,
+        connectionTimeout: 8_000,
+        greetingTimeout: 8_000,
+        socketTimeout: 10_000,
         auth: {
             user: cfg.user,
             pass: cfg.pass,
@@ -116,14 +128,19 @@ export async function sendEmail(
     const cfg = config ?? (await getSmtpConfig());
     const transporter = await createTransporter(cfg);
 
-    const fromAddress = cfg.fromName
-        ? `"${cfg.fromName}" <${cfg.fromEmail}>`
-        : cfg.fromEmail;
+    const safeFromName = sanitizeEmailHeaderValue(cfg.fromName).replace(/["<>]/g, '');
+    const safeFromEmail = sanitizeEmailHeaderValue(cfg.fromEmail);
+    const safeTo = sanitizeEmailHeaderValue(options.to);
+    const safeSubject = sanitizeEmailHeaderValue(options.subject);
+
+    const fromAddress = safeFromName
+        ? `"${safeFromName}" <${safeFromEmail}>`
+        : safeFromEmail;
 
     return transporter.sendMail({
         from: fromAddress,
-        to: options.to,
-        subject: options.subject,
+        to: safeTo,
+        subject: safeSubject,
         text: options.text,
         html: options.html,
     });

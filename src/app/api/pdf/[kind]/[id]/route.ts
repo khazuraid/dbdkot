@@ -67,28 +67,30 @@ export async function GET(
 
     let doc: Parameters<typeof renderToBuffer>[0];
     let filename: string;
+    const safeReportNum =
+        report.reportNumber.replace(/[^a-zA-Z0-9._-]/g, '_') || report.id;
     if (kind === 'pe-lampiran') {
         doc = React.createElement(PeLampiranDocument, {
             report,
             households,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
-        filename = `Lampiran-PE-${report.reportNumber}.pdf`;
+        filename = `Lampiran-PE-${safeReportNum}.pdf`;
     } else if (kind === 'pe-lengkap') {
         doc = React.createElement(PeLengkapDocument, {
             report,
             households,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
-        filename = `Berkas-Lengkap-PE-${report.reportNumber}.pdf`;
+        filename = `Berkas-Lengkap-PE-${safeReportNum}.pdf`;
     } else if (kind === 'surat-kadinkes') {
         doc = React.createElement(SuratHasilKadinkesDocument, {
             report,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
-        filename = `Surat-Hasil-PE-Kadinkes-${report.reportNumber}.pdf`;
+        filename = `Surat-Hasil-PE-Kadinkes-${safeReportNum}.pdf`;
     } else if (kind === 'surat-camat-lurah') {
         doc = React.createElement(SuratCamatLurahDocument, {
             report,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
-        filename = `Surat-Penanggulangan-Camat-Lurah-${report.reportNumber}.pdf`;
+        filename = `Surat-Penanggulangan-Camat-Lurah-${safeReportNum}.pdf`;
     } else {
         return NextResponse.json(
             { error: 'Unknown PDF template kind' },

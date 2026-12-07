@@ -267,7 +267,7 @@ export function ChoroplethLegendCard({
                             onClick={() => onChangeBasemap('carto')}
                             aria-pressed={basemap === 'carto'}
                             className={cn(
-                                'rounded-[5px] px-2 py-0.5 font-medium transition-colors',
+                                'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
                                 basemap === 'carto'
                                     ? 'bg-[var(--surface)] text-foreground shadow-2xs'
                                     : 'text-muted-foreground hover:text-foreground',
@@ -280,7 +280,7 @@ export function ChoroplethLegendCard({
                             onClick={() => onChangeBasemap('osm')}
                             aria-pressed={basemap === 'osm'}
                             className={cn(
-                                'rounded-[5px] px-2 py-0.5 font-medium transition-colors',
+                                'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
                                 basemap === 'osm'
                                     ? 'bg-[var(--surface)] text-foreground shadow-2xs'
                                     : 'text-muted-foreground hover:text-foreground',

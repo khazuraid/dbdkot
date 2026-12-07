@@ -218,6 +218,106 @@ export async function safeFetch(
     });
 }
 
+/**
+ * Parses `SMTP_ALLOWED_INTERNAL_HOSTS` (comma-separated hostnames) plus
+ * `process.env.SMTP_HOST` when configured by the deployment env.
+ */
+export function getTrustedSmtpHosts(): ReadonlySet<string> {
+    const hosts = new Set<string>();
+    const rawList = process.env.SMTP_ALLOWED_INTERNAL_HOSTS ?? '';
+    for (const entry of rawList.split(',')) {
+        const clean = entry.trim().toLowerCase().replace(/^\[|\]$/g, '');
+        if (clean) hosts.add(clean);
+    }
+    const envHost = process.env.SMTP_HOST?.trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '');
+    if (envHost) {
+        hosts.add(envHost);
+    }
+    return hosts;
+}
+
+/**
+ * Validates that an SMTP relay host is a public hostname/IP (not loopback,
+ * RFC1918, link-local, or cloud metadata) unless explicitly trusted by env.
+ */
+export async function assertSafeSmtpHost(
+    rawHost: string,
+    opts?: {
+        skipDnsLookup?: boolean;
+        allowedInternalHosts?: ReadonlySet<string>;
+    },
+): Promise<string> {
+    const trimmed = rawHost.trim();
+    if (
+        !trimmed ||
+        /[\r\n\0\s]/.test(trimmed) ||
+        trimmed.includes('://') ||
+        trimmed.includes('/') ||
+        trimmed.includes('@')
+    ) {
+        throw new Error('Host server SMTP tidak valid.');
+    }
+
+    // Reject IPv4/hostname with embedded `:port` (bare IPv6 contains multiple colons).
+    const isBracketedV6 = trimmed.startsWith('[') && trimmed.endsWith(']');
+    if (!isBracketedV6 && isIP(trimmed) !== 6 && trimmed.includes(':')) {
+        throw new Error('Host SMTP tidak boleh menyertakan port; gunakan kolom Port.');
+    }
+
+    const hostname = trimmed.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!hostname) {
+        throw new Error('Host server SMTP tidak valid.');
+    }
+
+    if (opts?.allowedInternalHosts?.has(hostname)) {
+        return hostname;
+    }
+
+    if (
+        BLOCKED_HOSTNAMES.has(hostname) ||
+        hostname.endsWith('.localhost') ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.internal')
+    ) {
+        throw new Error('Host SMTP internal atau lokal tidak diizinkan.');
+    }
+
+    if (isIP(hostname) !== 0) {
+        if (isPrivateIp(hostname)) {
+            throw new Error('Alamat IP privat atau internal SMTP tidak diizinkan.');
+        }
+        return hostname;
+    }
+
+    if (!opts?.skipDnsLookup) {
+        let records: Array<{ address: string }>;
+        try {
+            records = await lookup(hostname, { all: true });
+        } catch {
+            throw new Error('Host server SMTP tidak dapat di-resolve.');
+        }
+        if (records.length === 0) {
+            throw new Error('Host server SMTP tidak memiliki alamat IP.');
+        }
+        for (const rec of records) {
+            if (isPrivateIp(rec.address)) {
+                throw new Error(
+                    'Host SMTP mengarah ke alamat IP privat atau internal.',
+                );
+            }
+        }
+    }
+
+    return hostname;
+}
+
+/** Strips CR/LF characters from email header fields to prevent header injection (CWE-93). */
+export function sanitizeEmailHeaderValue(value: string): string {
+    return value.replace(/[\r\n\0]+/g, ' ').trim();
+}
+
 /** Encrypts a secret setting value at rest using AES-256-GCM (`v1.*`). */
 export function encryptSettingValue(plaintext: string): string {
     const trimmed = plaintext.trim();

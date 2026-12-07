@@ -303,7 +303,7 @@ export function TanStackSerializedTable({
                                                     type="button"
                                                     onClick={header.column.getToggleSortingHandler()}
                                                     className={cn(
-                                                        'group/sort inline-flex cursor-pointer items-center gap-1 rounded-xs transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none',
+                                                        'group/sort inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-xs py-0.5 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none',
                                                         meta?.align ===
                                                             'right' &&
                                                             'ml-auto flex-row-reverse',

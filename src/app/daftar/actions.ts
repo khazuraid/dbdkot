@@ -151,6 +151,41 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
     const normalizedUsername = username?.trim().toLowerCase() || null;
     const identifier = `register-otp:${normalizedEmail}`;
 
+    // Re-validate institution & username server-side BEFORE consuming OTP (CWE-840)
+    if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
+        if (!institutionId || !isValidUuid(institutionId)) {
+            return {
+                ok: false as const,
+                error: 'Fasilitas kesehatan tidak valid atau tidak cocok dengan peran yang dipilih.',
+            };
+        }
+        const [inst] = await db
+            .select({ id: institutions.id, type: institutions.type })
+            .from(institutions)
+            .where(eq(institutions.id, institutionId))
+            .limit(1);
+        if (!inst || inst.type !== role) {
+            return {
+                ok: false as const,
+                error: 'Fasilitas kesehatan tidak valid atau tidak cocok dengan peran yang dipilih.',
+            };
+        }
+    }
+
+    if (normalizedUsername) {
+        const [takenUsername] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.username, normalizedUsername))
+            .limit(1);
+        if (takenUsername) {
+            return {
+                ok: false as const,
+                error: 'Username tersebut sudah digunakan. Silakan pilih username lain.',
+            };
+        }
+    }
+
     // Atomically consume matching unexpired OTP so concurrent requests cannot reuse it
     const expectedDigest = hashOtp(identifier, otpCode);
     const [consumed] = await db
@@ -222,19 +257,28 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
         .limit(1);
 
     if (createdUser) {
-        await db
-            .update(users)
-            .set({
-                username: normalizedUsername,
-                displayUsername: normalizedUsername,
-                role: role as Role,
-                institutionId: role === 'DINKES' ? null : institutionId,
-                status: 'PENDING',
-                isActive: false,
-                emailVerified: true,
-                updatedAt: new Date(),
-            })
-            .where(eq(users.id, createdUser.id));
+        try {
+            await db
+                .update(users)
+                .set({
+                    username: normalizedUsername,
+                    displayUsername: normalizedUsername,
+                    role: role as Role,
+                    institutionId: role === 'DINKES' ? null : institutionId,
+                    status: 'PENDING',
+                    isActive: false,
+                    emailVerified: true,
+                    updatedAt: new Date(),
+                })
+                .where(eq(users.id, createdUser.id));
+        } catch (err) {
+            await db.delete(users).where(eq(users.id, createdUser.id)).catch(() => {});
+            console.error('Failed to assign registration profile fields:', err);
+            return {
+                ok: false as const,
+                error: 'Gagal menyimpan data profil pendaftaran. Silakan coba lagi.',
+            };
+        }
     }
 
     return { ok: true as const };

@@ -294,6 +294,12 @@ export function PublicSurveillanceHero({
 
     return (
         <div className="flex min-h-dvh flex-col bg-[var(--ground)] text-foreground">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+            >
+                Lompat ke konten utama
+            </a>
             {/* Top Editorial Navigation */}
             <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
                 <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -435,7 +441,7 @@ export function PublicSurveillanceHero({
                 ) : null}
             </header>
 
-            <main className="flex-1">
+            <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
                 {/* SECTION 1 — SPLIT HERO (GENEROUS BREATHING ROOM + LIVE MAP) */}
                 <section className="border-b border-[var(--border)] bg-[var(--surface)]">
                     <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">

@@ -16,8 +16,10 @@ import {
 } from '@/lib/security';
 import {
     assertSafeExternalUrl,
+    assertSafeSmtpHost,
     decryptSettingValue,
     encryptSettingValue,
+    getTrustedSmtpHosts,
     getTrustedWhatsAppOrigins,
     safeFetch,
 } from '@/lib/security-server';
@@ -606,6 +608,20 @@ export async function saveSmtpSettingsAction(formData: FormData) {
         };
     }
 
+    try {
+        await assertSafeSmtpHost(parsed.data.host, {
+            allowedInternalHosts: getTrustedSmtpHosts(),
+        });
+    } catch (err: unknown) {
+        return {
+            ok: false as const,
+            error:
+                err instanceof Error
+                    ? err.message
+                    : 'Host server SMTP tidak diizinkan.',
+        };
+    }
+
     const db = getDb();
     const now = new Date();
     const submittedPass = parsed.data.pass ?? '';
@@ -752,10 +768,18 @@ export async function testSmtpConnectionAction(targetEmail?: string) {
         return { ok: true as const, recipient: to };
     } catch (err: unknown) {
         const message =
-            err instanceof Error
-                ? err.message
-                : 'Gagal menghubungkan ke server SMTP';
-        return { ok: false as const, error: message };
+            err instanceof Error ? err.message : '';
+        const isSafeValidationMsg =
+            message.includes('Host SMTP') ||
+            message.includes('Host server SMTP') ||
+            message.includes('Alamat IP') ||
+            message.includes('Kredensial SMTP');
+        return {
+            ok: false as const,
+            error: isSafeValidationMsg
+                ? message
+                : 'Gagal menghubungkan ke server SMTP. Periksa host, port, TLS, dan kredensial.',
+        };
     }
 }
 
