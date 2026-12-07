@@ -443,6 +443,7 @@ export default async function PenggunaPage({
                                                 role: u.role as Role,
                                                 status: u.status,
                                                 institutionId: u.institutionId,
+                                                institutionName: u.institutionName,
                                             }}
                                             institutions={institutions}
                                             self={u.id === actor.userId}

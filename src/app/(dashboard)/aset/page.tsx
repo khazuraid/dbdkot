@@ -71,6 +71,25 @@ export default async function AsetPage({
         ...(page > 1 ? { page: String(page) } : {}),
     };
 
+    const institutionSelectOptions = institutions.map((i) => ({
+        value: i.id,
+        label: i.name,
+    }));
+    const seenInstIds = new Set(institutionSelectOptions.map((o) => o.value));
+    for (const r of fallbackRow ? [...rows, fallbackRow] : rows) {
+        if (
+            r.institutionId &&
+            !seenInstIds.has(r.institutionId) &&
+            (actor.role !== 'PUSKESMAS' || r.institutionId === actor.institutionId)
+        ) {
+            seenInstIds.add(r.institutionId);
+            institutionSelectOptions.push({
+                value: r.institutionId,
+                label: `${r.institutionName ?? 'Institusi saat ini'} (Nonaktif)`,
+            });
+        }
+    }
+
     const addParams = new URLSearchParams(preservedQuery);
     addParams.set('tambah', '1');
     const addHref = `/aset?${addParams.toString()}`;
@@ -249,10 +268,7 @@ export default async function AsetPage({
                                 label: 'Institusi',
                                 kind: 'select',
                                 required: true,
-                                options: institutions.map((i) => ({
-                                    value: i.id,
-                                    label: i.name,
-                                })),
+                                options: institutionSelectOptions,
                             },
                             {
                                 name: 'currentStock',

@@ -8,7 +8,7 @@ import React, {
     type FormHTMLAttributes,
     type ReactNode,
 } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -28,9 +28,31 @@ export function AutoFilterForm({
 }) {
     const router = useRouter();
     const pathname = usePathname();
+    const searchParams = useSearchParams();
     const [isPending, startTransition] = useTransition();
     const formRef = useRef<HTMLFormElement>(null);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
+    const searchParamsKey = searchParams.toString();
+
+    useEffect(() => {
+        const form = formRef.current;
+        if (!form) return;
+        const params = new URLSearchParams(searchParamsKey);
+        for (const el of Array.from(form.elements)) {
+            if (el instanceof HTMLInputElement) {
+                const type = el.type.toLowerCase();
+                if ((type === 'search' || type === 'text') && el.name) {
+                    if (document.activeElement !== el) {
+                        el.value = params.get(el.name) ?? '';
+                    }
+                }
+            } else if (el instanceof HTMLSelectElement && el.name) {
+                if (document.activeElement !== el) {
+                    el.value = params.get(el.name) ?? '';
+                }
+            }
+        }
+    }, [searchParamsKey]);
 
     const submitFilter = useCallback(() => {
         const form = formRef.current;

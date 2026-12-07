@@ -584,6 +584,7 @@ export type EditableAccount = {
     role: Role;
     status: string;
     institutionId: string | null;
+    institutionName?: string | null;
 };
 
 export function EditAccountButton({
@@ -673,7 +674,23 @@ function EditAccountDialogBody({
 
     const canEditRole = account.status === 'APPROVED' && !self;
     const kind = institutionKind(role);
-    const options = kind ? institutions.filter((i) => i.type === kind) : [];
+    const filteredOptions = kind
+        ? institutions.filter((i) => i.type === kind)
+        : [];
+    const options =
+        kind !== null &&
+        role === account.role &&
+        account.institutionId &&
+        !filteredOptions.some((i) => i.id === account.institutionId)
+            ? [
+                  ...filteredOptions,
+                  {
+                      id: account.institutionId,
+                      name: `${account.institutionName ?? 'Institusi saat ini'} (Nonaktif)`,
+                      type: kind,
+                  },
+              ]
+            : filteredOptions;
     const fieldId = (field: string) => `edit-${account.id}-${field}`;
 
     return (

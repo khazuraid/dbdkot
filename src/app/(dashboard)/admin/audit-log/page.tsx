@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import {
     Activity,
     AlertTriangle,
@@ -173,7 +174,7 @@ export default async function AuditLogPage({
                                     size="sm"
                                     className="h-9 text-xs text-muted-foreground shrink-0"
                                 >
-                                    <a href="/admin/audit-log">Reset</a>
+                                    <Link href="/admin/audit-log">Reset</Link>
                                 </Button>
                             )}
                         </AutoFilterForm>
