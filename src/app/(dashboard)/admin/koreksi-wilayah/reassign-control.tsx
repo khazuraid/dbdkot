@@ -170,7 +170,7 @@ export function ReassignControl({
                         </DialogTitle>
                         <DialogDescription className="text-[12.5px]">
                             {isCrossBorder
-                                ? 'Laporan lintas batas ini akan dialihkan langsung ke Puskesmas terpilih di Kota Cirebon.'
+                                ? 'Laporan lintas batas ini akan dialihkan langsung ke Puskesmas terpilih.'
                                 : 'Puskesmas terpilih akan mendapat cakupan kelurahan ini bila belum dimiliki Puskesmas lain, lalu laporan langsung dialihkan ke sana.'}
                         </DialogDescription>
                     </DialogHeader>

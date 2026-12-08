@@ -19,6 +19,7 @@ const DEADLINE_FMT = new Intl.DateTimeFormat('id-ID', {
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
 });
 
 function formatRemaining(ms: number) {
@@ -67,6 +68,7 @@ export function SlaCountdown({
 
     return (
         <div
+            suppressHydrationWarning
             title={`Batas waktu ${label}: ${deadlineText} WIB`}
             className={cn(
                 'inline-flex max-w-full items-center gap-1.5 rounded-r-[4px] border-l-2 py-0.5 pr-2 pl-2 text-[12px] font-medium transition-colors duration-200 ease-out',
@@ -82,7 +84,10 @@ export function SlaCountdown({
                 strokeWidth={1.5}
                 aria-hidden
             />
-            <span className="font-mono text-[12px] whitespace-nowrap tabular-nums">
+            <span
+                suppressHydrationWarning
+                className="font-mono text-[12px] whitespace-nowrap tabular-nums"
+            >
                 {compact ? `${shortLabel} · ` : `${label}: `}
                 {overdue
                     ? `Lewat ${formatRemaining(diff)}`

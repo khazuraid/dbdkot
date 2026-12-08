@@ -269,6 +269,10 @@ export default async function AsetPage({
                                 kind: 'select',
                                 required: true,
                                 options: institutionSelectOptions,
+                                defaultValue:
+                                    institutionSelectOptions.length === 1
+                                        ? institutionSelectOptions[0].value
+                                        : undefined,
                             },
                             {
                                 name: 'currentStock',

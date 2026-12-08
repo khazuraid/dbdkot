@@ -64,13 +64,14 @@ async function serve(request: Request) {
 
     if (actor.role !== 'ADMIN') {
         let authorized = false;
-        if (row.reportRSId) {
+        if (row.reportPEId) {
+            if (actor.role !== 'RUMAH_SAKIT') {
+                const pe = await peDetail(actor, row.reportPEId);
+                if (pe) authorized = true;
+            }
+        } else if (row.reportRSId) {
             const report = await getReport(actor, row.reportRSId);
             if (report) authorized = true;
-        }
-        if (!authorized && row.reportPEId) {
-            const pe = await peDetail(actor, row.reportPEId);
-            if (pe) authorized = true;
         }
 
         if (!authorized) {
@@ -152,6 +153,12 @@ export async function GET(request: Request) {
 
     const reportPEId = new URL(request.url).searchParams.get('reportPEId');
     if (reportPEId) {
+        if (actor.role === 'RUMAH_SAKIT') {
+            return NextResponse.json(
+                { error: 'Tidak memiliki izin melihat lampiran PE.' },
+                { status: 403 },
+            );
+        }
         const rows = await listPeAttachments(actor, reportPEId);
         if (!rows) {
             return NextResponse.json(

@@ -4,8 +4,9 @@ import { eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { users } from '@/db/schema';
-import { requireActor } from '@/lib/session';
+import { requireRole } from '@/lib/session';
 import { peCandidates, peDetail } from '@/lib/domain/pe';
+import { canManagePeRow } from '@/lib/domain/report-labels';
 import {
     PageBody,
     PageContent,
@@ -22,26 +23,21 @@ export default async function EditPePage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireActor();
-
-    if (
-        actor.role !== 'PUSKESMAS' &&
-        actor.role !== 'DINKES' &&
-        actor.role !== 'ADMIN'
-    ) {
-        redirect('/pe');
-    }
+    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();
 
-    const isAuthorized =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        actor.institutionId === detail.pe.institutionId;
+    const isAuthorized = canManagePeRow({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        peInstitutionId: detail.pe.institutionId,
+        peStatus: detail.pe.status,
+        reportStatus: detail.reportStatus,
+    });
 
     if (!isAuthorized) {
-        redirect(`/laporan/${detail.reportRSId}`);
+        redirect(`/pe/${id}`);
     }
 
     const { rows } = await peCandidates(actor, detail.reportRSId);

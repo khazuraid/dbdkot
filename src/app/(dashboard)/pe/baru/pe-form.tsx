@@ -1808,6 +1808,7 @@ export function PeForm({
 
                 {step < STEPS.length - 1 ? (
                     <Button
+                        key="pe-next-step"
                         type="button"
                         onClick={() =>
                             setStep((s) => Math.min(STEPS.length - 1, s + 1))
@@ -1816,7 +1817,7 @@ export function PeForm({
                         Lanjut ke {STEPS[step + 1]?.label}
                     </Button>
                 ) : (
-                    <Button type="submit" disabled={submitting}>
+                    <Button key="pe-submit-btn" type="submit" disabled={submitting}>
                         <CheckCircle2 data-icon="inline-start" />
                         {submitting
                             ? initialPe

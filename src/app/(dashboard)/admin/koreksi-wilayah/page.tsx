@@ -218,7 +218,7 @@ export default async function KoreksiWilayahPage({
                         label="Lintas batas"
                         value={stats.crossBorder}
                         signal={stats.crossBorder > 0 ? 'warn' : 'good'}
-                        hint="Domisili luar Kota Cirebon"
+                        hint="Domisili luar wilayah kota"
                         icon={Globe2}
                     />
                     <Stat

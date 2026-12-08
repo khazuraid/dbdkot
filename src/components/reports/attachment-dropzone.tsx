@@ -179,11 +179,13 @@ export function AttachmentDropzone({
     reportPEId,
     title,
     subtitle,
+    readOnly = false,
 }: {
     reportRSId?: string;
     reportPEId?: string;
     title?: string;
     subtitle?: string;
+    readOnly?: boolean;
 }) {
     const queryClient = useQueryClient();
     const reduceMotion = useReducedMotion();
@@ -331,16 +333,17 @@ export function AttachmentDropzone({
 
     return (
         <div className="space-y-3">
-            <div
-                {...getRootProps()}
-                className={cn(
-                    'relative overflow-hidden rounded-[var(--radius-card)] border border-dashed p-4 text-[13px] transition-colors duration-200',
-                    isDragActive
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
-                        : 'border-border bg-[var(--surface)]/50 hover:border-border/90',
-                )}
-            >
-                <input {...getInputProps()} />
+            {!readOnly && (
+                <div
+                    {...getRootProps()}
+                    className={cn(
+                        'relative overflow-hidden rounded-[var(--radius-card)] border border-dashed p-4 text-[13px] transition-colors duration-200',
+                        isDragActive
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                            : 'border-border bg-[var(--surface)]/50 hover:border-border/90',
+                    )}
+                >
+                    <input {...getInputProps()} />
 
                 {isDragActive && !reduceMotion && (
                     <motion.div
@@ -420,7 +423,8 @@ export function AttachmentDropzone({
                         )}
                     </div>
                 </div>
-            </div>
+                </div>
+            )}
 
             <AnimatePresence initial={false}>
                 {queue.length > 0 && (

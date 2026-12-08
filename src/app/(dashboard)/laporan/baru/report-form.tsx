@@ -265,6 +265,14 @@ export function ReportForm({
     ]);
 
     const checklist = useMemo(() => {
+        const todayIso = toDateIsoJakarta(new Date());
+        const isNotFuture = (d: unknown) => {
+            if (!d) return true;
+            const parsed = d instanceof Date ? d : new Date(String(d));
+            if (Number.isNaN(parsed.getTime())) return false;
+            return toDateIsoJakarta(parsed) <= todayIso;
+        };
+
         const items: ChecklistItem[] = [
             ...(isRsSourceForNonRsActor && actorRole === 'PUSKESMAS'
                 ? [
@@ -285,7 +293,10 @@ export function ReportForm({
             {
                 key: 'birthDate',
                 label: 'Tanggal lahir & umur otomatis',
-                done: Boolean(watched.patientBirthDate) && calculatedAge !== null,
+                done:
+                    Boolean(watched.patientBirthDate) &&
+                    calculatedAge !== null &&
+                    isNotFuture(watched.patientBirthDate),
                 sectionId: 'sec-identitas',
             },
             {
@@ -305,8 +316,12 @@ export function ReportForm({
             },
             {
                 key: 'admission',
-                label: 'Tanggal masuk RS',
-                done: Boolean(watched.admissionDate),
+                label: 'Tanggal masuk RS & klinis valid',
+                done:
+                    Boolean(watched.admissionDate) &&
+                    isNotFuture(watched.admissionDate) &&
+                    isNotFuture(watched.symptomOnsetDate) &&
+                    isNotFuture(watched.diagnosisDate),
                 sectionId: 'sec-klinis',
             },
             {
@@ -330,6 +345,8 @@ export function ReportForm({
         watched.kelurahan,
         watched.kecamatan,
         watched.admissionDate,
+        watched.symptomOnsetDate,
+        watched.diagnosisDate,
         watched.caseType,
     ]);
 

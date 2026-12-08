@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Panel } from '@/components/shell/page';
 import { Badge } from '@/components/ui/badge';
 import { saveBrandingSettingsAction, type BrandingConfig } from './actions';
+import { isSafeBrandingUrl } from '@/lib/security';
 import type { SettingRow } from './settings-editor';
 
 type Props = {
@@ -109,14 +110,14 @@ export function BrandingSettings({ settings, canManage }: Props) {
                         <div className="flex items-center gap-3.5">
                             <div
                                 className={
-                                    logoUrl
+                                    isSafeBrandingUrl(logoUrl) && logoUrl.trim()
                                         ? 'flex h-14 w-auto min-w-14 max-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
                                         : 'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent)] text-lg font-bold text-[var(--accent-ink)] shadow-xs'
                                 }
                             >
-                                {logoUrl ? (
+                                {isSafeBrandingUrl(logoUrl) && logoUrl.trim() ? (
                                     <img
-                                        src={logoUrl}
+                                        src={logoUrl.trim()}
                                         alt="Logo Preview"
                                         decoding="async"
                                         className="block h-auto max-h-full w-auto max-w-full object-contain"

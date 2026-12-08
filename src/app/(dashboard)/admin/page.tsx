@@ -178,11 +178,11 @@ export default async function AdminHubPage() {
                 'Pengaturan endpoint API wilayah Kemendagri / SatuData dan integrasi data.',
             href: '/pengaturan',
             icon: Sliders,
-            stat: 'Integrasi',
-            roles: ['ADMIN', 'DINKES'],
-            badge: 'Sistem',
+            stat: isAdmin ? 'Integrasi' : 'Terkunci',
+            roles: ['ADMIN'],
+            badge: 'Admin Only',
             tone: 'neutral',
-            allowed: true,
+            allowed: isAdmin,
         },
     ];
 

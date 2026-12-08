@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { getReport } from '@/lib/domain/report-detail';
 import {
     buildManualNotifyTargets,
+    canManageFacilityReport,
     canManagePeRow,
     CASE_TYPE_LABEL,
     STATUS_LABEL,
@@ -118,10 +119,12 @@ export default async function LaporanDetailPage({
         : [];
 
     const isDraft = report.status === 'DRAFT';
-    const canManageReport =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        actor.institutionId === report.institutionId;
+    const canManageReport = canManageFacilityReport({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: report.institutionId,
+        reportStatus: report.status,
+    });
 
     const fallbackPuskesmas = report.assignedPuskesmasId
         ? null

@@ -28,6 +28,13 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (actor.role === 'RUMAH_SAKIT') {
+        return NextResponse.json(
+            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { status: 403 },
+        );
+    }
+
     const rate = await consumeRateLimit(`export:pdf:${actor.userId}`, 60, 20);
     if (!rate.allowed) {
         return NextResponse.json(

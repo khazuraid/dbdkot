@@ -462,6 +462,34 @@ export function canRoleWriteAssets(
     return actorRole === 'PUSKESMAS' && actorInstitutionId === targetInstitutionId;
 }
 
+export const FACILITY_MUTABLE_REPORT_STATUSES = new Set<ReportStatus>([
+    'DRAFT',
+    'SUBMITTED',
+    'ASSIGNED',
+    'REJECTED',
+    'PUSKESMAS_REJECTED',
+]);
+
+export function canManageFacilityReport(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    reportInstitutionId: string | null;
+    reportStatus: ReportStatus | string;
+}): boolean {
+    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+        return true;
+    }
+    if (
+        !params.actorInstitutionId ||
+        params.actorInstitutionId !== params.reportInstitutionId
+    ) {
+        return false;
+    }
+    return FACILITY_MUTABLE_REPORT_STATUSES.has(
+        params.reportStatus as ReportStatus,
+    );
+}
+
 export function validateTransitionNote(
     transition: Transition,
     note?: string,

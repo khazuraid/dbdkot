@@ -837,7 +837,7 @@ export function RekapToolbar({
                                   ? 'Rekap Rumah Sakit'
                                   : isPuskesmas
                                     ? 'Wilayah kerja Puskesmas'
-                                    : 'Semua Kecamatan · Kota Cirebon'}
+                                    : 'Semua Kecamatan · Wilayah Kota'}
                         </p>
                     </div>
                 </div>

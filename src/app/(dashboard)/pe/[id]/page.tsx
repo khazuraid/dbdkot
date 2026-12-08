@@ -16,7 +16,7 @@ import {
     TestTube,
     User,
 } from 'lucide-react';
-import { requireActor } from '@/lib/session';
+import { requireRole } from '@/lib/session';
 import { peDetail } from '@/lib/domain/pe';
 import { formatDate } from '@/lib/format';
 import { DataTable } from '@/components/shell/data-table';
@@ -34,7 +34,10 @@ import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { institutionChoices } from '@/lib/domain/master';
-import { buildManualNotifyTargets } from '@/lib/domain/report-labels';
+import {
+    buildManualNotifyTargets,
+    canManagePeRow,
+} from '@/lib/domain/report-labels';
 
 export const instant = false;
 
@@ -71,7 +74,7 @@ export default async function PeDetailPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireActor();
+    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();
@@ -98,10 +101,13 @@ export default async function PeDetailPage({
         actionPlan?: string;
     };
 
-    const canManage =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        actor.institutionId === pe.institutionId;
+    const canManage = canManagePeRow({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        peInstitutionId: pe.institutionId,
+        peStatus: pe.status,
+        reportStatus: detail.reportStatus,
+    });
 
     const choices = await institutionChoices();
     const instNameById = new Map(choices.map((c) => [c.id, c.name]));
@@ -695,6 +701,7 @@ export default async function PeDetailPage({
                         <AttachmentDropzone
                             reportPEId={pe.id}
                             reportRSId={detail.reportRSId}
+                            readOnly={!canManage}
                             title="Unggah Dokumen PE atau Foto Dokumentasi Lapangan"
                             subtitle="PDF formulir PE bertandatangan, foto jentik, atau foto lingkungan radius 100m (maks 10 MB)"
                         />

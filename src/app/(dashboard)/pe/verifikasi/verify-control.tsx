@@ -88,11 +88,16 @@ export function VerifyControl({
 
     function submit() {
         if (!decision) return;
+        const trimmed = note.trim();
+        if (decision === 'REJECT_BY_DINKES' && trimmed.length < 5) {
+            toast.error('Alasan pengembalian wajib diisi minimal 5 karakter.');
+            return;
+        }
         startTransition(async () => {
             const result = await decideVerificationAction({
                 id: reportId,
                 decision,
-                note: note.trim() || undefined,
+                note: trimmed || undefined,
             });
             if (!result.ok) {
                 toast.error(result.error ?? 'Gagal menyimpan keputusan.');
@@ -326,10 +331,21 @@ export function VerifyControl({
                                 htmlFor="verify-note"
                                 className="text-[12.5px]"
                             >
-                                Catatan{' '}
-                                <span className="text-muted-foreground">
-                                    (opsional, maks. 500 karakter)
-                                </span>
+                                {decision === 'REJECT_BY_DINKES' ? (
+                                    <>
+                                        Alasan Pengembalian{' '}
+                                        <span className="text-muted-foreground">
+                                            (wajib, min. 5, maks. 500 karakter)
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        Catatan{' '}
+                                        <span className="text-muted-foreground">
+                                            (opsional, maks. 500 karakter)
+                                        </span>
+                                    </>
+                                )}
                             </Label>
                             {note.length >= 375 ? (
                                 <span

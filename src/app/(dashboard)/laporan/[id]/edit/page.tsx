@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { requireActor } from '@/lib/session';
 import { getReport } from '@/lib/domain/report-detail';
+import { canManageFacilityReport } from '@/lib/domain/report-labels';
 import { listHospitalOptions, listKelurahanOptions } from '@/lib/domain/master';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -27,11 +28,13 @@ export default async function EditLaporanPage({
 
     if (!report) notFound();
 
-    // Izinkan ADMIN, DINKES, atau faskes pembuat laporan
-    const canEdit =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        actor.institutionId === report.institutionId;
+    // Izinkan ADMIN, DINKES, atau faskes pembuat selama status belum dikunci PE/verifikasi
+    const canEdit = canManageFacilityReport({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: report.institutionId,
+        reportStatus: report.status,
+    });
 
     if (!canEdit) {
         redirect(`/laporan/${id}`);

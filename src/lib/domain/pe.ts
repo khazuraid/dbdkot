@@ -471,6 +471,7 @@ export async function createPe(
 
 export async function peDetail(actor: Actor, id: string) {
     if (!isValidUuid(id)) return null;
+    if (actor.role === 'RUMAH_SAKIT') return null;
     const institutionId = scopeToInstitution(actor);
     const tenantScope = reportTenantScopeSql(actor);
 
@@ -479,6 +480,7 @@ export async function peDetail(actor: Actor, id: string) {
             pe: reportsPE,
             reportNumber: reportsRS.reportNumber,
             reportRSId: reportsRS.id,
+            reportStatus: reportsRS.status,
             kelurahan: reportsRS.kelurahan,
             institutionId: reportsRS.institutionId,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,

@@ -22,6 +22,7 @@ import { type Actor } from '@/lib/session';
 import { reportTenantScopeSql, type ReportStatus } from './reports';
 import {
     ALLOWED_TRANSITIONS,
+    FACILITY_MUTABLE_REPORT_STATUSES,
     validateTransitionNote,
     type Transition,
 } from './report-labels';
@@ -748,13 +749,7 @@ export async function disposeCrossBorder(
     return { ok: true, status: updated.status };
 }
 
-const FACILITY_MUTABLE_STATUSES = new Set<ReportStatus>([
-    'DRAFT',
-    'SUBMITTED',
-    'ASSIGNED',
-    'REJECTED',
-    'PUSKESMAS_REJECTED',
-]);
+const FACILITY_MUTABLE_STATUSES = FACILITY_MUTABLE_REPORT_STATUSES;
 
 export async function deleteReport(
     actor: Actor,

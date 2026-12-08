@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     ALLOWED_TRANSITIONS,
+    canManageFacilityReport,
     canManagePeRow,
     canRoleTransition,
     canRoleWriteAssets,
@@ -250,5 +251,56 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(adminAbjHrefs).toContain('/abj');
         expect(adminAbjHrefs).toContain('/abj/baru');
         expect(adminAbjHrefs).toContain('/abj/verifikasi');
+    });
+
+    it('restricts facility report edit/delete UI visibility to mutable pre-PE statuses', () => {
+        expect(
+            canManageFacilityReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                reportStatus: 'DRAFT',
+            }),
+        ).toBe(true);
+        expect(
+            canManageFacilityReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                reportStatus: 'SUBMITTED',
+            }),
+        ).toBe(true);
+        expect(
+            canManageFacilityReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                reportStatus: 'ACCEPTED_BY_PUSKESMAS',
+            }),
+        ).toBe(false);
+        expect(
+            canManageFacilityReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                reportStatus: 'VERIFIED',
+            }),
+        ).toBe(false);
+        expect(
+            canManageFacilityReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-2',
+                reportStatus: 'DRAFT',
+            }),
+        ).toBe(false);
+        expect(
+            canManageFacilityReport({
+                actorRole: 'DINKES',
+                actorInstitutionId: 'dk-1',
+                reportInstitutionId: 'rs-1',
+                reportStatus: 'CLOSED',
+            }),
+        ).toBe(true);
     });
 });

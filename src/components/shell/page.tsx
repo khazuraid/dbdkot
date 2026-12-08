@@ -133,9 +133,9 @@ export function Empty({
 }) {
     return (
         <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-12 text-center">
-            <p className="max-w-[44ch] text-[13.5px] leading-relaxed text-muted-foreground">
+            <div className="max-w-[44ch] text-[13.5px] leading-relaxed text-muted-foreground">
                 {children}
-            </p>
+            </div>
             {action && (
                 <Link
                     href={action.href}

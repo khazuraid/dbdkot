@@ -28,22 +28,29 @@ export default async function TindakLanjutPage() {
         actor.role === 'DINKES' ||
         actor.role === 'PUSKESMAS';
 
+    const isItemCompleted = (item: (typeof items)[number]) => {
+        if (item.status === 'CLOSED' || item.status === 'SIKLUS_2_DONE') {
+            return true;
+        }
+        const c1 = item.cycles.find((c) => c.cycleNumber === 1);
+        const c2 = item.cycles.find((c) => c.cycleNumber === 2);
+        return c1?.status === 'DONE' && c2?.status === 'DONE';
+    };
+
     const waitingCycle1 = items.filter((i) => {
+        if (isItemCompleted(i)) return false;
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
         return !c1 || c1.status !== 'DONE';
     }).length;
 
     const waitingCycle2 = items.filter((i) => {
+        if (isItemCompleted(i)) return false;
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
         const c2 = i.cycles.find((c) => c.cycleNumber === 2);
         return c1?.status === 'DONE' && (!c2 || c2.status !== 'DONE');
     }).length;
 
-    const completedAll = items.filter((i) => {
-        const c1 = i.cycles.find((c) => c.cycleNumber === 1);
-        const c2 = i.cycles.find((c) => c.cycleNumber === 2);
-        return c1?.status === 'DONE' && c2?.status === 'DONE';
-    }).length;
+    const completedAll = items.filter(isItemCompleted).length;
 
     return (
         <PageBody>
