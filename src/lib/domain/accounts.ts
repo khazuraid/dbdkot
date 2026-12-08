@@ -4,11 +4,14 @@ import { hashPassword } from 'better-auth/crypto';
 import { getDb } from '@/db';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import {
+    abjSurveys,
     accounts,
     assetRequests,
     assets,
+    attachments,
     auditLogs,
     comments,
+    entityHistory,
     foggingCycles,
     institutions,
     messages,
@@ -563,6 +566,9 @@ export async function deleteAccount(
     if (userId === actor.userId) {
         return { ok: false, error: 'Tidak bisa menghapus akun sendiri.' };
     }
+    if (!isValidUuid(userId)) {
+        return { ok: false, error: 'Akun tidak ditemukan.' };
+    }
 
     const db = getDb();
     const [before] = await db
@@ -579,86 +585,104 @@ export async function deleteAccount(
 
     if (!before) return { ok: false, error: 'Akun tidak ditemukan.' };
 
-    // Pre-check immutable records that reference users.id with NOT NULL
-    const [
-        rsCount,
-        peCount,
-        taskCount,
-        assetCount,
-        reqCount,
-        txCount,
-        msgCount,
-        commentCount,
-        auditCount,
-    ] = await Promise.all([
-        db.select({ n: count() }).from(reportsRS).where(eq(reportsRS.createdById, userId)),
-        db
-            .select({ n: count() })
-            .from(reportsPE)
-            .where(or(eq(reportsPE.officerId, userId), eq(reportsPE.createdById, userId))),
-        db.select({ n: count() }).from(peTasks).where(eq(peTasks.createdById, userId)),
-        db.select({ n: count() }).from(assets).where(eq(assets.createdById, userId)),
-        db
-            .select({ n: count() })
-            .from(assetRequests)
-            .where(eq(assetRequests.requestedById, userId)),
-        db
-            .select({ n: count() })
-            .from(riskPredictions)
-            .where(eq(riskPredictions.createdById, userId)),
-        db.select({ n: count() }).from(messages).where(eq(messages.senderId, userId)),
-        db.select({ n: count() }).from(comments).where(eq(comments.userId, userId)),
-        db.select({ n: count() }).from(auditLogs).where(eq(auditLogs.userId, userId)),
-    ]);
-
-    const hasHistory =
-        (rsCount[0]?.n ?? 0) > 0 ||
-        (peCount[0]?.n ?? 0) > 0 ||
-        (taskCount[0]?.n ?? 0) > 0 ||
-        (assetCount[0]?.n ?? 0) > 0 ||
-        (reqCount[0]?.n ?? 0) > 0 ||
-        (txCount[0]?.n ?? 0) > 0 ||
-        (msgCount[0]?.n ?? 0) > 0 ||
-        (commentCount[0]?.n ?? 0) > 0 ||
-        (auditCount[0]?.n ?? 0) > 0;
-
-    if (hasHistory) {
-        return {
-            ok: false,
-            error: 'Akun memiliki riwayat laporan atau aktivitas sistem sehingga tidak dapat dihapus permanen. Gunakan fitur Nonaktifkan.',
-        };
-    }
-
     try {
-        // Clear nullable foreign-key references before removing the user row
-        await Promise.all([
-            db
-                .update(reportsRS)
-                .set({ assignedToId: null })
-                .where(eq(reportsRS.assignedToId, userId)),
-            db
-                .update(reportsRS)
-                .set({ updatedById: null })
-                .where(eq(reportsRS.updatedById, userId)),
-            db
-                .update(reportsPE)
-                .set({ updatedById: null })
-                .where(eq(reportsPE.updatedById, userId)),
-            db
-                .update(peTasks)
-                .set({ assignedUserId: null })
-                .where(eq(peTasks.assignedUserId, userId)),
-            db
-                .update(assetRequests)
-                .set({ approvedById: null })
-                .where(eq(assetRequests.approvedById, userId)),
-            db
-                .update(foggingCycles)
-                .set({ executedById: null })
-                .where(eq(foggingCycles.executedById, userId)),
-        ]);
+        await db.transaction(async (tx) => {
+            // Reassign NOT NULL historical ownership FKs to the deleting Admin so
+            // epidemiological reports, PE, ABJ surveys, assets, tasks, predictions,
+            // attachments, and audit history remain intact when the user is removed.
+            await Promise.all([
+                tx
+                    .update(reportsRS)
+                    .set({ createdById: actor.userId })
+                    .where(eq(reportsRS.createdById, userId)),
+                tx
+                    .update(reportsPE)
+                    .set({ officerId: actor.userId })
+                    .where(eq(reportsPE.officerId, userId)),
+                tx
+                    .update(peTasks)
+                    .set({ createdById: actor.userId })
+                    .where(eq(peTasks.createdById, userId)),
+                tx
+                    .update(assets)
+                    .set({ createdById: actor.userId })
+                    .where(eq(assets.createdById, userId)),
+                tx
+                    .update(assetRequests)
+                    .set({ requestedById: actor.userId })
+                    .where(eq(assetRequests.requestedById, userId)),
+                tx
+                    .update(riskPredictions)
+                    .set({ createdById: actor.userId })
+                    .where(eq(riskPredictions.createdById, userId)),
+                tx
+                    .update(abjSurveys)
+                    .set({ officerId: actor.userId })
+                    .where(eq(abjSurveys.officerId, userId)),
+                tx
+                    .update(abjSurveys)
+                    .set({ createdById: actor.userId })
+                    .where(eq(abjSurveys.createdById, userId)),
+                tx
+                    .update(attachments)
+                    .set({ uploadedBy: actor.userId })
+                    .where(eq(attachments.uploadedBy, userId)),
+                tx
+                    .update(auditLogs)
+                    .set({ userId: actor.userId })
+                    .where(eq(auditLogs.userId, userId)),
+            ]);
 
-        await db.delete(users).where(eq(users.id, userId));
+            // Clear nullable foreign-key references before removing the user row.
+            await Promise.all([
+                tx
+                    .update(reportsRS)
+                    .set({ assignedToId: null })
+                    .where(eq(reportsRS.assignedToId, userId)),
+                tx
+                    .update(reportsRS)
+                    .set({ updatedById: null })
+                    .where(eq(reportsRS.updatedById, userId)),
+                tx
+                    .update(reportsPE)
+                    .set({ createdById: null })
+                    .where(eq(reportsPE.createdById, userId)),
+                tx
+                    .update(reportsPE)
+                    .set({ updatedById: null })
+                    .where(eq(reportsPE.updatedById, userId)),
+                tx
+                    .update(peTasks)
+                    .set({ assignedUserId: null })
+                    .where(eq(peTasks.assignedUserId, userId)),
+                tx
+                    .update(assetRequests)
+                    .set({ approvedById: null })
+                    .where(eq(assetRequests.approvedById, userId)),
+                tx
+                    .update(foggingCycles)
+                    .set({ executedById: null })
+                    .where(eq(foggingCycles.executedById, userId)),
+                tx
+                    .update(entityHistory)
+                    .set({ performedById: null })
+                    .where(eq(entityHistory.performedById, userId)),
+                tx
+                    .update(abjSurveys)
+                    .set({ verifiedById: null })
+                    .where(eq(abjSurveys.verifiedById, userId)),
+                tx
+                    .update(abjSurveys)
+                    .set({ updatedById: null })
+                    .where(eq(abjSurveys.updatedById, userId)),
+            ]);
+
+            // Remove personal messages/comments authored by the removed account.
+            await tx.delete(messages).where(eq(messages.senderId, userId));
+            await tx.delete(comments).where(eq(comments.userId, userId));
+
+            await tx.delete(users).where(eq(users.id, userId));
+        });
 
         await audit({
             actor,

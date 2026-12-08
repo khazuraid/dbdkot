@@ -11,7 +11,14 @@ import {
 } from 'drizzle-orm';
 import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { getDb } from '@/db';
-import { assets, institutions, kelurahan, users } from '@/db/schema';
+import {
+    assetRequests,
+    assetTransactions,
+    assets,
+    institutions,
+    kelurahan,
+    users,
+} from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
@@ -1489,7 +1496,6 @@ export async function updateAsset(
     return { ok: true, id };
 }
 
-/** Kept as a soft delete: asset_transactions and requests point at the row. */
 export async function deleteAsset(
     actor: Actor,
     id: string,
@@ -1498,6 +1504,7 @@ export async function deleteAsset(
     const [before] = await db
         .select({
             name: assets.name,
+            code: assets.code,
             isActive: assets.isActive,
             institutionId: assets.institutionId,
         })
@@ -1520,13 +1527,23 @@ export async function deleteAsset(
         };
     }
 
-    await db.update(assets).set({ isActive: false }).where(eq(assets.id, id));
+    await db.transaction(async (tx) => {
+        await tx
+            .delete(assetTransactions)
+            .where(eq(assetTransactions.assetId, id));
+        await tx.delete(assetRequests).where(eq(assetRequests.assetId, id));
+        await tx.delete(assets).where(eq(assets.id, id));
+    });
+
     await audit({
         actor,
         action: 'DELETE',
         entityType: 'ASSET',
         entityId: id,
-        changes: { isActive: { from: before.isActive, to: false } },
+        changes: {
+            name: { from: before.name, to: null },
+            code: { from: before.code, to: null },
+        },
     });
     return { ok: true, id };
 }
