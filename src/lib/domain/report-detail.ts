@@ -34,6 +34,13 @@ import {
 } from './form-contracts';
 import { findPuskesmasByKelurahan } from './assignment';
 import { isCityCrossBorder } from './report-create';
+import {
+    EXCLUDED_DUPLICATE_NIK_STATUSES,
+    findActiveReportByNikHash,
+    formatDuplicateNikMessage,
+    isNikUniqueViolation,
+    lockNikHashInTransaction,
+} from './report-nik';
 
 export type ReportDetail = {
     id: string;
@@ -872,25 +879,59 @@ export async function submitDraftReport(
           : ('SUBMITTED' as const);
 
     const now = new Date();
-    await db
-        .update(reportsRS)
-        .set({
-            status: targetStatus,
-            ...(isDirectSelfAccept && !row.assignedPuskesmasId
-                ? {
-                      assignedPuskesmasId: row.institutionId,
-                      assignedToId: actor.userId,
-                      assignedAt: now,
-                      acceptedAt: now,
-                  }
-                : {}),
-            ...(isCrossBorder
-                ? { crossBorderTargetCity: row.kota ?? null }
-                : {}),
-            updatedById: actor.userId,
-            updatedAt: now,
-        })
-        .where(eq(reportsRS.id, id));
+    const draftUpdatePayload = {
+        status: targetStatus,
+        ...(isDirectSelfAccept && !row.assignedPuskesmasId
+            ? {
+                  assignedPuskesmasId: row.institutionId,
+                  assignedToId: actor.userId,
+                  assignedAt: now,
+                  acceptedAt: now,
+              }
+            : {}),
+        ...(isCrossBorder
+            ? { crossBorderTargetCity: row.kota ?? null }
+            : {}),
+        updatedById: actor.userId,
+        updatedAt: now,
+    };
+
+    try {
+        const nikDupError = await db.transaction(async (tx) => {
+            if (row.patientNikHash) {
+                await lockNikHashInTransaction(tx, row.patientNikHash);
+                const existing = await findActiveReportByNikHash(
+                    tx,
+                    row.patientNikHash,
+                    id,
+                );
+                if (existing) {
+                    return formatDuplicateNikMessage(existing);
+                }
+            }
+            await tx
+                .update(reportsRS)
+                .set(draftUpdatePayload)
+                .where(eq(reportsRS.id, id));
+            return null;
+        });
+        if (nikDupError) {
+            return { ok: false, error: nikDupError };
+        }
+    } catch (error) {
+        if (isNikUniqueViolation(error)) {
+            const existing = row.patientNikHash
+                ? await findActiveReportByNikHash(db, row.patientNikHash, id)
+                : null;
+            return {
+                ok: false,
+                error: existing
+                    ? formatDuplicateNikMessage(existing)
+                    : 'NIK ini sudah terdaftar pada laporan lain dan tidak dapat diinput ganda.',
+            };
+        }
+        throw error;
+    }
 
     await audit({
         actor,
@@ -1169,7 +1210,52 @@ export async function updateReport(
         }
     }
 
-    await db.update(reportsRS).set(updates).where(eq(reportsRS.id, id));
+    const nextStatus = (updates.status as ReportStatus | undefined) ?? row.status;
+    const nextNikHash =
+        updates.patientNikHash !== undefined
+            ? (updates.patientNikHash as string | null)
+            : row.patientNikHash;
+    const isExcludedStatus = (
+        EXCLUDED_DUPLICATE_NIK_STATUSES as readonly string[]
+    ).includes(nextStatus);
+    const shouldEnforceNik =
+        Boolean(nextNikHash) &&
+        !isExcludedStatus &&
+        (nextNikHash !== row.patientNikHash || nextStatus !== row.status);
+
+    try {
+        const nikDupError = await db.transaction(async (tx) => {
+            if (shouldEnforceNik && nextNikHash) {
+                await lockNikHashInTransaction(tx, nextNikHash);
+                const existing = await findActiveReportByNikHash(
+                    tx,
+                    nextNikHash,
+                    id,
+                );
+                if (existing) {
+                    return formatDuplicateNikMessage(existing);
+                }
+            }
+            await tx.update(reportsRS).set(updates).where(eq(reportsRS.id, id));
+            return null;
+        });
+        if (nikDupError) {
+            return { ok: false, error: nikDupError };
+        }
+    } catch (error) {
+        if (isNikUniqueViolation(error)) {
+            const existing = nextNikHash
+                ? await findActiveReportByNikHash(db, nextNikHash, id)
+                : null;
+            return {
+                ok: false,
+                error: existing
+                    ? formatDuplicateNikMessage(existing)
+                    : 'NIK ini sudah terdaftar pada laporan lain dan tidak dapat diinput ganda.',
+            };
+        }
+        throw error;
+    }
 
     await audit({
         actor,

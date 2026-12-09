@@ -5,6 +5,8 @@ import {
     buildSkeletonEntries,
     classifyDayInterval,
     classifyDischargeStatus,
+    extractRtRw,
+    formatRtRwLabel,
     parseDiagnosisFilter,
     parseRtRwNumber,
     resolveFaskesPenemu,
@@ -341,5 +343,104 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         expect(ws.getCell(7, 30).value).toBe(3);
         expect(ws.getCell(7, 31).value).toBe(1);
         expect(ws.getCell(7, 32).value).toBe(5);
+    });
+
+    it('supports unbounded RW/RT numbers in parsing, formatting, skeleton merging, and drill-down', () => {
+        expect(parseRtRwNumber('1250')).toBe(1250);
+        expect(formatRtRwLabel('RW', 125)).toBe('RW 125');
+        expect(formatRtRwLabel('RT', 1250)).toBe('RT 1250');
+        expect(extractRtRw('Jl. Raya RT 1250 / RW 350')).toEqual({
+            rt: '1250',
+            rw: '350',
+        });
+
+        const unconfiguredWithObserved: WilayahKelurahanOption = {
+            id: 'kel-unconf',
+            name: 'Argasunya',
+            kecamatan: 'Harjamukti',
+            rtCountsByRw: null,
+            observedRtByRw: { '125': [250], '12': [5] },
+        };
+
+        const rwSkel = buildSkeletonEntries({
+            level: 'rw',
+            allowedKelurahan: [unconfiguredWithObserved],
+            selectedKecamatan: 'Harjamukti',
+            selectedKelurahan: unconfiguredWithObserved,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        expect(rwSkel.map((s) => s.name)).toEqual(['RW 12', 'RW 125']);
+        expect(rwSkel[1].drillKey?.rw).toBe('125');
+
+        const ageRw = buildAgeReportFromRecords({
+            records: [
+                makeRecord({
+                    id: 'r-high',
+                    kelurahan: 'Argasunya',
+                    rwNum: 125,
+                    rtNum: 250,
+                }),
+                makeRecord({
+                    id: 'r-extra',
+                    kelurahan: 'Argasunya',
+                    rwNum: 1500,
+                    rtNum: 10,
+                }),
+            ],
+            level: 'rw',
+            skeleton: rwSkel,
+            allowedKelurahan: [unconfiguredWithObserved],
+            selectedKelurahan: unconfiguredWithObserved,
+        });
+        expect(ageRw.rows.map((r) => r.name)).toEqual([
+            'RW 12',
+            'RW 125',
+            'RW 1500',
+        ]);
+        expect(ageRw.rows[2].drillKey).toEqual({
+            kec: 'Harjamukti',
+            kel: 'kel-unconf',
+            rw: '1500',
+        });
+
+        const rtSkel = buildSkeletonEntries({
+            level: 'rt',
+            allowedKelurahan: [unconfiguredWithObserved],
+            selectedKecamatan: 'Harjamukti',
+            selectedKelurahan: unconfiguredWithObserved,
+            selectedRwNum: 125,
+            selectedRtNum: null,
+        });
+        expect(rtSkel.map((s) => s.name)).toEqual(['RT 250']);
+
+        const ageRt = buildAgeReportFromRecords({
+            records: [
+                makeRecord({
+                    id: 'r-high-rt',
+                    kelurahan: 'Argasunya',
+                    rwNum: 125,
+                    rtNum: 250,
+                }),
+                makeRecord({
+                    id: 'r-higher-rt',
+                    kelurahan: 'Argasunya',
+                    rwNum: 125,
+                    rtNum: 1250,
+                }),
+            ],
+            level: 'rt',
+            skeleton: rtSkel,
+            allowedKelurahan: [unconfiguredWithObserved],
+            selectedKelurahan: unconfiguredWithObserved,
+            selectedRwNum: 125,
+        });
+        expect(ageRt.rows.map((r) => r.name)).toEqual(['RT 250', 'RT 1250']);
+        expect(ageRt.rows[1].drillKey).toEqual({
+            kec: 'Harjamukti',
+            kel: 'kel-unconf',
+            rw: '125',
+            rt: '1250',
+        });
     });
 });

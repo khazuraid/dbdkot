@@ -48,17 +48,17 @@ export function calculateAgeFromBirthDate(
     };
 }
 
-/** Canonicalizes numeric RT/RW values so "3", "03", and "003" all store as "003". */
+/** Canonicalizes numeric RT/RW values so "3", "03", and "003" store as "003" without capping higher numbers. */
 export function normalizeRtRw(val?: string | null): string | undefined {
     if (val === undefined || val === null) return undefined;
     const trimmed = val.trim();
     if (!trimmed) return undefined;
     if (/^\d+$/.test(trimmed)) {
         const parsed = parseInt(trimmed, 10);
-        if (Number.isNaN(parsed) || parsed < 0) return undefined;
-        return String(parsed).padStart(3, '0');
+        if (!Number.isSafeInteger(parsed) || parsed < 0) return undefined;
+        return parsed < 1000 ? String(parsed).padStart(3, '0') : String(parsed);
     }
-    return trimmed.slice(0, 10);
+    return trimmed.slice(0, 32);
 }
 
 /**
@@ -188,13 +188,13 @@ const createReportObjectSchema = z.object({
     rt: z
         .string()
         .trim()
-        .max(10)
+        .max(32)
         .optional()
         .transform((v) => normalizeRtRw(v)),
     rw: z
         .string()
         .trim()
-        .max(10)
+        .max(32)
         .optional()
         .transform((v) => normalizeRtRw(v)),
     symptomOnsetDate: optionalDate.refine(
@@ -331,9 +331,21 @@ export const puskesmasKelurahanRtRwSchema = z.object({
             z.object({
                 kelurahanId: z.uuid('Kelurahan tidak valid'),
                 rtCountsByRw: z
-                    .array(requiredInt(1, 200, 'Jumlah RT'))
-                    .min(1, 'Minimal 1 RW wajib diisi')
-                    .max(100, 'Maksimal 100 RW per kelurahan'),
+                    .array(
+                        z.preprocess(
+                            (v) =>
+                                v === '' || v === null || v === undefined
+                                    ? undefined
+                                    : typeof v === 'number'
+                                      ? v
+                                      : Number(v),
+                            z
+                                .number({ error: 'Jumlah RT harus berupa angka' })
+                                .int('Jumlah RT harus bilangan bulat')
+                                .min(1, 'Jumlah RT minimal 1'),
+                        ),
+                    )
+                    .min(1, 'Minimal 1 RW wajib diisi'),
             }),
         )
         .min(1, 'Minimal 1 kelurahan wilayah kerja'),
@@ -376,8 +388,8 @@ export const createPeSchema = z.object({
     respondentAge: optionalInt(0, 150, 'Umur responden'),
     respondentAddress: z.string().trim().max(300).optional(),
     respondentJob: z.string().trim().max(120).optional(),
-    rt: z.string().trim().max(10).optional(),
-    rw: z.string().trim().max(10).optional(),
+    rt: z.string().trim().max(32).optional(),
+    rw: z.string().trim().max(32).optional(),
     patientJob: z.string().trim().max(120).optional(),
     mainComplaint: z.string().trim().max(300).optional(),
     symptomOnsetDate: optionalDate,

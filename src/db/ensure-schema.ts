@@ -322,6 +322,18 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         label: 'abj_surveys_location_lookup_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "abj_surveys_location_lookup_idx" ON "abj_surveys" USING btree ("kelurahan_id","category","location_name")`,
     },
+    {
+        label: 'reports_rs_nik_hash_open_uniq',
+        sqlText: `DO $$ BEGIN
+            DROP INDEX IF EXISTS "reports_rs_nik_hash_active_uniq";
+            CREATE UNIQUE INDEX IF NOT EXISTS "reports_rs_nik_hash_open_uniq"
+                ON "reports_rs" ("patient_nik_hash")
+                WHERE "patient_nik_hash" IS NOT NULL
+                  AND "status" NOT IN ('CLOSED', 'REJECTED', 'ARCHIVED_CROSS_BORDER');
+        EXCEPTION WHEN unique_violation THEN
+            NULL;
+        END $$`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

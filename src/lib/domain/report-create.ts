@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, type DB } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions, kelurahan, reportsRS } from '@/db/schema';
 import { encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
@@ -7,6 +8,12 @@ import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
 import { getPuskesmasRtRwStatus } from './master';
 import { notifySubmittedReport } from './notify';
+import {
+    findActiveReportByNikHash,
+    formatDuplicateNikMessage,
+    isNikUniqueViolation,
+    lockNikHashInTransaction,
+} from './report-nik';
 
 // Re-exported so server callers keep importing from the domain module while
 // client forms import the same schema without the DB client (form-contracts.ts).
@@ -30,7 +37,7 @@ export type CreateReportResult =
           crossBorder?: boolean;
           isDraft?: boolean;
       }
-    | { ok: false; error: string };
+    | { ok: false; error: string; duplicateNik?: boolean };
 
 /**
  * Sequence from the highest existing number of the day, not from count(*):
@@ -39,6 +46,7 @@ export type CreateReportResult =
  */
 async function nextReportNumber(
     prefix: 'RS' | 'PKM' | 'DK' = 'RS',
+    runner: Pick<DB, 'select'> = getDb(),
 ): Promise<string> {
     const stamp = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta',
@@ -48,7 +56,7 @@ async function nextReportNumber(
     })
         .format(new Date())
         .replace(/-/g, '');
-    const [row] = await getDb()
+    const [row] = await runner
         .select({
             last: sql<string | null>`max(${reportsRS.reportNumber})`,
         })
@@ -66,6 +74,7 @@ export async function isCityCrossBorder(
 ): Promise<boolean> {
     const cleanKota = (kota ?? '').trim();
     if (!cleanKota) return false;
+    await ensureDatabaseSchema();
     const db = getDb();
     const [[{ cnt: localKelurahanMatches }], [{ totalKelurahan }]] =
         await Promise.all([
@@ -103,6 +112,7 @@ export async function createReport(
         };
     }
 
+    await ensureDatabaseSchema();
     const db = getDb();
     let institutionId = scopeToInstitution(actor) ?? actor.institutionId;
 
@@ -260,7 +270,6 @@ export async function createReport(
               ? 'DK'
               : 'RS';
 
-    let reportNumber = await nextReportNumber(reportPrefix);
     const initialStatus = input.isDraft
         ? ('DRAFT' as const)
         : isCrossBorder
@@ -275,8 +284,7 @@ export async function createReport(
     const normalizedCaseType =
         input.caseType === 'DHF' ? 'DENGUE' : input.caseType;
 
-    const values = {
-        reportNumber,
+    const baseValues = {
         patientNameEncrypted: encryptPii(input.patientName),
         patientNikEncrypted: input.patientNik
             ? encryptPii(input.patientNik)
@@ -328,30 +336,90 @@ export async function createReport(
         status: initialStatus,
     };
 
-    let inserted: { id: string } | undefined;
+    const txResult = await db.transaction(
+        async (
+            tx,
+        ): Promise<
+            | { ok: true; id: string; reportNumber: string }
+            | { ok: false; error: string; duplicateNik?: boolean }
+        > => {
+            if (baseValues.patientNikHash) {
+                await lockNikHashInTransaction(tx, baseValues.patientNikHash);
+                const existing = await findActiveReportByNikHash(
+                    tx,
+                    baseValues.patientNikHash,
+                );
+                if (existing) {
+                    return {
+                        ok: false,
+                        duplicateNik: true,
+                        error: formatDuplicateNikMessage(existing),
+                    };
+                }
+            }
 
-    for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-            [inserted] = await db
-                .insert(reportsRS)
-                .values({ ...values, reportNumber })
-                .returning({ id: reportsRS.id });
-            break;
-        } catch (error) {
-            if (!isUniqueViolation(error) || attempt === 4) throw error;
-            reportNumber = await nextReportNumber(reportPrefix);
-        }
+            let candidateNumber = await nextReportNumber(reportPrefix, tx);
+            let createdRow: { id: string } | undefined;
+
+            for (let attempt = 0; attempt < 5; attempt++) {
+                try {
+                    const [row] = await tx.transaction(async (sp) =>
+                        sp
+                            .insert(reportsRS)
+                            .values({
+                                ...baseValues,
+                                reportNumber: candidateNumber,
+                            })
+                            .returning({ id: reportsRS.id }),
+                    );
+                    createdRow = row;
+                    break;
+                } catch (error) {
+                    if (isNikUniqueViolation(error)) {
+                        const existing = baseValues.patientNikHash
+                            ? await findActiveReportByNikHash(
+                                  tx,
+                                  baseValues.patientNikHash,
+                              )
+                            : null;
+                        return {
+                            ok: false,
+                            duplicateNik: true,
+                            error: existing
+                                ? formatDuplicateNikMessage(existing)
+                                : 'NIK ini sudah terdaftar pada laporan lain dan tidak dapat diinput ganda.',
+                        };
+                    }
+                    if (!isUniqueViolation(error) || attempt === 4) {
+                        throw error;
+                    }
+                    candidateNumber = await nextReportNumber(reportPrefix, tx);
+                }
+            }
+
+            if (!createdRow) {
+                return { ok: false, error: 'Laporan gagal disimpan.' };
+            }
+
+            return {
+                ok: true,
+                id: createdRow.id,
+                reportNumber: candidateNumber,
+            };
+        },
+    );
+
+    if (!txResult.ok) {
+        return txResult;
     }
 
-    if (!inserted) {
-        return { ok: false, error: 'Laporan gagal disimpan.' };
-    }
+    const { id: insertedId, reportNumber } = txResult;
 
     await audit({
         actor,
         action: 'CREATE',
         entityType: 'REPORT_RS',
-        entityId: inserted.id,
+        entityId: insertedId,
         changes: {
             reportNumber: { from: null, to: reportNumber },
             status: { from: null, to: initialStatus },
@@ -361,7 +429,7 @@ export async function createReport(
 
     if (!input.isDraft) {
         await notifySubmittedReport({
-            reportId: inserted.id,
+            reportId: insertedId,
             reportNumber,
             patientNik: input.patientNik ?? null,
             patientName: input.patientName,
@@ -370,8 +438,8 @@ export async function createReport(
             caseType: normalizedCaseType,
             kelurahan: input.kelurahan,
             kecamatan: input.kecamatan,
-            rt: values.rt,
-            rw: values.rw,
+            rt: baseValues.rt,
+            rw: baseValues.rw,
             kota: input.kota,
             isCrossBorder,
             isPuskesmasPoli: sourceType === 'PUSKESMAS_POLI',
@@ -384,7 +452,7 @@ export async function createReport(
 
     return {
         ok: true,
-        id: inserted.id,
+        id: insertedId,
         reportNumber,
         crossBorder: isCrossBorder,
         isDraft: Boolean(input.isDraft),
@@ -409,12 +477,9 @@ export async function resolvePuskesmas(kelurahanName: string) {
     return row ?? null;
 }
 
-/** postgres.js surfaces the SQLSTATE on the error; 23505 is unique_violation. */
+/** postgres.js surfaces SQLSTATE 23505 directly or on `cause`. */
 function isUniqueViolation(error: unknown): boolean {
-    return (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        (error as { code?: unknown }).code === '23505'
-    );
+    if (typeof error !== 'object' || error === null) return false;
+    const err = error as { code?: unknown; cause?: { code?: unknown } };
+    return err.code === '23505' || err.cause?.code === '23505';
 }

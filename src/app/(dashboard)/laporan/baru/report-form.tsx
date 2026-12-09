@@ -47,7 +47,11 @@ import {
     type StagedAttachment,
 } from '@/components/reports/staged-attachment-picker';
 import { cn } from '@/lib/utils';
-import { submitReport, geocodePatientAddress } from './actions';
+import {
+    checkDuplicateNikAction,
+    geocodePatientAddress,
+    submitReport,
+} from './actions';
 import {
     CASE_TYPES,
     ControllerField,
@@ -109,6 +113,11 @@ export function ReportForm({
     const [stagedAttachments, setStagedAttachments] = useState<
         StagedAttachment[]
     >([]);
+    const [nikCheckState, setNikCheckState] = useState<{
+        nik: string;
+        message: string | null;
+    } | null>(null);
+    const [checkingNikFor, setCheckingNikFor] = useState<string | null>(null);
 
     const isHospitalActor = actorRole === 'RUMAH_SAKIT';
     const isDinkesActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
@@ -143,13 +152,53 @@ export function ReportForm({
     });
 
     const watched = useWatch({ control });
-    const nikDigits = (watched.patientNik ?? '').replace(/\D/g, '').length;
+    const cleanedNikValue = (watched.patientNik ?? '')
+        .trim()
+        .replace(/[\s_-]/g, '');
+    const nikDigits = cleanedNikValue.length;
+    const isValid16Nik = /^\d{16}$/.test(cleanedNikValue);
     const parsedLat = watched.latitude
         ? parseFloat(String(watched.latitude))
         : null;
     const parsedLng = watched.longitude
         ? parseFloat(String(watched.longitude))
         : null;
+
+    useEffect(() => {
+        if (!isValid16Nik) return;
+
+        let cancelled = false;
+        const targetNik = cleanedNikValue;
+        const timer = window.setTimeout(async () => {
+            setCheckingNikFor(targetNik);
+            try {
+                const res = await checkDuplicateNikAction(targetNik);
+                if (!cancelled) {
+                    setNikCheckState({
+                        nik: targetNik,
+                        message: res.duplicate ? res.message : null,
+                    });
+                }
+            } catch {
+                if (!cancelled) {
+                    setNikCheckState({ nik: targetNik, message: null });
+                }
+            } finally {
+                if (!cancelled) setCheckingNikFor(null);
+            }
+        }, 300);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [isValid16Nik, cleanedNikValue]);
+
+    const duplicateNikMsg =
+        isValid16Nik && nikCheckState?.nik === cleanedNikValue
+            ? nikCheckState.message
+            : null;
+    const checkingNik = isValid16Nik && checkingNikFor === cleanedNikValue;
 
     // Auto-calculate patientAge whenever patientBirthDate changes
     const calculatedAge = useMemo(() => {
@@ -557,6 +606,18 @@ export function ReportForm({
             toast.info(
                 'Mohon tunggu hingga kompresi gambar selesai sebelum mengirim.',
             );
+            return;
+        }
+
+        if (duplicateNikMsg) {
+            setError('patientNik', {
+                type: 'manual',
+                message: duplicateNikMsg,
+            });
+            setFormError(duplicateNikMsg);
+            toast.error(duplicateNikMsg);
+            const el = document.getElementById('sec-identitas');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
             return;
         }
 
@@ -1035,20 +1096,29 @@ export function ReportForm({
                                         <span
                                             className={cn(
                                                 'font-mono text-[11.5px] tabular-nums',
-                                                nikDigits === 16
-                                                    ? 'font-semibold text-[var(--positive)]'
-                                                    : 'text-muted-foreground',
+                                                duplicateNikMsg
+                                                    ? 'font-semibold text-[var(--negative)]'
+                                                    : nikDigits === 16
+                                                      ? 'font-semibold text-[var(--positive)]'
+                                                      : 'text-muted-foreground',
                                             )}
                                         >
-                                            {nikDigits > 0
-                                                ? `${nikDigits}/16 digit`
-                                                : 'Boleh dikosongkan'}
+                                            {checkingNik
+                                                ? 'Memeriksa NIK…'
+                                                : duplicateNikMsg
+                                                  ? 'NIK sudah terdaftar'
+                                                  : nikDigits > 0
+                                                    ? `${nikDigits}/16 digit`
+                                                    : 'Boleh dikosongkan'}
                                         </span>
                                     </div>
                                     <ControllerField
                                         name="patientNik"
                                         control={control}
-                                        error={errors.patientNik?.message}
+                                        error={
+                                            duplicateNikMsg ??
+                                            errors.patientNik?.message
+                                        }
                                         render={({
                                             id,
                                             value,
@@ -1070,7 +1140,8 @@ export function ReportForm({
                                                 placeholder="3274 0123 4567 8901 (opsional)"
                                                 className={cn(
                                                     'mt-1.5 h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 font-mono text-[13.5px] text-foreground transition-colors outline-none placeholder:text-faint focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
-                                                    invalid &&
+                                                    (invalid ||
+                                                        Boolean(duplicateNikMsg)) &&
                                                         'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
                                                 )}
                                             />
@@ -1342,17 +1413,15 @@ export function ReportForm({
                                             </strong>{' '}
                                             ({activeRtCounts.length} RW)
                                         </span>
-                                        {actorRole !== 'PUSKESMAS' && (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setManualRtRwOverride(true)
-                                                }
-                                                className="text-[11.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
-                                            >
-                                                Ketik manual / tidak tercatat
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setManualRtRwOverride(true)
+                                            }
+                                            className="text-[11.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                        >
+                                            Ketik manual / tidak tercatat
+                                        </button>
                                     </div>
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>

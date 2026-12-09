@@ -2,8 +2,16 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireActor } from '@/lib/session';
+import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
+import { hashPii } from '@/lib/crypto';
 import { createReport, createReportSchema } from '@/lib/domain/report-create';
+import {
+    findActiveReportByNikHash,
+    formatDuplicateNikMessage,
+} from '@/lib/domain/report-nik';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { isValidUuid } from '@/lib/security';
 import { safeFetch } from '@/lib/security-server';
 
 export type FormState = {
@@ -35,6 +43,12 @@ export async function submitReport(
         const result = await createReport(actor, parsed.data);
 
         if (!result.ok) {
+            if (result.duplicateNik) {
+                return {
+                    error: result.error,
+                    fieldErrors: { patientNik: result.error },
+                };
+            }
             return { error: result.error };
         }
 
@@ -69,6 +83,50 @@ export async function submitReport(
             error: 'Terjadi kesalahan pada server saat menyimpan laporan. Silakan coba lagi.',
         };
     }
+}
+
+export type DuplicateNikCheckResult =
+    | { duplicate: false }
+    | {
+          duplicate: true;
+          message: string;
+          reportNumber: string;
+          facilityName: string | null;
+      };
+
+export async function checkDuplicateNikAction(
+    rawNik: string,
+    excludeReportId?: string,
+): Promise<DuplicateNikCheckResult> {
+    const actor = await requireActor();
+    const rate = await consumeRateLimit(`check-nik:${actor.userId}`, 60, 60);
+    if (!rate.allowed) {
+        return { duplicate: false };
+    }
+
+    const cleaned = (rawNik ?? '').trim().replace(/[\s_-]/g, '');
+    if (!/^\d{16}$/.test(cleaned)) {
+        return { duplicate: false };
+    }
+
+    await ensureDatabaseSchema();
+    const nikHash = hashPii(cleaned);
+    const excludeId =
+        excludeReportId && isValidUuid(excludeReportId)
+            ? excludeReportId
+            : undefined;
+    const existing = await findActiveReportByNikHash(getDb(), nikHash, excludeId);
+
+    if (!existing) {
+        return { duplicate: false };
+    }
+
+    return {
+        duplicate: true,
+        message: formatDuplicateNikMessage(existing),
+        reportNumber: existing.reportNumber,
+        facilityName: existing.facilityName,
+    };
 }
 
 export type GeocodeResult = {

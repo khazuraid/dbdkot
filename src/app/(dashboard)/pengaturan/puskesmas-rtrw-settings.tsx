@@ -57,8 +57,8 @@ export function PuskesmasRtRwSettings({
     );
 
     const handleRwCountChange = (kelId: string, rawVal: string) => {
-        const cleaned = rawVal.replace(/\D/g, '').slice(0, 3);
-        const count = cleaned === '' ? 0 : Math.min(100, parseInt(cleaned, 10));
+        const cleaned = rawVal.replace(/\D/g, '');
+        const count = cleaned === '' ? 0 : parseInt(cleaned, 10);
 
         setDrafts((prev) =>
             prev.map((d) => {
@@ -76,7 +76,7 @@ export function PuskesmasRtRwSettings({
     };
 
     const handleRtChange = (kelId: string, rwIdx: number, rawVal: string) => {
-        const cleaned = rawVal.replace(/\D/g, '').slice(0, 3);
+        const cleaned = rawVal.replace(/\D/g, '');
         setDrafts((prev) =>
             prev.map((d) => {
                 if (d.id !== kelId) return d;
@@ -88,7 +88,7 @@ export function PuskesmasRtRwSettings({
     };
 
     const handleUniformChange = (kelId: string, rawVal: string) => {
-        const cleaned = rawVal.replace(/\D/g, '').slice(0, 3);
+        const cleaned = rawVal.replace(/\D/g, '');
         setDrafts((prev) =>
             prev.map((d) => (d.id === kelId ? { ...d, uniformRt: cleaned } : d)),
         );
@@ -99,8 +99,8 @@ export function PuskesmasRtRwSettings({
             prev.map((d) => {
                 if (d.id !== kelId) return d;
                 const val = parseInt(d.uniformRt, 10);
-                if (!val || val < 1 || val > 200) {
-                    toast.error('Masukkan angka RT antara 1 sampai 200 terlebih dahulu.');
+                if (!val || val < 1) {
+                    toast.error('Masukkan angka RT minimal 1 terlebih dahulu.');
                     return d;
                 }
                 if (d.rtCounts.length === 0) {
@@ -133,10 +133,10 @@ export function PuskesmasRtRwSettings({
             const parsedRts: number[] = [];
             for (let i = 0; i < d.rtCounts.length; i++) {
                 const rtNum = parseInt(d.rtCounts[i] ?? '', 10);
-                if (!rtNum || rtNum < 1 || rtNum > 200) {
+                if (!rtNum || rtNum < 1) {
                     const rwLabel = String(i + 1).padStart(3, '0');
                     toast.error(
-                        `Kelurahan ${d.name}: Jumlah RT pada RW ${rwLabel} wajib diisi (1–200).`,
+                        `Kelurahan ${d.name}: Jumlah RT pada RW ${rwLabel} wajib diisi minimal 1.`,
                     );
                     return;
                 }
@@ -247,7 +247,7 @@ export function PuskesmasRtRwSettings({
                     rwCount >= 1 &&
                     kel.rtCounts.every((v) => {
                         const n = parseInt(v, 10);
-                        return !Number.isNaN(n) && n >= 1 && n <= 200;
+                        return !Number.isNaN(n) && n >= 1;
                     });
 
                 return (

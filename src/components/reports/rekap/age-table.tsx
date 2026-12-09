@@ -521,9 +521,10 @@ export function AgeTable({
                 <div className="flex items-center gap-2 rounded-[var(--radius-card)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-4 py-2.5 text-xs text-[var(--pill-warning-ink)]">
                     <AlertTriangle className="size-4 shrink-0" aria-hidden />
                     <span>
-                        <strong>RT/RW belum diatur oleh Puskesmas</strong> untuk
-                        kelurahan ini. Baris RW 0-kasus otomatis muncul setelah
-                        Puskesmas mengisi jumlah RW &amp; RT di menu Pengaturan.
+                        <strong>Master RW/RT belum diatur</strong> untuk kelurahan
+                        ini. Baris RW tetap muncul otomatis sesuai pengisian RT/RW
+                        pada laporan; atur jumlah RW/RT di Pengaturan bila ingin
+                        menampilkan juga baris RW dengan 0 kasus.
                     </span>
                 </div>
             )}

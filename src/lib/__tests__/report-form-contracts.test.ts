@@ -7,7 +7,13 @@ import {
     toDateIsoJakarta,
     todayJakartaIso,
 } from '../domain/form-contracts';
-import { NEED_ACTION_STATUSES } from '../domain/report-labels';
+import {
+    EXCLUDED_DUPLICATE_NIK_STATUSES,
+    formatDuplicateNikMessage,
+    isNikUniqueViolation,
+    NEED_ACTION_STATUSES,
+    NIK_UNIQUE_INDEX_NAME,
+} from '../domain/report-labels';
 
 describe('report form contracts & helpers', () => {
     afterEach(() => {
@@ -155,6 +161,7 @@ describe('report form contracts & helpers', () => {
         expect(normalizeRtRw('3')).toBe('003');
         expect(normalizeRtRw('03')).toBe('003');
         expect(normalizeRtRw('003')).toBe('003');
+        expect(normalizeRtRw('1250')).toBe('1250');
         expect(normalizeRtRw('  ')).toBeUndefined();
 
         const validCfg = puskesmasKelurahanRtRwSchema.safeParse({
@@ -166,6 +173,16 @@ describe('report form contracts & helpers', () => {
             ],
         });
         expect(validCfg.success).toBe(true);
+
+        const unboundedCfg = puskesmasKelurahanRtRwSchema.safeParse({
+            items: [
+                {
+                    kelurahanId: '550e8400-e29b-41d4-a716-446655440000',
+                    rtCountsByRw: Array.from({ length: 120 }, () => 250),
+                },
+            ],
+        });
+        expect(unboundedCfg.success).toBe(true);
 
         const emptyRw = puskesmasKelurahanRtRwSchema.safeParse({
             items: [
@@ -191,5 +208,51 @@ describe('report form contracts & helpers', () => {
     it('includes SUBMITTED in DINKES action queue and REJECTED in PUSKESMAS action queue', () => {
         expect(NEED_ACTION_STATUSES.DINKES).toContain('SUBMITTED');
         expect(NEED_ACTION_STATUSES.PUSKESMAS).toContain('REJECTED');
+    });
+
+    it('formats duplicate NIK messages cleanly and identifies NIK unique index violations', () => {
+        expect(EXCLUDED_DUPLICATE_NIK_STATUSES).toEqual([
+            'CLOSED',
+            'REJECTED',
+            'ARCHIVED_CROSS_BORDER',
+        ]);
+        expect(
+            formatDuplicateNikMessage({
+                reportNumber: 'RS-20261209-0001',
+                facilityName: 'RS Audit Utama',
+            }),
+        ).toBe(
+            'NIK ini sudah terdaftar pada laporan aktif RS-20261209-0001 (RS Audit Utama). NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.',
+        );
+        expect(
+            formatDuplicateNikMessage({
+                reportNumber: 'PKM-20261209-0002',
+                facilityName: null,
+            }),
+        ).toBe(
+            'NIK ini sudah terdaftar pada laporan aktif PKM-20261209-0002. NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.',
+        );
+
+        expect(
+            isNikUniqueViolation({
+                code: '23505',
+                constraint: NIK_UNIQUE_INDEX_NAME,
+            }),
+        ).toBe(true);
+        expect(
+            isNikUniqueViolation({
+                cause: {
+                    code: '23505',
+                    message: `duplicate key value violates unique constraint "${NIK_UNIQUE_INDEX_NAME}"`,
+                },
+            }),
+        ).toBe(true);
+        expect(
+            isNikUniqueViolation({
+                code: '23505',
+                constraint: 'reports_rs_report_number_unique',
+            }),
+        ).toBe(false);
+        expect(isNikUniqueViolation(new Error('other'))).toBe(false);
     });
 });

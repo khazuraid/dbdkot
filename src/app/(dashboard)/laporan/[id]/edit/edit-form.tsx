@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { checkDuplicateNikAction } from '@/app/(dashboard)/laporan/baru/actions';
 import { updateDraftReportAction } from '../actions';
 import type { ReportDetail } from '@/lib/domain/report-detail';
 import type {
@@ -59,6 +60,17 @@ export function EditReportForm({
     const [isSaving, startSave] = useTransition();
     const [formError, setFormError] = useState<string | null>(null);
     const [isDraftState, setIsDraftState] = useState(report.status === 'DRAFT');
+    const [nikValue, setNikValue] = useState(
+        report.patient.nik === '—' ||
+            report.patient.nik === '[TIDAK DAPAT DIDEKRIPSI]'
+            ? ''
+            : report.patient.nik,
+    );
+    const [nikCheckState, setNikCheckState] = useState<{
+        nik: string;
+        message: string | null;
+    } | null>(null);
+    const [checkingNikFor, setCheckingNikFor] = useState<string | null>(null);
 
     const isHospitalActor = actorRole === 'RUMAH_SAKIT';
     const [sourceType, setSourceType] = useState<'RS' | 'PUSKESMAS_POLI'>(
@@ -112,7 +124,26 @@ export function EditReportForm({
     const [rt, setRt] = useState(
         normalizeRtRw(report.rt) ?? report.rt ?? '',
     );
-    const [manualRtRw, setManualRtRw] = useState(false);
+    const [manualRtRw, setManualRtRw] = useState(() => {
+        const kelNorm = (report.kelurahan ?? '').trim().toLowerCase();
+        const matched = kelNorm
+            ? kelurahanOptions.find(
+                  (k) => k.name.trim().toLowerCase() === kelNorm,
+              )
+            : undefined;
+        const counts = matched?.rtCountsByRw;
+        if (!Array.isArray(counts) || counts.length === 0) return false;
+        const rwRaw = (report.rw ?? '').trim();
+        const rtRaw = (report.rt ?? '').trim();
+        if (!rwRaw && !rtRaw) return false;
+        if (rwRaw && !/^\d+$/.test(rwRaw)) return true;
+        if (rtRaw && !/^\d+$/.test(rtRaw)) return true;
+        const rwNum = rwRaw ? parseInt(rwRaw, 10) : 0;
+        if (rwNum < 1 || rwNum > counts.length) return true;
+        const maxRt = counts[rwNum - 1] ?? 0;
+        const rtNum = rtRaw ? parseInt(rtRaw, 10) : 0;
+        return rtRaw !== '' && (rtNum < 1 || rtNum > maxRt);
+    });
 
     const birthEndMonth = useMemo(() => new Date(), []);
 
@@ -120,6 +151,42 @@ export function EditReportForm({
         if (!birthDate) return report.patient.age;
         return calculateAgeFromBirthDate(birthDate).years;
     }, [birthDate, report.patient.age]);
+
+    const cleanedNikValue = nikValue.trim().replace(/[\s_-]/g, '');
+    const isValid16Nik = /^\d{16}$/.test(cleanedNikValue);
+    useEffect(() => {
+        if (!isValid16Nik) return;
+        let cancelled = false;
+        const targetNik = cleanedNikValue;
+        const timer = window.setTimeout(async () => {
+            setCheckingNikFor(targetNik);
+            try {
+                const res = await checkDuplicateNikAction(targetNik, report.id);
+                if (!cancelled) {
+                    setNikCheckState({
+                        nik: targetNik,
+                        message: res.duplicate ? res.message : null,
+                    });
+                }
+            } catch {
+                if (!cancelled) {
+                    setNikCheckState({ nik: targetNik, message: null });
+                }
+            } finally {
+                if (!cancelled) setCheckingNikFor(null);
+            }
+        }, 300);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [isValid16Nik, cleanedNikValue, report.id]);
+
+    const duplicateNikMsg =
+        isValid16Nik && nikCheckState?.nik === cleanedNikValue
+            ? nikCheckState.message
+            : null;
+    const checkingNik = isValid16Nik && checkingNikFor === cleanedNikValue;
 
     const matchedKelurahan = useMemo(() => {
         const norm = kelurahan.trim().toLowerCase();
@@ -160,6 +227,11 @@ export function EditReportForm({
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (duplicateNikMsg) {
+            setFormError(duplicateNikMsg);
+            toast.error(duplicateNikMsg);
+            return;
+        }
         const formEl = e.currentTarget;
         const formData = new FormData(formEl);
         formData.set('isDraft', isDraftState ? 'true' : 'false');
@@ -214,12 +286,6 @@ export function EditReportForm({
             }
         });
     };
-
-    const initialNik =
-        report.patient.nik === '—' ||
-        report.patient.nik === '[TIDAK DAPAT DIDEKRIPSI]'
-            ? ''
-            : report.patient.nik;
 
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -371,16 +437,37 @@ export function EditReportForm({
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor="patientNik">
-                            NIK Pasien (Opsional, 16 digit)
-                        </Label>
+                        <div className="flex items-center justify-between gap-2">
+                            <Label htmlFor="patientNik">
+                                NIK Pasien (Opsional, 16 digit)
+                            </Label>
+                            {checkingNik && (
+                                <span className="text-[11px] text-muted-foreground">
+                                    Memeriksa NIK…
+                                </span>
+                            )}
+                        </div>
                         <Input
                             id="patientNik"
                             name="patientNik"
-                            defaultValue={initialNik}
+                            value={nikValue}
+                            onChange={(e) => setNikValue(e.target.value)}
                             maxLength={20}
                             placeholder="Kosongkan bila belum ada"
+                            aria-invalid={Boolean(duplicateNikMsg)}
+                            className={cn(
+                                duplicateNikMsg &&
+                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                            )}
                         />
+                        {duplicateNikMsg && (
+                            <p
+                                role="alert"
+                                className="text-[12px] text-[var(--negative)]"
+                            >
+                                {duplicateNikMsg}
+                            </p>
+                        )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -551,17 +638,13 @@ export function EditReportForm({
                                 <div className="space-y-1.5">
                                     <div className="flex items-center justify-between">
                                         <Label htmlFor="rwSelect">RW</Label>
-                                        {actorRole !== 'PUSKESMAS' && (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setManualRtRw(true)
-                                                }
-                                                className="text-[11px] text-[var(--accent)] hover:underline"
-                                            >
-                                                Manual
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setManualRtRw(true)}
+                                            className="text-[11px] text-[var(--accent)] hover:underline"
+                                        >
+                                            Manual
+                                        </button>
                                     </div>
                                     <div className="relative">
                                         <select
@@ -635,7 +718,22 @@ export function EditReportForm({
                         ) : (
                             <>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="rw">RW</Label>
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="rw">RW</Label>
+                                        {activeRtCounts && manualRtRw && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setManualRtRw(false);
+                                                    setRw('');
+                                                    setRt('');
+                                                }}
+                                                className="text-[11px] text-[var(--accent)] hover:underline"
+                                            >
+                                                Dropdown
+                                            </button>
+                                        )}
+                                    </div>
                                     <Input
                                         id="rw"
                                         value={rw}

@@ -595,3 +595,73 @@ export function buildDefaultManualNotifyMessage(params: {
     }
     return `[VEKTORIS] Pengingat tindak lanjut laporan ${params.reportNumber} (Kel. ${kelLabel}). Cek detail di /laporan/${params.reportId}.`;
 }
+
+export const NIK_UNIQUE_INDEX_NAME = 'reports_rs_nik_hash_open_uniq';
+
+export const EXCLUDED_DUPLICATE_NIK_STATUSES = [
+    'CLOSED',
+    'REJECTED',
+    'ARCHIVED_CROSS_BORDER',
+] as const;
+
+export function formatDuplicateNikMessage(existing: {
+    reportNumber: string;
+    facilityName: string | null;
+}): string {
+    const cleanFacility = existing.facilityName?.trim();
+    if (cleanFacility) {
+        return `NIK ini sudah terdaftar pada laporan aktif ${existing.reportNumber} (${cleanFacility}). NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.`;
+    }
+    return `NIK ini sudah terdaftar pada laporan aktif ${existing.reportNumber}. NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.`;
+}
+
+function readPgErrorFields(error: unknown): {
+    code?: unknown;
+    constraint?: unknown;
+    message?: unknown;
+} {
+    if (typeof error !== 'object' || error === null) return {};
+    const err = error as {
+        code?: unknown;
+        constraint?: unknown;
+        constraint_name?: unknown;
+        message?: unknown;
+        cause?: unknown;
+    };
+    const cause =
+        typeof err.cause === 'object' && err.cause !== null
+            ? (err.cause as {
+                  code?: unknown;
+                  constraint?: unknown;
+                  constraint_name?: unknown;
+                  message?: unknown;
+              })
+            : undefined;
+    return {
+        code: err.code ?? cause?.code,
+        constraint:
+            err.constraint ??
+            err.constraint_name ??
+            cause?.constraint ??
+            cause?.constraint_name,
+        message: err.message ?? cause?.message,
+    };
+}
+
+export function isNikUniqueViolation(error: unknown): boolean {
+    const { code, constraint, message } = readPgErrorFields(error);
+    if (code !== '23505') return false;
+    if (
+        typeof constraint === 'string' &&
+        constraint.includes(NIK_UNIQUE_INDEX_NAME)
+    ) {
+        return true;
+    }
+    if (
+        typeof message === 'string' &&
+        message.includes(NIK_UNIQUE_INDEX_NAME)
+    ) {
+        return true;
+    }
+    return false;
+}

@@ -140,6 +140,8 @@ export type WilayahKelurahanOption = {
     name: string;
     kecamatan: string;
     rtCountsByRw: number[] | null;
+    /** Observed positive RT numbers grouped by canonical positive RW key (from submitted reports & PE). */
+    observedRtByRw?: Record<string, number[]>;
 };
 
 export type DrillKey = {
@@ -413,20 +415,19 @@ export function ageToBracket(age: number): AgeBracketKey {
     return 'over44';
 }
 
-/** Parses numeric RT/RW values ("3", "03", "003", "RW 03") into canonical positive integer. */
+/** Parses numeric RT/RW values ("3", "03", "003", "RW 03", "1250") into canonical positive integer with no upper limit. */
 export function parseRtRwNumber(raw?: string | null): number | null {
     if (!raw) return null;
     const digits = raw.replace(/\D/g, '');
     if (!digits) return null;
     const n = parseInt(digits, 10);
-    if (!Number.isInteger(n) || n < 1 || n > 999) return null;
+    if (!Number.isSafeInteger(n) || n < 1) return null;
     return n;
 }
 
 export function formatRtRwLabel(prefix: 'RT' | 'RW', num: number | null): string {
     if (!num) return `${prefix} -`;
-    const pad = num >= 100 ? 3 : 2;
-    return `${prefix} ${String(num).padStart(pad, '0')}`;
+    return `${prefix} ${String(num).padStart(2, '0')}`;
 }
 
 export function extractRtRw(address: string): { rt: string; rw: string } {
@@ -434,15 +435,15 @@ export function extractRtRw(address: string): { rt: string; rw: string } {
     let rw = '-';
     if (!address) return { rt, rw };
 
-    const rtMatch = address.match(/\bRT[\s.:]*(\d{1,3})\b/i);
-    const rwMatch = address.match(/\bRW[\s.:]*(\d{1,3})\b/i);
+    const rtMatch = address.match(/\bRT[\s.:]*(\d+)\b/i);
+    const rwMatch = address.match(/\bRW[\s.:]*(\d+)\b/i);
 
     if (rtMatch) rt = String(parseInt(rtMatch[1], 10)).padStart(2, '0');
     if (rwMatch) rw = String(parseInt(rwMatch[1], 10)).padStart(2, '0');
 
     if (rt === '-' && rw === '-') {
         const slashMatch = address.match(
-            /\b(?:RT\s*[/]?\s*RW|RT\/RW)\s*[:.]?\s*(\d{1,3})\s*[/]\s*(\d{1,3})\b/i,
+            /\b(?:RT\s*[/]?\s*RW|RT\/RW)\s*[:.]?\s*(\d+)\s*[/]\s*(\d+)\b/i,
         );
         if (slashMatch) {
             rt = String(parseInt(slashMatch[1], 10)).padStart(2, '0');
@@ -801,9 +802,17 @@ export function buildSkeletonEntries(params: {
 
     if (level === 'rw' && selectedKelurahan) {
         const counts = selectedKelurahan.rtCountsByRw ?? [];
-        return counts.map((_, idx) => {
-            const rwNum = idx + 1;
-            return {
+        const rwSet = new Set<number>();
+        for (let i = 1; i <= counts.length; i++) {
+            rwSet.add(i);
+        }
+        for (const key of Object.keys(selectedKelurahan.observedRtByRw ?? {})) {
+            const rwNum = parseRtRwNumber(key);
+            if (rwNum) rwSet.add(rwNum);
+        }
+        return Array.from(rwSet)
+            .sort((a, b) => a - b)
+            .map((rwNum) => ({
                 id: `rw:${rwNum}`,
                 name: formatRtRwLabel('RW', rwNum),
                 kecamatan: selectedKelurahan.kecamatan,
@@ -815,16 +824,26 @@ export function buildSkeletonEntries(params: {
                     kel: selectedKelurahan.id,
                     rw: String(rwNum),
                 },
-            };
-        });
+            }));
     }
 
     if (level === 'rt' && selectedKelurahan && selectedRwNum) {
         const counts = selectedKelurahan.rtCountsByRw ?? [];
         const rtCount = counts[selectedRwNum - 1] ?? 0;
-        return Array.from({ length: rtCount }, (_, idx) => {
-            const rtNum = idx + 1;
-            return {
+        const rtSet = new Set<number>();
+        for (let i = 1; i <= rtCount; i++) {
+            rtSet.add(i);
+        }
+        for (const rtNum of selectedKelurahan.observedRtByRw?.[
+            String(selectedRwNum)
+        ] ?? []) {
+            if (Number.isSafeInteger(rtNum) && rtNum >= 1) {
+                rtSet.add(rtNum);
+            }
+        }
+        return Array.from(rtSet)
+            .sort((a, b) => a - b)
+            .map((rtNum) => ({
                 id: `rt:${rtNum}`,
                 name: formatRtRwLabel('RT', rtNum),
                 kecamatan: selectedKelurahan.kecamatan,
@@ -838,8 +857,7 @@ export function buildSkeletonEntries(params: {
                     rw: String(selectedRwNum),
                     rt: String(rtNum),
                 },
-            };
-        });
+            }));
     }
 
     if (
@@ -864,10 +882,32 @@ export function buildSkeletonEntries(params: {
     return [];
 }
 
+export function sortGroupKeysForLevel(
+    keys: string[],
+    level: DrillLevel,
+): string[] {
+    if (level !== 'rw' && level !== 'rt') return keys;
+    const prefix = level === 'rw' ? 'rw:' : 'rt:';
+    return [...keys].sort((a, b) => {
+        const aIsNum = a.startsWith(prefix);
+        const bIsNum = b.startsWith(prefix);
+        if (aIsNum && bIsNum) {
+            return Number(a.slice(prefix.length)) - Number(b.slice(prefix.length));
+        }
+        if (aIsNum) return -1;
+        if (bIsNum) return 1;
+        return a.localeCompare(b, 'id');
+    });
+}
+
 export function resolveRecordGroupKey(
     r: NormalizedSurveillanceRecord,
     level: DrillLevel,
     kelIdByLowerName: Map<string, string>,
+    context?: {
+        selectedKelurahan?: WilayahKelurahanOption | null;
+        selectedRwNum?: number | null;
+    },
 ): { key: string; fallbackEntry: SkeletonEntry } {
     if (level === 'rs_daily') {
         const parts = toWibParts(r.admissionDate);
@@ -925,12 +965,23 @@ export function resolveRecordGroupKey(
 
     if (level === 'rw') {
         if (r.rwNum) {
+            const kel = context?.selectedKelurahan;
             return {
                 key: `rw:${r.rwNum}`,
                 fallbackEntry: {
                     id: `rw:${r.rwNum}`,
-                    name: `${formatRtRwLabel('RW', r.rwNum)} (Di luar daftar)`,
+                    name: formatRtRwLabel('RW', r.rwNum),
+                    kecamatan: kel?.kecamatan,
+                    kelurahan: kel?.name,
+                    kelurahanId: kel?.id,
                     rw: formatRtRwLabel('RW', r.rwNum),
+                    drillKey: kel
+                        ? {
+                              kec: kel.kecamatan,
+                              kel: kel.id,
+                              rw: String(r.rwNum),
+                          }
+                        : undefined,
                 },
             };
         }
@@ -942,12 +993,27 @@ export function resolveRecordGroupKey(
 
     if (level === 'rt' || level === 'rt_cases') {
         if (r.rtNum) {
+            const kel = context?.selectedKelurahan;
+            const rwNum = context?.selectedRwNum;
             return {
                 key: `rt:${r.rtNum}`,
                 fallbackEntry: {
                     id: `rt:${r.rtNum}`,
-                    name: `${formatRtRwLabel('RT', r.rtNum)} (Di luar daftar)`,
+                    name: formatRtRwLabel('RT', r.rtNum),
+                    kecamatan: kel?.kecamatan,
+                    kelurahan: kel?.name,
+                    kelurahanId: kel?.id,
+                    rw: rwNum ? formatRtRwLabel('RW', rwNum) : undefined,
                     rt: formatRtRwLabel('RT', r.rtNum),
+                    drillKey:
+                        kel && rwNum
+                            ? {
+                                  kec: kel.kecamatan,
+                                  kel: kel.id,
+                                  rw: String(rwNum),
+                                  rt: String(r.rtNum),
+                              }
+                            : undefined,
                 },
             };
         }
@@ -968,6 +1034,8 @@ export function buildAgeReportFromRecords(params: {
     level: DrillLevel;
     skeleton: SkeletonEntry[];
     allowedKelurahan: WilayahKelurahanOption[];
+    selectedKelurahan?: WilayahKelurahanOption | null;
+    selectedRwNum?: number | null;
 }): {
     rows: SurveillanceRow[];
     faskesPenemu: FaskesPenemuItem[];
@@ -1044,6 +1112,10 @@ export function buildAgeReportFromRecords(params: {
             r,
             params.level,
             kelIdByLowerName,
+            {
+                selectedKelurahan: params.selectedKelurahan,
+                selectedRwNum: params.selectedRwNum,
+            },
         );
         let group = groupMap.get(key);
         if (!group) {
@@ -1095,7 +1167,10 @@ export function buildAgeReportFromRecords(params: {
         extraKeys.sort((a, b) => b.localeCompare(a));
     }
 
-    const orderedKeys = [...skeletonOrder, ...extraKeys];
+    const orderedKeys = sortGroupKeysForLevel(
+        [...skeletonOrder, ...extraKeys],
+        params.level,
+    );
     const rows: SurveillanceRow[] = orderedKeys.map((k, idx) => {
         const g = groupMap.get(k)!;
         const totalGender = createEmptyAgeCounts();

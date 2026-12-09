@@ -1138,6 +1138,7 @@ export async function savePuskesmasRtRwAction(input: {
         }
         revalidatePath('/pengaturan');
         revalidatePath('/laporan/baru');
+        revalidatePath('/laporan/rekap');
         return { ok: true };
     } catch {
         return {

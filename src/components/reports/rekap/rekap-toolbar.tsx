@@ -113,12 +113,39 @@ export function RekapToolbar({
         return puskesmasOptions.find((p) => p.id === scope.puskesmasId) ?? null;
     }, [puskesmasOptions, scope.puskesmasId]);
 
-    const rwCount = selectedKelurahan?.rtCountsByRw?.length ?? 0;
     const selectedRwNum = parseRtRwNumber(scope.rw);
-    const rtCount =
-        selectedKelurahan?.rtCountsByRw && selectedRwNum
-            ? (selectedKelurahan.rtCountsByRw[selectedRwNum - 1] ?? 0)
-            : 0;
+    const rwNumbers = useMemo(() => {
+        if (!selectedKelurahan) return [];
+        const set = new Set<number>();
+        const configuredLen = selectedKelurahan.rtCountsByRw?.length ?? 0;
+        for (let i = 1; i <= configuredLen; i++) {
+            set.add(i);
+        }
+        for (const k of Object.keys(selectedKelurahan.observedRtByRw ?? {})) {
+            const rwNum = parseRtRwNumber(k);
+            if (rwNum) set.add(rwNum);
+        }
+        if (selectedRwNum) set.add(selectedRwNum);
+        return Array.from(set).sort((a, b) => a - b);
+    }, [selectedKelurahan, selectedRwNum]);
+
+    const selectedRtNum = parseRtRwNumber(scope.rt);
+    const rtNumbers = useMemo(() => {
+        if (!selectedKelurahan || !selectedRwNum) return [];
+        const set = new Set<number>();
+        const configuredRt =
+            selectedKelurahan.rtCountsByRw?.[selectedRwNum - 1] ?? 0;
+        for (let i = 1; i <= configuredRt; i++) {
+            set.add(i);
+        }
+        for (const rtNum of selectedKelurahan.observedRtByRw?.[
+            String(selectedRwNum)
+        ] ?? []) {
+            if (rtNum >= 1) set.add(rtNum);
+        }
+        if (selectedRtNum) set.add(selectedRtNum);
+        return Array.from(set).sort((a, b) => a - b);
+    }, [selectedKelurahan, selectedRwNum, selectedRtNum]);
 
     const maxWeeks = getIsoWeeksInYear(periodSpec.year);
 
@@ -584,7 +611,7 @@ export function RekapToolbar({
                         <select
                             aria-label="Filter RW"
                             value={scope.rw ?? ''}
-                            disabled={rwCount === 0}
+                            disabled={rwNumbers.length === 0}
                             onChange={(e) =>
                                 onScopeChange({
                                     puskesmasId: scope.puskesmasId,
@@ -599,11 +626,13 @@ export function RekapToolbar({
                             )}
                         >
                             <option value="">
-                                {rwCount === 0 ? 'Belum diatur' : 'Semua RW'}
+                                {rwNumbers.length === 0
+                                    ? 'Belum ada data RW'
+                                    : 'Semua RW'}
                             </option>
-                            {Array.from({ length: rwCount }, (_, idx) => (
-                                <option key={idx + 1} value={String(idx + 1)}>
-                                    {formatRtRwLabel('RW', idx + 1)}
+                            {rwNumbers.map((rwNum) => (
+                                <option key={rwNum} value={String(rwNum)}>
+                                    {formatRtRwLabel('RW', rwNum)}
                                 </option>
                             ))}
                         </select>
@@ -616,7 +645,7 @@ export function RekapToolbar({
                         <select
                             aria-label="Filter RT"
                             value={scope.rt ?? ''}
-                            disabled={!selectedRwNum || rtCount === 0}
+                            disabled={!selectedRwNum || rtNumbers.length === 0}
                             onChange={(e) =>
                                 onScopeChange({
                                     puskesmasId: scope.puskesmasId,
@@ -632,11 +661,15 @@ export function RekapToolbar({
                             )}
                         >
                             <option value="">
-                                {!selectedRwNum ? 'Pilih RW dulu' : 'Semua RT'}
+                                {!selectedRwNum
+                                    ? 'Pilih RW dulu'
+                                    : rtNumbers.length === 0
+                                      ? 'Belum ada data RT'
+                                      : 'Semua RT'}
                             </option>
-                            {Array.from({ length: rtCount }, (_, idx) => (
-                                <option key={idx + 1} value={String(idx + 1)}>
-                                    {formatRtRwLabel('RT', idx + 1)}
+                            {rtNumbers.map((rtNum) => (
+                                <option key={rtNum} value={String(rtNum)}>
+                                    {formatRtRwLabel('RT', rtNum)}
                                 </option>
                             ))}
                         </select>

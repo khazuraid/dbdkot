@@ -44,6 +44,7 @@ import {
     parseRtRwNumber,
     resolveFaskesPenemu,
     resolveRecordGroupKey,
+    sortGroupKeysForLevel,
     type AgeBracketKey,
     type BreadcrumbItem,
     type DailyCaseReportsResult,
@@ -98,6 +99,83 @@ function toValidDateOrNull(v: unknown): Date | null {
     if (!v) return null;
     const d = v instanceof Date ? v : new Date(String(v));
     return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function attachObservedRtRw(
+    actor: Actor,
+    kelList: WilayahKelurahanOption[],
+): Promise<WilayahKelurahanOption[]> {
+    if (kelList.length === 0 || actor.role === 'RUMAH_SAKIT') return kelList;
+
+    const db = getDb();
+    const scopedInst = validUuid(scopeToInstitution(actor));
+    const conditions: SQL[] = [
+        notInArray(reportsRS.status, EXCLUDED_REPORT_STATUSES),
+        sql`coalesce(btrim(${reportsRS.kelurahan}), '') <> ''`,
+    ];
+    if (actor.role === 'PUSKESMAS' && scopedInst) {
+        conditions.push(
+            or(
+                eq(reportsRS.assignedPuskesmasId, scopedInst),
+                eq(reportsRS.institutionId, scopedInst),
+            )!,
+        );
+    }
+
+    const rows = await db
+        .select({
+            kelurahan: reportsRS.kelurahan,
+            rsRw: reportsRS.rw,
+            rsRt: reportsRS.rt,
+            peRw: reportsPE.rw,
+            peRt: reportsPE.rt,
+        })
+        .from(reportsRS)
+        .leftJoin(
+            reportsPE,
+            and(
+                eq(reportsPE.reportRSId, reportsRS.id),
+                inArray(reportsPE.status, [...VALID_PE_STATUSES]),
+            ),
+        )
+        .where(and(...conditions));
+
+    const mapByKel = new Map<string, Map<number, Set<number>>>();
+    for (const r of rows) {
+        const kelKey = safeTrim(r.kelurahan).toLowerCase();
+        if (!kelKey) continue;
+        const rwNum = parseRtRwNumber(r.peRw || r.rsRw);
+        if (!rwNum) continue;
+        const rtNum = parseRtRwNumber(r.peRt || r.rsRt);
+
+        let rwMap = mapByKel.get(kelKey);
+        if (!rwMap) {
+            rwMap = new Map<number, Set<number>>();
+            mapByKel.set(kelKey, rwMap);
+        }
+        let rtSet = rwMap.get(rwNum);
+        if (!rtSet) {
+            rtSet = new Set<number>();
+            rwMap.set(rwNum, rtSet);
+        }
+        if (rtNum) {
+            rtSet.add(rtNum);
+        }
+    }
+
+    return kelList.map((k) => {
+        const rwMap = mapByKel.get(k.name.toLowerCase());
+        if (!rwMap || rwMap.size === 0) return k;
+        const observedRtByRw: Record<string, number[]> = {};
+        for (const [rwNum, rtSet] of Array.from(rwMap.entries()).sort(
+            (a, b) => a[0] - b[0],
+        )) {
+            observedRtByRw[String(rwNum)] = Array.from(rtSet).sort(
+                (a, b) => a - b,
+            );
+        }
+        return { ...k, observedRtByRw };
+    });
 }
 
 /* ── Shared Master / Wilayah Queries ───────────────────────────────────── */
@@ -196,17 +274,18 @@ export async function getWilayahHierarchy(actor: Actor): Promise<{
 
     if (actor.role === 'PUSKESMAS' && coverageNames.length > 0) {
         const covSet = new Set(coverageNames.map((n) => n.toLowerCase()));
+        const filtered = normalizedAll.filter((k) =>
+            covSet.has(k.name.toLowerCase()),
+        );
         return {
-            kelurahanList: normalizedAll.filter((k) =>
-                covSet.has(k.name.toLowerCase()),
-            ),
+            kelurahanList: await attachObservedRtRw(actor, filtered),
             actorInstitutionName,
             puskesmasCoverageKelurahanNames: coverageNames,
         };
     }
 
     return {
-        kelurahanList: normalizedAll,
+        kelurahanList: await attachObservedRtRw(actor, normalizedAll),
         actorInstitutionName,
         puskesmasCoverageKelurahanNames: [],
     };
@@ -345,6 +424,8 @@ async function resolveScopeContext(
             allowedKelurahan = [];
         }
     }
+
+    allowedKelurahan = await attachObservedRtRw(actor, allowedKelurahan);
 
     let selectedKelurahan: WilayahKelurahanOption | null = null;
     if (rawScope.kelurahanId?.trim()) {
@@ -772,6 +853,8 @@ export async function getSurveillanceReportData(
         level: ctx.level,
         skeleton,
         allowedKelurahan: ctx.allowedKelurahan,
+        selectedKelurahan: ctx.selectedKelurahan,
+        selectedRwNum: ctx.selectedRwNum,
     });
 
     return {
@@ -907,6 +990,10 @@ export async function getEpiWeekReportData(
                 r,
                 ctx.level,
                 kelIdByLowerName,
+                {
+                    selectedKelurahan: ctx.selectedKelurahan,
+                    selectedRwNum: ctx.selectedRwNum,
+                },
             );
             key = resolved.key;
             fallbackEntry = resolved.fallbackEntry;
@@ -936,7 +1023,11 @@ export async function getEpiWeekReportData(
         acc.rsPenemuSet.add(r.faskesName);
     }
 
-    const rows: EpiWeekRow[] = [...order, ...extraKeys].map((k, idx) => {
+    const sortedEpiKeys = sortGroupKeysForLevel(
+        [...order, ...extraKeys],
+        ctx.level,
+    );
+    const rows: EpiWeekRow[] = sortedEpiKeys.map((k, idx) => {
         const g = groupMap.get(k)!;
         return {
             id: g.id,
