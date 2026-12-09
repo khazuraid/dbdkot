@@ -54,6 +54,7 @@ export async function submitPe(
 
     revalidatePath('/pe');
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     revalidatePath('/dasbor');
 

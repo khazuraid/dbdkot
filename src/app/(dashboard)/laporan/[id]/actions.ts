@@ -46,6 +46,7 @@ export async function reportAction(
     if (result.ok) {
         revalidatePath(`/laporan/${parsed.data.id}`);
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/laporan/perlu-action');
         revalidatePath('/dasbor');
         revalidatePath('/pe');
@@ -61,6 +62,7 @@ export async function deleteDraftReportAction(id: string) {
 
     if (result.ok) {
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
     }
 
@@ -74,6 +76,7 @@ export async function submitDraftReportAction(id: string) {
     if (result.ok) {
         revalidatePath(`/laporan/${id}`);
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/laporan/perlu-action');
         revalidatePath('/dasbor');
     }
@@ -107,6 +110,7 @@ export async function updateDraftReportAction(id: string, formData: FormData) {
     if (result.ok) {
         revalidatePath(`/laporan/${id}`);
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/laporan/perlu-action');
         revalidatePath('/dasbor');
     }

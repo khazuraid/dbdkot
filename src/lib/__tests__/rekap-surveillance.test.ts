@@ -443,4 +443,65 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
             rt: '1250',
         });
     });
+
+    it('keeps PUSKESMAS_POLI reports in PUSKESMAS category even without lookup match', () => {
+        const lookup = new Map([
+            ['rsd gunung jati', { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' }],
+        ]);
+
+        expect(
+            resolveFaskesPenemu({
+                sourceType: 'PUSKESMAS_POLI',
+                sourceInstName: null,
+                sourceFacilityName: 'UPTD Puskesmas Kalijaga',
+                reporterInstName: 'Puskesmas Kalijaga',
+                reporterInstType: 'PUSKESMAS',
+                institutionLookupByLowerName: lookup,
+            }),
+        ).toEqual({ name: 'Puskesmas Kalijaga', category: 'PUSKESMAS' });
+
+        expect(
+            resolveFaskesPenemu({
+                sourceType: 'PUSKESMAS_POLI',
+                sourceInstName: null,
+                sourceFacilityName: 'Poli DBD Puskesmas Mandiri',
+                reporterInstName: null,
+                reporterInstType: null,
+                institutionLookupByLowerName: lookup,
+            }),
+        ).toEqual({
+            name: 'Poli DBD Puskesmas Mandiri',
+            category: 'PUSKESMAS',
+        });
+    });
+
+    it('groups non-coverage kelurahan records into separate rows instead of collapsing into one other row', () => {
+        const scopedKel = [SAMPLE_KEL[0]]; // Only Kalijaga
+        const skel = buildSkeletonEntries({
+            level: 'kelurahan',
+            allowedKelurahan: scopedKel,
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+
+        const res = buildAgeReportFromRecords({
+            records: [
+                makeRecord({ id: 'k1', kelurahan: 'Kalijaga' }),
+                makeRecord({ id: 'k2', kelurahan: 'Kesambi', kecamatan: 'Kesambi' }),
+                makeRecord({ id: 'k3', kelurahan: 'Pekiringan', kecamatan: 'Kesambi' }),
+            ],
+            level: 'kelurahan',
+            skeleton: skel,
+            allowedKelurahan: scopedKel,
+        });
+
+        expect(res.rows.map((r) => r.name)).toEqual([
+            'Kalijaga',
+            'Kesambi (Luar Wilayah)',
+            'Pekiringan (Luar Wilayah)',
+        ]);
+        expect(res.rows.map((r) => r.totalCases.all)).toEqual([1, 1, 1]);
+        expect(res.totals.totalCases.all).toBe(3);
+    });
 });

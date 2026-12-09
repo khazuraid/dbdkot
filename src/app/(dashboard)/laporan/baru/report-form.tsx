@@ -901,6 +901,11 @@ export function ReportForm({
                                                     'sourceFacilityName',
                                                     '',
                                                 );
+                                                setHospitalSelectValue(
+                                                    hospitalOptions.length === 0
+                                                        ? 'MANUAL'
+                                                        : '',
+                                                );
                                                 clearErrors([
                                                     'sourceInstitutionId',
                                                     'sourceFacilityName',

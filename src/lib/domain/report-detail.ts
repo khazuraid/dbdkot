@@ -33,7 +33,7 @@ import {
     type UpdateReportInput,
 } from './form-contracts';
 import { findPuskesmasByKelurahan } from './assignment';
-import { isCityCrossBorder } from './report-create';
+import { isCityCrossBorder, resolveActiveHospitalSource } from './report-create';
 import {
     EXCLUDED_DUPLICATE_NIK_STATUSES,
     findActiveReportByNikHash,
@@ -1087,28 +1087,33 @@ export async function updateReport(
     if (actor.role !== 'RUMAH_SAKIT' && input.sourceType) {
         updates.sourceType = input.sourceType;
         if (input.sourceType === 'PUSKESMAS_POLI') {
-            updates.sourceInstitutionId = null;
-            updates.sourceFacilityName = null;
-        } else if (input.sourceType === 'RS') {
-            if (input.sourceInstitutionId) {
-                const [rs] = await db
-                    .select({ id: institutions.id, name: institutions.name })
-                    .from(institutions)
-                    .where(
-                        and(
-                            eq(institutions.id, input.sourceInstitutionId),
-                            eq(institutions.type, 'RUMAH_SAKIT'),
-                            eq(institutions.isActive, true),
-                        ),
-                    )
-                    .limit(1);
-                if (rs) {
-                    updates.sourceInstitutionId = rs.id;
-                    updates.sourceFacilityName = rs.name;
-                }
-            } else if (input.sourceFacilityName) {
+            const [instRow] = await db
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    type: institutions.type,
+                })
+                .from(institutions)
+                .where(eq(institutions.id, row.institutionId))
+                .limit(1);
+            if (instRow?.type === 'PUSKESMAS') {
+                updates.sourceInstitutionId = instRow.id;
+                updates.sourceFacilityName = instRow.name;
+            } else {
                 updates.sourceInstitutionId = null;
-                updates.sourceFacilityName = input.sourceFacilityName;
+                updates.sourceFacilityName = null;
+            }
+        } else if (input.sourceType === 'RS') {
+            const rsResolved = await resolveActiveHospitalSource({
+                sourceInstitutionId: input.sourceInstitutionId,
+                sourceFacilityName: input.sourceFacilityName,
+            });
+            if (
+                rsResolved.foundById &&
+                (rsResolved.sourceInstitutionId || rsResolved.sourceFacilityName)
+            ) {
+                updates.sourceInstitutionId = rsResolved.sourceInstitutionId;
+                updates.sourceFacilityName = rsResolved.sourceFacilityName;
             }
         }
     }

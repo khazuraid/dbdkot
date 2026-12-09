@@ -32,6 +32,7 @@ export async function disposeCrossBorderAction(input: {
 
     revalidatePath('/laporan/lintas-wilayah');
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${parsed.data.reportId}`);
     revalidatePath('/dasbor');
     return { ok: true as const };

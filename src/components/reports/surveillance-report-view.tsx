@@ -319,6 +319,9 @@ export function SurveillanceReportView({
                 activeTab={activeTab}
                 periodSpec={initialData.periodSpec}
                 periodShortLabel={initialData.periodShortLabel}
+                referenceMonth={
+                    activeTab === 'daily' ? dailyData.month : initialData.month
+                }
                 availableYears={availableYears}
                 scope={initialData.scope}
                 diagnosis={initialData.diagnosisFilter}

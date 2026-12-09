@@ -108,6 +108,7 @@ export async function reassignReportAction(
     revalidatePath('/admin/koreksi-wilayah');
     revalidatePath('/admin');
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/laporan/perlu-action');
     revalidatePath('/laporan/lintas-wilayah');
@@ -148,6 +149,7 @@ export async function disposeCrossBorderQueueAction(
     revalidatePath('/admin/koreksi-wilayah');
     revalidatePath('/admin');
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/laporan/perlu-action');
     revalidatePath('/laporan/lintas-wilayah');
@@ -178,6 +180,7 @@ export async function decideVerificationAction(input: {
     // list it now shows in, and the dashboards that count it.
     revalidatePath('/pe/verifikasi');
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath('/laporan/perlu-action');
     revalidatePath('/pe');
     revalidatePath('/pe/tugas');

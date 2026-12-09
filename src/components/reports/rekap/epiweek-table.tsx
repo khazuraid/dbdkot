@@ -70,7 +70,8 @@ export function EpiweekTable({
                 (r.kecamatan?.toLowerCase().includes(q) ?? false) ||
                 (r.kelurahan?.toLowerCase().includes(q) ?? false) ||
                 (r.rw?.toLowerCase().includes(q) ?? false) ||
-                (r.rt?.toLowerCase().includes(q) ?? false),
+                (r.rt?.toLowerCase().includes(q) ?? false) ||
+                (r.rsPenemu?.toLowerCase().includes(q) ?? false),
         );
     }, [data.rows, q]);
 

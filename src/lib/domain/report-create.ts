@@ -185,36 +185,30 @@ export async function createReport(
     } else if (actor.role === 'PUSKESMAS') {
         sourceType = input.sourceType === 'RS' ? 'RS' : 'PUSKESMAS_POLI';
         if (sourceType === 'RS') {
-            if (input.sourceInstitutionId) {
-                const [rs] = await db
-                    .select({ id: institutions.id, name: institutions.name })
-                    .from(institutions)
-                    .where(
-                        and(
-                            eq(institutions.id, input.sourceInstitutionId),
-                            eq(institutions.type, 'RUMAH_SAKIT'),
-                            eq(institutions.isActive, true),
-                        ),
-                    )
-                    .limit(1);
-                if (!rs) {
-                    return {
-                        ok: false,
-                        error: 'Rumah sakit sumber yang dipilih tidak ditemukan.',
-                    };
-                }
-                sourceInstitutionId = rs.id;
-                sourceFacilityName = rs.name;
-            } else if (input.sourceFacilityName) {
-                sourceInstitutionId = null;
-                sourceFacilityName = input.sourceFacilityName;
-            } else if (!input.isDraft) {
+            const rsResolved = await resolveActiveHospitalSource({
+                sourceInstitutionId: input.sourceInstitutionId,
+                sourceFacilityName: input.sourceFacilityName,
+            });
+            if (input.sourceInstitutionId && !rsResolved.foundById) {
+                return {
+                    ok: false,
+                    error: 'Rumah sakit sumber yang dipilih tidak ditemukan.',
+                };
+            }
+            if (
+                !rsResolved.sourceInstitutionId &&
+                !rsResolved.sourceFacilityName &&
+                !input.isDraft
+            ) {
                 return {
                     ok: false,
                     error: 'Pilih Rumah Sakit dari daftar atau ketik nama Rumah Sakit sumber pelaporan.',
                 };
             }
+            sourceInstitutionId = rsResolved.sourceInstitutionId;
+            sourceFacilityName = rsResolved.sourceFacilityName;
         } else {
+            sourceInstitutionId = institution.id;
             sourceFacilityName = institution.name;
         }
     } else {
@@ -226,24 +220,13 @@ export async function createReport(
                   ? 'RS'
                   : 'DINKES';
         if (sourceType === 'RS') {
-            if (input.sourceInstitutionId) {
-                const [rs] = await db
-                    .select({ id: institutions.id, name: institutions.name })
-                    .from(institutions)
-                    .where(
-                        and(
-                            eq(institutions.id, input.sourceInstitutionId),
-                            eq(institutions.type, 'RUMAH_SAKIT'),
-                            eq(institutions.isActive, true),
-                        ),
-                    )
-                    .limit(1);
-                if (rs) {
-                    sourceInstitutionId = rs.id;
-                    sourceFacilityName = rs.name;
-                }
-            } else if (input.sourceFacilityName) {
-                sourceFacilityName = input.sourceFacilityName;
+            const rsResolved = await resolveActiveHospitalSource({
+                sourceInstitutionId: input.sourceInstitutionId,
+                sourceFacilityName: input.sourceFacilityName,
+            });
+            if (rsResolved.foundById) {
+                sourceInstitutionId = rsResolved.sourceInstitutionId;
+                sourceFacilityName = rsResolved.sourceFacilityName;
             }
         }
     }
@@ -456,6 +439,76 @@ export async function createReport(
         reportNumber,
         crossBorder: isCrossBorder,
         isDraft: Boolean(input.isDraft),
+    };
+}
+
+/** Resolves an active Rumah Sakit institution by ID or case-insensitive name. */
+export async function resolveActiveHospitalSource(params: {
+    sourceInstitutionId?: string | null;
+    sourceFacilityName?: string | null;
+}): Promise<{
+    foundById: boolean;
+    sourceInstitutionId: string | null;
+    sourceFacilityName: string | null;
+}> {
+    const db = getDb();
+    if (params.sourceInstitutionId) {
+        const [rs] = await db
+            .select({ id: institutions.id, name: institutions.name })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.id, params.sourceInstitutionId),
+                    eq(institutions.type, 'RUMAH_SAKIT'),
+                    eq(institutions.isActive, true),
+                ),
+            )
+            .limit(1);
+        if (!rs) {
+            return {
+                foundById: false,
+                sourceInstitutionId: null,
+                sourceFacilityName: null,
+            };
+        }
+        return {
+            foundById: true,
+            sourceInstitutionId: rs.id,
+            sourceFacilityName: rs.name,
+        };
+    }
+
+    const cleanName = params.sourceFacilityName?.trim();
+    if (cleanName) {
+        const [matchedRs] = await db
+            .select({ id: institutions.id, name: institutions.name })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.type, 'RUMAH_SAKIT'),
+                    eq(institutions.isActive, true),
+                    sql`lower(btrim(${institutions.name})) = lower(btrim(${cleanName}))`,
+                ),
+            )
+            .limit(1);
+        if (matchedRs) {
+            return {
+                foundById: true,
+                sourceInstitutionId: matchedRs.id,
+                sourceFacilityName: matchedRs.name,
+            };
+        }
+        return {
+            foundById: true,
+            sourceInstitutionId: null,
+            sourceFacilityName: cleanName,
+        };
+    }
+
+    return {
+        foundById: true,
+        sourceInstitutionId: null,
+        sourceFacilityName: null,
     };
 }
 

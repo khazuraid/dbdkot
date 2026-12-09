@@ -53,6 +53,7 @@ export async function submitReport(
         }
 
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
 
         return {

@@ -118,6 +118,7 @@ async function attachObservedRtRw(
             or(
                 eq(reportsRS.assignedPuskesmasId, scopedInst),
                 eq(reportsRS.institutionId, scopedInst),
+                eq(reportsRS.sourceInstitutionId, scopedInst),
             )!,
         );
     }
@@ -200,6 +201,7 @@ export async function getAvailableReportYears(actor: Actor): Promise<number[]> {
             or(
                 eq(reportsRS.assignedPuskesmasId, scopedInst),
                 eq(reportsRS.institutionId, scopedInst),
+                eq(reportsRS.sourceInstitutionId, scopedInst),
             )!,
         );
     }
@@ -552,11 +554,21 @@ function buildReportScopeConditions(ctx: FetchScopeContext): SQL[] {
     ];
 
     if (ctx.isRs && ctx.scopedInstitutionId) {
+        const rsNameLower = ctx.rsName?.trim().toLowerCase();
         conditions.push(
-            or(
-                eq(reportsRS.institutionId, ctx.scopedInstitutionId),
-                eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
-            )!,
+            rsNameLower
+                ? or(
+                      eq(reportsRS.institutionId, ctx.scopedInstitutionId),
+                      eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
+                      and(
+                          sql`${reportsRS.sourceInstitutionId} is null`,
+                          sql`lower(btrim(coalesce(${reportsRS.sourceFacilityName}, ''))) = ${rsNameLower}`,
+                      ),
+                  )!
+                : or(
+                      eq(reportsRS.institutionId, ctx.scopedInstitutionId),
+                      eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
+                  )!,
         );
         return conditions;
     }
@@ -566,11 +578,16 @@ function buildReportScopeConditions(ctx: FetchScopeContext): SQL[] {
             or(
                 eq(reportsRS.assignedPuskesmasId, ctx.scopedInstitutionId),
                 eq(reportsRS.institutionId, ctx.scopedInstitutionId),
+                eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
             )!,
         );
     } else if (ctx.effectivePuskesmasId) {
         conditions.push(
-            eq(reportsRS.assignedPuskesmasId, ctx.effectivePuskesmasId),
+            or(
+                eq(reportsRS.assignedPuskesmasId, ctx.effectivePuskesmasId),
+                eq(reportsRS.institutionId, ctx.effectivePuskesmasId),
+                eq(reportsRS.sourceInstitutionId, ctx.effectivePuskesmasId),
+            )!,
         );
     }
 
@@ -649,6 +666,7 @@ async function fetchNormalizedReports(
             rw: reportsRS.rw,
             patientAddressEncrypted: reportsRS.patientAddressEncrypted,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+            sourceType: reportsRS.sourceType,
             sourceFacilityName: reportsRS.sourceFacilityName,
             sourceInstName: sourceInst.name,
             sourceInstType: sourceInst.type,
@@ -755,6 +773,7 @@ async function fetchNormalizedReports(
             null;
 
         const faskes = resolveFaskesPenemu({
+            sourceType: r.sourceType,
             sourceInstName: r.sourceInstName,
             sourceInstType: r.sourceInstType,
             sourceFacilityName: r.sourceFacilityName,
@@ -1429,9 +1448,15 @@ export async function getPeComplianceReport(
     for (const r of reports) {
         const key = r.assignedPuskesmasId ?? 'UNASSIGNED';
         if (!pkmMap.has(key)) {
+            const instName =
+                r.assignedPuskesmasId
+                    ? ctx.allActiveInstitutions.find(
+                          (i) => i.id === r.assignedPuskesmasId,
+                      )?.name
+                    : undefined;
             pkmMap.set(key, {
                 id: key,
-                name: 'Luar Wilayah / Belum Ditugaskan',
+                name: instName || 'Luar Wilayah / Belum Ditugaskan',
                 total: 0,
                 investigated: 0,
                 under24: 0,

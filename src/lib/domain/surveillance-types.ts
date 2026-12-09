@@ -605,6 +605,7 @@ export type FaskesCategory = 'RUMAH_SAKIT' | 'PUSKESMAS' | 'LAINNYA';
  * -> `reporterInstitution` -> `'Faskes Luar / Mandiri'`.
  */
 export function resolveFaskesPenemu(params: {
+    sourceType?: string | null;
     sourceInstName?: string | null;
     sourceInstType?: string | null;
     sourceFacilityName?: string | null;
@@ -620,6 +621,52 @@ export function resolveFaskesPenemu(params: {
         if (t === 'PUSKESMAS') return 'PUSKESMAS';
         return 'LAINNYA';
     };
+
+    const isPuskesmasSource =
+        params.sourceType === 'PUSKESMAS_POLI' ||
+        params.sourceType === 'PUSKESMAS';
+
+    if (isPuskesmasSource) {
+        if (params.sourceInstName?.trim()) {
+            return {
+                name: params.sourceInstName.trim(),
+                category: 'PUSKESMAS',
+            };
+        }
+
+        const freeText = params.sourceFacilityName?.trim();
+        if (freeText) {
+            const matched = params.institutionLookupByLowerName?.get(
+                freeText.toLowerCase(),
+            );
+            if (matched) {
+                const cat = mapType(matched.type);
+                return {
+                    name: matched.name,
+                    category: cat === 'LAINNYA' ? 'PUSKESMAS' : cat,
+                };
+            }
+            if (
+                params.reporterInstType === 'PUSKESMAS' &&
+                params.reporterInstName?.trim()
+            ) {
+                return {
+                    name: params.reporterInstName.trim(),
+                    category: 'PUSKESMAS',
+                };
+            }
+            return { name: freeText, category: 'PUSKESMAS' };
+        }
+
+        if (params.reporterInstName?.trim()) {
+            return {
+                name: params.reporterInstName.trim(),
+                category: 'PUSKESMAS',
+            };
+        }
+
+        return { name: 'Puskesmas', category: 'PUSKESMAS' };
+    }
 
     if (params.sourceInstName?.trim()) {
         return {
@@ -954,11 +1001,24 @@ export function resolveRecordGroupKey(
                 },
             };
         }
+        const rawKel = r.kelurahan?.trim();
+        if (rawKel) {
+            const otherKey = `other:${rawKel.toLowerCase()}`;
+            return {
+                key: otherKey,
+                fallbackEntry: {
+                    id: otherKey,
+                    name: `${rawKel} (Luar Wilayah)`,
+                    kecamatan: r.kecamatan ?? undefined,
+                    kelurahan: rawKel,
+                },
+            };
+        }
         return {
             key: 'other',
             fallbackEntry: {
                 id: 'other',
-                name: r.kelurahan ? `${r.kelurahan} (Lainnya)` : 'Lainnya',
+                name: 'Lainnya',
             },
         };
     }

@@ -12,6 +12,7 @@ export async function deletePeAction(peId: string): Promise<{ ok: boolean; error
     if (result.ok) {
         revalidatePath('/pe');
         revalidatePath('/laporan');
+        revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
         revalidatePath('/pe/verifikasi');
         return { ok: true };
@@ -65,6 +66,7 @@ export async function updatePeAction(
     revalidatePath('/pe');
     revalidatePath(`/pe/${peId}`);
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     if (parsed.data.reportRSId) {
         revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     }

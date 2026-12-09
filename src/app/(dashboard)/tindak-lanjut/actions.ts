@@ -33,6 +33,7 @@ export async function executeFoggingAction(raw: {
     revalidatePath('/aset');
     revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     revalidatePath('/laporan');
+    revalidatePath('/laporan/rekap');
     revalidatePath('/dasbor');
 
     return res;

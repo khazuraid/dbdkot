@@ -19,10 +19,13 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import {
+    getIsoWeekJakarta,
     getIsoWeeksInYear,
     MONTH_NAMES_ID,
     PERIOD_LABEL,
     PERIOD_TYPES,
+    todayJakartaParts,
+    wibMidnight,
     type PeriodSpec,
     type PeriodType,
 } from '@/lib/domain/report-period';
@@ -40,6 +43,7 @@ type Props = {
     activeTab?: 'age' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
     periodSpec: PeriodSpec;
     periodShortLabel: string;
+    referenceMonth?: number;
     availableYears: number[];
     scope: WilayahScope;
     diagnosis?: DiagnosisKey;
@@ -62,6 +66,7 @@ export function RekapToolbar({
     activeTab = 'age',
     periodSpec,
     periodShortLabel,
+    referenceMonth,
     availableYears,
     scope,
     diagnosis,
@@ -208,42 +213,80 @@ export function RekapToolbar({
         });
     }
 
+    const today = todayJakartaParts();
+    const effectiveRefMonth = referenceMonth ?? today.month;
     const wilayahFilterCount = activeWilayahChips.length;
     const activeFilterCount = wilayahFilterCount + (diagnosis ? 1 : 0);
     const activeMonthValue =
         periodSpec.type === 'bulanan'
-            ? (periodSpec.value ?? 1)
+            ? (periodSpec.value ?? effectiveRefMonth)
             : periodSpec.type === 'harian' && periodSpec.date
-              ? parseInt(periodSpec.date.slice(5, 7), 10) || 1
-              : 1;
+              ? parseInt(periodSpec.date.slice(5, 7), 10) || effectiveRefMonth
+              : effectiveRefMonth;
     const showSearch = !isRs && activeTab !== 'daily';
     const searchPlaceholder =
         activeTab === 'pe_compliance'
             ? 'Cari Puskesmas…'
             : activeTab === 'endemicity'
               ? 'Cari kelurahan / kecamatan…'
-              : 'Cari wilayah di tabel…';
+              : 'Cari wilayah / faskes di tabel…';
 
     const handlePeriodTypeClick = (type: PeriodType) => {
         if (type === periodSpec.type) return;
         const year = periodSpec.year;
+        const isCurrentYear = year === today.year;
+        const refMonth = Math.min(12, Math.max(1, effectiveRefMonth));
+
         if (type === 'harian') {
             const month = String(
-                periodSpec.type === 'bulanan' ? (periodSpec.value ?? 1) : 1,
+                periodSpec.type === 'bulanan'
+                    ? (periodSpec.value ?? refMonth)
+                    : refMonth,
             ).padStart(2, '0');
+            const fallbackDate = isCurrentYear
+                ? today.isoDate
+                : `${year}-${month}-01`;
             onPeriodChange({
                 type: 'harian',
                 year,
-                date: periodSpec.date ?? `${year}-${month}-01`,
+                date:
+                    periodSpec.date && periodSpec.date.startsWith(`${year}-`)
+                        ? periodSpec.date
+                        : fallbackDate,
             });
         } else if (type === 'mingguan') {
-            onPeriodChange({ type: 'mingguan', year, value: 1 });
+            const week = isCurrentYear
+                ? today.isoWeek
+                : Math.min(
+                      getIsoWeeksInYear(year),
+                      Math.max(
+                          1,
+                          getIsoWeekJakarta(wibMidnight(year, refMonth, 1)).week,
+                      ),
+                  );
+            onPeriodChange({ type: 'mingguan', year, value: week });
         } else if (type === 'bulanan') {
-            onPeriodChange({ type: 'bulanan', year, value: 1 });
+            onPeriodChange({
+                type: 'bulanan',
+                year,
+                value: isCurrentYear ? today.month : refMonth,
+            });
         } else if (type === 'triwulan') {
-            onPeriodChange({ type: 'triwulan', year, value: 1 });
+            onPeriodChange({
+                type: 'triwulan',
+                year,
+                value: isCurrentYear ? today.quarter : Math.ceil(refMonth / 3),
+            });
         } else if (type === 'semester') {
-            onPeriodChange({ type: 'semester', year, value: 1 });
+            onPeriodChange({
+                type: 'semester',
+                year,
+                value: isCurrentYear
+                    ? today.semester
+                    : refMonth <= 6
+                      ? 1
+                      : 2,
+            });
         } else {
             onPeriodChange({ type: 'tahunan', year });
         }
