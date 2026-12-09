@@ -7,7 +7,7 @@ import {
     useTable,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { tanStackTableFeatures } from '@/components/shell/tanstack-table-client';
+import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     EndemicityResult,
     EndemicityRow,
@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 const STICKY_RIGHT_SHADOW =
     'shadow-[4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
-const helper = createColumnHelper<typeof tanStackTableFeatures, EndemicityRow>();
+const helper = createColumnHelper<typeof tanStackSortableTableFeatures, EndemicityRow>();
 
 function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }) {
     if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
@@ -124,7 +124,7 @@ export function EndemicityTable({
     );
 
     const table = useTable({
-        features: tanStackTableFeatures,
+        features: tanStackSortableTableFeatures,
         columns,
         data: filteredRows,
         getRowId: (row, idx) => row.kelurahanId ?? `${row.kelurahan}-${idx}`,

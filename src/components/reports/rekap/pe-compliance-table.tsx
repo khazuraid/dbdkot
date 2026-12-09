@@ -7,7 +7,7 @@ import {
     useTable,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { tanStackTableFeatures } from '@/components/shell/tanstack-table-client';
+import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     PeComplianceResult,
     PeComplianceRow,
@@ -18,7 +18,7 @@ const STICKY_RIGHT_SHADOW =
     'shadow-[4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
 const helper = createColumnHelper<
-    typeof tanStackTableFeatures,
+    typeof tanStackSortableTableFeatures,
     PeComplianceRow
 >();
 
@@ -121,7 +121,7 @@ export function PeComplianceTable({
     );
 
     const table = useTable({
-        features: tanStackTableFeatures,
+        features: tanStackSortableTableFeatures,
         columns,
         data: filteredRows,
         getRowId: (row) => row.puskesmasId,

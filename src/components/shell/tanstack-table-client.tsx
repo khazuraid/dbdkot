@@ -50,6 +50,17 @@ declare module '@tanstack/table-core' {
 }
 /* eslint-enable @typescript-eslint/no-unused-vars */
 
+export const tanStackSortableTableFeatures = tableFeatures({
+    rowSortingFeature,
+    sortedRowModel: createSortedRowModel(),
+    sortFns: {
+        alphanumeric: sortFn_alphanumeric,
+        basic: sortFn_basic,
+        datetime: sortFn_datetime,
+        text: sortFn_text,
+    },
+});
+
 export const tanStackTableFeatures = tableFeatures({
     rowSortingFeature,
     sortedRowModel: createSortedRowModel(),
@@ -200,7 +211,9 @@ export function TanStackSerializedTable({
     if (rows.length === 0) return <Empty>{empty}</Empty>;
 
     const headerGroups = table.getHeaderGroups();
-    const visibleRows = table.getRowModel().rows;
+    const visibleRows = pageSize
+        ? table.getRowModel().rows
+        : table.getSortedRowModel().rows;
     const totalFiltered = table.getFilteredRowModel().rows.length;
     const pageCount = pageSize ? table.getPageCount() : 1;
     const pageIndex = table.state.pagination.pageIndex;

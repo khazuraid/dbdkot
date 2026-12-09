@@ -13,7 +13,7 @@ import {
     ChevronRight,
     MoveHorizontal,
 } from 'lucide-react';
-import { tanStackTableFeatures } from '@/components/shell/tanstack-table-client';
+import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     DrillKey,
     EpiWeekReportResult,
@@ -42,7 +42,7 @@ const STICKY_RIGHT_SHADOW =
 const STICKY_LEFT_SHADOW =
     'shadow-[-4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[-4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
-const helper = createColumnHelper<typeof tanStackTableFeatures, EpiWeekRow>();
+const helper = createColumnHelper<typeof tanStackSortableTableFeatures, EpiWeekRow>();
 
 function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }) {
     if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
@@ -135,7 +135,7 @@ export function EpiweekTable({
     );
 
     const table = useTable({
-        features: tanStackTableFeatures,
+        features: tanStackSortableTableFeatures,
         columns,
         data: filteredRows,
         getRowId: (row) => row.id,

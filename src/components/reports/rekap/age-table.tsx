@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import {
     TanStackDataTable,
-    tanStackTableFeatures,
+    tanStackSortableTableFeatures,
 } from '@/components/shell/tanstack-table-client';
 import {
     CASE_TYPE_LABEL,
@@ -72,7 +72,7 @@ function dischargeLabel(raw: string | null): string {
 }
 
 const ageTableHelper = createColumnHelper<
-    typeof tanStackTableFeatures,
+    typeof tanStackSortableTableFeatures,
     SurveillanceRow
 >();
 
@@ -128,7 +128,7 @@ export function AgeTable({
     );
 
     const tanStackTable = useTable({
-        features: tanStackTableFeatures,
+        features: tanStackSortableTableFeatures,
         columns: tanStackColumns,
         data: filteredRows,
         getRowId: (row) => row.id,
