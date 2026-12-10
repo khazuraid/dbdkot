@@ -4,7 +4,10 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
-import { extractPeHouseholdDetails } from '@/lib/domain/form-contracts';
+import {
+    extractPeHouseholdDetails,
+    normalizeHouseholdSuspects,
+} from '@/lib/domain/form-contracts';
 import { getReport } from '@/lib/domain/report-detail';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
@@ -85,11 +88,16 @@ export async function GET(
     ]);
 
     const householdDetails = extractPeHouseholdDetails(report.pe?.formData);
-    const households = rawHouseholds.map((h, idx) => ({
-        ...h,
-        ...(householdDetails[idx] ?? {}),
-        notes: h.notes ?? householdDetails[idx]?.notes ?? null,
-    }));
+    const households = rawHouseholds.map((h, idx) => {
+        const detail = householdDetails[idx] ?? {};
+        const suspects = normalizeHouseholdSuspects({ ...h, ...detail });
+        return {
+            ...h,
+            ...detail,
+            suspects,
+            notes: h.notes ?? detail.notes ?? null,
+        };
+    });
 
     let doc: Parameters<typeof renderToBuffer>[0];
     let filename: string;

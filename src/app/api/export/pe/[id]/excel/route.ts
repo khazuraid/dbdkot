@@ -7,6 +7,7 @@ import { getReport } from '@/lib/domain/report-detail';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
     extractPeHouseholdDetails,
+    normalizeHouseholdSuspects,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
 import { audit } from '@/lib/audit';
@@ -79,11 +80,15 @@ export async function GET(
         ),
     ]);
     const householdDetails = extractPeHouseholdDetails(report.pe?.formData);
-    const households = rawHouseholds.map((h, idx) => ({
-        ...h,
-        ...(householdDetails[idx] ?? {}),
-        notes: h.notes ?? householdDetails[idx]?.notes ?? null,
-    }));
+    const households = rawHouseholds.map((h, idx) => {
+        const detail = householdDetails[idx] ?? {};
+        return {
+            ...h,
+            ...detail,
+            suspects: normalizeHouseholdSuspects({ ...h, ...detail }),
+            notes: h.notes ?? detail.notes ?? null,
+        };
+    });
     const docMeta = resolvePeDocumentMeta({
         formData: report.pe?.formData,
         officerName: report.pe?.officerName,
@@ -191,12 +196,13 @@ export async function GET(
     const wsHouses = wb.addWorksheet('Lampiran 1 - Format Kemenkes');
     wsHouses.columns = [
         { header: 'No.', key: 'no', width: 6 },
-        { header: 'Nama KK / Alamat Rumah', key: 'address', width: 34 },
+        { header: 'Nama KK / Alamat Rumah', key: 'address', width: 32 },
         { header: 'Penghuni (Jiwa)', key: 'population', width: 15 },
-        { header: 'Demam / Panas*', key: 'fever', width: 16 },
-        { header: 'Perdarahan / Torniket (+)', key: 'bleeding', width: 22 },
-        { header: 'RDT / DBD (+)', key: 'rdt', width: 14 },
-        { header: 'Nama Suspek Demam', key: 'suspectName', width: 22 },
+        { header: 'Jml Suspek', key: 'suspectCount', width: 12 },
+        { header: 'Daftar Suspek (Nama / Umur / Gejala)', key: 'suspectList', width: 36 },
+        { header: 'Jml Demam*', key: 'feverCount', width: 12 },
+        { header: 'Jml Torniket/Pdrh+', key: 'bleedCount', width: 18 },
+        { header: 'Jml RDT/DBD+', key: 'dbdCount', width: 14 },
         { header: 'TPA Diperiksa', key: 'containersChecked', width: 14 },
         { header: 'TPA Positif (+)', key: 'positiveContainers', width: 14 },
         { header: 'Jentik Dalam (+)', key: 'insidePos', width: 16 },
@@ -219,15 +225,32 @@ export async function GET(
             Boolean(h.insidePositive) ||
             Boolean(h.outsidePositive) ||
             (h.positiveContainers ?? 0) > 0;
+        const suspects = h.suspects ?? [];
+        const suspectListStr =
+            suspects.length === 0
+                ? '-'
+                : suspects
+                      .map((s, sIdx) => {
+                          const flags: string[] = [];
+                          if (s.hasFever) flags.push('Demam');
+                          if (s.hasBleedingOrTourniquet) flags.push('RL+');
+                          if (s.rdtNs1Positive) flags.push('DBD+');
+                          const who = `${sIdx + 1}. ${s.name || 'Suspek'}${s.age ? ` (${s.age}th)` : ''}`;
+                          return flags.length > 0
+                              ? `${who} [${flags.join(', ')}]`
+                              : who;
+                      })
+                      .join('; ');
         wsHouses.addRow({
             no: idx + 1,
             address: h.address,
             population: h.population ?? 0,
-            fever: h.hasFeverContact ? 'Ya' : 'Tidak',
-            bleeding:
-                h.tourniquetPositive || h.hasBleedingContact ? 'Ya' : 'Tidak',
-            rdt: h.rdtNs1Positive ? 'Ya' : 'Tidak',
-            suspectName: h.suspectName || '-',
+            suspectCount: suspects.length,
+            suspectList: suspectListStr,
+            feverCount: suspects.filter((s) => s.hasFever).length,
+            bleedCount: suspects.filter((s) => s.hasBleedingOrTourniquet)
+                .length,
+            dbdCount: suspects.filter((s) => s.rdtNs1Positive).length,
             containersChecked: h.containersChecked ?? 0,
             positiveContainers: h.positiveContainers ?? h.larvaCount ?? 0,
             insidePos: h.insidePositive ? 'Ya' : 'Tidak',

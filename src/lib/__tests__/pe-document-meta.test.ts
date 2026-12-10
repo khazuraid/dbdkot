@@ -61,6 +61,7 @@ import {
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
+    normalizeHouseholdSuspects,
     resolvePeDocumentMeta,
     savePuskesmasPeDefaultsSchema,
     summarizePeHouseholdContacts,
@@ -620,11 +621,11 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         expect(buf.byteLength).toBeGreaterThan(2000);
     });
 
-    it('validates Kemenkes Lampiran 1 household fields, extracts details, summarizes contacts, and renders PeLampiranDocument', async () => {
+    it('validates Kemenkes Lampiran 1 multi-suspect household fields, summarizes contacts per person, and renders PeLampiranDocument', async () => {
         const parsed = householdSchema.safeParse({
             address: 'Bpk. Budi / Jl. Melati No. 5',
             houseCount: 1,
-            population: 4,
+            population: 5,
             larvaCount: 1,
             larvaType: 'Aedes aegypti',
             abateUsed: true,
@@ -632,15 +633,49 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             outsidePositive: false,
             containersChecked: 3,
             positiveContainers: 1,
-            hasFeverContact: true,
-            hasBleedingContact: true,
-            tourniquetPositive: true,
-            rdtNs1Positive: true,
-            suspectName: 'An. Siti',
-            suspectAge: 9,
+            suspects: [
+                {
+                    name: 'An. Siti',
+                    age: 9,
+                    hasFever: true,
+                    hasBleedingOrTourniquet: true,
+                    rdtNs1Positive: true,
+                },
+                {
+                    name: 'An. Dani',
+                    age: 6,
+                    hasFever: true,
+                    hasBleedingOrTourniquet: false,
+                    rdtNs1Positive: false,
+                },
+                {
+                    name: 'Ibu Ani',
+                    age: 34,
+                    hasFever: true,
+                    hasBleedingOrTourniquet: false,
+                    rdtNs1Positive: false,
+                },
+            ],
             notes: 'Bak mandi positif jentik',
         });
         expect(parsed.success).toBe(true);
+
+        // Legacy single-suspect normalization
+        expect(
+            normalizeHouseholdSuspects({
+                suspectName: 'Pak Ahmad',
+                suspectAge: 40,
+                hasFeverContact: true,
+                tourniquetPositive: true,
+            }),
+        ).toEqual([
+            {
+                name: 'Pak Ahmad',
+                age: 40,
+                hasFever: true,
+                hasBleedingOrTourniquet: true,
+            },
+        ]);
 
         const extracted = extractPeHouseholdDetails({
             householdDetails: [
@@ -649,51 +684,55 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                     positiveContainers: 1,
                     insidePositive: true,
                     outsidePositive: false,
-                    hasFeverContact: true,
-                    tourniquetPositive: true,
-                    rdtNs1Positive: true,
-                    suspectName: 'An. Siti',
-                    suspectAge: 9,
+                    suspects: [
+                        {
+                            name: 'An. Siti',
+                            age: 9,
+                            hasFever: true,
+                            hasBleedingOrTourniquet: true,
+                            rdtNs1Positive: true,
+                        },
+                        {
+                            name: 'An. Dani',
+                            age: 6,
+                            hasFever: true,
+                        },
+                    ],
                     notes: 'Bak mandi positif jentik',
                 },
                 null,
             ],
         });
         expect(extracted).toHaveLength(2);
-        expect(extracted[0]).toMatchObject({
-            containersChecked: 3,
-            positiveContainers: 1,
-            insidePositive: true,
-            hasFeverContact: true,
-            tourniquetPositive: true,
-            rdtNs1Positive: true,
-            suspectName: 'An. Siti',
-            suspectAge: 9,
-            notes: 'Bak mandi positif jentik',
-        });
+        expect(extracted[0]?.suspects).toHaveLength(2);
         expect(extracted[1]).toEqual({});
 
+        // 1 house with 3 fever suspects must count as 3 individual fever suspects
         const summary = summarizePeHouseholdContacts([
             {
-                hasFeverContact: true,
-                tourniquetPositive: true,
-                rdtNs1Positive: false,
                 insidePositive: true,
                 abateUsed: true,
+                suspects: [
+                    {
+                        name: 'An. Siti',
+                        hasFever: true,
+                        hasBleedingOrTourniquet: true,
+                        rdtNs1Positive: true,
+                    },
+                    { name: 'An. Dani', hasFever: true },
+                    { name: 'Ibu Ani', hasFever: true },
+                ],
             },
             {
-                hasFeverContact: true,
-                hasBleedingContact: false,
-                rdtNs1Positive: true,
                 outsidePositive: true,
                 abateUsed: false,
             },
-            {
-                hasFeverContact: false,
-            },
         ]);
         expect(summary).toEqual({
-            feverHousesCount: 2,
+            totalSuspectsCount: 3,
+            housesWithSuspectsCount: 1,
+            feverSuspectsCount: 3,
+            feverHousesCount: 1,
             bleedingOrTourniquetCount: 1,
             otherDengueCount: 1,
             abateCount: 1,
@@ -738,7 +777,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                 {
                     address: 'Bpk. Budi',
                     houseCount: 1,
-                    population: 4,
+                    population: 5,
                     larvaCount: 1,
                     larvaType: 'Aedes aegypti',
                     abateUsed: true,
@@ -746,10 +785,16 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                     positiveContainers: 1,
                     insidePositive: true,
                     outsidePositive: false,
-                    hasFeverContact: true,
-                    tourniquetPositive: true,
-                    rdtNs1Positive: true,
-                    suspectName: 'An. Siti',
+                    suspects: [
+                        {
+                            name: 'An. Siti',
+                            age: 9,
+                            hasFever: true,
+                            hasBleedingOrTourniquet: true,
+                            rdtNs1Positive: true,
+                        },
+                        { name: 'An. Dani', age: 6, hasFever: true },
+                    ],
                     notes: 'Bak mandi positif jentik',
                 },
             ],

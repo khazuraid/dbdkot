@@ -355,6 +355,22 @@ export type PuskesmasKelurahanRtRwInput = z.infer<
     typeof puskesmasKelurahanRtRwSchema
 >;
 
+export const householdSuspectSchema = z.object({
+    name: z.string().trim().max(120).optional(),
+    age: optionalInt(0, 130, 'Umur suspek'),
+    hasFever: z.boolean().optional(),
+    hasBleedingOrTourniquet: z.boolean().optional(),
+    rdtNs1Positive: z.boolean().optional(),
+});
+
+export type PeHouseholdSuspect = {
+    name?: string;
+    age?: number;
+    hasFever?: boolean;
+    hasBleedingOrTourniquet?: boolean;
+    rdtNs1Positive?: boolean;
+};
+
 export const householdSchema = z
     .object({
         address: z.string().trim().min(1, 'Alamat wajib diisi'),
@@ -375,6 +391,7 @@ export const householdSchema = z
         suspectName: z.string().trim().max(120).optional(),
         suspectAge: optionalInt(0, 130, 'Umur suspek'),
         notes: z.string().trim().max(240).optional(),
+        suspects: z.array(householdSuspectSchema).max(30).optional(),
     })
     .refine((h) => h.larvaCount <= h.houseCount, {
         path: ['larvaCount'],
@@ -393,7 +410,95 @@ export type PeHouseholdDetailMeta = {
     suspectName?: string;
     suspectAge?: number;
     notes?: string;
+    suspects?: PeHouseholdSuspect[];
 };
+
+function sanitizeSuspectList(raw: unknown): PeHouseholdSuspect[] {
+    if (!Array.isArray(raw)) return [];
+    const out: PeHouseholdSuspect[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const o = item as Record<string, unknown>;
+        const name =
+            typeof o.name === 'string' && o.name.trim()
+                ? o.name.trim()
+                : undefined;
+        const parsedAge =
+            typeof o.age === 'number' && Number.isFinite(o.age)
+                ? o.age
+                : typeof o.age === 'string' &&
+                    o.age.trim() !== '' &&
+                    Number.isFinite(Number(o.age))
+                  ? Number(o.age)
+                  : undefined;
+        const hasFever =
+            typeof o.hasFever === 'boolean' ? o.hasFever : undefined;
+        const hasBleedingOrTourniquet =
+            typeof o.hasBleedingOrTourniquet === 'boolean'
+                ? o.hasBleedingOrTourniquet
+                : undefined;
+        const rdtNs1Positive =
+            typeof o.rdtNs1Positive === 'boolean'
+                ? o.rdtNs1Positive
+                : undefined;
+        out.push({
+            ...(name ? { name } : {}),
+            ...(parsedAge !== undefined ? { age: parsedAge } : {}),
+            ...(hasFever ? { hasFever: true } : {}),
+            ...(hasBleedingOrTourniquet ? { hasBleedingOrTourniquet: true } : {}),
+            ...(rdtNs1Positive ? { rdtNs1Positive: true } : {}),
+        });
+    }
+    return out;
+}
+
+export type HouseholdSuspectInputLike = {
+    name?: string | null;
+    age?: unknown;
+    hasFever?: boolean | null;
+    hasBleedingOrTourniquet?: boolean | null;
+    rdtNs1Positive?: boolean | null;
+};
+
+export function normalizeHouseholdSuspects(h: {
+    suspects?: ReadonlyArray<HouseholdSuspectInputLike> | null;
+    hasFeverContact?: boolean | null;
+    hasBleedingContact?: boolean | null;
+    tourniquetPositive?: boolean | null;
+    rdtNs1Positive?: boolean | null;
+    suspectName?: string | null;
+    suspectAge?: unknown;
+}): PeHouseholdSuspect[] {
+    if (Array.isArray(h.suspects) && h.suspects.length > 0) {
+        return sanitizeSuspectList(h.suspects);
+    }
+    const hasLegacy =
+        Boolean(h.hasFeverContact) ||
+        Boolean(h.hasBleedingContact) ||
+        Boolean(h.tourniquetPositive) ||
+        Boolean(h.rdtNs1Positive) ||
+        Boolean(h.suspectName && h.suspectName.trim());
+    if (!hasLegacy) return [];
+    const legacyAge =
+        typeof h.suspectAge === 'number' && Number.isFinite(h.suspectAge)
+            ? h.suspectAge
+            : typeof h.suspectAge === 'string' &&
+                h.suspectAge.trim() !== '' &&
+                Number.isFinite(Number(h.suspectAge))
+              ? Number(h.suspectAge)
+              : undefined;
+    return [
+        {
+            ...(h.suspectName?.trim() ? { name: h.suspectName.trim() } : {}),
+            ...(legacyAge !== undefined ? { age: legacyAge } : {}),
+            ...(h.hasFeverContact ? { hasFever: true } : {}),
+            ...(h.hasBleedingContact || h.tourniquetPositive
+                ? { hasBleedingOrTourniquet: true }
+                : {}),
+            ...(h.rdtNs1Positive ? { rdtNs1Positive: true } : {}),
+        },
+    ];
+}
 
 export function extractPeHouseholdDetails(
     formData: unknown,
@@ -404,6 +509,7 @@ export function extractPeHouseholdDetails(
     return raw.map((item) => {
         if (!item || typeof item !== 'object') return {};
         const o = item as Record<string, unknown>;
+        const suspects = sanitizeSuspectList(o.suspects);
         return {
             containersChecked:
                 typeof o.containersChecked === 'number'
@@ -447,21 +553,28 @@ export function extractPeHouseholdDetails(
                 typeof o.notes === 'string' && o.notes.trim()
                     ? o.notes.trim()
                     : undefined,
+            ...(suspects.length > 0 ? { suspects } : {}),
         };
     });
 }
 
 export function summarizePeHouseholdContacts(
     households: ReadonlyArray<{
+        suspects?: ReadonlyArray<HouseholdSuspectInputLike> | null;
         hasFeverContact?: boolean | null;
         hasBleedingContact?: boolean | null;
         tourniquetPositive?: boolean | null;
         rdtNs1Positive?: boolean | null;
+        suspectName?: string | null;
+        suspectAge?: unknown;
         abateUsed?: boolean | null;
         insidePositive?: boolean | null;
         outsidePositive?: boolean | null;
     }>,
 ): {
+    totalSuspectsCount: number;
+    housesWithSuspectsCount: number;
+    feverSuspectsCount: number;
     feverHousesCount: number;
     bleedingOrTourniquetCount: number;
     otherDengueCount: number;
@@ -469,6 +582,9 @@ export function summarizePeHouseholdContacts(
     insidePositiveHouses: number;
     outsidePositiveHouses: number;
 } {
+    let totalSuspectsCount = 0;
+    let housesWithSuspectsCount = 0;
+    let feverSuspectsCount = 0;
     let feverHousesCount = 0;
     let bleedingOrTourniquetCount = 0;
     let otherDengueCount = 0;
@@ -477,17 +593,34 @@ export function summarizePeHouseholdContacts(
     let outsidePositiveHouses = 0;
 
     for (const h of households) {
-        if (h.hasFeverContact) feverHousesCount += 1;
-        if (h.hasBleedingContact || h.tourniquetPositive) {
-            bleedingOrTourniquetCount += 1;
+        const list = normalizeHouseholdSuspects(h);
+        if (list.length > 0) {
+            housesWithSuspectsCount += 1;
+            totalSuspectsCount += list.length;
         }
-        if (h.rdtNs1Positive) otherDengueCount += 1;
+        let houseHasFever = false;
+        for (const s of list) {
+            if (s.hasFever) {
+                feverSuspectsCount += 1;
+                houseHasFever = true;
+            }
+            if (s.hasBleedingOrTourniquet) {
+                bleedingOrTourniquetCount += 1;
+            }
+            if (s.rdtNs1Positive) {
+                otherDengueCount += 1;
+            }
+        }
+        if (houseHasFever) feverHousesCount += 1;
         if (h.abateUsed) abateCount += 1;
         if (h.insidePositive) insidePositiveHouses += 1;
         if (h.outsidePositive) outsidePositiveHouses += 1;
     }
 
     return {
+        totalSuspectsCount,
+        housesWithSuspectsCount,
+        feverSuspectsCount,
         feverHousesCount,
         bleedingOrTourniquetCount,
         otherDengueCount,

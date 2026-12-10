@@ -22,6 +22,7 @@ import { requireRole } from '@/lib/session';
 import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
     canEditPeDocumentMeta,
+    normalizeHouseholdSuspects,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
 import { formatDate } from '@/lib/format';
@@ -856,30 +857,11 @@ export default async function PeDetailPage({
                                     key: 'contacts',
                                     header: 'Kontak Demam / Suspek*',
                                     sortBy: (h) =>
-                                        (h.hasFeverContact ? 1 : 0) +
-                                        (h.tourniquetPositive ||
-                                        h.hasBleedingContact
-                                            ? 2
-                                            : 0) +
-                                        (h.rdtNs1Positive ? 4 : 0),
+                                        normalizeHouseholdSuspects(h).length,
                                     cell: (h) => {
-                                        const badges: string[] = [];
-                                        if (h.hasFeverContact) {
-                                            badges.push('Demam*');
-                                        }
-                                        if (
-                                            h.tourniquetPositive ||
-                                            h.hasBleedingContact
-                                        ) {
-                                            badges.push('Torniket/Pdrh+');
-                                        }
-                                        if (h.rdtNs1Positive) {
-                                            badges.push('RDT/DBD+');
-                                        }
-                                        if (
-                                            badges.length === 0 &&
-                                            !h.suspectName
-                                        ) {
+                                        const suspects =
+                                            normalizeHouseholdSuspects(h);
+                                        if (suspects.length === 0) {
                                             return (
                                                 <span className="text-muted-foreground">
                                                     —
@@ -887,27 +869,43 @@ export default async function PeDetailPage({
                                             );
                                         }
                                         return (
-                                            <div className="space-y-0.5">
-                                                {badges.length > 0 && (
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {badges.map((b) => (
-                                                            <span
-                                                                key={b}
-                                                                className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                                                            >
-                                                                {b}
+                                            <div className="space-y-1">
+                                                {suspects.length > 1 && (
+                                                    <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                                                        {suspects.length} orang
+                                                    </span>
+                                                )}
+                                                {suspects.map((s, sIdx) => (
+                                                    <div
+                                                        key={sIdx}
+                                                        className="flex flex-wrap items-center gap-1 text-[11px]"
+                                                    >
+                                                        <span className="font-medium text-foreground">
+                                                            {suspects.length > 1
+                                                                ? `${sIdx + 1}. `
+                                                                : ''}
+                                                            {s.name || 'Suspek'}
+                                                            {s.age
+                                                                ? ` (${s.age} th)`
+                                                                : ''}
+                                                        </span>
+                                                        {s.hasFever && (
+                                                            <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                Demam*
                                                             </span>
-                                                        ))}
+                                                        )}
+                                                        {s.hasBleedingOrTourniquet && (
+                                                            <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                Torniket/Pdrh+
+                                                            </span>
+                                                        )}
+                                                        {s.rdtNs1Positive && (
+                                                            <span className="rounded bg-rose-50 px-1 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                                                                RDT/DBD+
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                )}
-                                                {h.suspectName && (
-                                                    <div className="text-[11px] text-foreground">
-                                                        {h.suspectName}
-                                                        {h.suspectAge
-                                                            ? ` (${h.suspectAge} th)`
-                                                            : ''}
-                                                    </div>
-                                                )}
+                                                ))}
                                             </div>
                                         );
                                     },

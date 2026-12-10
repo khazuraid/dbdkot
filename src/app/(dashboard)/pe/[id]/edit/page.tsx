@@ -3,10 +3,12 @@ import { notFound, redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
-import { users } from '@/db/schema';
+import { institutions, users } from '@/db/schema';
 import { requireRole } from '@/lib/session';
+import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults, peCandidates, peDetail } from '@/lib/domain/pe';
 import { canManagePeRow } from '@/lib/domain/report-labels';
+import { isValidUuid } from '@/lib/security';
 import {
     PageBody,
     PageContent,
@@ -42,16 +44,39 @@ export default async function EditPePage({
 
     const { rows } = await peCandidates(actor, detail.reportRSId);
 
-    const [userRow] = await getDb()
-        .select({ name: users.name })
-        .from(users)
-        .where(eq(users.id, actor.userId))
-        .limit(1);
+    const targetInstitutionId =
+        detail.pe.institutionId ?? detail.assignedPuskesmasId;
+
+    const [userRow, instRow, defaultDocumentMeta] = await Promise.all([
+        getDb()
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1)
+            .then((r) => r[0] ?? null),
+        targetInstitutionId && isValidUuid(targetInstitutionId)
+            ? getDb()
+                  .select({ name: institutions.name, city: institutions.city })
+                  .from(institutions)
+                  .where(eq(institutions.id, targetInstitutionId))
+                  .limit(1)
+                  .then((r) => r[0] ?? null)
+            : Promise.resolve(null),
+        getPuskesmasPeDefaults(targetInstitutionId),
+    ]);
 
     const defaultOfficerName = userRow?.name ?? detail.pe.officerName;
-    const defaultDocumentMeta = await getPuskesmasPeDefaults(
-        detail.pe.institutionId ?? detail.assignedPuskesmasId,
-    );
+    const resolvedDocumentMeta = resolvePeDocumentMeta({
+        formData: detail.pe.formData,
+        officerName: detail.pe.officerName,
+        officerNip: detail.pe.officerNip,
+        headOfPuskesmasName: detail.pe.headOfPuskesmasName,
+        headOfPuskesmasNip: detail.pe.headOfPuskesmasNip,
+        defaults: defaultDocumentMeta,
+        kota: instRow?.city ?? detail.kota,
+        puskesmasName: instRow?.name ?? null,
+    });
+    const customSuratHref = `/pe/${detail.pe.id}/surat`;
 
     const initialPe: InitialPeData = {
         id: detail.pe.id,
@@ -88,6 +113,7 @@ export default async function EditPePage({
             rdtNs1Positive: h.rdtNs1Positive,
             suspectName: h.suspectName,
             suspectAge: h.suspectAge,
+            suspects: h.suspects,
             notes: h.notes,
         })),
     };
@@ -113,6 +139,8 @@ export default async function EditPePage({
                     initialReportId={detail.reportRSId}
                     defaultOfficerName={defaultOfficerName}
                     defaultDocumentMeta={defaultDocumentMeta}
+                    resolvedDocumentMeta={resolvedDocumentMeta}
+                    customSuratHref={customSuratHref}
                     initialPe={initialPe}
                 />
             </PageContent>

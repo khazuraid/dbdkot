@@ -13,8 +13,10 @@ import {
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
+    normalizeHouseholdSuspects,
     resolvePeDocumentMeta,
     type PeDocumentDefaults,
+    type PeHouseholdSuspect,
     type ResolvedPeDocumentMeta,
 } from '../domain/form-contracts';
 
@@ -270,6 +272,7 @@ export type PeHouseholdPdfRow = {
     rdtNs1Positive?: boolean;
     suspectName?: string;
     suspectAge?: number;
+    suspects?: PeHouseholdSuspect[];
     notes?: string | null;
 };
 
@@ -1296,16 +1299,18 @@ function renderPeFormulirPages(
                             Boolean(h.insidePositive) ||
                             Boolean(h.outsidePositive) ||
                             (h.positiveContainers ?? 0) > 0;
-                        const contactFlags: string[] = [];
-                        if (h.hasFeverContact) contactFlags.push('Demam');
-                        if (h.tourniquetPositive || h.hasBleedingContact) {
-                            contactFlags.push('RL+');
-                        }
-                        if (h.rdtNs1Positive) contactFlags.push('DBD+');
-                        const contactLabel =
-                            [contactFlags.join('/'), h.suspectName]
-                                .filter(Boolean)
-                                .join(': ') || '-';
+                        const suspects = normalizeHouseholdSuspects(h);
+                        const suspectLines = suspects.map((s, sIdx) => {
+                            const flags: string[] = [];
+                            if (s.hasFever) flags.push('Demam');
+                            if (s.hasBleedingOrTourniquet) flags.push('RL+');
+                            if (s.rdtNs1Positive) flags.push('DBD+');
+                            const who = s.name
+                                ? `${s.name}${s.age ? ` (${s.age}th)` : ''}`
+                                : `Suspek ${sIdx + 1}`;
+                            const prefix = suspects.length > 1 ? `${sIdx + 1}. ` : '';
+                            return `${prefix}${who}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`;
+                        });
                         const tpaLabel = `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`;
                         const locParts: string[] = [];
                         if (h.insidePositive) locParts.push('D');
@@ -1327,9 +1332,15 @@ function renderPeFormulirPages(
                                 <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
                                     {h.population}
                                 </Text>
-                                <Text style={[styles.cell, { flex: 1.3 }]}>
-                                    {contactLabel}
-                                </Text>
+                                <View style={[styles.cell, { flex: 1.3 }]}>
+                                    {suspectLines.length === 0 ? (
+                                        <Text>-</Text>
+                                    ) : (
+                                        suspectLines.map((line, lIdx) => (
+                                            <Text key={lIdx}>{line}</Text>
+                                        ))
+                                    )}
+                                </View>
                                 <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
                                     {tpaLabel}
                                 </Text>
