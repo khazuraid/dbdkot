@@ -802,10 +802,10 @@ export default async function PeDetailPage({
                     </div>
                 </Panel>
 
-                {/* Section 4: Table of Surveyed Households (Survei Jentik Rumah Tangga 100m) */}
+                {/* Section 4: Table of Surveyed Households (Lampiran 1 Format Kemenkes RI) */}
                 <Panel
-                    title={`Hasil Pemeriksaan Jentik (${detail.households.length} Rumah)`}
-                    subtitle="Daftar lengkap pemeriksaan jentik per rumah tangga dalam radius 100 meter dari domisili kasus."
+                    title={`Lampiran 1 Kemenkes — Pemeriksaan Jentik & Kontak (${detail.households.length} Rumah)`}
+                    subtitle="Daftar lengkap pemeriksaan penderita/suspek demam dan jentik per rumah tangga dalam radius 100 meter dari domisili kasus."
                 >
                     {detail.households.length === 0 ? (
                         <div className="p-8 text-center text-xs text-muted-foreground">
@@ -813,6 +813,7 @@ export default async function PeDetailPage({
                             untuk PE ini.
                         </div>
                     ) : (
+                        <>
                         <DataTable
                             rows={detail.households.map((h, i) => ({
                                 ...h,
@@ -823,7 +824,7 @@ export default async function PeDetailPage({
                             compact
                             searchable={detail.households.length > 10}
                             searchPlaceholder="Cari alamat / kepala keluarga…"
-                            minWidth={720}
+                            minWidth={980}
                             empty="Tidak ada data survei jentik individual tersimpan untuk PE ini."
                             columns={[
                                 {
@@ -836,7 +837,7 @@ export default async function PeDetailPage({
                                 },
                                 {
                                     key: 'address',
-                                    header: 'Alamat / Kepala Keluarga',
+                                    header: 'Nama KK / Alamat Rumah',
                                     className: 'font-medium text-foreground',
                                     sortBy: (h) =>
                                         h.address || `Rumah #${h.index}`,
@@ -852,33 +853,111 @@ export default async function PeDetailPage({
                                     cell: (h) => h.population ?? '—',
                                 },
                                 {
-                                    key: 'larvaCount',
-                                    header: 'Jml Jentik',
+                                    key: 'contacts',
+                                    header: 'Kontak Demam / Suspek*',
+                                    sortBy: (h) =>
+                                        (h.hasFeverContact ? 1 : 0) +
+                                        (h.tourniquetPositive ||
+                                        h.hasBleedingContact
+                                            ? 2
+                                            : 0) +
+                                        (h.rdtNs1Positive ? 4 : 0),
+                                    cell: (h) => {
+                                        const badges: string[] = [];
+                                        if (h.hasFeverContact) {
+                                            badges.push('Demam*');
+                                        }
+                                        if (
+                                            h.tourniquetPositive ||
+                                            h.hasBleedingContact
+                                        ) {
+                                            badges.push('Torniket/Pdrh+');
+                                        }
+                                        if (h.rdtNs1Positive) {
+                                            badges.push('RDT/DBD+');
+                                        }
+                                        if (
+                                            badges.length === 0 &&
+                                            !h.suspectName
+                                        ) {
+                                            return (
+                                                <span className="text-muted-foreground">
+                                                    —
+                                                </span>
+                                            );
+                                        }
+                                        return (
+                                            <div className="space-y-0.5">
+                                                {badges.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {badges.map((b) => (
+                                                            <span
+                                                                key={b}
+                                                                className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                                            >
+                                                                {b}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                                {h.suspectName && (
+                                                    <div className="text-[11px] text-foreground">
+                                                        {h.suspectName}
+                                                        {h.suspectAge
+                                                            ? ` (${h.suspectAge} th)`
+                                                            : ''}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    },
+                                },
+                                {
+                                    key: 'tpa',
+                                    header: 'TPA (Periksa / +)',
                                     align: 'right',
                                     className: 'font-mono tabular-nums',
-                                    sortBy: (h) => h.larvaCount ?? 0,
+                                    sortBy: (h) =>
+                                        h.positiveContainers ??
+                                        h.larvaCount ??
+                                        0,
                                     cell: (h) => (
-                                        <span
-                                            className={
-                                                (h.larvaCount ?? 0) > 0
-                                                    ? 'font-bold text-rose-600 dark:text-rose-400'
-                                                    : 'text-muted-foreground'
-                                            }
-                                        >
-                                            {h.larvaCount ?? 0}
+                                        <span>
+                                            {h.containersChecked ?? '—'} /{' '}
+                                            <strong
+                                                className={
+                                                    (h.positiveContainers ??
+                                                        h.larvaCount ??
+                                                        0) > 0
+                                                        ? 'text-rose-600 dark:text-rose-400'
+                                                        : ''
+                                                }
+                                            >
+                                                {h.positiveContainers ??
+                                                    h.larvaCount ??
+                                                    0}
+                                            </strong>
                                         </span>
                                     ),
                                 },
                                 {
-                                    key: 'larvaType',
-                                    header: 'Tipe Jentik',
-                                    className: 'text-muted-foreground',
-                                    sortBy: (h) => h.larvaType || 'Aedes',
-                                    cell: (h) => h.larvaType || 'Aedes',
+                                    key: 'lokasi',
+                                    header: 'Lokasi Jentik',
+                                    cell: (h) => {
+                                        const locs: string[] = [];
+                                        if (h.insidePositive) locs.push('Dalam');
+                                        if (h.outsidePositive) locs.push('Luar');
+                                        if (locs.length === 0) {
+                                            return (h.larvaCount ?? 0) > 0
+                                                ? h.larvaType || 'Positif'
+                                                : '—';
+                                        }
+                                        return locs.join(' & ');
+                                    },
                                 },
                                 {
                                     key: 'abateUsed',
-                                    header: 'Bubuk Abate',
+                                    header: 'Abatisasi',
                                     sortBy: (h) => (h.abateUsed ? 1 : 0),
                                     cell: (h) => (
                                         <span
@@ -896,13 +975,15 @@ export default async function PeDetailPage({
                                 },
                                 {
                                     key: 'status',
-                                    header: 'Status',
+                                    header: 'Status Jentik',
                                     align: 'center',
                                     sortBy: (h) =>
                                         (h.larvaCount ?? 0) > 0 ? 1 : 0,
                                     cell: (h) => {
                                         const hasLarva =
-                                            (h.larvaCount ?? 0) > 0;
+                                            (h.larvaCount ?? 0) > 0 ||
+                                            Boolean(h.insidePositive) ||
+                                            Boolean(h.outsidePositive);
                                         return (
                                             <span
                                                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
@@ -912,21 +993,25 @@ export default async function PeDetailPage({
                                                 }`}
                                             >
                                                 {hasLarva
-                                                    ? 'Positif Jentik'
-                                                    : 'Bebas Jentik'}
+                                                    ? 'Positif (+)'
+                                                    : 'Bebas (-)'}
                                             </span>
                                         );
                                     },
                                 },
                                 {
                                     key: 'notes',
-                                    header: 'Catatan',
+                                    header: 'Keterangan',
                                     className: 'text-muted-foreground',
                                     sortBy: (h) => h.notes ?? '',
                                     cell: (h) => h.notes || '—',
                                 },
                             ]}
                         />
+                        <div className="border-t border-[var(--border)] bg-[var(--raised)]/40 px-4 py-2.5 text-[11.5px] text-muted-foreground">
+                            *) Termasuk penghuni yang menderita panas ± 1 minggu lalu · **) Kriteria Positif PE Kemenkes RI: ditemukan ≥1 penderita DBD lain dan/atau ≥3 suspek demam tanpa sebab, dan jentik ≥ 5% (HI {hiVal}% · ABJ {abjVal}%).
+                        </div>
+                        </>
                     )}
                 </Panel>
             </PageContent>

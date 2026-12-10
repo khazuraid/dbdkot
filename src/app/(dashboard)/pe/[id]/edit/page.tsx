@@ -78,6 +78,17 @@ export default async function EditPePage({
             larvaCount: h.larvaCount,
             larvaType: h.larvaType,
             abateUsed: h.abateUsed,
+            insidePositive: h.insidePositive,
+            outsidePositive: h.outsidePositive,
+            containersChecked: h.containersChecked,
+            positiveContainers: h.positiveContainers,
+            hasFeverContact: h.hasFeverContact,
+            hasBleedingContact: h.hasBleedingContact,
+            tourniquetPositive: h.tourniquetPositive,
+            rdtNs1Positive: h.rdtNs1Positive,
+            suspectName: h.suspectName,
+            suspectAge: h.suspectAge,
+            notes: h.notes,
         })),
     };
 

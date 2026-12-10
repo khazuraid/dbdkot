@@ -260,6 +260,17 @@ export type PeHouseholdPdfRow = {
     larvaCount: number;
     larvaType: string | null;
     abateUsed: boolean;
+    containersChecked?: number;
+    positiveContainers?: number;
+    insidePositive?: boolean;
+    outsidePositive?: boolean;
+    hasFeverContact?: boolean;
+    hasBleedingContact?: boolean;
+    tourniquetPositive?: boolean;
+    rdtNs1Positive?: boolean;
+    suspectName?: string;
+    suspectAge?: number;
+    notes?: string | null;
 };
 
 type PeFormData = {
@@ -1242,26 +1253,32 @@ function renderPeFormulirPages(
 
             <View style={styles.table}>
                 <View style={styles.tableRowHeader} fixed>
-                    <Text style={[styles.cell, { width: 26, textAlign: 'center' }]}>
-                        No.
+                    <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
+                        No
                     </Text>
-                    <Text style={[styles.cell, { flex: 2.3 }]}>
+                    <Text style={[styles.cell, { flex: 1.9 }]}>
                         Nama KK / Alamat Rumah
                     </Text>
-                    <Text style={[styles.cell, { width: 46, textAlign: 'right' }]}>
-                        Rumah
+                    <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
+                        Jiwa
                     </Text>
-                    <Text style={[styles.cell, { width: 52, textAlign: 'right' }]}>
-                        Penghuni
+                    <Text style={[styles.cell, { flex: 1.3 }]}>
+                        Kontak / Suspek*
                     </Text>
-                    <Text style={[styles.cell, { width: 54, textAlign: 'center' }]}>
-                        Jentik (+/-)
+                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                        TPA (P/+)
                     </Text>
-                    <Text style={[styles.cell, { flex: 1.1 }]}>
-                        Jenis Jentik
+                    <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                        Dlm / Luar
                     </Text>
-                    <Text style={[styles.cellLast, { width: 52, textAlign: 'center' }]}>
-                        Abatisasi
+                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                        Jentik
+                    </Text>
+                    <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                        Abate
+                    </Text>
+                    <Text style={[styles.cellLast, { flex: 1.1 }]}>
+                        Ket / TPA
                     </Text>
                 </View>
 
@@ -1274,41 +1291,68 @@ function renderPeFormulirPages(
                 ) : (
                     households.map((h, idx) => {
                         const isLast = idx === households.length - 1;
+                        const isPos =
+                            h.larvaCount > 0 ||
+                            Boolean(h.insidePositive) ||
+                            Boolean(h.outsidePositive) ||
+                            (h.positiveContainers ?? 0) > 0;
+                        const contactFlags: string[] = [];
+                        if (h.hasFeverContact) contactFlags.push('Demam');
+                        if (h.tourniquetPositive || h.hasBleedingContact) {
+                            contactFlags.push('RL+');
+                        }
+                        if (h.rdtNs1Positive) contactFlags.push('DBD+');
+                        const contactLabel =
+                            [contactFlags.join('/'), h.suspectName]
+                                .filter(Boolean)
+                                .join(': ') || '-';
+                        const tpaLabel = `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`;
+                        const locParts: string[] = [];
+                        if (h.insidePositive) locParts.push('D');
+                        if (h.outsidePositive) locParts.push('L');
+                        const locLabel =
+                            locParts.length > 0 ? locParts.join('+') : isPos ? '+' : '-';
                         return (
                             <View
                                 key={`${h.address}-${idx}`}
                                 wrap={false}
                                 style={isLast ? styles.tableRowLast : styles.tableRow}
                             >
-                                <Text style={[styles.cell, { width: 26, textAlign: 'center' }]}>
+                                <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
                                     {idx + 1}
                                 </Text>
-                                <Text style={[styles.cell, { flex: 2.3 }]}>
+                                <Text style={[styles.cell, { flex: 1.9 }]}>
                                     {h.address}
                                 </Text>
-                                <Text style={[styles.cell, { width: 46, textAlign: 'right' }]}>
-                                    {h.houseCount}
-                                </Text>
-                                <Text style={[styles.cell, { width: 52, textAlign: 'right' }]}>
+                                <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
                                     {h.population}
+                                </Text>
+                                <Text style={[styles.cell, { flex: 1.3 }]}>
+                                    {contactLabel}
+                                </Text>
+                                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                                    {tpaLabel}
+                                </Text>
+                                <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                                    {locLabel}
                                 </Text>
                                 <Text
                                     style={[
                                         styles.cell,
                                         {
-                                            width: 54,
+                                            width: 42,
                                             textAlign: 'center',
-                                            fontWeight: h.larvaCount > 0 ? 'bold' : 'normal',
+                                            fontWeight: isPos ? 'bold' : 'normal',
                                         },
                                     ]}
                                 >
-                                    {h.larvaCount > 0 ? `+ (${h.larvaCount})` : '- (0)'}
+                                    {isPos ? '+' : '-'}
                                 </Text>
-                                <Text style={[styles.cell, { flex: 1.1 }]}>
-                                    {h.larvaCount > 0 ? h.larvaType ?? 'Aedes' : '-'}
+                                <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                                    {h.abateUsed ? 'Ya' : 'Tdk'}
                                 </Text>
-                                <Text style={[styles.cellLast, { width: 52, textAlign: 'center' }]}>
-                                    {h.abateUsed ? 'Ya' : 'Tidak'}
+                                <Text style={[styles.cellLast, { flex: 1.1 }]}>
+                                    {h.notes?.trim() || (isPos ? (h.larvaType ?? 'Aedes') : '-')}
                                 </Text>
                             </View>
                         );
@@ -2265,35 +2309,35 @@ function BlankHouseRows({ start, count }: { start: number; count: number }) {
     return (
         <View style={styles.table}>
             <View style={styles.tableRowHeader}>
-                <Text style={[styles.cell, { width: 24, textAlign: 'center' }]}>
+                <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
                     No
                 </Text>
-                <Text style={[styles.cell, { flex: 2.3 }]}>
+                <Text style={[styles.cell, { flex: 2.1 }]}>
                     Nama KK / Alamat Rumah
                 </Text>
-                <Text style={[styles.cell, { width: 32, textAlign: 'center' }]}>
-                    Org
+                <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>
+                    Jiwa
                 </Text>
-                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                    Dlm (Y/T)
+                <Text style={[styles.cell, { width: 38, textAlign: 'center' }]}>
+                    Demam*
                 </Text>
-                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                    Luar (Y/T)
-                </Text>
-                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                    TPA Periksa
+                <Text style={[styles.cell, { width: 40, textAlign: 'center' }]}>
+                    RL/DBD+
                 </Text>
                 <Text style={[styles.cell, { width: 36, textAlign: 'center' }]}>
-                    TPA (+)
-                </Text>
-                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                    Demam Lain
+                    Dlm (+)
                 </Text>
                 <Text style={[styles.cell, { width: 36, textAlign: 'center' }]}>
+                    Luar (+)
+                </Text>
+                <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                    TPA P/(+)
+                </Text>
+                <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
                     Abate
                 </Text>
-                <Text style={[styles.cellLast, { width: 52, textAlign: 'center' }]}>
-                    Ket
+                <Text style={[styles.cellLast, { flex: 1 }]}>
+                    Ket / Suspek
                 </Text>
             </View>
             {Array.from({ length: count }, (_, idx) => {
@@ -2310,20 +2354,20 @@ function BlankHouseRows({ start, count }: { start: number; count: number }) {
                         <Text
                             style={[
                                 styles.cell,
-                                { width: 24, textAlign: 'center' },
+                                { width: 22, textAlign: 'center' },
                             ]}
                         >
                             {no}
                         </Text>
-                        <Text style={[styles.cell, { flex: 2.3 }]} />
-                        <Text style={[styles.cell, { width: 32 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { flex: 2.1 }]} />
+                        <Text style={[styles.cell, { width: 28 }]} />
+                        <Text style={[styles.cell, { width: 38 }]} />
+                        <Text style={[styles.cell, { width: 40 }]} />
                         <Text style={[styles.cell, { width: 36 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
                         <Text style={[styles.cell, { width: 36 }]} />
-                        <Text style={[styles.cellLast, { width: 52 }]} />
+                        <Text style={[styles.cell, { width: 44 }]} />
+                        <Text style={[styles.cell, { width: 34 }]} />
+                        <Text style={[styles.cellLast, { flex: 1 }]} />
                     </View>
                 );
             })}
@@ -2709,22 +2753,22 @@ export function PeBlankoDocument({
                         <Text
                             style={[
                                 styles.cell,
-                                { width: 24, textAlign: 'center' },
+                                { width: 22, textAlign: 'center' },
                             ]}
                         >
                             Σ
                         </Text>
-                        <Text style={[styles.cell, { flex: 2.3 }]}>
+                        <Text style={[styles.cell, { flex: 2.1 }]}>
                             TOTAL (40 Rumah)
                         </Text>
-                        <Text style={[styles.cell, { width: 32 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 28 }]} />
+                        <Text style={[styles.cell, { width: 38 }]} />
+                        <Text style={[styles.cell, { width: 40 }]} />
                         <Text style={[styles.cell, { width: 36 }]} />
-                        <Text style={[styles.cell, { width: 42 }]} />
                         <Text style={[styles.cell, { width: 36 }]} />
-                        <Text style={[styles.cellLast, { width: 52 }]} />
+                        <Text style={[styles.cell, { width: 44 }]} />
+                        <Text style={[styles.cell, { width: 34 }]} />
+                        <Text style={[styles.cellLast, { flex: 1 }]} />
                     </View>
                 </View>
 

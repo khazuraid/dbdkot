@@ -1,9 +1,10 @@
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
+import { extractPeHouseholdDetails } from '@/lib/domain/form-contracts';
 import { getReport } from '@/lib/domain/report-detail';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
@@ -59,7 +60,7 @@ export async function GET(
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const [households, documentDefaults] = await Promise.all([
+    const [rawHouseholds, documentDefaults] = await Promise.all([
         report.pe
             ? getDb()
                   .select({
@@ -69,14 +70,26 @@ export async function GET(
                       larvaCount: peHouseholdSurveys.larvaCount,
                       larvaType: peHouseholdSurveys.larvaType,
                       abateUsed: peHouseholdSurveys.abateUsed,
+                      notes: peHouseholdSurveys.notes,
                   })
                   .from(peHouseholdSurveys)
                   .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
+                  .orderBy(
+                      asc(peHouseholdSurveys.createdAt),
+                      asc(peHouseholdSurveys.id),
+                  )
             : Promise.resolve([]),
         getPuskesmasPeDefaults(
             report.pe?.institutionId ?? report.assignedPuskesmasId,
         ),
     ]);
+
+    const householdDetails = extractPeHouseholdDetails(report.pe?.formData);
+    const households = rawHouseholds.map((h, idx) => ({
+        ...h,
+        ...(householdDetails[idx] ?? {}),
+        notes: h.notes ?? householdDetails[idx]?.notes ?? null,
+    }));
 
     let doc: Parameters<typeof renderToBuffer>[0];
     let filename: string;

@@ -370,11 +370,132 @@ export const householdSchema = z
         positiveContainers: optionalInt(0, 1_000, 'TPA positif'),
         hasFeverContact: z.boolean().optional(),
         hasBleedingContact: z.boolean().optional(),
+        tourniquetPositive: z.boolean().optional(),
+        rdtNs1Positive: z.boolean().optional(),
+        suspectName: z.string().trim().max(120).optional(),
+        suspectAge: optionalInt(0, 130, 'Umur suspek'),
+        notes: z.string().trim().max(240).optional(),
     })
     .refine((h) => h.larvaCount <= h.houseCount, {
         path: ['larvaCount'],
         message: 'Jumlah positif jentik tidak boleh melebihi jumlah rumah',
     });
+
+export type PeHouseholdDetailMeta = {
+    containersChecked?: number;
+    positiveContainers?: number;
+    insidePositive?: boolean;
+    outsidePositive?: boolean;
+    hasFeverContact?: boolean;
+    hasBleedingContact?: boolean;
+    tourniquetPositive?: boolean;
+    rdtNs1Positive?: boolean;
+    suspectName?: string;
+    suspectAge?: number;
+    notes?: string;
+};
+
+export function extractPeHouseholdDetails(
+    formData: unknown,
+): PeHouseholdDetailMeta[] {
+    if (!formData || typeof formData !== 'object') return [];
+    const raw = (formData as Record<string, unknown>).householdDetails;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => {
+        if (!item || typeof item !== 'object') return {};
+        const o = item as Record<string, unknown>;
+        return {
+            containersChecked:
+                typeof o.containersChecked === 'number'
+                    ? o.containersChecked
+                    : undefined,
+            positiveContainers:
+                typeof o.positiveContainers === 'number'
+                    ? o.positiveContainers
+                    : undefined,
+            insidePositive:
+                typeof o.insidePositive === 'boolean'
+                    ? o.insidePositive
+                    : undefined,
+            outsidePositive:
+                typeof o.outsidePositive === 'boolean'
+                    ? o.outsidePositive
+                    : undefined,
+            hasFeverContact:
+                typeof o.hasFeverContact === 'boolean'
+                    ? o.hasFeverContact
+                    : undefined,
+            hasBleedingContact:
+                typeof o.hasBleedingContact === 'boolean'
+                    ? o.hasBleedingContact
+                    : undefined,
+            tourniquetPositive:
+                typeof o.tourniquetPositive === 'boolean'
+                    ? o.tourniquetPositive
+                    : undefined,
+            rdtNs1Positive:
+                typeof o.rdtNs1Positive === 'boolean'
+                    ? o.rdtNs1Positive
+                    : undefined,
+            suspectName:
+                typeof o.suspectName === 'string' && o.suspectName.trim()
+                    ? o.suspectName.trim()
+                    : undefined,
+            suspectAge:
+                typeof o.suspectAge === 'number' ? o.suspectAge : undefined,
+            notes:
+                typeof o.notes === 'string' && o.notes.trim()
+                    ? o.notes.trim()
+                    : undefined,
+        };
+    });
+}
+
+export function summarizePeHouseholdContacts(
+    households: ReadonlyArray<{
+        hasFeverContact?: boolean | null;
+        hasBleedingContact?: boolean | null;
+        tourniquetPositive?: boolean | null;
+        rdtNs1Positive?: boolean | null;
+        abateUsed?: boolean | null;
+        insidePositive?: boolean | null;
+        outsidePositive?: boolean | null;
+    }>,
+): {
+    feverHousesCount: number;
+    bleedingOrTourniquetCount: number;
+    otherDengueCount: number;
+    abateCount: number;
+    insidePositiveHouses: number;
+    outsidePositiveHouses: number;
+} {
+    let feverHousesCount = 0;
+    let bleedingOrTourniquetCount = 0;
+    let otherDengueCount = 0;
+    let abateCount = 0;
+    let insidePositiveHouses = 0;
+    let outsidePositiveHouses = 0;
+
+    for (const h of households) {
+        if (h.hasFeverContact) feverHousesCount += 1;
+        if (h.hasBleedingContact || h.tourniquetPositive) {
+            bleedingOrTourniquetCount += 1;
+        }
+        if (h.rdtNs1Positive) otherDengueCount += 1;
+        if (h.abateUsed) abateCount += 1;
+        if (h.insidePositive) insidePositiveHouses += 1;
+        if (h.outsidePositive) outsidePositiveHouses += 1;
+    }
+
+    return {
+        feverHousesCount,
+        bleedingOrTourniquetCount,
+        otherDengueCount,
+        abateCount,
+        insidePositiveHouses,
+        outsidePositiveHouses,
+    };
+}
 
 export const DEFAULT_PE_KOP_LINE2 = 'DINAS KESEHATAN';
 export const DEFAULT_PE_KOP_SUB =

@@ -140,13 +140,13 @@ export async function GET(req: Request) {
         ['IV. Lab', 'RDT NS1 / IgM / IgG', '', 'Positif / Negatif / Tidak Diperiksa'],
         ['IV. Lab', 'Trombosit (/µL) & Hematokrit (%)', '', 'Contoh: 85000 / 42%'],
         ['V. Entomologi', 'Total Rumah Diperiksa (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!C44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Rumah Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!I44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Total TPA Diperiksa (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!G44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'TPA Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!H44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Angka Bebas Jentik — ABJ (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND((1-'Lampiran 1 - 40 Rumah'!I44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, 'Target Nasional >= 95%'],
-        ['V. Entomologi', 'House Index — HI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!I44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
-        ['V. Entomologi', 'Container Index — CI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!G44>0,ROUND(('Lampiran 1 - 40 Rumah'!H44/'Lampiran 1 - 40 Rumah'!G44)*100,2),0)" }, ''],
-        ['V. Entomologi', 'Breteau Index — BI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!H44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
+        ['V. Entomologi', 'Rumah Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!M44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
+        ['V. Entomologi', 'Total TPA Diperiksa (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!K44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
+        ['V. Entomologi', 'TPA Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!L44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
+        ['V. Entomologi', 'Angka Bebas Jentik — ABJ (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND((1-'Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, 'Target Nasional >= 95%'],
+        ['V. Entomologi', 'House Index — HI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
+        ['V. Entomologi', 'Container Index — CI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!K44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!K44)*100,2),0)" }, ''],
+        ['V. Entomologi', 'Breteau Index — BI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
         ['VI. Kesimpulan', 'Kesimpulan Penularan PE', '', 'Positif Penularan / Negatif Penularan'],
         ['VI. Kesimpulan', 'Rekomendasi Tindak Lanjut', '', 'Fogging Fokus / PSN 3M Plus / Abatisasi'],
         ['Pengesahan', 'Kota / Tempat TTD', docMeta.signatureCity, ''],
@@ -171,15 +171,19 @@ export async function GET(req: Request) {
         });
     });
 
-    // Sheet 2: Lampiran 1 (40 Rumah)
+    // Sheet 2: Lampiran 1 Kemenkes RI (40 Rumah)
     const wsHouses = wb.addWorksheet('Lampiran 1 - 40 Rumah');
     wsHouses.columns = [
         { key: 'no', width: 6 },
-        { key: 'address', width: 34 },
-        { key: 'houseCount', width: 12 },
-        { key: 'population', width: 12 },
-        { key: 'insidePos', width: 18 },
-        { key: 'outsidePos', width: 18 },
+        { key: 'address', width: 32 },
+        { key: 'houseCount', width: 11 },
+        { key: 'population', width: 11 },
+        { key: 'fever', width: 15 },
+        { key: 'tourniquet', width: 18 },
+        { key: 'rdt', width: 14 },
+        { key: 'suspectName', width: 20 },
+        { key: 'insidePos', width: 16 },
+        { key: 'outsidePos', width: 16 },
         { key: 'tpaChecked', width: 14 },
         { key: 'tpaPos', width: 14 },
         { key: 'housePos', width: 16 },
@@ -188,14 +192,14 @@ export async function GET(req: Request) {
         { key: 'notes', width: 22 },
     ];
 
-    wsHouses.mergeCells('A1:L1');
+    wsHouses.mergeCells('A1:P1');
     wsHouses.getCell('A1').value =
-        'LAMPIRAN 1 — FORMULIR PEMERIKSAAN JENTIK RUMAH (RADIUS 100 METER)';
+        'LAMPIRAN 1 KEMENKES RI — PEMERIKSAAN PENDERITA DEMAM & JENTIK RUMAH (RADIUS 100 METER)';
     wsHouses.getCell('A1').font = { bold: true, size: 12 };
 
-    wsHouses.mergeCells('A2:L2');
+    wsHouses.mergeCells('A2:P2');
     wsHouses.getCell('A2').value =
-        'Isi Nama KK / Alamat Rumah dan kolom pemeriksaan (Ya/Tidak & angka TPA). Kolom Total Rumah, Rumah Positif, dan ABJ terhitung otomatis.';
+        'Isi Nama KK / Alamat Rumah serta kolom Kontak Demam* dan Jentik (Ya/Tidak & angka TPA). *) Termasuk panas ± 1 minggu lalu. ABJ/HI/CI/BI terhitung otomatis.';
     wsHouses.getCell('A2').font = { size: 9, italic: true };
 
     const hHead = wsHouses.getRow(3);
@@ -203,15 +207,19 @@ export async function GET(req: Request) {
         'No',
         'Nama KK / Alamat Rumah',
         'Jml Rumah',
-        'Jml Penghuni',
+        'Jiwa',
+        'Demam* (Ya/Tidak)',
+        'Torniket/Pdrh+ (Ya/Tidak)',
+        'RDT/DBD+ (Ya/Tidak)',
+        'Nama Suspek Demam',
         'Jentik Dalam (Ya/Tidak)',
         'Jentik Luar (Ya/Tidak)',
         'TPA Diperiksa',
-        'TPA Positif',
+        'TPA Positif (+)',
         'Rumah (+) (Auto)',
         'Jenis Jentik',
         'Abatisasi (Ya/Tidak)',
-        'Keterangan',
+        'Keterangan / Lokasi TPA',
     ];
     hHead.font = { bold: true };
     hHead.fill = {
@@ -230,30 +238,26 @@ export async function GET(req: Request) {
             null,
             '',
             '',
+            '',
+            '',
+            '',
+            '',
             null,
             null,
             {
-                formula: `IF(OR(UPPER(TRIM(E${rowNum}))="YA",UPPER(TRIM(F${rowNum}))="YA",H${rowNum}>0),1,0)`,
+                formula: `IF(OR(UPPER(TRIM(I${rowNum}))="YA",UPPER(TRIM(J${rowNum}))="YA",L${rowNum}>0),1,0)`,
             },
             '',
             '',
             '',
         ];
-        row.getCell(5).dataValidation = {
-            type: 'list',
-            allowBlank: true,
-            formulae: ['"Ya,Tidak"'],
-        };
-        row.getCell(6).dataValidation = {
-            type: 'list',
-            allowBlank: true,
-            formulae: ['"Ya,Tidak"'],
-        };
-        row.getCell(11).dataValidation = {
-            type: 'list',
-            allowBlank: true,
-            formulae: ['"Ya,Tidak"'],
-        };
+        for (const colIdx of [5, 6, 7, 9, 10, 15]) {
+            row.getCell(colIdx).dataValidation = {
+                type: 'list',
+                allowBlank: true,
+                formulae: ['"Ya,Tidak"'],
+            };
+        }
         row.eachCell((cell) => {
             cell.border = {
                 top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -272,11 +276,15 @@ export async function GET(req: Request) {
         { formula: 'SUM(D4:D43)' },
         { formula: 'COUNTIF(E4:E43,"Ya")' },
         { formula: 'COUNTIF(F4:F43,"Ya")' },
-        { formula: 'SUM(G4:G43)' },
-        { formula: 'SUM(H4:H43)' },
-        { formula: 'SUM(I4:I43)' },
+        { formula: 'COUNTIF(G4:G43,"Ya")' },
         '',
-        { formula: 'COUNTIF(K4:K43,"Ya")' },
+        { formula: 'COUNTIF(I4:I43,"Ya")' },
+        { formula: 'COUNTIF(J4:J43,"Ya")' },
+        { formula: 'SUM(K4:K43)' },
+        { formula: 'SUM(L4:L43)' },
+        { formula: 'SUM(M4:M43)' },
+        '',
+        { formula: 'COUNTIF(O4:O43,"Ya")' },
         '',
     ];
     totalRow.font = { bold: true };

@@ -55,16 +55,20 @@ import {
     DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
     DEFAULT_SRIKANDI_TUJUAN,
     DEFAULT_TEMBUSAN_TITLE,
+    extractPeHouseholdDetails,
     extractPeLetterhead,
+    householdSchema,
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
     resolvePeDocumentMeta,
     savePuskesmasPeDefaultsSchema,
+    summarizePeHouseholdContacts,
     updatePeDocumentMetaSchema,
 } from '../domain/form-contracts';
 import {
     PeBlankoDocument,
+    PeLampiranDocument,
     PeLengkapDocument,
     SuratCamatLurahDocument,
     SuratHasilKadinkesDocument,
@@ -614,5 +618,147 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             '%PDF-',
         );
         expect(buf.byteLength).toBeGreaterThan(2000);
+    });
+
+    it('validates Kemenkes Lampiran 1 household fields, extracts details, summarizes contacts, and renders PeLampiranDocument', async () => {
+        const parsed = householdSchema.safeParse({
+            address: 'Bpk. Budi / Jl. Melati No. 5',
+            houseCount: 1,
+            population: 4,
+            larvaCount: 1,
+            larvaType: 'Aedes aegypti',
+            abateUsed: true,
+            insidePositive: true,
+            outsidePositive: false,
+            containersChecked: 3,
+            positiveContainers: 1,
+            hasFeverContact: true,
+            hasBleedingContact: true,
+            tourniquetPositive: true,
+            rdtNs1Positive: true,
+            suspectName: 'An. Siti',
+            suspectAge: 9,
+            notes: 'Bak mandi positif jentik',
+        });
+        expect(parsed.success).toBe(true);
+
+        const extracted = extractPeHouseholdDetails({
+            householdDetails: [
+                {
+                    containersChecked: 3,
+                    positiveContainers: 1,
+                    insidePositive: true,
+                    outsidePositive: false,
+                    hasFeverContact: true,
+                    tourniquetPositive: true,
+                    rdtNs1Positive: true,
+                    suspectName: 'An. Siti',
+                    suspectAge: 9,
+                    notes: 'Bak mandi positif jentik',
+                },
+                null,
+            ],
+        });
+        expect(extracted).toHaveLength(2);
+        expect(extracted[0]).toMatchObject({
+            containersChecked: 3,
+            positiveContainers: 1,
+            insidePositive: true,
+            hasFeverContact: true,
+            tourniquetPositive: true,
+            rdtNs1Positive: true,
+            suspectName: 'An. Siti',
+            suspectAge: 9,
+            notes: 'Bak mandi positif jentik',
+        });
+        expect(extracted[1]).toEqual({});
+
+        const summary = summarizePeHouseholdContacts([
+            {
+                hasFeverContact: true,
+                tourniquetPositive: true,
+                rdtNs1Positive: false,
+                insidePositive: true,
+                abateUsed: true,
+            },
+            {
+                hasFeverContact: true,
+                hasBleedingContact: false,
+                rdtNs1Positive: true,
+                outsidePositive: true,
+                abateUsed: false,
+            },
+            {
+                hasFeverContact: false,
+            },
+        ]);
+        expect(summary).toEqual({
+            feverHousesCount: 2,
+            bleedingOrTourniquetCount: 1,
+            otherDengueCount: 1,
+            abateCount: 1,
+            insidePositiveHouses: 1,
+            outsidePositiveHouses: 1,
+        });
+
+        const pdfDoc = React.createElement(PeLampiranDocument, {
+            report: {
+                id: '11111111-1111-4111-8111-111111111111',
+                reportNumber: 'DBD-2026-0888',
+                caseType: 'DBD',
+                kelurahan: 'Kesambi',
+                kecamatan: 'Kesambi',
+                kota: 'Kota Cirebon',
+                provinsi: 'Jawa Barat',
+                assignedPuskesmasName: 'Puskesmas Kesambi',
+                patient: {
+                    name: 'Rani',
+                    nik: '3274010101010008',
+                    age: 11,
+                    gender: 'P',
+                    address: 'Jl. Sudarsono No. 8',
+                },
+                foggingCycles: [],
+                pe: {
+                    id: '22222222-2222-4222-8222-222222222222',
+                    peDate: new Date('2026-12-10'),
+                    abj: '92.5',
+                    houseIndex: '7.5',
+                    containerIndex: '5.0',
+                    breteauIndex: '10.0',
+                    housesInspected: 1,
+                    housesPositive: 1,
+                    transmissionRisk: 'POSITIF_PENULARAN',
+                    foggingRecommended: true,
+                    officerName: 'Petugas PE',
+                    recommendation: 'Fogging Fokus & PSN 3M Plus',
+                },
+            } as unknown as ReportDetail,
+            households: [
+                {
+                    address: 'Bpk. Budi',
+                    houseCount: 1,
+                    population: 4,
+                    larvaCount: 1,
+                    larvaType: 'Aedes aegypti',
+                    abateUsed: true,
+                    containersChecked: 3,
+                    positiveContainers: 1,
+                    insidePositive: true,
+                    outsidePositive: false,
+                    hasFeverContact: true,
+                    tourniquetPositive: true,
+                    rdtNs1Positive: true,
+                    suspectName: 'An. Siti',
+                    notes: 'Bak mandi positif jentik',
+                },
+            ],
+        }) as unknown as Parameters<typeof renderToBuffer>[0];
+
+        const pdfBuf = await renderToBuffer(pdfDoc);
+        expect(Buffer.from(pdfBuf).subarray(0, 5).toString('ascii')).toBe(
+            '%PDF-',
+        );
+        expect(pdfBuf.byteLength).toBeGreaterThan(2000);
     });
 });

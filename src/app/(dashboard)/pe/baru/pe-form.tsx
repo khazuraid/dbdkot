@@ -22,6 +22,7 @@ import { z } from 'zod';
 import {
     CheckCircle2,
     Database,
+    Info,
     Plus,
     Trash2,
     UserCheck,
@@ -42,6 +43,7 @@ import {
 import {
     createPeSchema,
     extractPeLetterhead,
+    summarizePeHouseholdContacts,
     type PeDocumentDefaults,
 } from '@/lib/domain/form-contracts';
 import type { PeCandidateDetail } from '@/lib/domain/pe';
@@ -81,6 +83,13 @@ export type InitialPeData = {
         outsidePositive?: boolean | null;
         containersChecked?: number | null;
         positiveContainers?: number | null;
+        hasFeverContact?: boolean | null;
+        hasBleedingContact?: boolean | null;
+        tourniquetPositive?: boolean | null;
+        rdtNs1Positive?: boolean | null;
+        suspectName?: string | null;
+        suspectAge?: number | null;
+        notes?: string | null;
     }>;
 };
 
@@ -119,7 +128,7 @@ const FIRST_ACTIONS = [
 const STEPS = [
     { id: 0, label: '1. Kasus & Responden' },
     { id: 1, label: '2. Penyakit & Lab' },
-    { id: 2, label: '3. Jentik (40+ Rumah)' },
+    { id: 2, label: '3. Lampiran 1 Kemenkes (40+ Rumah)' },
     { id: 3, label: '4. Kondisi & Pengesahan' },
 ] as const;
 
@@ -134,6 +143,12 @@ const emptyHouse = (num = 1): Household => ({
     outsidePositive: false,
     containersChecked: 2,
     positiveContainers: 0,
+    hasFeverContact: false,
+    hasBleedingContact: false,
+    tourniquetPositive: false,
+    rdtNs1Positive: false,
+    suspectName: '',
+    notes: '',
 });
 
 function buildInitialHouses(count = 40): Household[] {
@@ -210,7 +225,7 @@ export function PeForm({
     const [submitting, start] = useTransition();
     const [step, setStep] = useState(0);
     const [customSymptom, setCustomSymptom] = useState('');
-    const [houseFilter, setHouseFilter] = useState<'ALL' | 'POS' | 'NEG'>('ALL');
+    const [houseFilter, setHouseFilter] = useState<'ALL' | 'POS' | 'NEG' | 'FEVER'>('ALL');
     const isDesktop = useSyncExternalStore(
         subscribeDesktopQuery,
         getIsDesktop,
@@ -317,6 +332,13 @@ export function PeForm({
                     outsidePositive: h.outsidePositive ?? false,
                     containersChecked: h.containersChecked ?? 2,
                     positiveContainers: h.positiveContainers ?? h.larvaCount ?? 0,
+                    hasFeverContact: h.hasFeverContact ?? false,
+                    hasBleedingContact: h.hasBleedingContact ?? false,
+                    tourniquetPositive: h.tourniquetPositive ?? false,
+                    rdtNs1Positive: h.rdtNs1Positive ?? false,
+                    suspectName: h.suspectName ?? '',
+                    suspectAge: h.suspectAge ?? undefined,
+                    notes: h.notes ?? '',
                 }))
                 : buildInitialHouses(40),
         },
@@ -394,10 +416,22 @@ export function PeForm({
         [watchedHouseholds],
     );
 
+    const tableContacts = useMemo(
+        () => summarizePeHouseholdContacts(watchedHouseholds ?? []),
+        [watchedHouseholds],
+    );
+
+    const effectiveHasOtherDengue =
+        hasOtherDengue || tableContacts.otherDengueCount > 0;
+    const effectiveOtherFeverCount = Math.max(
+        Number.isFinite(otherFever) ? otherFever : 0,
+        tableContacts.feverHousesCount,
+    );
+
     const metrics = useEntomologyCalculator(
         surveys,
-        hasOtherDengue,
-        Number.isFinite(otherFever) ? otherFever : 0,
+        effectiveHasOtherDengue,
+        effectiveOtherFeverCount,
     );
 
     const customAddedSymptoms = useMemo(
@@ -617,14 +651,32 @@ export function PeForm({
                     Boolean(row?.insidePositive) ||
                     Boolean(row?.outsidePositive) ||
                     Number(row?.positiveContainers ?? 0) > 0;
-                return { idx, isPos };
+                const hasContact =
+                    Boolean(row?.hasFeverContact) ||
+                    Boolean(row?.hasBleedingContact) ||
+                    Boolean(row?.tourniquetPositive) ||
+                    Boolean(row?.rdtNs1Positive);
+                return { idx, isPos, hasContact };
             })
-            .filter(({ isPos }) => {
+            .filter(({ isPos, hasContact }) => {
                 if (houseFilter === 'POS') return isPos;
                 if (houseFilter === 'NEG') return !isPos;
+                if (houseFilter === 'FEVER') return hasContact;
                 return true;
             });
     }, [fields, watchedHouseholds, houseFilter]);
+
+    const tableTotals = useMemo(() => {
+        let population = 0;
+        let checked = 0;
+        let positive = 0;
+        for (const h of watchedHouseholds ?? []) {
+            population += Number(h.population ?? 0);
+            checked += Number(h.containersChecked ?? 0);
+            positive += Number(h.positiveContainers ?? 0);
+        }
+        return { population, checked, positive };
+    }, [watchedHouseholds]);
 
     const hasCaseLabData = Boolean(
         activeReport &&
@@ -1316,16 +1368,16 @@ export function PeForm({
                 </div>
             )}
 
-            {/* STEP 3: Pemeriksaan Jentik (Default 40 Rumah & Bisa Tambah Lebih) */}
+            {/* STEP 3: Pemeriksaan Jentik & Kontak Kasus (Lampiran 1 Format Kemenkes RI) */}
             {step === 2 && (
                 <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 className="text-[15px] font-semibold">
-                                Pemeriksaan Jentik Radius 100m ({fields.length} Rumah)
+                                Lampiran 1 Formulir PE Kemenkes RI — Radius 100m ({fields.length} Rumah)
                             </h2>
                             <p className="text-[12.5px] text-muted-foreground">
-                                Standar survei 40 rumah sekitar penderita (dapat ditambah lebih sesuai kondisi klaster).
+                                Pemeriksaan penderita/suspek demam &amp; pemeriksaan jentik nyamuk per rumah tangga (standar minimal 40 rumah sekitar kasus indeks).
                             </p>
                         </div>
 
@@ -1360,6 +1412,37 @@ export function PeForm({
                         </div>
                     </div>
 
+                    {/* Panduan Pengisian Format Kemenkes RI */}
+                    <div className="grid grid-cols-1 gap-2.5 rounded-[var(--radius-control)] border border-sky-500/25 bg-sky-500/5 p-3 text-[12px] md:grid-cols-3">
+                        <div className="flex gap-2">
+                            <Info className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
+                            <div>
+                                <p className="font-semibold text-foreground">
+                                    1. Pemantauan Kontak / Suspek*
+                                </p>
+                                <p className="text-muted-foreground">
+                                    Centang <strong>Panas/Demam*</strong> (termasuk demam ± 1 mgg lalu), <strong>Torniket/Perdarahan (+)</strong>, atau <strong>RDT/DBD (+)</strong> bila ada kasus/suspek di rumah.
+                                </p>
+                            </div>
+                        </div>
+                        <div>
+                            <p className="font-semibold text-foreground">
+                                2. Pemeriksaan Jentik (TPA)
+                            </p>
+                            <p className="text-muted-foreground">
+                                <strong>TPA</strong> = Tempat Penampungan Air. <strong>Dalam (+)</strong> = bak mandi, tempayan, dispenser; <strong>Luar (+)</strong> = pot, talang air, ban bekas, drum.
+                            </p>
+                        </div>
+                        <div>
+                            <p className="font-semibold text-foreground">
+                                3. Kriteria Hasil PE Positif (**)
+                            </p>
+                            <p className="text-muted-foreground">
+                                Positif penularan jika ada <strong>≥1 penderita DBD lain</strong> dan/atau <strong>≥3 suspek demam</strong>, <strong>DAN</strong> jentik <strong>HI ≥ 5% (ABJ &lt; 95%)</strong>.
+                            </p>
+                        </div>
+                    </div>
+
                     {/* Filter Tabs */}
                     <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] pb-3">
                         {(
@@ -1367,6 +1450,7 @@ export function PeForm({
                                 ['ALL', `Semua (${fields.length})`],
                                 ['POS', `Positif Jentik (${metrics.positiveHousesCount})`],
                                 ['NEG', `Bebas Jentik (${metrics.negativeHousesCount})`],
+                                ['FEVER', `Kontak Demam / Suspek (${tableContacts.feverHousesCount})`],
                             ] as const
                         ).map(([key, text]) => (
                             <button
@@ -1386,31 +1470,76 @@ export function PeForm({
                     </div>
 
                     {isDesktop ? (
-                        /* Desktop Dense Clinical Table */
+                        /* Desktop Lampiran 1 Kemenkes Grouped Table */
                         <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)]">
-                        <table className="ledger min-w-[820px]">
+                        <table className="ledger min-w-[1220px]">
                             <thead>
-                                <tr>
-                                    <th className="w-10 text-center">#</th>
-                                    <th>Nama KK / Alamat Rumah</th>
-                                    <th className="w-20 text-right">Penghuni</th>
-                                    <th className="w-24 text-right">TPA Periksa</th>
-                                    <th className="w-24 text-right">TPA (+)</th>
-                                    <th className="w-20 text-center">Dalam (+)</th>
-                                    <th className="w-20 text-center">Luar (+)</th>
-                                    <th className="w-20 text-center">Abate</th>
-                                    <th className="w-12" />
+                                <tr className="border-b border-[var(--border)] bg-[var(--raised)]/80 text-[11px] font-semibold text-foreground">
+                                    <th colSpan={3} className="border-r border-[var(--border)] px-2 py-1.5 text-center">
+                                        Identitas Rumah (Radius 100 Meter)
+                                    </th>
+                                    <th colSpan={4} className="border-r border-[var(--border)] bg-amber-500/5 px-2 py-1.5 text-center">
+                                        Pemeriksaan Penderita / Suspek Demam*
+                                    </th>
+                                    <th colSpan={5} className="border-r border-[var(--border)] bg-sky-500/5 px-2 py-1.5 text-center">
+                                        Pemeriksaan Jentik Nyamuk (TPA / Kontainer)
+                                    </th>
+                                    <th colSpan={3} className="px-2 py-1.5 text-center">
+                                        Tindakan &amp; Keterangan
+                                    </th>
+                                </tr>
+                                <tr className="text-[11px]">
+                                    <th className="w-10 text-center">No</th>
+                                    <th className="min-w-[190px]">Nama KK / Alamat Rumah</th>
+                                    <th className="w-16 border-r border-[var(--border)] text-right" title="Jumlah anggota keluarga / penghuni rumah">
+                                        Jiwa
+                                    </th>
+                                    <th className="w-16 bg-amber-500/5 text-center" title="Ada penghuni demam/panas termasuk ± 1 minggu lalu">
+                                        Demam*
+                                    </th>
+                                    <th className="w-20 bg-amber-500/5 text-center" title="Tanda perdarahan kulit (petekie/mimisan) atau Uji Torniket (RL) positif">
+                                        Torniket/Pdrh
+                                    </th>
+                                    <th className="w-16 bg-amber-500/5 text-center" title="Hasil RDT NS1 / IgM positif atau terkonfirmasi DBD lainnya">
+                                        RDT/DBD+
+                                    </th>
+                                    <th className="min-w-[140px] border-r border-[var(--border)] bg-amber-500/5" title="Isi nama penderita/suspek demam bila ditemukan di rumah ini">
+                                        Nama Suspek
+                                    </th>
+                                    <th className="w-20 bg-sky-500/5 text-right" title="Jumlah Tempat Penampungan Air (TPA) yang diperiksa">
+                                        TPA Periksa
+                                    </th>
+                                    <th className="w-20 bg-sky-500/5 text-right" title="Jumlah TPA yang ditemukan positif jentik Aedes">
+                                        TPA (+)
+                                    </th>
+                                    <th className="w-16 bg-sky-500/5 text-center" title="Jentik ditemukan di TPA dalam rumah (bak mandi, tempayan, dispenser)">
+                                        Dalam (+)
+                                    </th>
+                                    <th className="w-16 bg-sky-500/5 text-center" title="Jentik ditemukan di TPA luar rumah (pot, ban, kaleng, talang)">
+                                        Luar (+)
+                                    </th>
+                                    <th className="w-24 border-r border-[var(--border)] bg-sky-500/5 text-center">
+                                        Status Jentik
+                                    </th>
+                                    <th className="w-16 text-center" title="Diberikan larvasidasi / bubuk abate">
+                                        Abatisasi
+                                    </th>
+                                    <th className="min-w-[145px]" title="Lokasi TPA positif / jenis kontainer / catatan lapangan">
+                                        Keterangan / Lokasi TPA
+                                    </th>
+                                    <th className="w-10" />
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredIndices.map(({ idx, isPos }) => {
+                                {filteredIndices.map(({ idx, isPos, hasContact }) => {
                                     const item = fields[idx];
                                     const row = watchedHouseholds?.[idx];
                                     return (
                                         <tr
                                             key={item.id}
                                             className={cn(
-                                                isPos && 'bg-[var(--pill-negative-bg)]/50',
+                                                isPos && 'bg-[var(--pill-negative-bg)]/45',
+                                                !isPos && hasContact && 'bg-amber-500/5',
                                             )}
                                         >
                                             <td className="num text-center font-mono text-[12px] text-muted-foreground">
@@ -1423,13 +1552,55 @@ export function PeForm({
                                                     {...register(`households.${idx}.address`)}
                                                 />
                                             </td>
-                                            <td>
+                                            <td className="border-r border-[var(--border)]">
                                                 <Input
                                                     aria-label={`Penghuni rumah ${idx + 1}`}
                                                     type="number"
                                                     min={0}
                                                     className="h-8 text-right font-mono text-[12.5px] tabular-nums"
                                                     {...register(`households.${idx}.population`)}
+                                                />
+                                            </td>
+                                            <td className="text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`Demam atau panas rumah ${idx + 1}`}
+                                                    className="size-4 accent-amber-600"
+                                                    {...register(`households.${idx}.hasFeverContact`)}
+                                                />
+                                            </td>
+                                            <td className="text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`Perdarahan atau torniket positif rumah ${idx + 1}`}
+                                                    className="size-4 accent-amber-600"
+                                                    {...register(`households.${idx}.tourniquetPositive`, {
+                                                        onChange: (e) => {
+                                                            setValue(
+                                                                `households.${idx}.hasBleedingContact`,
+                                                                e.target.checked,
+                                                            );
+                                                        },
+                                                    })}
+                                                />
+                                            </td>
+                                            <td className="text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`RDT atau DBD positif rumah ${idx + 1}`}
+                                                    className="size-4 accent-rose-600"
+                                                    {...register(`households.${idx}.rdtNs1Positive`)}
+                                                />
+                                            </td>
+                                            <td className="border-r border-[var(--border)]">
+                                                <Input
+                                                    aria-label={`Nama suspek rumah ${idx + 1}`}
+                                                    placeholder={hasContact ? 'Nama / umur...' : '—'}
+                                                    className={cn(
+                                                        'h-8 text-[12px]',
+                                                        hasContact && 'border-amber-500/60 bg-amber-50/40 dark:bg-amber-950/20',
+                                                    )}
+                                                    {...register(`households.${idx}.suspectName`)}
                                                 />
                                             </td>
                                             <td>
@@ -1509,12 +1680,32 @@ export function PeForm({
                                                     )}
                                                 />
                                             </td>
+                                            <td className="border-r border-[var(--border)] text-center">
+                                                <span
+                                                    className={cn(
+                                                        'inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                                                        isPos
+                                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+                                                    )}
+                                                >
+                                                    {isPos ? 'Positif (+)' : 'Bebas (-)'}
+                                                </span>
+                                            </td>
                                             <td className="text-center">
                                                 <input
                                                     type="checkbox"
-                                                    aria-label={`Abate rumah ${idx + 1}`}
+                                                    aria-label={`Abatisasi rumah ${idx + 1}`}
                                                     className="size-4 accent-[var(--accent)]"
                                                     {...register(`households.${idx}.abateUsed`)}
+                                                />
+                                            </td>
+                                            <td>
+                                                <Input
+                                                    aria-label={`Keterangan rumah ${idx + 1}`}
+                                                    placeholder="Mis: Bak mandi / ban"
+                                                    className="h-8 text-[12px]"
+                                                    {...register(`households.${idx}.notes`)}
                                                 />
                                             </td>
                                             <td className="text-center">
@@ -1534,12 +1725,58 @@ export function PeForm({
                                     );
                                 })}
                             </tbody>
+                            <tfoot>
+                                <tr className="border-t-2 border-[var(--border)] bg-[var(--raised)]/70 font-mono text-[11.5px] font-semibold text-foreground">
+                                    <td className="text-center">Σ</td>
+                                    <td className="font-sans">
+                                        TOTAL ({fields.length} Rumah Diperiksa)
+                                    </td>
+                                    <td className="border-r border-[var(--border)] text-right tabular-nums">
+                                        {tableTotals.population}
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.feverHousesCount}
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.bleedingOrTourniquetCount}
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.otherDengueCount}
+                                    </td>
+                                    <td className="border-r border-[var(--border)] font-sans text-[11px] font-normal text-muted-foreground">
+                                        Suspek / Kasus Kontak
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {tableTotals.checked}
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {tableTotals.positive}
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.insidePositiveHouses}
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.outsidePositiveHouses}
+                                    </td>
+                                    <td className="border-r border-[var(--border)] text-center tabular-nums">
+                                        HI {metrics.hi}% / ABJ {metrics.abj}%
+                                    </td>
+                                    <td className="text-center tabular-nums">
+                                        {tableContacts.abateCount}
+                                    </td>
+                                    <td colSpan={2} className="font-sans text-[11px] font-medium">
+                                        {metrics.transmissionRisk === 'POSITIF_PENULARAN'
+                                            ? 'PE POSITIF (Rekomendasi Fogging)'
+                                            : 'PE NEGATIF (PSN 3M Plus)'}
+                                    </td>
+                                </tr>
+                            </tfoot>
                         </table>
                         </div>
                     ) : (
-                        /* Mobile Compact Cards */
+                        /* Mobile Lampiran 1 Kemenkes Cards */
                         <div className="flex flex-col gap-2.5">
-                        {filteredIndices.map(({ idx, isPos }) => {
+                        {filteredIndices.map(({ idx, isPos, hasContact }) => {
                             const item = fields[idx];
                             const row = watchedHouseholds?.[idx];
                             return (
@@ -1558,6 +1795,16 @@ export function PeForm({
                                             className="h-8 flex-1 text-[13px]"
                                             {...register(`households.${idx}.address`)}
                                         />
+                                        <span
+                                            className={cn(
+                                                'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                                                isPos
+                                                    ? 'bg-rose-100 text-rose-700'
+                                                    : 'bg-emerald-50 text-emerald-700',
+                                            )}
+                                        >
+                                            {isPos ? '(+)' : '(-)'}
+                                        </span>
                                         {fields.length > 1 && (
                                             <Button
                                                 type="button"
@@ -1569,10 +1816,49 @@ export function PeForm({
                                             </Button>
                                         )}
                                     </div>
+                                    <div className="flex flex-wrap items-center gap-3 rounded border border-amber-500/20 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
+                                        <label className="inline-flex items-center gap-1.5">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 accent-amber-600"
+                                                {...register(`households.${idx}.hasFeverContact`)}
+                                            />
+                                            Demam*
+                                        </label>
+                                        <label className="inline-flex items-center gap-1.5">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 accent-amber-600"
+                                                {...register(`households.${idx}.tourniquetPositive`, {
+                                                    onChange: (e) =>
+                                                        setValue(
+                                                            `households.${idx}.hasBleedingContact`,
+                                                            e.target.checked,
+                                                        ),
+                                                })}
+                                            />
+                                            Torniket/Pdrh+
+                                        </label>
+                                        <label className="inline-flex items-center gap-1.5">
+                                            <input
+                                                type="checkbox"
+                                                className="size-4 accent-rose-600"
+                                                {...register(`households.${idx}.rdtNs1Positive`)}
+                                            />
+                                            RDT/DBD+
+                                        </label>
+                                        {hasContact && (
+                                            <Input
+                                                placeholder="Nama suspek demam..."
+                                                className="h-7 flex-1 min-w-[140px] bg-[var(--surface)] text-[12px]"
+                                                {...register(`households.${idx}.suspectName`)}
+                                            />
+                                        )}
+                                    </div>
                                     <div className="grid grid-cols-3 gap-2">
                                         <div>
                                             <Label className="text-[11px] text-muted-foreground">
-                                                Penghuni
+                                                Jiwa
                                             </Label>
                                             <Input
                                                 type="number"
@@ -1664,14 +1950,23 @@ export function PeForm({
                                                 className="size-4 accent-[var(--accent)]"
                                                 {...register(`households.${idx}.abateUsed`)}
                                             />
-                                            Abate
+                                            Abatisasi
                                         </label>
+                                        <Input
+                                            placeholder="Ket / lokasi TPA..."
+                                            className="h-7 flex-1 min-w-[140px] text-[12px]"
+                                            {...register(`households.${idx}.notes`)}
+                                        />
                                     </div>
                                 </div>
                             );
                         })}
                         </div>
                     )}
+
+                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                        <strong>Keterangan Format Kemenkes RI:</strong> *) Termasuk penghuni yang menderita panas/demam ± 1 minggu yang lalu. · **) Hasil PE dinyatakan <strong>POSITIF</strong> apabila ditemukan ≥1 penderita DBD lain dan/atau ≥3 suspek demam tanpa sebab jelas, <strong>serta</strong> angka jentik ≥ 5% (ABJ &lt; 95%).
+                    </p>
                 </div>
             )}
 

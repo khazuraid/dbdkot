@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
 import { getReport } from '@/lib/domain/report-detail';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
-import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
+import {
+    extractPeHouseholdDetails,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
@@ -52,7 +55,7 @@ export async function GET(
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const [households, documentDefaults] = await Promise.all([
+    const [rawHouseholds, documentDefaults] = await Promise.all([
         report.pe
             ? getDb()
                   .select({
@@ -62,14 +65,25 @@ export async function GET(
                       larvaCount: peHouseholdSurveys.larvaCount,
                       larvaType: peHouseholdSurveys.larvaType,
                       abateUsed: peHouseholdSurveys.abateUsed,
+                      notes: peHouseholdSurveys.notes,
                   })
                   .from(peHouseholdSurveys)
                   .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
+                  .orderBy(
+                      asc(peHouseholdSurveys.createdAt),
+                      asc(peHouseholdSurveys.id),
+                  )
             : Promise.resolve([]),
         getPuskesmasPeDefaults(
             report.pe?.institutionId ?? report.assignedPuskesmasId,
         ),
     ]);
+    const householdDetails = extractPeHouseholdDetails(report.pe?.formData);
+    const households = rawHouseholds.map((h, idx) => ({
+        ...h,
+        ...(householdDetails[idx] ?? {}),
+        notes: h.notes ?? householdDetails[idx]?.notes ?? null,
+    }));
     const docMeta = resolvePeDocumentMeta({
         formData: report.pe?.formData,
         officerName: report.pe?.officerName,
@@ -173,17 +187,24 @@ export async function GET(
         wsSummary.addRow({ param, val });
     }
 
-    // Sheet 2: Lampiran 1 - Pemeriksaan Jentik 40+ Rumah
-    const wsHouses = wb.addWorksheet('Pemeriksaan Jentik Rumah');
+    // Sheet 2: Lampiran 1 Kemenkes - Pemeriksaan Jentik & Kontak 40+ Rumah
+    const wsHouses = wb.addWorksheet('Lampiran 1 - Format Kemenkes');
     wsHouses.columns = [
         { header: 'No.', key: 'no', width: 6 },
-        { header: 'Nama KK / Alamat Rumah', key: 'address', width: 38 },
-        { header: 'Jml Rumah', key: 'houseCount', width: 12 },
-        { header: 'Jml Penghuni', key: 'population', width: 14 },
-        { header: 'Jentik (+/-)', key: 'larvaStatus', width: 14 },
-        { header: 'Jml Positif', key: 'larvaCount', width: 12 },
-        { header: 'Jenis Jentik', key: 'larvaType', width: 22 },
+        { header: 'Nama KK / Alamat Rumah', key: 'address', width: 34 },
+        { header: 'Penghuni (Jiwa)', key: 'population', width: 15 },
+        { header: 'Demam / Panas*', key: 'fever', width: 16 },
+        { header: 'Perdarahan / Torniket (+)', key: 'bleeding', width: 22 },
+        { header: 'RDT / DBD (+)', key: 'rdt', width: 14 },
+        { header: 'Nama Suspek Demam', key: 'suspectName', width: 22 },
+        { header: 'TPA Diperiksa', key: 'containersChecked', width: 14 },
+        { header: 'TPA Positif (+)', key: 'positiveContainers', width: 14 },
+        { header: 'Jentik Dalam (+)', key: 'insidePos', width: 16 },
+        { header: 'Jentik Luar (+)', key: 'outsidePos', width: 16 },
+        { header: 'Status Jentik (+/-)', key: 'larvaStatus', width: 16 },
+        { header: 'Jenis Jentik', key: 'larvaType', width: 18 },
         { header: 'Abatisasi', key: 'abateUsed', width: 12 },
+        { header: 'Keterangan / Lokasi TPA', key: 'notes', width: 24 },
     ];
     wsHouses.getRow(1).font = { bold: true };
     wsHouses.getRow(1).fill = {
@@ -193,15 +214,28 @@ export async function GET(
     };
 
     households.forEach((h, idx) => {
+        const isPos =
+            (h.larvaCount ?? 0) > 0 ||
+            Boolean(h.insidePositive) ||
+            Boolean(h.outsidePositive) ||
+            (h.positiveContainers ?? 0) > 0;
         wsHouses.addRow({
             no: idx + 1,
             address: h.address,
-            houseCount: h.houseCount ?? 0,
             population: h.population ?? 0,
-            larvaStatus: (h.larvaCount ?? 0) > 0 ? 'Positif (+)' : 'Negatif (-)',
-            larvaCount: h.larvaCount ?? 0,
-            larvaType: (h.larvaCount ?? 0) > 0 ? (h.larvaType ?? 'Aedes') : '-',
+            fever: h.hasFeverContact ? 'Ya' : 'Tidak',
+            bleeding:
+                h.tourniquetPositive || h.hasBleedingContact ? 'Ya' : 'Tidak',
+            rdt: h.rdtNs1Positive ? 'Ya' : 'Tidak',
+            suspectName: h.suspectName || '-',
+            containersChecked: h.containersChecked ?? 0,
+            positiveContainers: h.positiveContainers ?? h.larvaCount ?? 0,
+            insidePos: h.insidePositive ? 'Ya' : 'Tidak',
+            outsidePos: h.outsidePositive ? 'Ya' : 'Tidak',
+            larvaStatus: isPos ? 'Positif (+)' : 'Bebas (-)',
+            larvaType: isPos ? (h.larvaType ?? 'Aedes') : '-',
             abateUsed: h.abateUsed ? 'Ya' : 'Tidak',
+            notes: h.notes || '-',
         });
     });
 

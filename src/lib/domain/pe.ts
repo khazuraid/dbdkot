@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys, reportsPE, reportsRS, systemSettings } from '@/db/schema';
 import { audit } from '@/lib/audit';
@@ -21,12 +21,15 @@ export {
 } from './form-contracts';
 import {
     canEditPeDocumentMeta,
+    extractPeHouseholdDetails,
     extractPeLetterhead,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
     normalizeRtRw,
+    summarizePeHouseholdContacts,
     type CreatePeInput,
     type PeDocumentDefaults,
+    type PeHouseholdDetailMeta,
     type PeLetterhead,
     type ResolvedPeDocumentMeta,
     type SavePuskesmasPeDefaultsInput,
@@ -574,6 +577,32 @@ export async function peCandidates(
     return { rows: candidates, total: candidates.length };
 }
 
+function toHouseholdDetailsPayload(
+    households: CreatePeInput['households'],
+): PeHouseholdDetailMeta[] {
+    return households.map((h) => ({
+        ...(h.containersChecked !== undefined
+            ? { containersChecked: h.containersChecked }
+            : {}),
+        ...(h.positiveContainers !== undefined
+            ? { positiveContainers: h.positiveContainers }
+            : {}),
+        ...(h.insidePositive !== undefined
+            ? { insidePositive: Boolean(h.insidePositive) }
+            : {}),
+        ...(h.outsidePositive !== undefined
+            ? { outsidePositive: Boolean(h.outsidePositive) }
+            : {}),
+        ...(h.hasFeverContact ? { hasFeverContact: true } : {}),
+        ...(h.hasBleedingContact ? { hasBleedingContact: true } : {}),
+        ...(h.tourniquetPositive ? { tourniquetPositive: true } : {}),
+        ...(h.rdtNs1Positive ? { rdtNs1Positive: true } : {}),
+        ...(h.suspectName?.trim() ? { suspectName: h.suspectName.trim() } : {}),
+        ...(h.suspectAge !== undefined ? { suspectAge: h.suspectAge } : {}),
+        ...(h.notes?.trim() ? { notes: h.notes.trim() } : {}),
+    }));
+}
+
 export async function createPe(
     actor: Actor,
     input: CreatePeInput,
@@ -637,6 +666,15 @@ export async function createPe(
         return { ok: false, error: 'Laporan belum diterima puskesmas.' };
     }
 
+    const contactSummary = summarizePeHouseholdContacts(input.households);
+    const effectiveHasOtherDengue =
+        Boolean(input.hasOtherDenguePatients) ||
+        contactSummary.otherDengueCount > 0;
+    const effectiveOtherFeverCount = Math.max(
+        input.otherFeverCasesCount ?? 0,
+        contactSummary.feverHousesCount,
+    );
+
     const metrics = calculateEntomologyMetrics(
         input.households.map((h, idx) => {
             const containersChecked =
@@ -655,8 +693,8 @@ export async function createPe(
                 totalPositiveContainers: positiveContainers,
             };
         }),
-        Boolean(input.hasOtherDenguePatients),
-        input.otherFeverCasesCount ?? 0,
+        effectiveHasOtherDengue,
+        effectiveOtherFeverCount,
     );
 
     const db = getDb();
@@ -678,7 +716,7 @@ export async function createPe(
                     respondentName: input.respondentName || null,
                     respondentRelation: input.respondentRelation || null,
                     travelHistory14d: input.travelHistory14d || null,
-                    otherFeverCasesCount: input.otherFeverCasesCount ?? 0,
+                    otherFeverCasesCount: effectiveOtherFeverCount,
                     housesInspected: metrics.totalHousesChecked,
                     housesPositive: metrics.positiveHousesCount,
                     containersInspected: metrics.totalContainersChecked,
@@ -700,9 +738,7 @@ export async function createPe(
                         labIgg: input.labIgg ?? 'TIDAK_DIPERIKSA',
                         labPlatelet: input.labPlatelet ?? null,
                         labHematocrit: input.labHematocrit ?? null,
-                        hasOtherDenguePatients: Boolean(
-                            input.hasOtherDenguePatients,
-                        ),
+                        hasOtherDenguePatients: effectiveHasOtherDengue,
                         respondentAge: input.respondentAge ?? null,
                         respondentAddress: input.respondentAddress ?? null,
                         respondentJob: input.respondentJob ?? null,
@@ -716,6 +752,9 @@ export async function createPe(
                         currentPatientCondition:
                             input.currentPatientCondition ?? null,
                         additionalNotes: input.additionalNotes ?? null,
+                        householdDetails: toHouseholdDetailsPayload(
+                            input.households,
+                        ),
                         ...(hasAnyLetterheadInput(input)
                             ? { letterhead: normalizeLetterheadFromInput(input) }
                             : {}),
@@ -740,6 +779,7 @@ export async function createPe(
                     larvaCount: h.larvaCount,
                     larvaType: h.larvaType || null,
                     abateUsed: h.abateUsed ?? false,
+                    notes: h.notes?.trim() || null,
                 })),
             );
 
@@ -880,10 +920,30 @@ export async function peDetail(actor: Actor, id: string) {
         entityId: id,
     });
 
-    const households = await getDb()
+    const rawHouseholds = await getDb()
         .select()
         .from(peHouseholdSurveys)
-        .where(eq(peHouseholdSurveys.reportPEId, id));
+        .where(eq(peHouseholdSurveys.reportPEId, id))
+        .orderBy(asc(peHouseholdSurveys.createdAt), asc(peHouseholdSurveys.id));
+
+    const householdDetails = extractPeHouseholdDetails(row.pe.formData);
+    const households = rawHouseholds.map((h, idx) => {
+        const meta = householdDetails[idx] ?? {};
+        return {
+            ...h,
+            containersChecked: meta.containersChecked,
+            positiveContainers: meta.positiveContainers,
+            insidePositive: meta.insidePositive,
+            outsidePositive: meta.outsidePositive,
+            hasFeverContact: meta.hasFeverContact,
+            hasBleedingContact: meta.hasBleedingContact,
+            tourniquetPositive: meta.tourniquetPositive,
+            rdtNs1Positive: meta.rdtNs1Positive,
+            suspectName: meta.suspectName,
+            suspectAge: meta.suspectAge,
+            notes: h.notes ?? meta.notes ?? null,
+        };
+    });
 
     return { ...row, households };
 }
@@ -1027,7 +1087,27 @@ export async function updatePe(
     }
 
     let metricsUpdates: Record<string, unknown> = {};
+    let householdContactOverrides: {
+        hasOtherDenguePatients?: boolean;
+        otherFeverCasesCount?: number;
+        householdDetails?: PeHouseholdDetailMeta[];
+    } = {};
+
     if (input.households && input.households.length > 0) {
+        const contactSummary = summarizePeHouseholdContacts(input.households);
+        const effectiveHasOtherDengue =
+            Boolean(input.hasOtherDenguePatients) ||
+            contactSummary.otherDengueCount > 0;
+        const effectiveOtherFeverCount = Math.max(
+            input.otherFeverCasesCount ?? 0,
+            contactSummary.feverHousesCount,
+        );
+        householdContactOverrides = {
+            hasOtherDenguePatients: effectiveHasOtherDengue,
+            otherFeverCasesCount: effectiveOtherFeverCount,
+            householdDetails: toHouseholdDetailsPayload(input.households),
+        };
+
         const metrics = calculateEntomologyMetrics(
             input.households.map((h, idx) => {
                 const containersChecked =
@@ -1047,8 +1127,8 @@ export async function updatePe(
                     totalPositiveContainers: positiveContainers,
                 };
             }),
-            Boolean(input.hasOtherDenguePatients),
-            input.otherFeverCasesCount ?? 0,
+            effectiveHasOtherDengue,
+            effectiveOtherFeverCount,
         );
 
         metricsUpdates = {
@@ -1062,6 +1142,7 @@ export async function updatePe(
             breteauIndex: String(metrics.bi),
             transmissionRisk: metrics.transmissionRisk,
             foggingRecommended: metrics.foggingRecommended,
+            otherFeverCasesCount: effectiveOtherFeverCount,
             conclusion: input.conclusion || metrics.actionPlan,
             recommendation: input.recommendation || metrics.actionPlan,
         };
@@ -1086,6 +1167,15 @@ export async function updatePe(
             : {}),
         ...(input.hasOtherDenguePatients !== undefined
             ? { hasOtherDenguePatients: Boolean(input.hasOtherDenguePatients) }
+            : {}),
+        ...(householdContactOverrides.hasOtherDenguePatients !== undefined
+            ? {
+                  hasOtherDenguePatients:
+                      householdContactOverrides.hasOtherDenguePatients,
+              }
+            : {}),
+        ...(householdContactOverrides.householdDetails
+            ? { householdDetails: householdContactOverrides.householdDetails }
             : {}),
         ...(input.respondentAge !== undefined
             ? { respondentAge: input.respondentAge }
@@ -1204,6 +1294,7 @@ export async function updatePe(
                     larvaCount: h.larvaCount,
                     larvaType: h.larvaType || null,
                     abateUsed: h.abateUsed ?? false,
+                    notes: h.notes?.trim() || null,
                 })),
             );
         }
