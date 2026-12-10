@@ -8,6 +8,12 @@ import { listReportsPE, type PeListFilters } from '@/lib/domain/queries';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import { canManagePeRow } from '@/lib/domain/report-labels';
 import { formatDate } from '@/lib/format';
+import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
+import {
+    buildAutoPeLetterhead,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
+import { PeOfflineToolbar } from '@/components/pe/pe-offline-toolbar';
 import {
     PageBody,
     PageContent,
@@ -62,23 +68,56 @@ export default async function PePage({
                 : undefined,
     };
 
-    const [{ rows, page, perPage, total, summary }, wilayahHierarchy, puskesmasOptions] =
-        await Promise.all([
-            listReportsPE(actor, readPage(sp.page), undefined, filters),
-            getWilayahHierarchy(actor),
-            isDinkesOrAdmin
-                ? getDb()
-                      .select({ id: institutions.id, name: institutions.name })
-                      .from(institutions)
-                      .where(
-                          and(
-                              eq(institutions.type, 'PUSKESMAS'),
-                              eq(institutions.isActive, true),
-                          ),
-                      )
-                      .orderBy(asc(institutions.name))
-                : Promise.resolve([]),
-        ]);
+    const activePuskesmasId =
+        actor.role === 'PUSKESMAS'
+            ? actor.institutionId
+            : filters.puskesmasId ?? null;
+
+    const [
+        { rows, page, perPage, total, summary },
+        wilayahHierarchy,
+        puskesmasOptions,
+        activeInstitution,
+        peDefaults,
+    ] = await Promise.all([
+        listReportsPE(actor, readPage(sp.page), undefined, filters),
+        getWilayahHierarchy(actor),
+        isDinkesOrAdmin
+            ? getDb()
+                  .select({ id: institutions.id, name: institutions.name })
+                  .from(institutions)
+                  .where(
+                      and(
+                          eq(institutions.type, 'PUSKESMAS'),
+                          eq(institutions.isActive, true),
+                      ),
+                  )
+                  .orderBy(asc(institutions.name))
+            : Promise.resolve([]),
+        activePuskesmasId
+            ? getDb()
+                  .select({
+                      id: institutions.id,
+                      name: institutions.name,
+                      city: institutions.city,
+                  })
+                  .from(institutions)
+                  .where(eq(institutions.id, activePuskesmasId))
+                  .limit(1)
+                  .then((r) => r[0] ?? null)
+            : Promise.resolve(null),
+        getPuskesmasPeDefaults(activePuskesmasId),
+    ]);
+
+    const autoLetterhead = buildAutoPeLetterhead(
+        activeInstitution?.city ?? null,
+        activeInstitution?.name ?? null,
+    );
+    const resolvedDefaults = resolvePeDocumentMeta({
+        defaults: peDefaults,
+        kota: activeInstitution?.city ?? null,
+        puskesmasName: activeInstitution?.name ?? null,
+    });
 
     const hasActiveFilter = Boolean(
         filters.q ||
@@ -107,6 +146,41 @@ export default async function PePage({
             <PageHeader
                 title="Penyelidikan epidemiologi"
                 context="Laporan PE di wilayah kerja Anda."
+                aside={
+                    <PeOfflineToolbar
+                        puskesmasId={activePuskesmasId}
+                        puskesmasName={activeInstitution?.name ?? null}
+                        initialValues={{
+                            kopLine1: resolvedDefaults.kopLine1,
+                            kopLine2: resolvedDefaults.kopLine2,
+                            kopLine3: resolvedDefaults.kopLine3,
+                            kopSub: resolvedDefaults.kopSub,
+                            kopLogoDataUrl:
+                                resolvedDefaults.kopLogoDataUrl ?? '',
+                            signatureCity: resolvedDefaults.signatureCity,
+                            headTitle: resolvedDefaults.headTitle,
+                            officerTitle: resolvedDefaults.officerTitle,
+                            officerName:
+                                resolvedDefaults.officerName === '—'
+                                    ? ''
+                                    : resolvedDefaults.officerName,
+                            officerNip: resolvedDefaults.officerNip,
+                            headOfPuskesmasName:
+                                resolvedDefaults.headOfPuskesmasName,
+                            headOfPuskesmasNip:
+                                resolvedDefaults.headOfPuskesmasNip,
+                            headSignatureDataUrl:
+                                resolvedDefaults.headSignatureDataUrl ?? '',
+                            officerSignatureDataUrl:
+                                resolvedDefaults.officerSignatureDataUrl ?? '',
+                        }}
+                        placeholders={{
+                            ...autoLetterhead,
+                            signatureCity:
+                                activeInstitution?.city ?? 'Setempat',
+                        }}
+                    />
+                }
             />
 
             <PageContent>

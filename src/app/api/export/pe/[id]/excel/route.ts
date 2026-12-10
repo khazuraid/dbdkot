@@ -4,7 +4,8 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
 import { getReport } from '@/lib/domain/report-detail';
-import { peDetail } from '@/lib/domain/pe';
+import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
+import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
@@ -51,19 +52,34 @@ export async function GET(
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const households = report.pe
-        ? await getDb()
-              .select({
-                  address: peHouseholdSurveys.address,
-                  houseCount: peHouseholdSurveys.houseCount,
-                  population: peHouseholdSurveys.population,
-                  larvaCount: peHouseholdSurveys.larvaCount,
-                  larvaType: peHouseholdSurveys.larvaType,
-                  abateUsed: peHouseholdSurveys.abateUsed,
-              })
-              .from(peHouseholdSurveys)
-              .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
-        : [];
+    const [households, documentDefaults] = await Promise.all([
+        report.pe
+            ? getDb()
+                  .select({
+                      address: peHouseholdSurveys.address,
+                      houseCount: peHouseholdSurveys.houseCount,
+                      population: peHouseholdSurveys.population,
+                      larvaCount: peHouseholdSurveys.larvaCount,
+                      larvaType: peHouseholdSurveys.larvaType,
+                      abateUsed: peHouseholdSurveys.abateUsed,
+                  })
+                  .from(peHouseholdSurveys)
+                  .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
+            : Promise.resolve([]),
+        getPuskesmasPeDefaults(
+            report.pe?.institutionId ?? report.assignedPuskesmasId,
+        ),
+    ]);
+    const docMeta = resolvePeDocumentMeta({
+        formData: report.pe?.formData,
+        officerName: report.pe?.officerName,
+        officerNip: report.pe?.officerNip,
+        headOfPuskesmasName: report.pe?.headOfPuskesmasName,
+        headOfPuskesmasNip: report.pe?.headOfPuskesmasNip,
+        defaults: documentDefaults,
+        kota: report.kota,
+        puskesmasName: report.assignedPuskesmasName,
+    });
 
     const wb = new ExcelJS.Workbook();
     wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
@@ -89,15 +105,20 @@ export async function GET(
         ['Fasilitas Asal', report.institutionName ?? '-'],
         ['Puskesmas Wilayah', report.assignedPuskesmasName ?? '-'],
         [
+            'Kop Surat Dokumen',
+            `${docMeta.kopLine1} / ${docMeta.kopLine2} / ${docMeta.kopLine3}`,
+        ],
+        ['Sub-judul / Alamat Kop Surat', docMeta.kopSub],
+        [
             'Tanggal Penyelidikan Epidemiologi (PE)',
             report.pe?.peDate
                 ? new Date(report.pe.peDate).toLocaleDateString('id-ID')
                 : '-',
         ],
-        ['Petugas PE', report.pe?.officerName ?? '-'],
-        ['NIP Petugas PE', report.pe?.officerNip ?? '-'],
-        ['Kepala Puskesmas', report.pe?.headOfPuskesmasName ?? '-'],
-        ['NIP Kepala Puskesmas', report.pe?.headOfPuskesmasNip ?? '-'],
+        ['Petugas PE', docMeta.officerName],
+        ['NIP Petugas PE', docMeta.officerNip || '-'],
+        ['Kepala Puskesmas', docMeta.headOfPuskesmasName || '-'],
+        ['NIP Kepala Puskesmas', docMeta.headOfPuskesmasNip || '-'],
         ['Nama Penderita', report.patient.name],
         ['NIK', report.patient.nik],
         [

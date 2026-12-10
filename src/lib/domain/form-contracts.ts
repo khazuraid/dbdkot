@@ -376,6 +376,330 @@ export const householdSchema = z
         message: 'Jumlah positif jentik tidak boleh melebihi jumlah rumah',
     });
 
+export const DEFAULT_PE_KOP_LINE2 = 'DINAS KESEHATAN';
+export const DEFAULT_PE_KOP_SUB =
+    'VEKTORIS — Vektor dan Zoonosis Reporting Information System · Standar Kemenkes RI';
+export const PE_IMAGE_MAX_LENGTH = 260_000;
+const PE_IMAGE_DATA_URL_REGEX =
+    /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+
+export function isValidPeImageDataUrl(val: unknown): val is string {
+    return (
+        typeof val === 'string' &&
+        val.length > 0 &&
+        val.length <= PE_IMAGE_MAX_LENGTH &&
+        PE_IMAGE_DATA_URL_REGEX.test(val)
+    );
+}
+
+const optionalPeImageDataUrl = z
+    .string()
+    .trim()
+    .max(
+        PE_IMAGE_MAX_LENGTH,
+        'Ukuran gambar logo/TTD terlalu besar (maksimal ~180KB)',
+    )
+    .refine(
+        (val) => val === '' || PE_IMAGE_DATA_URL_REGEX.test(val),
+        'Gambar harus berformat PNG atau JPEG yang valid',
+    )
+    .optional();
+
+export type PeLetterhead = {
+    kopLine1?: string;
+    kopLine2?: string;
+    kopLine3?: string;
+    kopSub?: string;
+    kopLogoDataUrl?: string;
+    signatureCity?: string;
+    headTitle?: string;
+    officerTitle?: string;
+    headSignatureDataUrl?: string;
+    officerSignatureDataUrl?: string;
+};
+
+export type PeDocumentDefaults = PeLetterhead & {
+    officerName?: string;
+    officerNip?: string;
+    headOfPuskesmasName?: string;
+    headOfPuskesmasNip?: string;
+};
+
+export type ResolvedPeDocumentMeta = {
+    kopLine1: string;
+    kopLine2: string;
+    kopLine3: string;
+    kopSub: string;
+    kopLogoDataUrl: string | null;
+    signatureCity: string;
+    headTitle: string;
+    officerTitle: string;
+    officerName: string;
+    officerNip: string;
+    headOfPuskesmasName: string;
+    headOfPuskesmasNip: string;
+    headSignatureDataUrl: string | null;
+    officerSignatureDataUrl: string | null;
+    headUnitLabel: string;
+    hasCustomLetterhead: boolean;
+};
+
+export const peLetterheadSchema = z.object({
+    kopLine1: z.string().trim().max(160, 'Baris 1 kop maksimal 160 karakter').optional(),
+    kopLine2: z.string().trim().max(160, 'Baris 2 kop maksimal 160 karakter').optional(),
+    kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
+    kopSub: z.string().trim().max(240, 'Sub-judul kop maksimal 240 karakter').optional(),
+    kopLogoDataUrl: optionalPeImageDataUrl,
+    signatureCity: z
+        .string()
+        .trim()
+        .max(80, 'Kota tempat TTD maksimal 80 karakter')
+        .optional(),
+    headTitle: z
+        .string()
+        .trim()
+        .max(120, 'Jabatan Kepala Puskesmas maksimal 120 karakter')
+        .optional(),
+    officerTitle: z
+        .string()
+        .trim()
+        .max(120, 'Jabatan petugas maksimal 120 karakter')
+        .optional(),
+    headSignatureDataUrl: optionalPeImageDataUrl,
+    officerSignatureDataUrl: optionalPeImageDataUrl,
+});
+
+export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
+    officerName: z
+        .string()
+        .trim()
+        .min(2, 'Nama petugas PE minimal 2 karakter')
+        .max(120, 'Nama petugas PE maksimal 120 karakter'),
+    officerNip: z.string().trim().max(40, 'NIP petugas maksimal 40 karakter').optional(),
+    headOfPuskesmasName: z
+        .string()
+        .trim()
+        .max(120, 'Nama Kepala Puskesmas maksimal 120 karakter')
+        .optional(),
+    headOfPuskesmasNip: z
+        .string()
+        .trim()
+        .max(40, 'NIP Kepala Puskesmas maksimal 40 karakter')
+        .optional(),
+    saveAsDefault: z.boolean().optional().default(false),
+});
+
+export type UpdatePeDocumentMetaInput = z.infer<typeof updatePeDocumentMetaSchema>;
+
+export const savePuskesmasPeDefaultsSchema = peLetterheadSchema.extend({
+    institutionId: z.uuid('Institusi tidak valid').optional().nullable(),
+    officerName: z
+        .string()
+        .trim()
+        .max(120, 'Nama petugas PE maksimal 120 karakter')
+        .optional(),
+    officerNip: z.string().trim().max(40, 'NIP petugas maksimal 40 karakter').optional(),
+    headOfPuskesmasName: z
+        .string()
+        .trim()
+        .max(120, 'Nama Kepala Puskesmas maksimal 120 karakter')
+        .optional(),
+    headOfPuskesmasNip: z
+        .string()
+        .trim()
+        .max(40, 'NIP Kepala Puskesmas maksimal 40 karakter')
+        .optional(),
+});
+
+export type SavePuskesmasPeDefaultsInput = z.infer<
+    typeof savePuskesmasPeDefaultsSchema
+>;
+
+function pickNonEmpty(...candidates: Array<string | null | undefined>): string | undefined {
+    for (const c of candidates) {
+        if (typeof c === 'string') {
+            const trimmed = c.trim();
+            if (trimmed.length > 0) return trimmed;
+        }
+    }
+    return undefined;
+}
+
+function resolvePeImageField(
+    rawLetterhead: Record<string, unknown> | null,
+    defaults: PeDocumentDefaults | null | undefined,
+    key: 'kopLogoDataUrl' | 'headSignatureDataUrl' | 'officerSignatureDataUrl',
+): string | null {
+    if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
+        const val = rawLetterhead[key];
+        if (val === '') return null;
+        if (isValidPeImageDataUrl(val)) return val;
+    }
+    const fallback = defaults?.[key];
+    return isValidPeImageDataUrl(fallback) ? fallback : null;
+}
+
+export function extractPeLetterhead(formData: unknown): PeLetterhead {
+    if (!formData || typeof formData !== 'object') return {};
+    const raw = (formData as Record<string, unknown>).letterhead;
+    if (!raw || typeof raw !== 'object') return {};
+    const obj = raw as Record<string, unknown>;
+    const pickText = (k: string) =>
+        typeof obj[k] === 'string' ? obj[k].trim() || undefined : undefined;
+    const pickImg = (k: string) =>
+        isValidPeImageDataUrl(obj[k]) ? (obj[k] as string) : undefined;
+    return {
+        kopLine1: pickText('kopLine1'),
+        kopLine2: pickText('kopLine2'),
+        kopLine3: pickText('kopLine3'),
+        kopSub: pickText('kopSub'),
+        kopLogoDataUrl: pickImg('kopLogoDataUrl'),
+        signatureCity: pickText('signatureCity'),
+        headTitle: pickText('headTitle'),
+        officerTitle: pickText('officerTitle'),
+        headSignatureDataUrl: pickImg('headSignatureDataUrl'),
+        officerSignatureDataUrl: pickImg('officerSignatureDataUrl'),
+    };
+}
+
+export function buildAutoPeLetterhead(
+    kota?: string | null,
+    puskesmasName?: string | null,
+): {
+    kopLine1: string;
+    kopLine2: string;
+    kopLine3: string;
+    kopSub: string;
+} {
+    return {
+        kopLine1: kota?.trim()
+            ? `PEMERINTAH ${kota.trim().toUpperCase()}`
+            : 'PEMERINTAH KABUPATEN / KOTA',
+        kopLine2: DEFAULT_PE_KOP_LINE2,
+        kopLine3: puskesmasName?.trim()
+            ? `UPTD ${puskesmasName.trim().toUpperCase()}`
+            : 'UPTD PUSKESMAS WILAYAH KERJA',
+        kopSub: DEFAULT_PE_KOP_SUB,
+    };
+}
+
+export function resolvePeDocumentMeta(params: {
+    formData?: unknown;
+    officerName?: string | null;
+    officerNip?: string | null;
+    headOfPuskesmasName?: string | null;
+    headOfPuskesmasNip?: string | null;
+    defaults?: PeDocumentDefaults | null;
+    kota?: string | null;
+    puskesmasName?: string | null;
+}): ResolvedPeDocumentMeta {
+    const rawLetterhead =
+        params.formData &&
+        typeof params.formData === 'object' &&
+        (params.formData as Record<string, unknown>).letterhead &&
+        typeof (params.formData as Record<string, unknown>).letterhead === 'object'
+            ? ((params.formData as Record<string, unknown>).letterhead as Record<
+                  string,
+                  unknown
+              >)
+            : null;
+    const explicit = extractPeLetterhead(params.formData);
+    const auto = buildAutoPeLetterhead(params.kota, params.puskesmasName);
+    const defaults = params.defaults;
+
+    const kopLine1 = pickNonEmpty(explicit.kopLine1, defaults?.kopLine1) ?? auto.kopLine1;
+    const kopLine2 = pickNonEmpty(explicit.kopLine2, defaults?.kopLine2) ?? auto.kopLine2;
+    const customKop3 = pickNonEmpty(explicit.kopLine3, defaults?.kopLine3);
+    const kopLine3 = customKop3 ?? auto.kopLine3;
+    const kopSub = pickNonEmpty(explicit.kopSub, defaults?.kopSub) ?? auto.kopSub;
+
+    const officerName = pickNonEmpty(params.officerName, defaults?.officerName) ?? '—';
+    const officerNip = pickNonEmpty(params.officerNip, defaults?.officerNip) ?? '';
+    const headOfPuskesmasName =
+        pickNonEmpty(params.headOfPuskesmasName, defaults?.headOfPuskesmasName) ?? '';
+    const headOfPuskesmasNip =
+        pickNonEmpty(params.headOfPuskesmasNip, defaults?.headOfPuskesmasNip) ?? '';
+
+    const headUnitLabel =
+        customKop3 ??
+        (params.puskesmasName?.trim() ? `UPTD ${params.puskesmasName.trim()}` : 'UPTD Puskesmas');
+
+    const signatureCity =
+        pickNonEmpty(explicit.signatureCity, defaults?.signatureCity, params.kota) ??
+        'Setempat';
+    const headTitle =
+        pickNonEmpty(explicit.headTitle, defaults?.headTitle) ??
+        `Kepala ${headUnitLabel}`;
+    const officerTitle =
+        pickNonEmpty(explicit.officerTitle, defaults?.officerTitle) ??
+        'Pengelola Program Surveilans / DBD';
+
+    const kopLogoDataUrl = resolvePeImageField(
+        rawLetterhead,
+        defaults,
+        'kopLogoDataUrl',
+    );
+    const headSignatureDataUrl = resolvePeImageField(
+        rawLetterhead,
+        defaults,
+        'headSignatureDataUrl',
+    );
+    const officerSignatureDataUrl = resolvePeImageField(
+        rawLetterhead,
+        defaults,
+        'officerSignatureDataUrl',
+    );
+
+    const hasCustomLetterhead = Boolean(
+        explicit.kopLine1 ||
+            explicit.kopLine2 ||
+            explicit.kopLine3 ||
+            explicit.kopSub ||
+            kopLogoDataUrl ||
+            defaults?.kopLine1 ||
+            defaults?.kopLine2 ||
+            defaults?.kopLine3 ||
+            defaults?.kopSub,
+    );
+
+    return {
+        kopLine1,
+        kopLine2,
+        kopLine3,
+        kopSub,
+        kopLogoDataUrl,
+        signatureCity,
+        headTitle,
+        officerTitle,
+        officerName,
+        officerNip,
+        headOfPuskesmasName,
+        headOfPuskesmasNip,
+        headSignatureDataUrl,
+        officerSignatureDataUrl,
+        headUnitLabel,
+        hasCustomLetterhead,
+    };
+}
+
+export function canEditPeDocumentMeta(params: {
+    actorRole: string;
+    actorInstitutionId: string | null | undefined;
+    peInstitutionId: string | null | undefined;
+    assignedPuskesmasId?: string | null | undefined;
+}): boolean {
+    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+        return true;
+    }
+    if (params.actorRole === 'PUSKESMAS' && params.actorInstitutionId) {
+        return (
+            params.actorInstitutionId === params.peInstitutionId ||
+            params.actorInstitutionId === params.assignedPuskesmasId
+        );
+    }
+    return false;
+}
+
 export const createPeSchema = z.object({
     reportRSId: z.uuid({ error: 'Laporan wajib dipilih' }),
     peDate: requiredDate('Tanggal PE'),
@@ -383,6 +707,10 @@ export const createPeSchema = z.object({
     officerNip: z.string().trim().max(40).optional(),
     headOfPuskesmasName: z.string().trim().max(120).optional(),
     headOfPuskesmasNip: z.string().trim().max(40).optional(),
+    kopLine1: z.string().trim().max(160, 'Baris 1 kop maksimal 160 karakter').optional(),
+    kopLine2: z.string().trim().max(160, 'Baris 2 kop maksimal 160 karakter').optional(),
+    kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
+    kopSub: z.string().trim().max(240, 'Sub-judul kop maksimal 240 karakter').optional(),
     respondentName: z.string().trim().max(120).optional(),
     respondentRelation: z.string().trim().max(80).optional(),
     respondentAge: optionalInt(0, 150, 'Umur responden'),

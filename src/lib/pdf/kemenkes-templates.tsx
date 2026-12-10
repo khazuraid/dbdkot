@@ -1,6 +1,19 @@
 import React from 'react';
-import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import type { ReportDetail } from '@/lib/domain/report-detail';
+import {
+    Document,
+    Image,
+    Page,
+    StyleSheet,
+    Text,
+    View,
+} from '@react-pdf/renderer';
+import type { ReportDetail } from '../domain/report-detail';
+import {
+    isValidPeImageDataUrl,
+    resolvePeDocumentMeta,
+    type PeDocumentDefaults,
+    type ResolvedPeDocumentMeta,
+} from '../domain/form-contracts';
 
 const styles = StyleSheet.create({
     page: {
@@ -17,6 +30,23 @@ const styles = StyleSheet.create({
         borderBottomColor: '#111827',
         paddingBottom: 6,
         marginBottom: 3,
+        alignItems: 'center',
+    },
+    kopRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        width: '100%',
+    },
+    kopLogo: {
+        width: 42,
+        height: 42,
+        objectFit: 'contain',
+    },
+    kopLogoSpacer: {
+        width: 42,
+    },
+    kopTextCol: {
+        flex: 1,
         alignItems: 'center',
     },
     kopThinLine: {
@@ -173,6 +203,13 @@ const styles = StyleSheet.create({
     },
     sigSpace: {
         height: 44,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    sigImage: {
+        height: 40,
+        maxWidth: 130,
+        objectFit: 'contain',
     },
     sigName: {
         fontWeight: 'bold',
@@ -272,34 +309,95 @@ function getFormData(report: ReportDetail): PeFormData {
     return (report.pe?.formData ?? {}) as PeFormData;
 }
 
+function getDocMeta(
+    report: ReportDetail,
+    documentDefaults?: PeDocumentDefaults | null,
+): ResolvedPeDocumentMeta {
+    return resolvePeDocumentMeta({
+        formData: report.pe?.formData,
+        officerName: report.pe?.officerName,
+        officerNip: report.pe?.officerNip,
+        headOfPuskesmasName: report.pe?.headOfPuskesmasName,
+        headOfPuskesmasNip: report.pe?.headOfPuskesmasNip,
+        defaults: documentDefaults,
+        kota: report.kota,
+        puskesmasName: report.assignedPuskesmasName,
+    });
+}
+
 function KopSurat({
-    report,
+    meta,
     unitTitle,
 }: {
-    report: ReportDetail;
+    meta: ResolvedPeDocumentMeta;
     unitTitle?: string;
 }) {
-    const cityLabel = report.kota
-        ? `PEMERINTAH ${report.kota.toUpperCase()}`
-        : 'PEMERINTAH KABUPATEN / KOTA';
-    const unit =
-        unitTitle ??
-        (report.assignedPuskesmasName
-            ? `UPTD ${report.assignedPuskesmasName.toUpperCase()}`
-            : 'UPTD PUSKESMAS WILAYAH KERJA');
+    const unit = unitTitle ?? meta.kopLine3;
+    const hasLogo = isValidPeImageDataUrl(meta.kopLogoDataUrl);
 
     return (
         <View>
             <View style={styles.kopWrapper}>
-                <Text style={styles.kopLine1}>{cityLabel}</Text>
-                <Text style={styles.kopLine2}>DINAS KESEHATAN</Text>
-                <Text style={styles.kopLine3}>{unit}</Text>
-                <Text style={styles.kopSub}>
-                    VEKTORIS — Vektor dan Zoonosis Reporting Information System
-                    · Standar Kemenkes RI
-                </Text>
+                {hasLogo ? (
+                    <View style={styles.kopRow}>
+                        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                        <Image
+                            src={meta.kopLogoDataUrl as string}
+                            style={styles.kopLogo}
+                        />
+                        <View style={styles.kopTextCol}>
+                            <Text style={styles.kopLine1}>{meta.kopLine1}</Text>
+                            <Text style={styles.kopLine2}>{meta.kopLine2}</Text>
+                            <Text style={styles.kopLine3}>{unit}</Text>
+                            <Text style={styles.kopSub}>{meta.kopSub}</Text>
+                        </View>
+                        <View style={styles.kopLogoSpacer} />
+                    </View>
+                ) : (
+                    <>
+                        <Text style={styles.kopLine1}>{meta.kopLine1}</Text>
+                        <Text style={styles.kopLine2}>{meta.kopLine2}</Text>
+                        <Text style={styles.kopLine3}>{unit}</Text>
+                        <Text style={styles.kopSub}>{meta.kopSub}</Text>
+                    </>
+                )}
             </View>
             <View style={styles.kopThinLine} />
+        </View>
+    );
+}
+
+function SignatureBlock({
+    topLine1,
+    topLine2,
+    name,
+    nip,
+    signatureDataUrl,
+}: {
+    topLine1?: string;
+    topLine2: string;
+    name?: string | null;
+    nip?: string | null;
+    signatureDataUrl?: string | null;
+}) {
+    const cleanName = name && name !== '—' ? name.trim() : '';
+    const cleanNip = nip?.trim() ?? '';
+    return (
+        <View style={styles.sigBox}>
+            {topLine1 ? <Text>{topLine1}</Text> : null}
+            <Text style={{ textAlign: 'center' }}>{topLine2}</Text>
+            <View style={styles.sigSpace}>
+                {isValidPeImageDataUrl(signatureDataUrl) ? (
+                    // eslint-disable-next-line jsx-a11y/alt-text
+                    <Image src={signatureDataUrl} style={styles.sigImage} />
+                ) : null}
+            </View>
+            <Text style={styles.sigName}>
+                {cleanName || '( _________________________ )'}
+            </Text>
+            <Text style={styles.sigNip}>
+                NIP. {cleanNip || '..............................'}
+            </Text>
         </View>
     );
 }
@@ -315,7 +413,9 @@ function CheckBox({ checked }: { checked: boolean }) {
 function renderPeFormulirPages(
     report: ReportDetail,
     households: PeHouseholdPdfRow[],
+    documentDefaults?: PeDocumentDefaults | null,
 ) {
+    const meta = getDocMeta(report, documentDefaults);
     const fd = getFormData(report);
     const abj = report.pe?.abj ?? '-';
     const hi = report.pe?.houseIndex ?? '-';
@@ -353,7 +453,7 @@ function renderPeFormulirPages(
     // PAGE 1: Formulir Utama (Identitas Responden, Penderita, Penyakit, Lab, Ringkasan Jentik & Pengesahan)
     pages.push(
         <Page key="pe-main-1" size="A4" style={styles.page}>
-            <KopSurat report={report} />
+            <KopSurat meta={meta} />
 
             <View style={styles.docHeadingCenter}>
                 <Text style={styles.docTitle}>
@@ -614,7 +714,7 @@ function renderPeFormulirPages(
     // PAGE 2: Spesimen Diperiksa, Ringkasan Pemeriksaan Jentik, Pengobatan & Kondisi Terakhir, Pengesahan
     pages.push(
         <Page key="pe-main-2" size="A4" style={styles.page}>
-            <KopSurat report={report} />
+            <KopSurat meta={meta} />
 
             {/* D. SPESIMEN DIPERIKSA */}
             <View style={styles.section}>
@@ -795,40 +895,20 @@ function renderPeFormulirPages(
 
             {/* PENGESAHAN 2 KOLOM */}
             <View style={styles.sigContainer}>
-                <View style={styles.sigBox}>
-                    <Text>Mengetahui,</Text>
-                    <Text>
-                        Kepala UPTD{' '}
-                        {report.assignedPuskesmasName ?? 'Puskesmas'}
-                    </Text>
-                    <View style={styles.sigSpace} />
-                    <Text style={styles.sigName}>
-                        {report.pe?.headOfPuskesmasName ||
-                            '( _________________________ )'}
-                    </Text>
-                    <Text style={styles.sigNip}>
-                        NIP.{' '}
-                        {report.pe?.headOfPuskesmasNip ||
-                            '..............................'}
-                    </Text>
-                </View>
-
-                <View style={styles.sigBox}>
-                    <Text>
-                        {report.kota ?? 'Setempat'}, {fmtDate(report.pe?.peDate)}
-                    </Text>
-                    <Text>Pengelola Program Surveilans / DBD</Text>
-                    <View style={styles.sigSpace} />
-                    <Text style={styles.sigName}>
-                        {report.pe?.officerName ??
-                            '( _________________________ )'}
-                    </Text>
-                    <Text style={styles.sigNip}>
-                        NIP.{' '}
-                        {report.pe?.officerNip ||
-                            '..............................'}
-                    </Text>
-                </View>
+                <SignatureBlock
+                    topLine1="Mengetahui,"
+                    topLine2={meta.headTitle}
+                    name={meta.headOfPuskesmasName}
+                    nip={meta.headOfPuskesmasNip}
+                    signatureDataUrl={meta.headSignatureDataUrl}
+                />
+                <SignatureBlock
+                    topLine1={`${meta.signatureCity}, ${fmtDate(report.pe?.peDate)}`}
+                    topLine2={meta.officerTitle}
+                    name={meta.officerName}
+                    nip={meta.officerNip}
+                    signatureDataUrl={meta.officerSignatureDataUrl}
+                />
             </View>
 
             <View style={styles.pageFooter} fixed>
@@ -1032,21 +1112,13 @@ function renderPeFormulirPages(
 
                 <View style={styles.sigContainer}>
                     <View style={styles.sigBox} />
-                    <View style={styles.sigBox}>
-                        <Text>
-                            {report.kota ?? 'Setempat'}, {fmtDate(report.pe?.peDate)}
-                        </Text>
-                        <Text>Petugas Pelaksana PE</Text>
-                        <View style={styles.sigSpace} />
-                        <Text style={styles.sigName}>
-                            {report.pe?.officerName ?? '( ______________________ )'}
-                        </Text>
-                        <Text style={styles.sigNip}>
-                            NIP.{' '}
-                            {report.pe?.officerNip ||
-                                '..............................'}
-                        </Text>
-                    </View>
+                    <SignatureBlock
+                        topLine1={`${meta.signatureCity}, ${fmtDate(report.pe?.peDate)}`}
+                        topLine2="Petugas Pelaksana PE"
+                        name={meta.officerName}
+                        nip={meta.officerNip}
+                        signatureDataUrl={meta.officerSignatureDataUrl}
+                    />
                 </View>
             </View>
 
@@ -1066,12 +1138,16 @@ function renderPeFormulirPages(
     return pages;
 }
 
-function renderSuratKadinkesPage(report: ReportDetail) {
+function renderSuratKadinkesPage(
+    report: ReportDetail,
+    documentDefaults?: PeDocumentDefaults | null,
+) {
+    const meta = getDocMeta(report, documentDefaults);
     const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
     const peDateStr = fmtDate(report.pe?.peDate ?? new Date());
     return (
         <Page key="surat-kadinkes" size="A4" style={styles.page}>
-            <KopSurat report={report} />
+            <KopSurat meta={meta} />
 
             <View style={styles.letterHeaderTable}>
                 <View style={styles.row}>
@@ -1081,7 +1157,7 @@ function renderSuratKadinkesPage(report: ReportDetail) {
                         443.42 / PE-{report.reportNumber} / PKM
                     </Text>
                     <Text style={{ width: 170, textAlign: 'right' }}>
-                        {report.kota ?? 'Setempat'}, {peDateStr}
+                        {meta.signatureCity}, {peDateStr}
                     </Text>
                 </View>
                 <View style={styles.row}>
@@ -1178,19 +1254,12 @@ function renderSuratKadinkesPage(report: ReportDetail) {
 
             <View style={styles.sigContainer}>
                 <View style={styles.sigBox} />
-                <View style={styles.sigBox}>
-                    <Text>Kepala UPTD {report.assignedPuskesmasName ?? 'Puskesmas'}</Text>
-                    <View style={styles.sigSpace} />
-                    <Text style={styles.sigName}>
-                        {report.pe?.headOfPuskesmasName ||
-                            '( _________________________ )'}
-                    </Text>
-                    <Text style={styles.sigNip}>
-                        NIP.{' '}
-                        {report.pe?.headOfPuskesmasNip ||
-                            '..............................'}
-                    </Text>
-                </View>
+                <SignatureBlock
+                    topLine2={meta.headTitle}
+                    name={meta.headOfPuskesmasName}
+                    nip={meta.headOfPuskesmasNip}
+                    signatureDataUrl={meta.headSignatureDataUrl}
+                />
             </View>
 
             <View style={styles.pageFooter} fixed>
@@ -1205,12 +1274,16 @@ function renderSuratKadinkesPage(report: ReportDetail) {
     );
 }
 
-function renderSuratCamatLurahPage(report: ReportDetail) {
+function renderSuratCamatLurahPage(
+    report: ReportDetail,
+    documentDefaults?: PeDocumentDefaults | null,
+) {
+    const meta = getDocMeta(report, documentDefaults);
     const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
     const peDateStr = fmtDate(report.pe?.peDate ?? new Date());
     return (
         <Page key="surat-camat-lurah" size="A4" style={styles.page}>
-            <KopSurat report={report} />
+            <KopSurat meta={meta} />
 
             <View style={styles.letterHeaderTable}>
                 <View style={styles.row}>
@@ -1220,7 +1293,7 @@ function renderSuratCamatLurahPage(report: ReportDetail) {
                         443.42 / PEMBERITAHUAN-{report.reportNumber} / PKM
                     </Text>
                     <Text style={{ width: 170, textAlign: 'right' }}>
-                        {report.kota ?? 'Setempat'}, {peDateStr}
+                        {meta.signatureCity}, {peDateStr}
                     </Text>
                 </View>
                 <View style={styles.row}>
@@ -1312,33 +1385,20 @@ function renderSuratCamatLurahPage(report: ReportDetail) {
             </Text>
 
             <View style={styles.sigContainer}>
-                <View style={styles.sigBox}>
-                    <Text>Mengetahui,</Text>
-                    <Text>Kepala UPTD {report.assignedPuskesmasName ?? 'Puskesmas'}</Text>
-                    <View style={styles.sigSpace} />
-                    <Text style={styles.sigName}>
-                        {report.pe?.headOfPuskesmasName ||
-                            '( _________________________ )'}
-                    </Text>
-                    <Text style={styles.sigNip}>
-                        NIP.{' '}
-                        {report.pe?.headOfPuskesmasNip ||
-                            '..............................'}
-                    </Text>
-                </View>
-                <View style={styles.sigBox}>
-                    <Text>Petugas Penanggung Jawab Surveilans</Text>
-                    <Text>UPTD {report.assignedPuskesmasName ?? 'Puskesmas'}</Text>
-                    <View style={styles.sigSpace} />
-                    <Text style={styles.sigName}>
-                        {report.pe?.officerName ?? '( ______________________ )'}
-                    </Text>
-                    <Text style={styles.sigNip}>
-                        NIP.{' '}
-                        {report.pe?.officerNip ||
-                            '..............................'}
-                    </Text>
-                </View>
+                <SignatureBlock
+                    topLine1="Mengetahui,"
+                    topLine2={meta.headTitle}
+                    name={meta.headOfPuskesmasName}
+                    nip={meta.headOfPuskesmasNip}
+                    signatureDataUrl={meta.headSignatureDataUrl}
+                />
+                <SignatureBlock
+                    topLine1={`${meta.signatureCity}, ${peDateStr}`}
+                    topLine2={meta.officerTitle}
+                    name={meta.officerName}
+                    nip={meta.officerNip}
+                    signatureDataUrl={meta.officerSignatureDataUrl}
+                />
             </View>
 
             <View style={styles.pageFooter} fixed>
@@ -1356,42 +1416,52 @@ function renderSuratCamatLurahPage(report: ReportDetail) {
 export function PeLampiranDocument({
     report,
     households,
+    documentDefaults,
 }: {
     report: ReportDetail;
     households: PeHouseholdPdfRow[];
+    documentDefaults?: PeDocumentDefaults | null;
 }) {
     return (
         <Document
             title={`Formulir PE & Lampiran 1 — ${report.reportNumber}`}
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
-            {renderPeFormulirPages(report, households)}
+            {renderPeFormulirPages(report, households, documentDefaults)}
         </Document>
     );
 }
 
 export function SuratHasilKadinkesDocument({
     report,
+    documentDefaults,
 }: {
     report: ReportDetail;
+    documentDefaults?: PeDocumentDefaults | null;
 }) {
     return (
         <Document
             title={`Surat Hasil PE Kadinkes — ${report.reportNumber}`}
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
-            {renderSuratKadinkesPage(report)}
+            {renderSuratKadinkesPage(report, documentDefaults)}
         </Document>
     );
 }
 
-export function SuratCamatLurahDocument({ report }: { report: ReportDetail }) {
+export function SuratCamatLurahDocument({
+    report,
+    documentDefaults,
+}: {
+    report: ReportDetail;
+    documentDefaults?: PeDocumentDefaults | null;
+}) {
     return (
         <Document
             title={`Surat Pemberitahuan Camat & Lurah — ${report.reportNumber}`}
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
-            {renderSuratCamatLurahPage(report)}
+            {renderSuratCamatLurahPage(report, documentDefaults)}
         </Document>
     );
 }
@@ -1399,18 +1469,534 @@ export function SuratCamatLurahDocument({ report }: { report: ReportDetail }) {
 export function PeLengkapDocument({
     report,
     households,
+    documentDefaults,
 }: {
     report: ReportDetail;
     households: PeHouseholdPdfRow[];
+    documentDefaults?: PeDocumentDefaults | null;
 }) {
     return (
         <Document
             title={`Berkas Lengkap PE DBD — ${report.reportNumber}`}
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
-            {renderPeFormulirPages(report, households)}
-            {renderSuratKadinkesPage(report)}
-            {renderSuratCamatLurahPage(report)}
+            {renderPeFormulirPages(report, households, documentDefaults)}
+            {renderSuratKadinkesPage(report, documentDefaults)}
+            {renderSuratCamatLurahPage(report, documentDefaults)}
+        </Document>
+    );
+}
+
+function BlankFieldRow({
+    num,
+    label,
+    fillText,
+}: {
+    num: string;
+    label: string;
+    fillText?: string;
+}) {
+    return (
+        <View style={styles.row}>
+            <Text style={styles.numCol}>{num}</Text>
+            <Text style={styles.label}>{label}</Text>
+            <Text style={styles.colon}>:</Text>
+            <Text style={styles.valueRegular}>
+                {fillText ??
+                    '................................................................................'}
+            </Text>
+        </View>
+    );
+}
+
+function BlankHouseRows({ start, count }: { start: number; count: number }) {
+    return (
+        <View style={styles.table}>
+            <View style={styles.tableRowHeader}>
+                <Text style={[styles.cell, { width: 24, textAlign: 'center' }]}>
+                    No
+                </Text>
+                <Text style={[styles.cell, { flex: 2.3 }]}>
+                    Nama KK / Alamat Rumah
+                </Text>
+                <Text style={[styles.cell, { width: 32, textAlign: 'center' }]}>
+                    Org
+                </Text>
+                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    Dlm (Y/T)
+                </Text>
+                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    Luar (Y/T)
+                </Text>
+                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    TPA Periksa
+                </Text>
+                <Text style={[styles.cell, { width: 36, textAlign: 'center' }]}>
+                    TPA (+)
+                </Text>
+                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    Demam Lain
+                </Text>
+                <Text style={[styles.cell, { width: 36, textAlign: 'center' }]}>
+                    Abate
+                </Text>
+                <Text style={[styles.cellLast, { width: 52, textAlign: 'center' }]}>
+                    Ket
+                </Text>
+            </View>
+            {Array.from({ length: count }, (_, idx) => {
+                const no = start + idx;
+                const isLast = idx === count - 1;
+                return (
+                    <View
+                        key={no}
+                        style={[
+                            isLast ? styles.tableRowLast : styles.tableRow,
+                            { minHeight: 22 },
+                        ]}
+                    >
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 24, textAlign: 'center' },
+                            ]}
+                        >
+                            {no}
+                        </Text>
+                        <Text style={[styles.cell, { flex: 2.3 }]} />
+                        <Text style={[styles.cell, { width: 32 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 36 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 36 }]} />
+                        <Text style={[styles.cellLast, { width: 52 }]} />
+                    </View>
+                );
+            })}
+        </View>
+    );
+}
+
+export function PeBlankoDocument({
+    meta,
+    puskesmasName,
+    kota,
+}: {
+    meta: ResolvedPeDocumentMeta;
+    puskesmasName?: string | null;
+    kota?: string | null;
+}) {
+    const unitLabel = puskesmasName ?? meta.kopLine3;
+    const symptomList = [
+        'Demam',
+        'Mual',
+        'Muntah',
+        'Sakit kepala',
+        'Tidak nafsu makan',
+        'Nyeri otot / sendi',
+        'Ruam / bintik merah (petekie)',
+        'Uji Torniket positif',
+        'Mimisan / gusi berdarah',
+    ];
+
+    return (
+        <Document
+            title={`Format Blanko Offline PE DBD — ${unitLabel}`}
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
+        >
+            {/* PAGE 1: Blanko Formulir PE Bagian I - III */}
+            <Page size="A4" style={styles.page}>
+                <KopSurat meta={meta} />
+
+                <View style={styles.docHeadingCenter}>
+                    <Text style={styles.docTitle}>
+                        FORMAT PENYELIDIKAN EPIDEMIOLOGI KASUS DEMAM BERDARAH
+                        DENGUE (DBD)
+                    </Text>
+                    <Text style={styles.docSubtitle}>
+                        Formulir Pengisian Offline / Lapangan · Standar
+                        Kemenkes RI
+                    </Text>
+                </View>
+
+                <View style={styles.metaGrid}>
+                    <BlankFieldRow
+                        num="1."
+                        label="Puskesmas / Wilayah Kerja"
+                        fillText={unitLabel}
+                    />
+                    <BlankFieldRow
+                        num="2."
+                        label="Nomor Laporan Kasus (jika ada)"
+                    />
+                    <BlankFieldRow
+                        num="3."
+                        label="Tanggal Pelaksanaan PE"
+                        fillText="..... / ..... / 20...."
+                    />
+                </View>
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        I. Identitas Responden / Kepala Keluarga
+                    </Text>
+                    <BlankFieldRow num="1." label="Nama Responden / KK" />
+                    <BlankFieldRow num="2." label="Umur / Pekerjaan" />
+                    <BlankFieldRow
+                        num="3."
+                        label="Hubungan dengan Penderita"
+                    />
+                    <BlankFieldRow num="4." label="Alamat Lengkap" />
+                </View>
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        II. Identitas Penderita
+                    </Text>
+                    <BlankFieldRow num="1." label="Nama Penderita" />
+                    <BlankFieldRow num="2." label="NIK" />
+                    <BlankFieldRow
+                        num="3."
+                        label="Umur / Jenis Kelamin"
+                        fillText="....... tahun   /   [  ] Laki-laki   [  ] Perempuan"
+                    />
+                    <BlankFieldRow
+                        num="4."
+                        label="Alamat Domisili (Jalan/No)"
+                    />
+                    <BlankFieldRow
+                        num="5."
+                        label="RT / RW · Kelurahan / Kecamatan"
+                        fillText={`RT .... / RW .... · Kel. ........................ · Kec. ........................ · ${kota ?? 'Kota/Kab. ..............'}`}
+                    />
+                    <BlankFieldRow
+                        num="6."
+                        label="Tgl Mulai Sakit / Masuk RS"
+                        fillText="Mulai sakit: ..../..../20.... · Masuk RS: ..../..../20...."
+                    />
+                    <BlankFieldRow
+                        num="7."
+                        label="RS / Faskes Pelapor & Diagnosis"
+                    />
+                </View>
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        III. Riwayat Penyakit &amp; Gejala Klinis
+                    </Text>
+                    <BlankFieldRow num="1." label="Keluhan Utama" />
+                    <BlankFieldRow
+                        num="2."
+                        label="Riwayat Perjalanan 14 Hari Terakhir"
+                    />
+                    <BlankFieldRow
+                        num="3."
+                        label="Penderita Demam/DBD Lain di Sekitar"
+                        fillText="[  ] Ada (Jumlah: ..... orang)   [  ] Tidak Ada"
+                    />
+                    <View style={[styles.table, { marginTop: 4 }]}>
+                        <View style={styles.tableRowHeader}>
+                            <Text style={[styles.cell, { flex: 2 }]}>
+                                Gejala Klinis yang Ditemukan
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.cell,
+                                    { width: 60, textAlign: 'center' },
+                                ]}
+                            >
+                                Ya
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.cellLast,
+                                    { width: 60, textAlign: 'center' },
+                                ]}
+                            >
+                                Tidak
+                            </Text>
+                        </View>
+                        {symptomList.map((sym, idx) => (
+                            <View
+                                key={sym}
+                                style={
+                                    idx === symptomList.length - 1
+                                        ? styles.tableRowLast
+                                        : styles.tableRow
+                                }
+                            >
+                                <Text style={[styles.cell, { flex: 2 }]}>
+                                    {sym}
+                                </Text>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 60, textAlign: 'center' },
+                                    ]}
+                                >
+                                    [   ]
+                                </Text>
+                                <Text
+                                    style={[
+                                        styles.cellLast,
+                                        { width: 60, textAlign: 'center' },
+                                    ]}
+                                >
+                                    [   ]
+                                </Text>
+                            </View>
+                        ))}
+                    </View>
+                </View>
+
+                <View style={styles.pageFooter} fixed>
+                    <Text>
+                        VEKTORIS · Format Blanko Offline PE DBD ({unitLabel})
+                    </Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            </Page>
+
+            {/* PAGE 2: Lab, Ringkasan Jentik, Kesimpulan, Pengesahan 2 Kolom */}
+            <Page size="A4" style={styles.page}>
+                <KopSurat meta={meta} />
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        IV. Spesimen Diperiksa &amp; Hasil Laboratorium
+                    </Text>
+                    <View style={styles.table}>
+                        <View style={styles.tableRowHeader}>
+                            <Text
+                                style={[
+                                    styles.cell,
+                                    { width: 28, textAlign: 'center' },
+                                ]}
+                            >
+                                No
+                            </Text>
+                            <Text style={[styles.cell, { flex: 1.5 }]}>
+                                Jenis Pemeriksaan
+                            </Text>
+                            <Text style={[styles.cell, { flex: 1.4 }]}>
+                                Hasil / Nilai
+                            </Text>
+                            <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                                Keterangan
+                            </Text>
+                        </View>
+                        {[
+                            'RDT NS1 Dengue',
+                            'IgM Anti-Dengue',
+                            'IgG Anti-Dengue',
+                            'Trombosit (/µL)',
+                            'Hematokrit (%)',
+                        ].map((lab, idx, arr) => (
+                            <View
+                                key={lab}
+                                style={[
+                                    idx === arr.length - 1
+                                        ? styles.tableRowLast
+                                        : styles.tableRow,
+                                    { minHeight: 20 },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 28, textAlign: 'center' },
+                                    ]}
+                                >
+                                    {idx + 1}
+                                </Text>
+                                <Text style={[styles.cell, { flex: 1.5 }]}>
+                                    {lab}
+                                </Text>
+                                <Text style={[styles.cell, { flex: 1.4 }]} />
+                                <Text
+                                    style={[styles.cellLast, { flex: 1.4 }]}
+                                />
+                            </View>
+                        ))}
+                    </View>
+                </View>
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        V. Ringkasan Pemeriksaan Jentik (Radius 100 Meter)
+                    </Text>
+                    <BlankFieldRow
+                        num="1."
+                        label="Jumlah Rumah / Bangunan Diperiksa"
+                        fillText="........ rumah   (Positif jentik: ........ rumah)"
+                    />
+                    <BlankFieldRow
+                        num="2."
+                        label="Jumlah Kontainer (TPA) Diperiksa"
+                        fillText="........ TPA     (Positif jentik: ........ TPA)"
+                    />
+                    <BlankFieldRow
+                        num="3."
+                        label="Indikator Entomologi"
+                        fillText="ABJ: .......%   |   HI: .......%   |   CI: .......%   |   BI: .......%"
+                    />
+                    <BlankFieldRow
+                        num="4."
+                        label="Sumber Penularan / Lokasi Fokus"
+                    />
+                </View>
+
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>
+                        VI. Pengobatan, Kesimpulan &amp; Rencana Tindak Lanjut
+                    </Text>
+                    <BlankFieldRow
+                        num="1."
+                        label="Tindakan / Pengobatan Diberikan"
+                    />
+                    <BlankFieldRow
+                        num="2."
+                        label="Kondisi Terakhir Penderita"
+                    />
+                    <BlankFieldRow
+                        num="3."
+                        label="Kesimpulan Penularan PE"
+                        fillText="[  ] POSITIF PENULARAN (Wajib Fogging)   [  ] NEGATIF PENULARAN"
+                    />
+                    <BlankFieldRow
+                        num="4."
+                        label="Rencana Tindak Lanjut"
+                        fillText="[  ] Fogging Fokus 2 Siklus   [  ] PSN 3M Plus   [  ] Abatisasi   [  ] Penyuluhan"
+                    />
+                    <BlankFieldRow num="5." label="Catatan Lapangan" />
+                </View>
+
+                <View style={styles.sigContainer}>
+                    <SignatureBlock
+                        topLine1="Mengetahui,"
+                        topLine2={meta.headTitle}
+                        name={meta.headOfPuskesmasName}
+                        nip={meta.headOfPuskesmasNip}
+                        signatureDataUrl={meta.headSignatureDataUrl}
+                    />
+                    <SignatureBlock
+                        topLine1={`${meta.signatureCity}, ....................... 20....`}
+                        topLine2={meta.officerTitle}
+                        name={meta.officerName}
+                        nip={meta.officerNip}
+                        signatureDataUrl={meta.officerSignatureDataUrl}
+                    />
+                </View>
+
+                <View style={styles.pageFooter} fixed>
+                    <Text>
+                        VEKTORIS · Format Blanko Offline PE DBD ({unitLabel})
+                    </Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            </Page>
+
+            {/* PAGE 3: Lampiran 1 Rumah 1 - 20 */}
+            <Page size="A4" style={styles.page}>
+                <Text style={styles.lampiranTag}>
+                    Lampiran 1 (Formulir PE — Lembar 1/2)
+                </Text>
+                <View style={styles.docHeadingCenter}>
+                    <Text style={styles.docTitle}>
+                        FORMULIR PEMERIKSAAN JENTIK RUMAH (RADIUS 100 METER)
+                    </Text>
+                    <Text style={styles.docSubtitle}>
+                        Nama Penderita: ................................. ·
+                        Kel./RT/RW: ................................. · Tgl PE:
+                        ..../..../20....
+                    </Text>
+                </View>
+
+                <BlankHouseRows start={1} count={20} />
+
+                <View style={styles.pageFooter} fixed>
+                    <Text>Lampiran 1 (Formulir PE) · Rumah 1–20</Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            </Page>
+
+            {/* PAGE 4: Lampiran 1 Rumah 21 - 40 + Total + TTD */}
+            <Page size="A4" style={styles.page}>
+                <Text style={styles.lampiranTag}>
+                    Lampiran 1 (Formulir PE — Lembar 2/2)
+                </Text>
+                <View style={styles.docHeadingCenter}>
+                    <Text style={styles.docTitle}>
+                        LANJUTAN PEMERIKSAAN JENTIK RUMAH (NO. 21 – 40)
+                    </Text>
+                </View>
+
+                <BlankHouseRows start={21} count={20} />
+
+                <View style={[styles.table, { marginTop: 2 }]}>
+                    <View style={[styles.tableRowLast, { fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 24, textAlign: 'center' },
+                            ]}
+                        >
+                            Σ
+                        </Text>
+                        <Text style={[styles.cell, { flex: 2.3 }]}>
+                            TOTAL (40 Rumah)
+                        </Text>
+                        <Text style={[styles.cell, { width: 32 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 36 }]} />
+                        <Text style={[styles.cell, { width: 42 }]} />
+                        <Text style={[styles.cell, { width: 36 }]} />
+                        <Text style={[styles.cellLast, { width: 52 }]} />
+                    </View>
+                </View>
+
+                <Text style={styles.noteText}>
+                    **) Positif Penularan apabila ditemukan &gt;= 1 penderita
+                    DBD lain dan/atau &gt;= 3 penderita demam tanpa sebab jelas
+                    disertai jentik &gt;= 5% (ABJ &lt; 95%).
+                </Text>
+
+                <View style={styles.sigContainer}>
+                    <View style={styles.sigBox} />
+                    <SignatureBlock
+                        topLine1={`${meta.signatureCity}, ....................... 20....`}
+                        topLine2="Petugas Pelaksana PE"
+                        name={meta.officerName}
+                        nip={meta.officerNip}
+                        signatureDataUrl={meta.officerSignatureDataUrl}
+                    />
+                </View>
+
+                <View style={styles.pageFooter} fixed>
+                    <Text>Lampiran 1 (Formulir PE) · Rumah 21–40</Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            </Page>
         </Document>
     );
 }

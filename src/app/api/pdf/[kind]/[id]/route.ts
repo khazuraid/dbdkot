@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
 import { getReport } from '@/lib/domain/report-detail';
-import { peDetail } from '@/lib/domain/pe';
+import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
     PeLampiranDocument,
     PeLengkapDocument,
@@ -58,19 +58,24 @@ export async function GET(
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const households = report.pe
-        ? await getDb()
-              .select({
-                  address: peHouseholdSurveys.address,
-                  houseCount: peHouseholdSurveys.houseCount,
-                  population: peHouseholdSurveys.population,
-                  larvaCount: peHouseholdSurveys.larvaCount,
-                  larvaType: peHouseholdSurveys.larvaType,
-                  abateUsed: peHouseholdSurveys.abateUsed,
-              })
-              .from(peHouseholdSurveys)
-              .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
-        : [];
+    const [households, documentDefaults] = await Promise.all([
+        report.pe
+            ? getDb()
+                  .select({
+                      address: peHouseholdSurveys.address,
+                      houseCount: peHouseholdSurveys.houseCount,
+                      population: peHouseholdSurveys.population,
+                      larvaCount: peHouseholdSurveys.larvaCount,
+                      larvaType: peHouseholdSurveys.larvaType,
+                      abateUsed: peHouseholdSurveys.abateUsed,
+                  })
+                  .from(peHouseholdSurveys)
+                  .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
+            : Promise.resolve([]),
+        getPuskesmasPeDefaults(
+            report.pe?.institutionId ?? report.assignedPuskesmasId,
+        ),
+    ]);
 
     let doc: Parameters<typeof renderToBuffer>[0];
     let filename: string;
@@ -80,22 +85,26 @@ export async function GET(
         doc = React.createElement(PeLampiranDocument, {
             report,
             households,
+            documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Lampiran-PE-${safeReportNum}.pdf`;
     } else if (kind === 'pe-lengkap') {
         doc = React.createElement(PeLengkapDocument, {
             report,
             households,
+            documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Berkas-Lengkap-PE-${safeReportNum}.pdf`;
     } else if (kind === 'surat-kadinkes') {
         doc = React.createElement(SuratHasilKadinkesDocument, {
             report,
+            documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Surat-Hasil-PE-Kadinkes-${safeReportNum}.pdf`;
     } else if (kind === 'surat-camat-lurah') {
         doc = React.createElement(SuratCamatLurahDocument, {
             report,
+            documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Surat-Penanggulangan-Camat-Lurah-${safeReportNum}.pdf`;
     } else {

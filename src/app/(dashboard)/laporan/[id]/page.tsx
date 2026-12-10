@@ -50,6 +50,13 @@ import { PatientMapPanel } from '@/components/reports/patient-map-panel';
 import { DraftActionToolbar } from './draft-actions';
 import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
 import { institutionChoices } from '@/lib/domain/master';
+import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
+import {
+    buildAutoPeLetterhead,
+    canEditPeDocumentMeta,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
+import { PeDocumentMetaDialog } from '@/components/pe/pe-document-meta-dialog';
 import { ReassignControl } from '@/app/(dashboard)/admin/koreksi-wilayah/reassign-control';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
@@ -133,12 +140,41 @@ export default async function LaporanDetailPage({
         report.assignedPuskesmasId ?? fallbackPuskesmas?.id ?? null;
     const resolvedPuskesmasName =
         report.assignedPuskesmasName ?? fallbackPuskesmas?.name ?? null;
-    const [officersByPkm, waGateway] = await Promise.all([
+    const [officersByPkm, waGateway, puskesmasDefaults] = await Promise.all([
         resolvedPuskesmasId
             ? listPuskesmasWaOfficers([resolvedPuskesmasId])
             : Promise.resolve({} as Record<string, { id: string; name: string; phone: string }[]>),
         getWhatsAppGatewaySummary(),
+        report.pe
+            ? getPuskesmasPeDefaults(
+                  report.pe.institutionId ?? resolvedPuskesmasId,
+              )
+            : Promise.resolve(null),
     ]);
+    const autoPeLetterhead = buildAutoPeLetterhead(
+        report.kota,
+        resolvedPuskesmasName,
+    );
+    const resolvedPeMeta = report.pe
+        ? resolvePeDocumentMeta({
+              formData: report.pe.formData,
+              officerName: report.pe.officerName,
+              officerNip: report.pe.officerNip,
+              headOfPuskesmasName: report.pe.headOfPuskesmasName,
+              headOfPuskesmasNip: report.pe.headOfPuskesmasNip,
+              defaults: puskesmasDefaults,
+              kota: report.kota,
+              puskesmasName: resolvedPuskesmasName,
+          })
+        : null;
+    const canEditPeMeta = report.pe
+        ? canEditPeDocumentMeta({
+              actorRole: actor.role,
+              actorInstitutionId: actor.institutionId,
+              peInstitutionId: report.pe.institutionId,
+              assignedPuskesmasId: report.assignedPuskesmasId,
+          })
+        : false;
     const puskesmasOfficers = resolvedPuskesmasId
         ? (officersByPkm[resolvedPuskesmasId] ?? [])
         : [];
@@ -934,7 +970,7 @@ export default async function LaporanDetailPage({
                                 Hasil Penyelidikan Epidemiologi (PE)
                             </span>
                         }
-                        subtitle={`Petugas: ${report.pe.officerName} ${report.pe.officerNip ? `(NIP: ${report.pe.officerNip})` : ''} · Tanggal: ${formatDate(report.pe.peDate)}`}
+                        subtitle={`Petugas: ${resolvedPeMeta?.officerName ?? report.pe.officerName} ${resolvedPeMeta?.officerNip ? `(NIP: ${resolvedPeMeta.officerNip})` : ''} · Tanggal: ${formatDate(report.pe.peDate)}`}
                         aside={
                             <div className="flex flex-wrap items-center gap-2">
                                 <StatusText
@@ -1073,6 +1109,72 @@ export default async function LaporanDetailPage({
                                     'Pemberantasan Sarang Nyamuk (PSN) 3M Plus dan penyuluhan lingkungan.'}
                             </p>
                         </div>
+
+                        {resolvedPeMeta && (
+                            <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--surface)] p-3 text-[12.5px]">
+                                <div className="space-y-1">
+                                    <p className="font-medium text-foreground">
+                                        {resolvedPeMeta.kopLine1} ·{' '}
+                                        {resolvedPeMeta.kopLine2} ·{' '}
+                                        {resolvedPeMeta.kopLine3}
+                                    </p>
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        {resolvedPeMeta.kopSub}
+                                    </p>
+                                    <p className="pt-0.5 text-[12px] text-muted-foreground">
+                                        Kepala Puskesmas:{' '}
+                                        <span className="font-medium text-foreground">
+                                            {resolvedPeMeta.headOfPuskesmasName ||
+                                                'Belum diisi'}
+                                        </span>
+                                        {resolvedPeMeta.headOfPuskesmasNip
+                                            ? ` (NIP: ${resolvedPeMeta.headOfPuskesmasNip})`
+                                            : ''}
+                                    </p>
+                                </div>
+                                {canEditPeMeta && (
+                                    <PeDocumentMetaDialog
+                                        peId={report.pe.id}
+                                        initialValues={{
+                                            kopLine1: resolvedPeMeta.kopLine1,
+                                            kopLine2: resolvedPeMeta.kopLine2,
+                                            kopLine3: resolvedPeMeta.kopLine3,
+                                            kopSub: resolvedPeMeta.kopSub,
+                                            kopLogoDataUrl:
+                                                resolvedPeMeta.kopLogoDataUrl ??
+                                                '',
+                                            signatureCity:
+                                                resolvedPeMeta.signatureCity,
+                                            headTitle: resolvedPeMeta.headTitle,
+                                            officerTitle:
+                                                resolvedPeMeta.officerTitle,
+                                            officerName:
+                                                resolvedPeMeta.officerName,
+                                            officerNip:
+                                                resolvedPeMeta.officerNip,
+                                            headOfPuskesmasName:
+                                                resolvedPeMeta.headOfPuskesmasName,
+                                            headOfPuskesmasNip:
+                                                resolvedPeMeta.headOfPuskesmasNip,
+                                            headSignatureDataUrl:
+                                                resolvedPeMeta.headSignatureDataUrl ??
+                                                '',
+                                            officerSignatureDataUrl:
+                                                resolvedPeMeta.officerSignatureDataUrl ??
+                                                '',
+                                        }}
+                                        placeholders={{
+                                            ...autoPeLetterhead,
+                                            signatureCity:
+                                                report.kota ?? 'Setempat',
+                                        }}
+                                        puskesmasName={resolvedPuskesmasName}
+                                        triggerVariant="outline"
+                                        triggerSize="sm"
+                                    />
+                                )}
+                            </div>
+                        )}
 
                         {/* Export Action Bar */}
                         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--rule)] pt-4">

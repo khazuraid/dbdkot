@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { users } from '@/db/schema';
 import { requireRole } from '@/lib/session';
-import { peCandidates, peDetail } from '@/lib/domain/pe';
+import { getPuskesmasPeDefaults, peCandidates, peDetail } from '@/lib/domain/pe';
 import { canManagePeRow } from '@/lib/domain/report-labels';
 import {
     PageBody,
@@ -49,6 +49,9 @@ export default async function EditPePage({
         .limit(1);
 
     const defaultOfficerName = userRow?.name ?? detail.pe.officerName;
+    const defaultDocumentMeta = await getPuskesmasPeDefaults(
+        detail.pe.institutionId ?? detail.assignedPuskesmasId,
+    );
 
     const initialPe: InitialPeData = {
         id: detail.pe.id,
@@ -98,6 +101,7 @@ export default async function EditPePage({
                     candidates={rows}
                     initialReportId={detail.reportRSId}
                     defaultOfficerName={defaultOfficerName}
+                    defaultDocumentMeta={defaultDocumentMeta}
                     initialPe={initialPe}
                 />
             </PageContent>

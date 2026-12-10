@@ -1,8 +1,16 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
-import { deletePe, updatePe, createPeSchema } from '@/lib/domain/pe';
+import { requireActor, requireRole } from '@/lib/session';
+import {
+    deletePe,
+    updatePe,
+    updatePeDocumentMeta,
+    updatePuskesmasPeDefaults,
+    createPeSchema,
+    updatePeDocumentMetaSchema,
+    savePuskesmasPeDefaultsSchema,
+} from '@/lib/domain/pe';
 import type { PeFormState } from './baru/actions';
 
 export async function deletePeAction(peId: string): Promise<{ ok: boolean; error?: string }> {
@@ -71,6 +79,61 @@ export async function updatePeAction(
         revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     }
     revalidatePath('/dasbor');
+
+    return { ok: true };
+}
+
+export async function updatePeDocumentMetaAction(
+    peId: string,
+    rawInput: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const parsed = updatePeDocumentMetaSchema.safeParse(rawInput);
+
+    if (!parsed.success) {
+        const firstIssue = parsed.error.issues[0];
+        return {
+            ok: false,
+            error: firstIssue?.message ?? 'Data kop surat / penandatangan tidak valid.',
+        };
+    }
+
+    const result = await updatePeDocumentMeta(actor, peId, parsed.data);
+    if (!result.ok) {
+        return { ok: false, error: result.error };
+    }
+
+    revalidatePath('/pe');
+    revalidatePath(`/pe/${peId}`);
+    revalidatePath('/laporan');
+    revalidatePath(`/laporan/${result.reportRSId}`);
+    revalidatePath('/dasbor');
+
+    return { ok: true };
+}
+
+export async function savePuskesmasPeDefaultsAction(
+    rawInput: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const parsed = savePuskesmasPeDefaultsSchema.safeParse(rawInput);
+
+    if (!parsed.success) {
+        const firstIssue = parsed.error.issues[0];
+        return {
+            ok: false,
+            error: firstIssue?.message ?? 'Data default kop surat / TTD tidak valid.',
+        };
+    }
+
+    const result = await updatePuskesmasPeDefaults(actor, parsed.data);
+    if (!result.ok) {
+        return { ok: false, error: result.error };
+    }
+
+    revalidatePath('/pe');
+    revalidatePath('/pe/baru');
+    revalidatePath('/laporan');
 
     return { ok: true };
 }

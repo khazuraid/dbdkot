@@ -17,7 +17,13 @@ import {
     User,
 } from 'lucide-react';
 import { requireRole } from '@/lib/session';
-import { peDetail } from '@/lib/domain/pe';
+import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
+import {
+    buildAutoPeLetterhead,
+    canEditPeDocumentMeta,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
+import { PeDocumentMetaDialog } from '@/components/pe/pe-document-meta-dialog';
 import { formatDate } from '@/lib/format';
 import { DataTable } from '@/components/shell/data-table';
 import {
@@ -126,6 +132,29 @@ export default async function PeDetailPage({
     const puskesmasOfficers = resolvedPuskesmasId
         ? (officersByPkm[resolvedPuskesmasId] ?? [])
         : [];
+    const puskesmasDefaults = await getPuskesmasPeDefaults(
+        pe.institutionId ?? resolvedPuskesmasId,
+    );
+    const autoLetterhead = buildAutoPeLetterhead(
+        detail.kota,
+        resolvedPuskesmasName,
+    );
+    const resolvedDocMeta = resolvePeDocumentMeta({
+        formData: pe.formData,
+        officerName: pe.officerName,
+        officerNip: pe.officerNip,
+        headOfPuskesmasName: pe.headOfPuskesmasName,
+        headOfPuskesmasNip: pe.headOfPuskesmasNip,
+        defaults: puskesmasDefaults,
+        kota: detail.kota,
+        puskesmasName: resolvedPuskesmasName,
+    });
+    const canEditDocMeta = canEditPeDocumentMeta({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        peInstitutionId: pe.institutionId,
+        assignedPuskesmasId: detail.assignedPuskesmasId,
+    });
     const peNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,
@@ -479,24 +508,64 @@ export default async function PeDetailPage({
                                 Informasi Petugas & Puskesmas
                             </span>
                         }
+                        aside={
+                            canEditDocMeta ? (
+                                <PeDocumentMetaDialog
+                                    peId={pe.id}
+                                    initialValues={{
+                                        kopLine1: resolvedDocMeta.kopLine1,
+                                        kopLine2: resolvedDocMeta.kopLine2,
+                                        kopLine3: resolvedDocMeta.kopLine3,
+                                        kopSub: resolvedDocMeta.kopSub,
+                                        kopLogoDataUrl:
+                                            resolvedDocMeta.kopLogoDataUrl ??
+                                            '',
+                                        signatureCity:
+                                            resolvedDocMeta.signatureCity,
+                                        headTitle: resolvedDocMeta.headTitle,
+                                        officerTitle:
+                                            resolvedDocMeta.officerTitle,
+                                        officerName: resolvedDocMeta.officerName,
+                                        officerNip: resolvedDocMeta.officerNip,
+                                        headOfPuskesmasName:
+                                            resolvedDocMeta.headOfPuskesmasName,
+                                        headOfPuskesmasNip:
+                                            resolvedDocMeta.headOfPuskesmasNip,
+                                        headSignatureDataUrl:
+                                            resolvedDocMeta.headSignatureDataUrl ??
+                                            '',
+                                        officerSignatureDataUrl:
+                                            resolvedDocMeta.officerSignatureDataUrl ??
+                                            '',
+                                    }}
+                                    placeholders={{
+                                        ...autoLetterhead,
+                                        signatureCity:
+                                            detail.kota ?? 'Setempat',
+                                    }}
+                                    puskesmasName={resolvedPuskesmasName}
+                                    triggerSize="xs"
+                                />
+                            ) : undefined
+                        }
                     >
                         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
                             <Field
                                 label="Nama Petugas PE"
-                                value={pe.officerName}
+                                value={resolvedDocMeta.officerName}
                             />
                             <Field
                                 label="NIP Petugas"
-                                value={pe.officerNip}
+                                value={resolvedDocMeta.officerNip || '—'}
                                 mono
                             />
                             <Field
                                 label="Kepala Puskesmas"
-                                value={pe.headOfPuskesmasName}
+                                value={resolvedDocMeta.headOfPuskesmasName || '—'}
                             />
                             <Field
                                 label="NIP Kepala Puskesmas"
-                                value={pe.headOfPuskesmasNip}
+                                value={resolvedDocMeta.headOfPuskesmasNip || '—'}
                                 mono
                             />
                             <Field
@@ -523,6 +592,31 @@ export default async function PeDetailPage({
                                 value={`${pe.otherFeverCasesCount ?? 0} Orang`}
                             />
                         </dl>
+                        <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--raised)]/40 p-3">
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                                Kop Surat &amp; TTD Aktif Dokumen PDF
+                            </p>
+                            <p className="mt-1 text-[12.5px] font-semibold text-foreground">
+                                {resolvedDocMeta.kopLine1} ·{' '}
+                                {resolvedDocMeta.kopLine2} ·{' '}
+                                {resolvedDocMeta.kopLine3}
+                            </p>
+                            <p className="text-[11.5px] text-muted-foreground">
+                                {resolvedDocMeta.kopSub}
+                            </p>
+                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                Kota TTD: {resolvedDocMeta.signatureCity}
+                                {resolvedDocMeta.kopLogoDataUrl
+                                    ? ' · Logo Kop aktif'
+                                    : ''}
+                                {resolvedDocMeta.headSignatureDataUrl
+                                    ? ' · TTD Kepala terpasang'
+                                    : ''}
+                                {resolvedDocMeta.officerSignatureDataUrl
+                                    ? ' · TTD Petugas terpasang'
+                                    : ''}
+                            </p>
+                        </div>
                     </Panel>
                 </div>
 

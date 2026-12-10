@@ -93,6 +93,7 @@ export type ReportDetail = {
     createdAt: Date;
     pe: {
         id: string;
+        institutionId: string;
         peDate: Date;
         officerName: string;
         officerNip: string | null;
@@ -196,6 +197,7 @@ export async function getReport(
     const [peRow] = await db
         .select({
             id: reportsPE.id,
+            institutionId: reportsPE.institutionId,
             peDate: reportsPE.peDate,
             officerName: reportsPE.officerName,
             officerNip: reportsPE.officerNip,

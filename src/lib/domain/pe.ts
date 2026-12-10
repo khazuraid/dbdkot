@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { peHouseholdSurveys, reportsPE, reportsRS } from '@/db/schema';
+import { peHouseholdSurveys, reportsPE, reportsRS, systemSettings } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { calculateEntomologyMetrics } from '@/lib/entomology-calculator';
 import { scopeToInstitution, type Actor } from '@/lib/session';
@@ -13,9 +13,23 @@ import { buildWaReportMessage } from './wa-templates';
 export {
     householdSchema,
     createPeSchema,
+    updatePeDocumentMetaSchema,
+    savePuskesmasPeDefaultsSchema,
     type CreatePeInput,
+    type UpdatePeDocumentMetaInput,
+    type SavePuskesmasPeDefaultsInput,
 } from './form-contracts';
-import { normalizeRtRw, type CreatePeInput } from './form-contracts';
+import {
+    canEditPeDocumentMeta,
+    extractPeLetterhead,
+    isValidPeImageDataUrl,
+    normalizeRtRw,
+    type CreatePeInput,
+    type PeDocumentDefaults,
+    type PeLetterhead,
+    type SavePuskesmasPeDefaultsInput,
+    type UpdatePeDocumentMetaInput,
+} from './form-contracts';
 
 export type CreatePeResult =
     { ok: true; id: string } | { ok: false; error: string };
@@ -56,6 +70,152 @@ function decryptOrDash(value: string | null | undefined): string {
     } catch {
         return '—';
     }
+}
+
+const PE_LETTERHEAD_GLOBAL_KEY = 'PE_LETTERHEAD_GLOBAL';
+
+function normalizeLetterheadFromInput(
+    input: Partial<PeLetterhead>,
+    preserveClearedImages = false,
+): PeLetterhead {
+    const out: PeLetterhead = {};
+    if (input.kopLine1?.trim()) out.kopLine1 = input.kopLine1.trim();
+    if (input.kopLine2?.trim()) out.kopLine2 = input.kopLine2.trim();
+    if (input.kopLine3?.trim()) out.kopLine3 = input.kopLine3.trim();
+    if (input.kopSub?.trim()) out.kopSub = input.kopSub.trim();
+    if (input.signatureCity?.trim())
+        out.signatureCity = input.signatureCity.trim();
+    if (input.headTitle?.trim()) out.headTitle = input.headTitle.trim();
+    if (input.officerTitle?.trim())
+        out.officerTitle = input.officerTitle.trim();
+
+    for (const imgKey of [
+        'kopLogoDataUrl',
+        'headSignatureDataUrl',
+        'officerSignatureDataUrl',
+    ] as const) {
+        const val = input[imgKey];
+        if (isValidPeImageDataUrl(val)) {
+            out[imgKey] = val;
+        } else if (preserveClearedImages && val === '') {
+            out[imgKey] = '';
+        }
+    }
+    return out;
+}
+
+function hasAnyLetterheadInput(input: Partial<PeLetterhead>): boolean {
+    return (
+        input.kopLine1 !== undefined ||
+        input.kopLine2 !== undefined ||
+        input.kopLine3 !== undefined ||
+        input.kopSub !== undefined ||
+        input.kopLogoDataUrl !== undefined ||
+        input.signatureCity !== undefined ||
+        input.headTitle !== undefined ||
+        input.officerTitle !== undefined ||
+        input.headSignatureDataUrl !== undefined ||
+        input.officerSignatureDataUrl !== undefined
+    );
+}
+
+function peLetterheadSettingKey(institutionId?: string | null): string {
+    return institutionId && isValidUuid(institutionId)
+        ? `PE_LETTERHEAD_${institutionId}`
+        : PE_LETTERHEAD_GLOBAL_KEY;
+}
+
+function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
+    try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (!parsed || typeof parsed !== 'object') return null;
+        const pick = (k: string) =>
+            typeof parsed[k] === 'string'
+                ? parsed[k].trim() || undefined
+                : undefined;
+        const pickImg = (k: string) =>
+            isValidPeImageDataUrl(parsed[k]) ? (parsed[k] as string) : undefined;
+        return {
+            kopLine1: pick('kopLine1'),
+            kopLine2: pick('kopLine2'),
+            kopLine3: pick('kopLine3'),
+            kopSub: pick('kopSub'),
+            kopLogoDataUrl: pickImg('kopLogoDataUrl'),
+            signatureCity: pick('signatureCity'),
+            headTitle: pick('headTitle'),
+            officerTitle: pick('officerTitle'),
+            headSignatureDataUrl: pickImg('headSignatureDataUrl'),
+            officerSignatureDataUrl: pickImg('officerSignatureDataUrl'),
+            officerName: pick('officerName'),
+            officerNip: pick('officerNip'),
+            headOfPuskesmasName: pick('headOfPuskesmasName'),
+            headOfPuskesmasNip: pick('headOfPuskesmasNip'),
+        };
+    } catch {
+        return null;
+    }
+}
+
+export async function getPuskesmasPeDefaults(
+    institutionId?: string | null,
+): Promise<PeDocumentDefaults | null> {
+    if (institutionId && isValidUuid(institutionId)) {
+        const [instRow] = await getDb()
+            .select({ value: systemSettings.value })
+            .from(systemSettings)
+            .where(eq(systemSettings.key, peLetterheadSettingKey(institutionId)))
+            .limit(1);
+        if (instRow?.value) {
+            return parseDefaultsJson(instRow.value);
+        }
+    }
+    const [globalRow] = await getDb()
+        .select({ value: systemSettings.value })
+        .from(systemSettings)
+        .where(eq(systemSettings.key, PE_LETTERHEAD_GLOBAL_KEY))
+        .limit(1);
+    return globalRow?.value ? parseDefaultsJson(globalRow.value) : null;
+}
+
+export async function savePuskesmasPeDefaults(
+    institutionId: string | null | undefined,
+    defaults: PeDocumentDefaults,
+): Promise<void> {
+    const key = peLetterheadSettingKey(institutionId);
+    const payload: PeDocumentDefaults = {
+        ...normalizeLetterheadFromInput(defaults, false),
+        ...(defaults.officerName?.trim()
+            ? { officerName: defaults.officerName.trim() }
+            : {}),
+        ...(defaults.officerNip?.trim()
+            ? { officerNip: defaults.officerNip.trim() }
+            : {}),
+        ...(defaults.headOfPuskesmasName?.trim()
+            ? { headOfPuskesmasName: defaults.headOfPuskesmasName.trim() }
+            : {}),
+        ...(defaults.headOfPuskesmasNip?.trim()
+            ? { headOfPuskesmasNip: defaults.headOfPuskesmasNip.trim() }
+            : {}),
+    };
+    const now = new Date();
+    await getDb()
+        .insert(systemSettings)
+        .values({
+            key,
+            value: JSON.stringify(payload),
+            type: 'json',
+            category: 'PE_LETTERHEAD',
+            description: 'Default kop surat dan penandatangan hasil PE Puskesmas',
+            isPublic: false,
+            updatedAt: now,
+        })
+        .onConflictDoUpdate({
+            target: systemSettings.key,
+            set: {
+                value: JSON.stringify(payload),
+                updatedAt: now,
+            },
+        });
 }
 
 function normalizeLabChoice(
@@ -349,6 +509,9 @@ export async function createPe(
                         currentPatientCondition:
                             input.currentPatientCondition ?? null,
                         additionalNotes: input.additionalNotes ?? null,
+                        ...(hasAnyLetterheadInput(input)
+                            ? { letterhead: normalizeLetterheadFromInput(input) }
+                            : {}),
                     },
                     createdById: actor.userId,
                     sourceInvestigationDone: Boolean(input.sourceLocation),
@@ -482,6 +645,7 @@ export async function peDetail(actor: Actor, id: string) {
             reportRSId: reportsRS.id,
             reportStatus: reportsRS.status,
             kelurahan: reportsRS.kelurahan,
+            kota: reportsRS.kota,
             institutionId: reportsRS.institutionId,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
         })
@@ -752,6 +916,18 @@ export async function updatePe(
         ...(input.additionalNotes !== undefined
             ? { additionalNotes: input.additionalNotes }
             : {}),
+        ...(hasAnyLetterheadInput(input)
+            ? {
+                  letterhead: {
+                      ...extractPeLetterhead(existingFormData),
+                      ...normalizeLetterheadFromInput(input),
+                      ...(input.kopLine1 === '' ? { kopLine1: undefined } : {}),
+                      ...(input.kopLine2 === '' ? { kopLine2: undefined } : {}),
+                      ...(input.kopLine3 === '' ? { kopLine3: undefined } : {}),
+                      ...(input.kopSub === '' ? { kopSub: undefined } : {}),
+                  },
+              }
+            : {}),
     };
 
     const normRt =
@@ -879,4 +1055,137 @@ export async function updatePe(
     });
 
     return { ok: true, id: peId };
+}
+
+export async function updatePeDocumentMeta(
+    actor: Actor,
+    peId: string,
+    input: UpdatePeDocumentMetaInput,
+): Promise<{ ok: true; reportRSId: string } | { ok: false; error: string }> {
+    if (!isValidUuid(peId)) {
+        return { ok: false, error: 'ID data PE tidak valid.' };
+    }
+    const db = getDb();
+    const [row] = await db
+        .select({
+            id: reportsPE.id,
+            reportRSId: reportsPE.reportRSId,
+            peInstitutionId: reportsPE.institutionId,
+            assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+            formData: reportsPE.formData,
+            officerName: reportsPE.officerName,
+            officerNip: reportsPE.officerNip,
+            headOfPuskesmasName: reportsPE.headOfPuskesmasName,
+            headOfPuskesmasNip: reportsPE.headOfPuskesmasNip,
+        })
+        .from(reportsPE)
+        .innerJoin(reportsRS, eq(reportsRS.id, reportsPE.reportRSId))
+        .where(eq(reportsPE.id, peId))
+        .limit(1);
+
+    if (!row) {
+        return { ok: false, error: 'Data PE tidak ditemukan.' };
+    }
+
+    if (
+        !canEditPeDocumentMeta({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            peInstitutionId: row.peInstitutionId,
+            assignedPuskesmasId: row.assignedPuskesmasId,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki hak untuk mengubah kop surat atau penandatangan PE ini.',
+        };
+    }
+
+    const letterhead = normalizeLetterheadFromInput(input, true);
+    const existingFormData = (row.formData as Record<string, unknown>) ?? {};
+    const updatedFormData: Record<string, unknown> = {
+        ...existingFormData,
+        letterhead,
+    };
+
+    const nextOfficerName = input.officerName.trim();
+    const nextOfficerNip = input.officerNip?.trim() || null;
+    const nextHeadName = input.headOfPuskesmasName?.trim() || null;
+    const nextHeadNip = input.headOfPuskesmasNip?.trim() || null;
+
+    await db
+        .update(reportsPE)
+        .set({
+            officerName: nextOfficerName,
+            officerNip: nextOfficerNip,
+            headOfPuskesmasName: nextHeadName,
+            headOfPuskesmasNip: nextHeadNip,
+            formData: updatedFormData,
+            updatedById: actor.userId,
+            updatedAt: new Date(),
+        })
+        .where(eq(reportsPE.id, peId));
+
+    if (input.saveAsDefault) {
+        const targetInstitutionId = row.peInstitutionId || row.assignedPuskesmasId;
+        await savePuskesmasPeDefaults(targetInstitutionId, {
+            ...normalizeLetterheadFromInput(input, false),
+            officerName: nextOfficerName,
+            officerNip: nextOfficerNip ?? undefined,
+            headOfPuskesmasName: nextHeadName ?? undefined,
+            headOfPuskesmasNip: nextHeadNip ?? undefined,
+        });
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'REPORT_PE',
+        entityId: peId,
+        changes: {
+            documentMetaUpdated: { from: null, to: true },
+            saveAsDefault: { from: null, to: Boolean(input.saveAsDefault) },
+            officerNip: { from: row.officerNip, to: nextOfficerNip },
+            headOfPuskesmasName: { from: row.headOfPuskesmasName, to: nextHeadName },
+            headOfPuskesmasNip: { from: row.headOfPuskesmasNip, to: nextHeadNip },
+        },
+    });
+
+    return { ok: true, reportRSId: row.reportRSId };
+}
+
+export async function updatePuskesmasPeDefaults(
+    actor: Actor,
+    input: SavePuskesmasPeDefaultsInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (actor.role === 'RUMAH_SAKIT') {
+        return { ok: false, error: 'Akses ditolak untuk peran Rumah Sakit.' };
+    }
+
+    let targetInstitutionId: string | null = null;
+    if (actor.role === 'PUSKESMAS') {
+        if (!actor.institutionId || !isValidUuid(actor.institutionId)) {
+            return { ok: false, error: 'Akun Puskesmas tidak memiliki institusi.' };
+        }
+        targetInstitutionId = actor.institutionId;
+    } else {
+        targetInstitutionId =
+            input.institutionId && isValidUuid(input.institutionId)
+                ? input.institutionId
+                : null;
+    }
+
+    await savePuskesmasPeDefaults(targetInstitutionId, input);
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'INSTITUTION',
+        entityId: targetInstitutionId ?? actor.userId,
+        changes: {
+            peDocumentDefaultsUpdated: { from: null, to: true },
+        },
+    });
+
+    return { ok: true };
 }

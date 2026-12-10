@@ -39,7 +39,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { createPeSchema } from '@/lib/domain/form-contracts';
+import {
+    createPeSchema,
+    extractPeLetterhead,
+    type PeDocumentDefaults,
+} from '@/lib/domain/form-contracts';
 import type { PeCandidateDetail } from '@/lib/domain/pe';
 import { DateField } from '@/components/ui/date-field';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
@@ -193,11 +197,13 @@ export function PeForm({
     candidates,
     initialReportId,
     defaultOfficerName,
+    defaultDocumentMeta,
     initialPe,
 }: {
     candidates: PeCandidateDetail[];
     initialReportId?: string;
     defaultOfficerName: string;
+    defaultDocumentMeta?: PeDocumentDefaults | null;
     initialPe?: InitialPeData;
 }) {
     const router = useRouter();
@@ -215,6 +221,7 @@ export function PeForm({
     const initialCandidate =
         candidates.find((c) => c.id === effectiveReportId) ?? candidates[0];
     const initialFormData = (initialPe?.formData as Record<string, unknown>) ?? {};
+    const initialLetterhead = extractPeLetterhead(initialPe?.formData);
 
     const {
         register,
@@ -228,10 +235,39 @@ export function PeForm({
         defaultValues: {
             reportRSId: initialPe?.reportRSId ?? initialCandidate?.id ?? '',
             peDate: initialPe?.peDate ? new Date(initialPe.peDate) : new Date(),
-            officerName: initialPe?.officerName || defaultOfficerName,
-            officerNip: (initialPe?.officerNip as string) ?? '',
-            headOfPuskesmasName: (initialPe?.headOfPuskesmasName as string) ?? '',
-            headOfPuskesmasNip: (initialPe?.headOfPuskesmasNip as string) ?? '',
+            officerName:
+                initialPe?.officerName ||
+                defaultOfficerName ||
+                defaultDocumentMeta?.officerName ||
+                '',
+            officerNip:
+                (initialPe?.officerNip as string | null | undefined) ??
+                defaultDocumentMeta?.officerNip ??
+                '',
+            headOfPuskesmasName:
+                (initialPe?.headOfPuskesmasName as string | null | undefined) ??
+                defaultDocumentMeta?.headOfPuskesmasName ??
+                '',
+            headOfPuskesmasNip:
+                (initialPe?.headOfPuskesmasNip as string | null | undefined) ??
+                defaultDocumentMeta?.headOfPuskesmasNip ??
+                '',
+            kopLine1:
+                initialLetterhead.kopLine1 ??
+                defaultDocumentMeta?.kopLine1 ??
+                '',
+            kopLine2:
+                initialLetterhead.kopLine2 ??
+                defaultDocumentMeta?.kopLine2 ??
+                '',
+            kopLine3:
+                initialLetterhead.kopLine3 ??
+                defaultDocumentMeta?.kopLine3 ??
+                '',
+            kopSub:
+                initialLetterhead.kopSub ??
+                defaultDocumentMeta?.kopSub ??
+                '',
             respondentName: (initialPe?.respondentName as string) ?? '',
             respondentRelation: (initialPe?.respondentRelation as string) ?? '',
             rt: initialPe?.rt || initialCandidate?.rt || extractRt(initialCandidate?.patientAddress) || '',
@@ -406,11 +442,13 @@ export function PeForm({
             fd.set('reportRSId', data.reportRSId);
             fd.set('peDate', data.peDate.toISOString());
             fd.set('officerName', data.officerName);
-            if (data.officerNip) fd.set('officerNip', data.officerNip);
-            if (data.headOfPuskesmasName)
-                fd.set('headOfPuskesmasName', data.headOfPuskesmasName);
-            if (data.headOfPuskesmasNip)
-                fd.set('headOfPuskesmasNip', data.headOfPuskesmasNip);
+            fd.set('officerNip', data.officerNip ?? '');
+            fd.set('headOfPuskesmasName', data.headOfPuskesmasName ?? '');
+            fd.set('headOfPuskesmasNip', data.headOfPuskesmasNip ?? '');
+            fd.set('kopLine1', data.kopLine1 ?? '');
+            fd.set('kopLine2', data.kopLine2 ?? '');
+            fd.set('kopLine3', data.kopLine3 ?? '');
+            fd.set('kopSub', data.kopSub ?? '');
             if (data.respondentName) fd.set('respondentName', data.respondentName);
             if (data.respondentRelation)
                 fd.set('respondentRelation', data.respondentRelation);
@@ -1769,6 +1807,60 @@ export function PeForm({
                                 placeholder="19780101 200501 2 002"
                                 {...register('headOfPuskesmasNip')}
                             />
+                        </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-[var(--border)] pt-4">
+                        <div>
+                            <h3 className="text-[13.5px] font-semibold">
+                                Kop Surat Dokumen PDF (Opsional)
+                            </h3>
+                            <p className="text-[12px] text-muted-foreground">
+                                Kosongkan untuk memakai kop otomatis wilayah atau
+                                default Puskesmas yang sudah tersimpan.
+                            </p>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="kopLine1">
+                                    Baris 1 (Instansi Pemerintah)
+                                </Label>
+                                <Input
+                                    id="kopLine1"
+                                    placeholder="PEMERINTAH KABUPATEN / KOTA ..."
+                                    {...register('kopLine1')}
+                                />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="kopLine2">
+                                    Baris 2 (Dinas / Instansi)
+                                </Label>
+                                <Input
+                                    id="kopLine2"
+                                    placeholder="DINAS KESEHATAN"
+                                    {...register('kopLine2')}
+                                />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="kopLine3">
+                                    Baris 3 (Nama UPTD / Puskesmas)
+                                </Label>
+                                <Input
+                                    id="kopLine3"
+                                    placeholder="UPTD PUSKESMAS ..."
+                                    {...register('kopLine3')}
+                                />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="kopSub">
+                                    Baris 4 (Alamat / Telepon / Sub-judul)
+                                </Label>
+                                <Input
+                                    id="kopSub"
+                                    placeholder="Jl. ... · Telp. ... · Email ..."
+                                    {...register('kopSub')}
+                                />
+                            </div>
                         </div>
                     </div>
 
