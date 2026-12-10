@@ -55,9 +55,28 @@ import {
     DEFAULT_PE_LAMPIRAN_SUBTITLE,
     DEFAULT_PE_LAMPIRAN_TAG,
     DEFAULT_PE_LAMPIRAN_TITLE,
+    DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
+    DEFAULT_SRIKANDI_HAL,
+    DEFAULT_SRIKANDI_JABATAN_PENGIRIM,
+    DEFAULT_SRIKANDI_KEPADA_PREFIX,
+    DEFAULT_SRIKANDI_LAMPIRAN,
+    DEFAULT_SRIKANDI_NAMA_PENGIRIM,
+    DEFAULT_SRIKANDI_NIP_PENGIRIM,
+    DEFAULT_SRIKANDI_NOMOR,
+    DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+    DEFAULT_SRIKANDI_PEMBUKA,
+    DEFAULT_SRIKANDI_PENUTUP,
+    DEFAULT_SRIKANDI_SALAM,
+    DEFAULT_SRIKANDI_SIFAT,
+    DEFAULT_SRIKANDI_TANGGAL,
+    DEFAULT_SRIKANDI_TEMBUSAN_TITLE,
+    DEFAULT_SRIKANDI_TL_TITLE,
+    DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
+    DEFAULT_SRIKANDI_TUJUAN,
     DEFAULT_TEMBUSAN_TITLE,
     PE_BANNER_MAX_LENGTH,
     PE_LETTER_VARIABLES,
+    SRIKANDI_TTE_VARIABLES,
     interpolatePeLetterTemplate,
     type PeBodyFontSize,
     type PeDocFontFamily,
@@ -147,6 +166,31 @@ export interface PeLetterEditorValues {
     camatTembusanTitle: string;
     camatTembusan: string;
     camatSignerMode: PeSignerMode;
+    srikandiTanggalText: string;
+    srikandiNomor: string;
+    srikandiSifat: string;
+    srikandiLampiran: string;
+    srikandiHal: string;
+    srikandiKepadaPrefix: string;
+    srikandiTujuan: string;
+    srikandiTujuanKota: string;
+    srikandiSalam: string;
+    srikandiPembuka: string;
+    srikandiShowTable: boolean;
+    srikandiShowTindakLanjutBox: boolean;
+    srikandiTindakLanjutTitle: string;
+    srikandiTindakLanjutBody: string;
+    srikandiIsiTambahan: string;
+    srikandiPenutup: string;
+    srikandiJabatanPengirim: string;
+    srikandiTtdPlaceholder: string;
+    srikandiNamaPengirim: string;
+    srikandiPangkatPengirim: string;
+    srikandiNipPengirim: string;
+    srikandiTembusanTitle: string;
+    srikandiTembusan: string;
+    srikandiShowElectronicFooter: boolean;
+    srikandiElectronicFooterText: string;
 }
 
 export interface PeLetterPreviewContext {
@@ -194,8 +238,8 @@ export interface PeLetterEditorProps {
     previewContext: PeLetterPreviewContext;
 }
 
-type EditorTab = 'kop' | 'ttd' | 'formulir' | 'kadinkes' | 'camat';
-type PreviewTab = 'formulir' | 'kadinkes' | 'camat';
+type EditorTab = 'kop' | 'ttd' | 'formulir' | 'kadinkes' | 'camat' | 'srikandi';
+type PreviewTab = 'formulir' | 'kadinkes' | 'camat' | 'srikandi';
 type TextFieldKey = {
     [K in keyof PeLetterEditorValues]: PeLetterEditorValues[K] extends string
         ? K
@@ -288,6 +332,7 @@ export function PeLetterEditor({
         setEditorTab(tab);
         if (tab === 'kadinkes') setPreviewTab('kadinkes');
         else if (tab === 'camat') setPreviewTab('camat');
+        else if (tab === 'srikandi') setPreviewTab('srikandi');
         else if (tab === 'formulir' || tab === 'kop' || tab === 'ttd') {
             setPreviewTab('formulir');
         }
@@ -352,8 +397,65 @@ export function PeLetterEditor({
             camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
             camatSignerMode: 'both',
+            srikandiTanggalText: DEFAULT_SRIKANDI_TANGGAL,
+            srikandiNomor: DEFAULT_SRIKANDI_NOMOR,
+            srikandiSifat: DEFAULT_SRIKANDI_SIFAT,
+            srikandiLampiran: DEFAULT_SRIKANDI_LAMPIRAN,
+            srikandiHal: DEFAULT_SRIKANDI_HAL,
+            srikandiKepadaPrefix: DEFAULT_SRIKANDI_KEPADA_PREFIX,
+            srikandiTujuan: DEFAULT_SRIKANDI_TUJUAN,
+            srikandiTujuanKota: '',
+            srikandiSalam: DEFAULT_SRIKANDI_SALAM,
+            srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
+            srikandiShowTable: true,
+            srikandiShowTindakLanjutBox: true,
+            srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
+            srikandiTindakLanjutBody: '',
+            srikandiIsiTambahan: '',
+            srikandiPenutup: DEFAULT_SRIKANDI_PENUTUP,
+            srikandiJabatanPengirim: DEFAULT_SRIKANDI_JABATAN_PENGIRIM,
+            srikandiTtdPlaceholder: DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
+            srikandiNamaPengirim: DEFAULT_SRIKANDI_NAMA_PENGIRIM,
+            srikandiPangkatPengirim: DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+            srikandiNipPengirim: DEFAULT_SRIKANDI_NIP_PENGIRIM,
+            srikandiTembusanTitle: DEFAULT_SRIKANDI_TEMBUSAN_TITLE,
+            srikandiTembusan: '',
+            srikandiShowElectronicFooter: false,
+            srikandiElectronicFooterText: DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
         }));
         toast.success('Teks Surat Camat & Lurah dikembalikan ke standar.');
+    }
+
+    function resetSrikandiTemplates() {
+        setValues((prev) => ({
+            ...prev,
+            srikandiTanggalText: DEFAULT_SRIKANDI_TANGGAL,
+            srikandiNomor: DEFAULT_SRIKANDI_NOMOR,
+            srikandiSifat: DEFAULT_SRIKANDI_SIFAT,
+            srikandiLampiran: DEFAULT_SRIKANDI_LAMPIRAN,
+            srikandiHal: DEFAULT_SRIKANDI_HAL,
+            srikandiKepadaPrefix: DEFAULT_SRIKANDI_KEPADA_PREFIX,
+            srikandiTujuan: DEFAULT_SRIKANDI_TUJUAN,
+            srikandiTujuanKota: '',
+            srikandiSalam: DEFAULT_SRIKANDI_SALAM,
+            srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
+            srikandiShowTable: true,
+            srikandiShowTindakLanjutBox: true,
+            srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
+            srikandiTindakLanjutBody: '',
+            srikandiIsiTambahan: '',
+            srikandiPenutup: DEFAULT_SRIKANDI_PENUTUP,
+            srikandiJabatanPengirim: DEFAULT_SRIKANDI_JABATAN_PENGIRIM,
+            srikandiTtdPlaceholder: DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
+            srikandiNamaPengirim: DEFAULT_SRIKANDI_NAMA_PENGIRIM,
+            srikandiPangkatPengirim: DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+            srikandiNipPengirim: DEFAULT_SRIKANDI_NIP_PENGIRIM,
+            srikandiTembusanTitle: DEFAULT_SRIKANDI_TEMBUSAN_TITLE,
+            srikandiTembusan: '',
+            srikandiShowElectronicFooter: false,
+            srikandiElectronicFooterText: DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
+        }));
+        toast.success('Format Surat SRIKANDI TTE dikembalikan ke standar.');
     }
 
     function resetAllToStandard() {
@@ -421,6 +523,31 @@ export function PeLetterEditor({
             camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
             camatSignerMode: 'both',
+            srikandiTanggalText: DEFAULT_SRIKANDI_TANGGAL,
+            srikandiNomor: DEFAULT_SRIKANDI_NOMOR,
+            srikandiSifat: DEFAULT_SRIKANDI_SIFAT,
+            srikandiLampiran: DEFAULT_SRIKANDI_LAMPIRAN,
+            srikandiHal: DEFAULT_SRIKANDI_HAL,
+            srikandiKepadaPrefix: DEFAULT_SRIKANDI_KEPADA_PREFIX,
+            srikandiTujuan: DEFAULT_SRIKANDI_TUJUAN,
+            srikandiTujuanKota: '',
+            srikandiSalam: DEFAULT_SRIKANDI_SALAM,
+            srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
+            srikandiShowTable: true,
+            srikandiShowTindakLanjutBox: true,
+            srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
+            srikandiTindakLanjutBody: '',
+            srikandiIsiTambahan: '',
+            srikandiPenutup: DEFAULT_SRIKANDI_PENUTUP,
+            srikandiJabatanPengirim: DEFAULT_SRIKANDI_JABATAN_PENGIRIM,
+            srikandiTtdPlaceholder: DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
+            srikandiNamaPengirim: DEFAULT_SRIKANDI_NAMA_PENGIRIM,
+            srikandiPangkatPengirim: DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+            srikandiNipPengirim: DEFAULT_SRIKANDI_NIP_PENGIRIM,
+            srikandiTembusanTitle: DEFAULT_SRIKANDI_TEMBUSAN_TITLE,
+            srikandiTembusan: '',
+            srikandiShowElectronicFooter: false,
+            srikandiElectronicFooterText: DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
         }));
         toast.success(
             'Seluruh gaya, kop, dan redaksi surat dikembalikan ke standar (gambar & TTD dipertahankan).',
@@ -549,6 +676,32 @@ export function PeLetterEditor({
                     </button>
                 ))}
             </div>
+        </div>
+    );
+
+    const srikandiChipBar = (
+        <div className="space-y-3">
+            <div className="rounded-[var(--radius-control)] border border-sky-500/30 bg-sky-500/5 p-3">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
+                    <Sparkles className="size-3.5 text-sky-600" aria-hidden />
+                    Placeholder SRIKANDI TTE (otomatis diisi oleh sistem SRIKANDI saat unggah DOCX):
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                    {SRIKANDI_TTE_VARIABLES.map((v) => (
+                        <button
+                            key={v.token}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => insertVariable(v.token)}
+                            title={`Sisipkan ${v.token} (${v.label})`}
+                            className="rounded border border-sky-500/35 bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-sky-700 transition-colors hover:border-sky-600 hover:bg-sky-500/10 dark:text-sky-300"
+                        >
+                            {v.token}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {variableChipBar}
         </div>
     );
 
@@ -691,11 +844,30 @@ export function PeLetterEditor({
                             </Button>
                             <Button asChild variant="outline" size="sm">
                                 <a
+                                    href={`/api/pdf/srikandi-template${qs}${qs ? '&' : '?'}preview=1`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <FileText className="size-3.5 text-sky-600" aria-hidden />
+                                    PDF SRIKANDI TTE
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/export/pe/template/docx${qs}`}
+                                    download
+                                >
+                                    <FileDown className="size-3.5 text-sky-600" aria-hidden />
+                                    DOCX SRIKANDI (.docx)
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
                                     href={`/api/export/pe/template/excel${qs}`}
                                     download
                                 >
                                     <FileSpreadsheet className="size-3.5 text-emerald-600" aria-hidden />
-                                    Unduh Template Excel
+                                    Template Excel
                                 </a>
                             </Button>
                         </>
@@ -713,12 +885,40 @@ export function PeLetterEditor({
                             </Button>
                             <Button asChild variant="outline" size="sm">
                                 <a
+                                    href={`/api/pdf/surat-srikandi/${peId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <FileText className="size-3.5 text-sky-600" aria-hidden />
+                                    PDF SRIKANDI TTE
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/export/pe/${peId}/docx?kind=surat-srikandi`}
+                                    download
+                                >
+                                    <FileDown className="size-3.5 text-sky-600" aria-hidden />
+                                    DOCX SRIKANDI
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
                                     href={`/api/pdf/surat-kadinkes/${peId}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
                                     <FileText className="size-3.5 text-rose-600" aria-hidden />
-                                    PDF Surat Kadinkes
+                                    PDF Kadinkes
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/export/pe/${peId}/docx?kind=surat-kadinkes`}
+                                    download
+                                >
+                                    <FileDown className="size-3.5 text-rose-600" aria-hidden />
+                                    DOCX Kadinkes
                                 </a>
                             </Button>
                             <Button asChild variant="outline" size="sm">
@@ -728,7 +928,16 @@ export function PeLetterEditor({
                                     rel="noopener noreferrer"
                                 >
                                     <FileText className="size-3.5 text-amber-600" aria-hidden />
-                                    PDF Surat Camat &amp; Lurah
+                                    PDF Camat
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/export/pe/${peId}/docx?kind=surat-camat-lurah`}
+                                    download
+                                >
+                                    <FileDown className="size-3.5 text-amber-600" aria-hidden />
+                                    DOCX Camat
                                 </a>
                             </Button>
                         </>
@@ -745,7 +954,7 @@ export function PeLetterEditor({
                             onValueChange={handleEditorTabChange}
                             className="space-y-4"
                         >
-                            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+                            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
                                 <TabsTrigger value="kop" className="py-1.5 text-xs">
                                     1. Kop &amp; Gaya
                                 </TabsTrigger>
@@ -756,10 +965,13 @@ export function PeLetterEditor({
                                     3. Formulir PE
                                 </TabsTrigger>
                                 <TabsTrigger value="kadinkes" className="py-1.5 text-xs">
-                                    4. Surat Kadinkes
+                                    4. Kadinkes
                                 </TabsTrigger>
                                 <TabsTrigger value="camat" className="py-1.5 text-xs">
-                                    5. Camat &amp; Lurah
+                                    5. Camat/Lurah
+                                </TabsTrigger>
+                                <TabsTrigger value="srikandi" className="py-1.5 text-xs">
+                                    6. SRIKANDI TTE
                                 </TabsTrigger>
                             </TabsList>
 
@@ -2314,6 +2526,551 @@ export function PeLetterEditor({
                                     </div>
                                 </div>
                             </TabsContent>
+
+                            {/* TAB 6: Format SRIKANDI TTE */}
+                            <TabsContent value="srikandi" className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-[12.5px] text-muted-foreground">
+                                        Format naskah dinas siap unggah ke aplikasi SRIKANDI (ANRI) — placeholder{' '}
+                                        <span className="font-mono font-semibold text-foreground">
+                                            {'${...}'}
+                                        </span>{' '}
+                                        dipertahankan utuh pada file PDF &amp; DOCX agar otomatis diisi TTE oleh SRIKANDI.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={resetSrikandiTemplates}
+                                    >
+                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        Reset Format SRIKANDI
+                                    </Button>
+                                </div>
+
+                                {srikandiChipBar}
+
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiTanggalText">
+                                            Placeholder / Teks Tanggal Surat
+                                        </Label>
+                                        <Input
+                                            id="srikandiTanggalText"
+                                            data-field-key="srikandiTanggalText"
+                                            value={values.srikandiTanggalText}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiTanggalText',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${tanggal_naskah}"
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiNomor">
+                                            Nomor Naskah
+                                        </Label>
+                                        <Input
+                                            id="srikandiNomor"
+                                            data-field-key="srikandiNomor"
+                                            value={values.srikandiNomor}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiNomor',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${nomor_naskah}"
+                                            maxLength={160}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiSifat">
+                                            Sifat Surat (kosongkan untuk sembunyi)
+                                        </Label>
+                                        <Input
+                                            id="srikandiSifat"
+                                            data-field-key="srikandiSifat"
+                                            value={values.srikandiSifat}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiSifat',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${sifat}"
+                                            maxLength={80}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiLampiran">
+                                            Lampiran (contoh: - atau {'${lampiran}'})
+                                        </Label>
+                                        <Input
+                                            id="srikandiLampiran"
+                                            data-field-key="srikandiLampiran"
+                                            value={values.srikandiLampiran}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiLampiran',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="-"
+                                            maxLength={160}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiHal">
+                                            Hal / Perihal
+                                        </Label>
+                                        <Input
+                                            id="srikandiHal"
+                                            data-field-key="srikandiHal"
+                                            value={values.srikandiHal}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiHal',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${hal}"
+                                            maxLength={200}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiKepadaPrefix">
+                                            Awalan Tujuan (standar: Yth.)
+                                        </Label>
+                                        <Input
+                                            id="srikandiKepadaPrefix"
+                                            data-field-key="srikandiKepadaPrefix"
+                                            value={values.srikandiKepadaPrefix}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiKepadaPrefix',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="Yth."
+                                            maxLength={80}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="srikandiTujuanKota">
+                                            Kota Tujuan di Bawah &quot;di&quot; (opsional)
+                                        </Label>
+                                        <Input
+                                            id="srikandiTujuanKota"
+                                            data-field-key="srikandiTujuanKota"
+                                            value={values.srikandiTujuanKota}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiTujuanKota',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder={`Kosong = ikuti kota (${placeholders.signatureCity})`}
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiTujuan">
+                                            Jabatan / Tujuan Surat
+                                        </Label>
+                                        <Textarea
+                                            id="srikandiTujuan"
+                                            data-field-key="srikandiTujuan"
+                                            rows={2}
+                                            value={values.srikandiTujuan}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiTujuan',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${jabatan_tujuan}"
+                                            maxLength={300}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiSalam">
+                                            Salam Pembuka (opsional, kosongkan sesuai standar SRIKANDI)
+                                        </Label>
+                                        <Input
+                                            id="srikandiSalam"
+                                            data-field-key="srikandiSalam"
+                                            value={values.srikandiSalam}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiSalam',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="Kosongkan untuk langsung masuk paragraf pembuka"
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiPembuka">
+                                            Paragraf Pembuka / Isi Utama
+                                        </Label>
+                                        <Textarea
+                                            id="srikandiPembuka"
+                                            data-field-key="srikandiPembuka"
+                                            rows={4}
+                                            value={values.srikandiPembuka}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiPembuka',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={2500}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
+                                    <div className="flex flex-wrap items-center gap-6">
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id="srikandiShowTable"
+                                                checked={values.srikandiShowTable}
+                                                onCheckedChange={(c) =>
+                                                    setField(
+                                                        'srikandiShowTable',
+                                                        Boolean(c),
+                                                    )
+                                                }
+                                            />
+                                            <Label
+                                                htmlFor="srikandiShowTable"
+                                                className="cursor-pointer text-[12.5px]"
+                                            >
+                                                Sertakan Tabel Indikator Entomologi (saat ekspor kasus PE)
+                                            </Label>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id="srikandiShowTindakLanjutBox"
+                                                checked={
+                                                    values.srikandiShowTindakLanjutBox
+                                                }
+                                                onCheckedChange={(c) =>
+                                                    setField(
+                                                        'srikandiShowTindakLanjutBox',
+                                                        Boolean(c),
+                                                    )
+                                                }
+                                            />
+                                            <Label
+                                                htmlFor="srikandiShowTindakLanjutBox"
+                                                className="cursor-pointer text-[12.5px]"
+                                            >
+                                                Sertakan Kotak Kesimpulan &amp; Tindak Lanjut
+                                            </Label>
+                                        </div>
+                                    </div>
+                                    {values.srikandiShowTindakLanjutBox && (
+                                        <div className="grid grid-cols-1 gap-3 pt-1">
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="srikandiTindakLanjutTitle">
+                                                    Judul Kotak Kesimpulan
+                                                </Label>
+                                                <Input
+                                                    id="srikandiTindakLanjutTitle"
+                                                    data-field-key="srikandiTindakLanjutTitle"
+                                                    value={
+                                                        values.srikandiTindakLanjutTitle
+                                                    }
+                                                    onFocus={handleFieldFocus}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'srikandiTindakLanjutTitle',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    maxLength={160}
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="srikandiTindakLanjutBody">
+                                                    Isi Tindak Lanjut Khusus (kosongkan = ikuti rekomendasi PE)
+                                                </Label>
+                                                <Textarea
+                                                    id="srikandiTindakLanjutBody"
+                                                    data-field-key="srikandiTindakLanjutBody"
+                                                    rows={2}
+                                                    value={
+                                                        values.srikandiTindakLanjutBody
+                                                    }
+                                                    onFocus={handleFieldFocus}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'srikandiTindakLanjutBody',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Kosongkan untuk memakai rekomendasi otomatis hasil PE..."
+                                                    maxLength={1500}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="srikandiIsiTambahan">
+                                        Paragraf Tambahan / Uraian Bebas (opsional)
+                                    </Label>
+                                    <Textarea
+                                        id="srikandiIsiTambahan"
+                                        data-field-key="srikandiIsiTambahan"
+                                        rows={3}
+                                        value={values.srikandiIsiTambahan}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'srikandiIsiTambahan',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Tambahkan poin rincian atau catatan khusus bila perlu..."
+                                        maxLength={3000}
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="srikandiPenutup">
+                                        Paragraf Penutup
+                                    </Label>
+                                    <Textarea
+                                        id="srikandiPenutup"
+                                        data-field-key="srikandiPenutup"
+                                        rows={2}
+                                        value={values.srikandiPenutup}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'srikandiPenutup',
+                                                e.target.value,
+                                            )
+                                        }
+                                        maxLength={1000}
+                                    />
+                                </div>
+
+                                {/* Blok TTE SRIKANDI */}
+                                <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
+                                    <p className="text-[12.5px] font-semibold text-foreground">
+                                        Blok Tanda Tangan Elektronik (TTE) SRIKANDI
+                                    </p>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="srikandiJabatanPengirim">
+                                                Jabatan Pengirim
+                                            </Label>
+                                            <Input
+                                                id="srikandiJabatanPengirim"
+                                                data-field-key="srikandiJabatanPengirim"
+                                                value={
+                                                    values.srikandiJabatanPengirim
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiJabatanPengirim',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="${jabatan_pengirim},"
+                                                maxLength={160}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="srikandiTtdPlaceholder">
+                                                Placeholder TTD QR
+                                            </Label>
+                                            <Input
+                                                id="srikandiTtdPlaceholder"
+                                                data-field-key="srikandiTtdPlaceholder"
+                                                value={
+                                                    values.srikandiTtdPlaceholder
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiTtdPlaceholder',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="${ttd_pengirim}"
+                                                maxLength={120}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="srikandiNamaPengirim">
+                                                Nama Pengirim
+                                            </Label>
+                                            <Input
+                                                id="srikandiNamaPengirim"
+                                                data-field-key="srikandiNamaPengirim"
+                                                value={
+                                                    values.srikandiNamaPengirim
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiNamaPengirim',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="${nama_pengirim}"
+                                                maxLength={160}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="srikandiPangkatPengirim">
+                                                Pangkat / Golongan (kosongkan jika tidak perlu)
+                                            </Label>
+                                            <Input
+                                                id="srikandiPangkatPengirim"
+                                                data-field-key="srikandiPangkatPengirim"
+                                                value={
+                                                    values.srikandiPangkatPengirim
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiPangkatPengirim',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="${pangkat_pengirim}"
+                                                maxLength={160}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5 sm:col-span-2">
+                                            <Label htmlFor="srikandiNipPengirim">
+                                                NIP Pengirim (kosongkan untuk sembunyi)
+                                            </Label>
+                                            <Input
+                                                id="srikandiNipPengirim"
+                                                data-field-key="srikandiNipPengirim"
+                                                value={
+                                                    values.srikandiNipPengirim
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiNipPengirim',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="NIP. ${nip_pengirim}"
+                                                maxLength={120}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Tembusan & Footer BSrE */}
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiTembusanTitle">
+                                            Judul Tembusan
+                                        </Label>
+                                        <Input
+                                            id="srikandiTembusanTitle"
+                                            data-field-key="srikandiTembusanTitle"
+                                            value={values.srikandiTembusanTitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiTembusanTitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="srikandiTembusan">
+                                            Daftar Tembusan (opsional, contoh: {'${tembusan}'})
+                                        </Label>
+                                        <Textarea
+                                            id="srikandiTembusan"
+                                            data-field-key="srikandiTembusan"
+                                            rows={2}
+                                            value={values.srikandiTembusan}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiTembusan',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="${tembusan}"
+                                            maxLength={500}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="srikandiShowElectronicFooter"
+                                            checked={
+                                                values.srikandiShowElectronicFooter
+                                            }
+                                            onCheckedChange={(c) =>
+                                                setField(
+                                                    'srikandiShowElectronicFooter',
+                                                    Boolean(c),
+                                                )
+                                            }
+                                        />
+                                        <Label
+                                            htmlFor="srikandiShowElectronicFooter"
+                                            className="cursor-pointer text-[12.5px]"
+                                        >
+                                            Tampilkan catatan kaki sertifikat elektronik BSrE (BSSN)
+                                        </Label>
+                                    </div>
+                                    {values.srikandiShowElectronicFooter && (
+                                        <Textarea
+                                            id="srikandiElectronicFooterText"
+                                            data-field-key="srikandiElectronicFooterText"
+                                            rows={2}
+                                            value={
+                                                values.srikandiElectronicFooterText
+                                            }
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'srikandiElectronicFooterText',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={300}
+                                        />
+                                    )}
+                                </div>
+                            </TabsContent>
                         </Tabs>
                     </Panel>
                 </div>
@@ -2331,6 +3088,7 @@ export function PeLetterEditor({
                                         { id: 'formulir', label: 'Formulir PE' },
                                         { id: 'kadinkes', label: 'Kadinkes' },
                                         { id: 'camat', label: 'Camat/Lurah' },
+                                        { id: 'srikandi', label: 'SRIKANDI' },
                                     ] as const
                                 ).map((item) => (
                                     <button
@@ -2713,8 +3471,212 @@ export function PeLetterEditor({
                                 </div>
                             )}
 
+                            {previewTab === 'srikandi' && (
+                                <div className="space-y-2.5">
+                                    <p className="text-right text-[10px]">
+                                        {previewCity},{' '}
+                                        {interp(values.srikandiTanggalText)}
+                                    </p>
+
+                                    <div className="space-y-0.5 text-[10px]">
+                                        <div className="flex">
+                                            <span className="w-16 shrink-0">Nomor</span>
+                                            <span className="w-3 shrink-0">:</span>
+                                            <span className="font-mono text-[9.5px] text-sky-700">
+                                                {interp(values.srikandiNomor)}
+                                            </span>
+                                        </div>
+                                        {values.srikandiSifat.trim() && (
+                                            <div className="flex">
+                                                <span className="w-16 shrink-0">Sifat</span>
+                                                <span className="w-3 shrink-0">:</span>
+                                                <span className="font-mono text-[9.5px] text-sky-700">
+                                                    {interp(values.srikandiSifat)}
+                                                </span>
+                                            </div>
+                                        )}
+                                        {values.srikandiLampiran.trim() && (
+                                            <div className="flex">
+                                                <span className="w-16 shrink-0">Lampiran</span>
+                                                <span className="w-3 shrink-0">:</span>
+                                                <span>
+                                                    {interp(values.srikandiLampiran)}
+                                                </span>
+                                            </div>
+                                        )}
+                                        <div className="flex">
+                                            <span className="w-16 shrink-0">Hal</span>
+                                            <span className="w-3 shrink-0">:</span>
+                                            <span className="font-mono text-[9.5px] text-sky-700">
+                                                {interp(values.srikandiHal)}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="pt-1 text-[10px]">
+                                        {interp(values.srikandiTujuan)
+                                            .split('\n')
+                                            .filter(Boolean)
+                                            .map((line, i) => (
+                                                <p key={i}>
+                                                    {i === 0 &&
+                                                    values.srikandiKepadaPrefix.trim()
+                                                        ? `${interp(values.srikandiKepadaPrefix)} ${line}`
+                                                        : line}
+                                                </p>
+                                            ))}
+                                        <p className="pl-5">di</p>
+                                        <p className="pl-5">
+                                            {interp(values.srikandiTujuanKota).trim() ||
+                                                previewCity}
+                                        </p>
+                                    </div>
+
+                                    {values.srikandiSalam.trim() && (
+                                        <p>{interp(values.srikandiSalam)}</p>
+                                    )}
+
+                                    <div className="space-y-1.5">
+                                        {interp(values.srikandiPembuka)
+                                            .split('\n')
+                                            .filter(Boolean)
+                                            .map((para, i) => (
+                                                <p
+                                                    key={i}
+                                                    className="text-justify indent-7"
+                                                >
+                                                    {para}
+                                                </p>
+                                            ))}
+                                    </div>
+
+                                    {!isDefaultsMode && values.srikandiShowTable && (
+                                        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
+                                            Tabel Indikator PE: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
+                                            <span className="font-bold">
+                                                {previewContext.status_risiko}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {values.srikandiShowTindakLanjutBox &&
+                                        (values.srikandiTindakLanjutBody.trim() ||
+                                            !isDefaultsMode) && (
+                                            <div className="border border-slate-900 p-2">
+                                                <p className="font-bold">
+                                                    {interp(
+                                                        values.srikandiTindakLanjutTitle,
+                                                    )}
+                                                </p>
+                                                <p className="mt-0.5 whitespace-pre-line">
+                                                    {values.srikandiTindakLanjutBody.trim()
+                                                        ? interp(
+                                                              values.srikandiTindakLanjutBody,
+                                                          )
+                                                        : previewContext.recommendation ||
+                                                          'Mengikuti rekomendasi otomatis hasil PE.'}
+                                                </p>
+                                            </div>
+                                        )}
+
+                                    {values.srikandiIsiTambahan.trim() && (
+                                        <div className="space-y-1.5">
+                                            {interp(values.srikandiIsiTambahan)
+                                                .split('\n')
+                                                .filter(Boolean)
+                                                .map((para, i) => (
+                                                    <p
+                                                        key={i}
+                                                        className="text-justify indent-7"
+                                                    >
+                                                        {para}
+                                                    </p>
+                                                ))}
+                                        </div>
+                                    )}
+
+                                    <div className="space-y-1.5">
+                                        {interp(values.srikandiPenutup)
+                                            .split('\n')
+                                            .filter(Boolean)
+                                            .map((para, i) => (
+                                                <p
+                                                    key={i}
+                                                    className="text-justify indent-7"
+                                                >
+                                                    {para}
+                                                </p>
+                                            ))}
+                                    </div>
+
+                                    {/* Preview Blok TTE SRIKANDI */}
+                                    <div className="grid grid-cols-12 pt-4 text-[10px]">
+                                        <div className="col-span-6" />
+                                        <div className="col-span-6 space-y-0.5 text-left">
+                                            <p className="font-mono text-[9.5px] text-sky-700">
+                                                {interp(
+                                                    values.srikandiJabatanPengirim,
+                                                )}
+                                            </p>
+                                            <p className="py-4 pl-5 font-mono text-[9.5px] text-sky-700">
+                                                {interp(
+                                                    values.srikandiTtdPlaceholder,
+                                                )}
+                                            </p>
+                                            {values.srikandiNamaPengirim.trim() && (
+                                                <p className="font-mono text-[9.5px] text-sky-700">
+                                                    {interp(
+                                                        values.srikandiNamaPengirim,
+                                                    )}
+                                                </p>
+                                            )}
+                                            {values.srikandiPangkatPengirim.trim() && (
+                                                <p className="font-mono text-[9.5px] text-sky-700">
+                                                    {interp(
+                                                        values.srikandiPangkatPengirim,
+                                                    )}
+                                                </p>
+                                            )}
+                                            {values.srikandiNipPengirim.trim() && (
+                                                <p className="font-mono text-[9.5px] text-sky-700">
+                                                    {interp(
+                                                        values.srikandiNipPengirim,
+                                                    )}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {values.srikandiTembusan.trim() && (
+                                        <div className="pt-2 text-[9.5px]">
+                                            <p className="font-bold">
+                                                {interp(
+                                                    values.srikandiTembusanTitle,
+                                                )}
+                                            </p>
+                                            <p className="whitespace-pre-line">
+                                                {interp(values.srikandiTembusan)}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {values.srikandiShowElectronicFooter &&
+                                        values.srikandiElectronicFooterText.trim() && (
+                                            <div className="mt-3 border-t border-slate-300 pt-1.5 text-center text-[8px] italic text-slate-500">
+                                                {interp(
+                                                    values.srikandiElectronicFooterText,
+                                                )}
+                                            </div>
+                                        )}
+                                </div>
+                            )}
+
                             {/* Live Page Footer */}
-                            {values.showFooter && (
+                            {values.showFooter &&
+                                !(
+                                    previewTab === 'srikandi' &&
+                                    values.srikandiShowElectronicFooter
+                                ) && (
                                 <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
                                     <span className="truncate">{previewFooter}</span>
                                     <span className="shrink-0">

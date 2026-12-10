@@ -11,6 +11,7 @@ import {
     PeLengkapDocument,
     SuratCamatLurahDocument,
     SuratHasilKadinkesDocument,
+    SuratSrikandiDocument,
 } from '@/lib/pdf/kemenkes-templates';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
@@ -107,6 +108,12 @@ export async function GET(
             documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Surat-Penanggulangan-Camat-Lurah-${safeReportNum}.pdf`;
+    } else if (kind === 'surat-srikandi') {
+        doc = React.createElement(SuratSrikandiDocument, {
+            report,
+            documentDefaults,
+        }) as unknown as Parameters<typeof renderToBuffer>[0];
+        filename = `Surat-SRIKANDI-TTE-${safeReportNum}.pdf`;
     } else {
         return NextResponse.json(
             { error: 'Unknown PDF template kind' },

@@ -1796,6 +1796,375 @@ function renderSuratCamatLurahPage(
     );
 }
 
+function renderSuratSrikandiPageContent(params: {
+    report?: ReportDetail | null;
+    meta: ResolvedPeDocumentMeta;
+    puskesmasName?: string | null;
+    kota?: string | null;
+}) {
+    const { report, meta, puskesmasName, kota } = params;
+    const isPositif = report?.pe?.transmissionRisk === 'POSITIF_PENULARAN';
+    const peDateStr = report
+        ? fmtDate(report.pe?.peDate ?? new Date())
+        : fmtDate(new Date());
+    const vars: Record<string, string | number | null | undefined> = report
+        ? buildPeLetterVars(report, peDateStr, meta)
+        : {
+              puskesmas: puskesmasName ?? meta.kopLine3,
+              kota: kota ?? meta.signatureCity,
+              tanggal_pe: peDateStr,
+              petugas_pe: meta.officerName,
+              kepala_puskesmas: meta.headOfPuskesmasName || '-',
+          };
+    const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
+    const pageStyle = pageStyleForMeta(meta);
+
+    const tanggalText = t(meta.srikandiTanggalText);
+    const nomor = t(meta.srikandiNomor);
+    const sifat = t(meta.srikandiSifat);
+    const lampiran = t(meta.srikandiLampiran);
+    const hal = t(meta.srikandiHal);
+    const kepadaPrefix = t(meta.srikandiKepadaPrefix).trim();
+    const tujuanLines = t(meta.srikandiTujuan)
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+    if (tujuanLines.length === 0) {
+        tujuanLines.push('${jabatan_tujuan}');
+    }
+    const tujuanKota = t(meta.srikandiTujuanKota).trim() || meta.signatureCity;
+    const salam = t(meta.srikandiSalam);
+    const pembuka = t(meta.srikandiPembuka);
+    const tlTitle = t(meta.srikandiTindakLanjutTitle);
+    const tlBody = meta.srikandiTindakLanjutBody.trim()
+        ? t(meta.srikandiTindakLanjutBody)
+        : report
+          ? (report.pe?.recommendation ??
+            (isPositif
+                ? 'Direkomendasikan pelaksanaan Fogging Fokus 2 Siklus (H+0 dan H+7), Larvasidasi (Abatisasi), serta gerakan PSN 3M Plus serentak di lokasi fokus.'
+                : 'Tidak diperlukan fogging fokus. Dilaksanakan PSN 3M Plus, abatisasi selektif, serta penyuluhan Jumantik mandiri di tingkat RT/RW.'))
+          : '';
+    const isiTambahan = meta.srikandiIsiTambahan.trim()
+        ? t(meta.srikandiIsiTambahan)
+        : '';
+    const penutup = t(meta.srikandiPenutup);
+    const tembusanTitle = t(meta.srikandiTembusanTitle);
+    const tembusanLines = meta.srikandiTembusan.trim()
+        ? t(meta.srikandiTembusan)
+              .split('\n')
+              .map((l) => l.trim())
+              .filter(Boolean)
+        : [];
+
+    const unitLabel = puskesmasName ?? meta.kopLine3;
+
+    return (
+        <Page key="surat-srikandi" size="A4" style={pageStyle}>
+            <KopSurat meta={meta} />
+
+            {/* Tanggal kanan atas langsung di bawah kop */}
+            <View style={{ alignItems: 'flex-end', marginBottom: 6 }}>
+                <Text>
+                    {meta.signatureCity}, {tanggalText}
+                </Text>
+            </View>
+
+            {/* Blok header kiri: Nomor, Sifat, Lampiran, Hal */}
+            <View style={styles.letterHeaderTable}>
+                <View style={styles.row}>
+                    <Text style={{ width: 66 }}>Nomor</Text>
+                    <Text style={{ width: 10 }}>:</Text>
+                    <Text style={{ flex: 1 }}>{nomor}</Text>
+                </View>
+                {sifat ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 66 }}>Sifat</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1 }}>{sifat}</Text>
+                    </View>
+                ) : null}
+                {lampiran ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 66 }}>Lampiran</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1 }}>{lampiran}</Text>
+                    </View>
+                ) : null}
+                <View style={styles.row}>
+                    <Text style={{ width: 66 }}>Hal</Text>
+                    <Text style={{ width: 10 }}>:</Text>
+                    <Text style={{ flex: 1 }}>{hal}</Text>
+                </View>
+            </View>
+
+            {/* Tujuan Surat */}
+            <View style={{ marginTop: 4, marginBottom: 12 }}>
+                {tujuanLines.map((line, idx) => (
+                    <Text key={`${idx}-${line.slice(0, 16)}`}>
+                        {idx === 0 && kepadaPrefix
+                            ? `${kepadaPrefix} ${line}`
+                            : line}
+                    </Text>
+                ))}
+                <Text style={{ paddingLeft: 24 }}>di</Text>
+                <Text style={{ paddingLeft: 24 }}>{tujuanKota}</Text>
+            </View>
+
+            {salam ? <Text style={styles.letterBody}>{salam}</Text> : null}
+            {renderMultilineParagraphs(pembuka, [
+                styles.letterBody,
+                { textIndent: 28 },
+            ])}
+
+            {report && meta.srikandiShowTable ? (
+                <View style={styles.table}>
+                    <View style={styles.tableRowHeader}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Indikator Entomologi &amp; Kasus
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 110, textAlign: 'right' },
+                            ]}
+                        >
+                            Hasil Survei
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            Keterangan
+                        </Text>
+                    </View>
+                    <View style={styles.tableRow}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Angka Bebas Jentik (ABJ)
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {report.pe?.abj ?? '-'}%
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            Target Kemenkes &gt;= 95%
+                        </Text>
+                    </View>
+                    <View style={styles.tableRow}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            House Index (HI)
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {report.pe?.houseIndex ?? '-'}%
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            {report.pe?.housesPositive ?? 0} dari{' '}
+                            {report.pe?.housesInspected ?? 0} rumah positif
+                        </Text>
+                    </View>
+                    <View style={styles.tableRow}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Container Index (CI) / BI
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {report.pe?.containerIndex ?? '-'}% /{' '}
+                            {report.pe?.breteauIndex ?? '-'}%
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            {report.pe?.containersPositive ?? 0} dari{' '}
+                            {report.pe?.containersInspected ?? 0} TPA positif
+                        </Text>
+                    </View>
+                    <View style={styles.tableRowLast}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Status Risiko Penularan
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {isPositif
+                                ? 'POSITIF PENULARAN'
+                                : 'NEGATIF PENULARAN'}
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            {report.pe?.foggingRecommended
+                                ? 'Direkomendasikan Fogging'
+                                : 'PSN 3M Plus'}
+                        </Text>
+                    </View>
+                </View>
+            ) : null}
+
+            {meta.srikandiShowTindakLanjutBox && tlBody.trim() ? (
+                <View style={styles.box}>
+                    <Text style={{ fontWeight: 'bold', marginBottom: 3 }}>
+                        {tlTitle}
+                    </Text>
+                    {renderMultilineParagraphs(tlBody, { marginBottom: 2 })}
+                </View>
+            ) : null}
+
+            {isiTambahan
+                ? renderMultilineParagraphs(isiTambahan, [
+                      styles.letterBody,
+                      { textIndent: 28 },
+                  ])
+                : null}
+
+            {renderMultilineParagraphs(penutup, [
+                styles.letterBody,
+                { textIndent: 28 },
+            ])}
+
+            {/* Blok TTE SRIKANDI (kanan bawah, tanpa gambar TTD manual) */}
+            <View
+                style={{
+                    marginTop: 22,
+                    flexDirection: 'row',
+                }}
+            >
+                <View style={{ width: '54%' }} />
+                <View style={{ width: '46%', alignItems: 'flex-start' }}>
+                    <Text>{t(meta.srikandiJabatanPengirim)}</Text>
+                    <View style={{ height: 24 }} />
+                    <Text style={{ paddingLeft: 22 }}>
+                        {t(meta.srikandiTtdPlaceholder)}
+                    </Text>
+                    <View style={{ height: 24 }} />
+                    {meta.srikandiNamaPengirim.trim() ? (
+                        <Text>{t(meta.srikandiNamaPengirim)}</Text>
+                    ) : null}
+                    {meta.srikandiPangkatPengirim.trim() ? (
+                        <Text>{t(meta.srikandiPangkatPengirim)}</Text>
+                    ) : null}
+                    {meta.srikandiNipPengirim.trim() ? (
+                        <Text>{t(meta.srikandiNipPengirim)}</Text>
+                    ) : null}
+                </View>
+            </View>
+
+            {tembusanLines.length > 0 ? (
+                <View style={{ marginTop: 14 }}>
+                    <Text
+                        style={{
+                            fontWeight: 'bold',
+                            fontSize: 8.5,
+                            marginBottom: 2,
+                        }}
+                    >
+                        {tembusanTitle}
+                    </Text>
+                    {tembusanLines.map((line, idx) => (
+                        <Text
+                            key={`${idx}-${line.slice(0, 16)}`}
+                            style={{ fontSize: 8.5 }}
+                        >
+                            {line}
+                        </Text>
+                    ))}
+                </View>
+            ) : null}
+
+            {meta.srikandiShowElectronicFooter &&
+            meta.srikandiElectronicFooterText.trim() ? (
+                <View
+                    style={[
+                        styles.pageFooter,
+                        { justifyContent: 'center', textAlign: 'center' },
+                    ]}
+                    fixed
+                >
+                    <Text>{t(meta.srikandiElectronicFooterText)}</Text>
+                </View>
+            ) : meta.showFooter ? (
+                <View style={styles.pageFooter} fixed>
+                    <Text>
+                        {meta.footerText} · SRIKANDI TTE ·{' '}
+                        {report ? report.reportNumber : unitLabel}
+                    </Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            ) : null}
+        </Page>
+    );
+}
+
+export function SuratSrikandiDocument({
+    report,
+    documentDefaults,
+}: {
+    report: ReportDetail;
+    documentDefaults?: PeDocumentDefaults | null;
+}) {
+    const meta = getDocMeta(report, documentDefaults);
+    return (
+        <Document
+            title={`Surat SRIKANDI TTE — ${report.reportNumber}`}
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
+        >
+            {renderSuratSrikandiPageContent({ report, meta })}
+        </Document>
+    );
+}
+
+export function SuratSrikandiTemplateDocument({
+    meta,
+    puskesmasName,
+    kota,
+}: {
+    meta: ResolvedPeDocumentMeta;
+    puskesmasName?: string | null;
+    kota?: string | null;
+}) {
+    const unitLabel = puskesmasName ?? meta.kopLine3;
+    return (
+        <Document
+            title={`Format Surat SRIKANDI TTE — ${unitLabel}`}
+            author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
+        >
+            {renderSuratSrikandiPageContent({
+                report: null,
+                meta,
+                puskesmasName,
+                kota,
+            })}
+        </Document>
+    );
+}
+
 export function PeLampiranDocument({
     report,
     households,

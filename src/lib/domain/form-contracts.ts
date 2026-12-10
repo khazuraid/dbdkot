@@ -435,6 +435,29 @@ export const DEFAULT_CAMAT_DUKUNGAN_BODY =
 export const DEFAULT_CAMAT_PENUTUP =
     'Demikian pemberitahuan ini kami sampaikan. Atas kerja sama dan dukungannya kami ucapkan terima kasih.';
 
+export const DEFAULT_SRIKANDI_TANGGAL = '${tanggal_naskah}';
+export const DEFAULT_SRIKANDI_NOMOR = '${nomor_naskah}';
+export const DEFAULT_SRIKANDI_SIFAT = '${sifat}';
+export const DEFAULT_SRIKANDI_LAMPIRAN = '-';
+export const DEFAULT_SRIKANDI_HAL = '${hal}';
+export const DEFAULT_SRIKANDI_KEPADA_PREFIX = 'Yth.';
+export const DEFAULT_SRIKANDI_TUJUAN = '${jabatan_tujuan}';
+export const DEFAULT_SRIKANDI_SALAM = '';
+export const DEFAULT_SRIKANDI_PEMBUKA =
+    'Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor {{nomor_laporan}} dari {{faskes}} atas nama penderita {{nama_pasien}} ({{umur}} tahun) yang berdomisili di {{alamat}}, Kel. {{kelurahan}}, Kec. {{kecamatan}}, Tim Surveilans Epidemiologi {{puskesmas}} telah melaksanakan Penyelidikan Epidemiologi (PE) lapangan pada tanggal {{tanggal_pe}} dengan hasil sebagai berikut:';
+export const DEFAULT_SRIKANDI_TL_TITLE =
+    'Kesimpulan & Rencana Tindak Lanjut:';
+export const DEFAULT_SRIKANDI_PENUTUP =
+    'Demikian surat ini kami sampaikan, atas perhatian dan kerja samanya kami ucapkan terima kasih.';
+export const DEFAULT_SRIKANDI_JABATAN_PENGIRIM = '${jabatan_pengirim},';
+export const DEFAULT_SRIKANDI_TTD_PLACEHOLDER = '${ttd_pengirim}';
+export const DEFAULT_SRIKANDI_NAMA_PENGIRIM = '${nama_pengirim}';
+export const DEFAULT_SRIKANDI_PANGKAT_PENGIRIM = '${pangkat_pengirim}';
+export const DEFAULT_SRIKANDI_NIP_PENGIRIM = 'NIP. ${nip_pengirim}';
+export const DEFAULT_SRIKANDI_TEMBUSAN_TITLE = 'Tembusan:';
+export const DEFAULT_SRIKANDI_ELECTRONIC_FOOTER =
+    'Dokumen ini telah ditandatangani secara elektronik menggunakan sertifikat elektronik yang diterbitkan oleh Balai Sertifikasi Elektronik (BSrE), BSSN.';
+
 export const PE_LETTER_VARIABLES = [
     { token: '{{nomor_laporan}}', label: 'No. Laporan' },
     { token: '{{faskes}}', label: 'RS / Faskes' },
@@ -458,6 +481,21 @@ export const PE_LETTER_VARIABLES = [
     { token: '{{status_risiko}}', label: 'Status Risiko' },
     { token: '{{petugas_pe}}', label: 'Nama Petugas PE' },
     { token: '{{kepala_puskesmas}}', label: 'Kepala Puskesmas' },
+] as const;
+
+export const SRIKANDI_TTE_VARIABLES = [
+    { token: '${nomor_naskah}', label: 'Nomor Naskah' },
+    { token: '${tanggal_naskah}', label: 'Tanggal Naskah' },
+    { token: '${sifat}', label: 'Sifat Surat' },
+    { token: '${hal}', label: 'Hal / Perihal' },
+    { token: '${lampiran}', label: 'Lampiran' },
+    { token: '${jabatan_tujuan}', label: 'Jabatan Tujuan' },
+    { token: '${jabatan_pengirim}', label: 'Jabatan Pengirim' },
+    { token: '${ttd_pengirim}', label: 'TTD Elektronik (QR)' },
+    { token: '${nama_pengirim}', label: 'Nama Pengirim' },
+    { token: '${pangkat_pengirim}', label: 'Pangkat / Golongan' },
+    { token: '${nip_pengirim}', label: 'NIP Pengirim' },
+    { token: '${tembusan}', label: 'Tembusan' },
 ] as const;
 
 export function interpolatePeLetterTemplate(
@@ -605,6 +643,31 @@ export type PeLetterhead = {
     camatTembusanTitle?: string;
     camatTembusan?: string;
     camatSignerMode?: PeSignerMode;
+    srikandiTanggalText?: string;
+    srikandiNomor?: string;
+    srikandiSifat?: string;
+    srikandiLampiran?: string;
+    srikandiHal?: string;
+    srikandiKepadaPrefix?: string;
+    srikandiTujuan?: string;
+    srikandiTujuanKota?: string;
+    srikandiSalam?: string;
+    srikandiPembuka?: string;
+    srikandiShowTable?: boolean;
+    srikandiShowTindakLanjutBox?: boolean;
+    srikandiTindakLanjutTitle?: string;
+    srikandiTindakLanjutBody?: string;
+    srikandiIsiTambahan?: string;
+    srikandiPenutup?: string;
+    srikandiJabatanPengirim?: string;
+    srikandiTtdPlaceholder?: string;
+    srikandiNamaPengirim?: string;
+    srikandiPangkatPengirim?: string;
+    srikandiNipPengirim?: string;
+    srikandiTembusanTitle?: string;
+    srikandiTembusan?: string;
+    srikandiShowElectronicFooter?: boolean;
+    srikandiElectronicFooterText?: string;
 };
 
 export type PeDocumentDefaults = PeLetterhead & {
@@ -688,6 +751,31 @@ export type ResolvedPeDocumentMeta = {
     camatTembusanTitle: string;
     camatTembusan: string;
     camatSignerMode: PeSignerMode;
+    srikandiTanggalText: string;
+    srikandiNomor: string;
+    srikandiSifat: string;
+    srikandiLampiran: string;
+    srikandiHal: string;
+    srikandiKepadaPrefix: string;
+    srikandiTujuan: string;
+    srikandiTujuanKota: string;
+    srikandiSalam: string;
+    srikandiPembuka: string;
+    srikandiShowTable: boolean;
+    srikandiShowTindakLanjutBox: boolean;
+    srikandiTindakLanjutTitle: string;
+    srikandiTindakLanjutBody: string;
+    srikandiIsiTambahan: string;
+    srikandiPenutup: string;
+    srikandiJabatanPengirim: string;
+    srikandiTtdPlaceholder: string;
+    srikandiNamaPengirim: string;
+    srikandiPangkatPengirim: string;
+    srikandiNipPengirim: string;
+    srikandiTembusanTitle: string;
+    srikandiTembusan: string;
+    srikandiShowElectronicFooter: boolean;
+    srikandiElectronicFooterText: string;
 };
 
 export const peLetterheadSchema = z.object({
@@ -778,6 +866,31 @@ export const peLetterheadSchema = z.object({
     camatTembusanTitle: z.string().trim().max(120, 'Judul tembusan maksimal 120 karakter').optional(),
     camatTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
     camatSignerMode: z.enum(['head_only', 'both']).optional(),
+    srikandiTanggalText: z.string().trim().max(120, 'Tanggal SRIKANDI maksimal 120 karakter').optional(),
+    srikandiNomor: z.string().trim().max(160, 'Nomor SRIKANDI maksimal 160 karakter').optional(),
+    srikandiSifat: z.string().trim().max(80, 'Sifat SRIKANDI maksimal 80 karakter').optional(),
+    srikandiLampiran: z.string().trim().max(160, 'Lampiran SRIKANDI maksimal 160 karakter').optional(),
+    srikandiHal: z.string().trim().max(200, 'Hal SRIKANDI maksimal 200 karakter').optional(),
+    srikandiKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan SRIKANDI maksimal 80 karakter').optional(),
+    srikandiTujuan: z.string().trim().max(300, 'Tujuan SRIKANDI maksimal 300 karakter').optional(),
+    srikandiTujuanKota: z.string().trim().max(120, 'Kota tujuan SRIKANDI maksimal 120 karakter').optional(),
+    srikandiSalam: z.string().trim().max(120, 'Salam pembuka SRIKANDI maksimal 120 karakter').optional(),
+    srikandiPembuka: z.string().trim().max(2500, 'Isi pembuka SRIKANDI maksimal 2500 karakter').optional(),
+    srikandiShowTable: z.boolean().optional(),
+    srikandiShowTindakLanjutBox: z.boolean().optional(),
+    srikandiTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut SRIKANDI maksimal 160 karakter').optional(),
+    srikandiTindakLanjutBody: z.string().trim().max(1500, 'Isi tindak lanjut SRIKANDI maksimal 1500 karakter').optional(),
+    srikandiIsiTambahan: z.string().trim().max(3000, 'Isi tambahan SRIKANDI maksimal 3000 karakter').optional(),
+    srikandiPenutup: z.string().trim().max(1000, 'Paragraf penutup SRIKANDI maksimal 1000 karakter').optional(),
+    srikandiJabatanPengirim: z.string().trim().max(160, 'Jabatan pengirim SRIKANDI maksimal 160 karakter').optional(),
+    srikandiTtdPlaceholder: z.string().trim().max(120, 'Placeholder TTD SRIKANDI maksimal 120 karakter').optional(),
+    srikandiNamaPengirim: z.string().trim().max(160, 'Nama pengirim SRIKANDI maksimal 160 karakter').optional(),
+    srikandiPangkatPengirim: z.string().trim().max(160, 'Pangkat pengirim SRIKANDI maksimal 160 karakter').optional(),
+    srikandiNipPengirim: z.string().trim().max(120, 'NIP pengirim SRIKANDI maksimal 120 karakter').optional(),
+    srikandiTembusanTitle: z.string().trim().max(120, 'Judul tembusan SRIKANDI maksimal 120 karakter').optional(),
+    srikandiTembusan: z.string().trim().max(500, 'Tembusan SRIKANDI maksimal 500 karakter').optional(),
+    srikandiShowElectronicFooter: z.boolean().optional(),
+    srikandiElectronicFooterText: z.string().trim().max(300, 'Catatan kaki BSrE maksimal 300 karakter').optional(),
 });
 
 export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
@@ -879,7 +992,12 @@ function resolveClearableText(
         | 'kadinkesKepadaPrefix'
         | 'kadinkesLampiran'
         | 'camatKepadaPrefix'
-        | 'camatSifat',
+        | 'camatSifat'
+        | 'srikandiSifat'
+        | 'srikandiLampiran'
+        | 'srikandiKepadaPrefix'
+        | 'srikandiPangkatPengirim'
+        | 'srikandiNipPengirim',
     fallback: string,
 ): string {
     if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
@@ -1009,6 +1127,31 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
         camatTembusanTitle: pickText('camatTembusanTitle'),
         camatTembusan: pickText('camatTembusan'),
         camatSignerMode: normalizeSignerMode(obj.camatSignerMode),
+        srikandiTanggalText: pickText('srikandiTanggalText'),
+        srikandiNomor: pickText('srikandiNomor'),
+        srikandiSifat: pickClearable('srikandiSifat'),
+        srikandiLampiran: pickClearable('srikandiLampiran'),
+        srikandiHal: pickText('srikandiHal'),
+        srikandiKepadaPrefix: pickClearable('srikandiKepadaPrefix'),
+        srikandiTujuan: pickText('srikandiTujuan'),
+        srikandiTujuanKota: pickText('srikandiTujuanKota'),
+        srikandiSalam: pickText('srikandiSalam'),
+        srikandiPembuka: pickText('srikandiPembuka'),
+        srikandiShowTable: pickBool('srikandiShowTable'),
+        srikandiShowTindakLanjutBox: pickBool('srikandiShowTindakLanjutBox'),
+        srikandiTindakLanjutTitle: pickText('srikandiTindakLanjutTitle'),
+        srikandiTindakLanjutBody: pickText('srikandiTindakLanjutBody'),
+        srikandiIsiTambahan: pickText('srikandiIsiTambahan'),
+        srikandiPenutup: pickText('srikandiPenutup'),
+        srikandiJabatanPengirim: pickText('srikandiJabatanPengirim'),
+        srikandiTtdPlaceholder: pickText('srikandiTtdPlaceholder'),
+        srikandiNamaPengirim: pickText('srikandiNamaPengirim'),
+        srikandiPangkatPengirim: pickClearable('srikandiPangkatPengirim'),
+        srikandiNipPengirim: pickClearable('srikandiNipPengirim'),
+        srikandiTembusanTitle: pickText('srikandiTembusanTitle'),
+        srikandiTembusan: pickText('srikandiTembusan'),
+        srikandiShowElectronicFooter: pickBool('srikandiShowElectronicFooter'),
+        srikandiElectronicFooterText: pickText('srikandiElectronicFooterText'),
     };
 }
 
@@ -1277,6 +1420,112 @@ export function resolvePeDocumentMeta(params: {
     const camatSignerMode: PeSignerMode =
         explicit.camatSignerMode ?? defaults?.camatSignerMode ?? 'both';
 
+    const srikandiTanggalText =
+        pickNonEmpty(explicit.srikandiTanggalText, defaults?.srikandiTanggalText) ??
+        DEFAULT_SRIKANDI_TANGGAL;
+    const srikandiNomor =
+        pickNonEmpty(explicit.srikandiNomor, defaults?.srikandiNomor) ??
+        DEFAULT_SRIKANDI_NOMOR;
+    const srikandiSifat = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiSifat',
+        DEFAULT_SRIKANDI_SIFAT,
+    );
+    const srikandiLampiran = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiLampiran',
+        DEFAULT_SRIKANDI_LAMPIRAN,
+    );
+    const srikandiHal =
+        pickNonEmpty(explicit.srikandiHal, defaults?.srikandiHal) ??
+        DEFAULT_SRIKANDI_HAL;
+    const srikandiKepadaPrefix = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiKepadaPrefix',
+        DEFAULT_SRIKANDI_KEPADA_PREFIX,
+    );
+    const srikandiTujuan =
+        pickNonEmpty(explicit.srikandiTujuan, defaults?.srikandiTujuan) ??
+        DEFAULT_SRIKANDI_TUJUAN;
+    const srikandiTujuanKota =
+        pickNonEmpty(explicit.srikandiTujuanKota, defaults?.srikandiTujuanKota) ?? '';
+    const srikandiSalam =
+        pickNonEmpty(explicit.srikandiSalam, defaults?.srikandiSalam) ??
+        DEFAULT_SRIKANDI_SALAM;
+    const srikandiPembuka =
+        pickNonEmpty(explicit.srikandiPembuka, defaults?.srikandiPembuka) ??
+        DEFAULT_SRIKANDI_PEMBUKA;
+    const srikandiShowTable =
+        explicit.srikandiShowTable ?? defaults?.srikandiShowTable ?? true;
+    const srikandiShowTindakLanjutBox =
+        explicit.srikandiShowTindakLanjutBox ??
+        defaults?.srikandiShowTindakLanjutBox ??
+        true;
+    const srikandiTindakLanjutTitle =
+        pickNonEmpty(
+            explicit.srikandiTindakLanjutTitle,
+            defaults?.srikandiTindakLanjutTitle,
+        ) ?? DEFAULT_SRIKANDI_TL_TITLE;
+    const srikandiTindakLanjutBody =
+        pickNonEmpty(
+            explicit.srikandiTindakLanjutBody,
+            defaults?.srikandiTindakLanjutBody,
+        ) ?? '';
+    const srikandiIsiTambahan =
+        pickNonEmpty(
+            explicit.srikandiIsiTambahan,
+            defaults?.srikandiIsiTambahan,
+        ) ?? '';
+    const srikandiPenutup =
+        pickNonEmpty(explicit.srikandiPenutup, defaults?.srikandiPenutup) ??
+        DEFAULT_SRIKANDI_PENUTUP;
+    const srikandiJabatanPengirim =
+        pickNonEmpty(
+            explicit.srikandiJabatanPengirim,
+            defaults?.srikandiJabatanPengirim,
+        ) ?? DEFAULT_SRIKANDI_JABATAN_PENGIRIM;
+    const srikandiTtdPlaceholder =
+        pickNonEmpty(
+            explicit.srikandiTtdPlaceholder,
+            defaults?.srikandiTtdPlaceholder,
+        ) ?? DEFAULT_SRIKANDI_TTD_PLACEHOLDER;
+    const srikandiNamaPengirim =
+        pickNonEmpty(
+            explicit.srikandiNamaPengirim,
+            defaults?.srikandiNamaPengirim,
+        ) ?? DEFAULT_SRIKANDI_NAMA_PENGIRIM;
+    const srikandiPangkatPengirim = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiPangkatPengirim',
+        DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+    );
+    const srikandiNipPengirim = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiNipPengirim',
+        DEFAULT_SRIKANDI_NIP_PENGIRIM,
+    );
+    const srikandiTembusanTitle =
+        pickNonEmpty(
+            explicit.srikandiTembusanTitle,
+            defaults?.srikandiTembusanTitle,
+        ) ?? DEFAULT_SRIKANDI_TEMBUSAN_TITLE;
+    const srikandiTembusan =
+        pickNonEmpty(explicit.srikandiTembusan, defaults?.srikandiTembusan) ?? '';
+    const srikandiShowElectronicFooter =
+        explicit.srikandiShowElectronicFooter ??
+        defaults?.srikandiShowElectronicFooter ??
+        false;
+    const srikandiElectronicFooterText =
+        pickNonEmpty(
+            explicit.srikandiElectronicFooterText,
+            defaults?.srikandiElectronicFooterText,
+        ) ?? DEFAULT_SRIKANDI_ELECTRONIC_FOOTER;
+
     const hasCustomLetterhead = Boolean(
         explicit.kopLine1 ||
             explicit.kopLine2 ||
@@ -1365,6 +1614,31 @@ export function resolvePeDocumentMeta(params: {
         camatTembusanTitle,
         camatTembusan,
         camatSignerMode,
+        srikandiTanggalText,
+        srikandiNomor,
+        srikandiSifat,
+        srikandiLampiran,
+        srikandiHal,
+        srikandiKepadaPrefix,
+        srikandiTujuan,
+        srikandiTujuanKota,
+        srikandiSalam,
+        srikandiPembuka,
+        srikandiShowTable,
+        srikandiShowTindakLanjutBox,
+        srikandiTindakLanjutTitle,
+        srikandiTindakLanjutBody,
+        srikandiIsiTambahan,
+        srikandiPenutup,
+        srikandiJabatanPengirim,
+        srikandiTtdPlaceholder,
+        srikandiNamaPengirim,
+        srikandiPangkatPengirim,
+        srikandiNipPengirim,
+        srikandiTembusanTitle,
+        srikandiTembusan,
+        srikandiShowElectronicFooter,
+        srikandiElectronicFooterText,
     };
 }
 

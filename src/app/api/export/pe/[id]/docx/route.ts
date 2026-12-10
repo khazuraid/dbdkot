@@ -1,0 +1,119 @@
+import { NextResponse } from 'next/server';
+import { audit } from '@/lib/audit';
+import {
+    buildSuratCamatLurahDocx,
+    buildSuratKadinkesDocx,
+    buildSuratSrikandiDocx,
+} from '@/lib/docx/pe-letter-docx';
+import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
+import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
+import { getReport } from '@/lib/domain/report-detail';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { isValidUuid } from '@/lib/security';
+import { requireActor } from '@/lib/session';
+
+const DOCX_CONTENT_TYPE =
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export async function GET(
+    req: Request,
+    context: { params: Promise<{ id: string }> },
+) {
+    let actor;
+    try {
+        actor = await requireActor();
+    } catch {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (actor.role === 'RUMAH_SAKIT') {
+        return NextResponse.json(
+            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { status: 403 },
+        );
+    }
+
+    const rate = await consumeRateLimit(`export:docx:${actor.userId}`, 60, 20);
+    if (!rate.allowed) {
+        return NextResponse.json(
+            { error: 'Terlalu banyak permintaan DOCX. Coba sebentar lagi.' },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
+        );
+    }
+
+    const { id } = await context.params;
+    if (!isValidUuid(id)) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    let report = await getReport(actor, id);
+    if (!report) {
+        const pe = await peDetail(actor, id);
+        if (pe) {
+            report = await getReport(actor, pe.reportRSId);
+        }
+    }
+    if (!report) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    const url = new URL(req.url);
+    const kind = url.searchParams.get('kind') ?? 'surat-srikandi';
+
+    const documentDefaults = await getPuskesmasPeDefaults(
+        report.pe?.institutionId ?? report.assignedPuskesmasId,
+    );
+    const meta = resolvePeDocumentMeta({
+        formData: report.pe?.formData,
+        officerName: report.pe?.officerName,
+        officerNip: report.pe?.officerNip,
+        headOfPuskesmasName: report.pe?.headOfPuskesmasName,
+        headOfPuskesmasNip: report.pe?.headOfPuskesmasNip,
+        defaults: documentDefaults,
+        kota: report.kota,
+        puskesmasName: report.assignedPuskesmasName,
+    });
+
+    const safeReportNum =
+        report.reportNumber.replace(/[^a-zA-Z0-9._-]/g, '_') || report.id;
+
+    let buffer: Buffer;
+    let filename: string;
+    if (kind === 'surat-srikandi') {
+        buffer = buildSuratSrikandiDocx({ report, meta });
+        filename = `Surat-SRIKANDI-TTE-${safeReportNum}.docx`;
+    } else if (kind === 'surat-kadinkes') {
+        buffer = buildSuratKadinkesDocx({ report, meta });
+        filename = `Surat-Hasil-PE-Kadinkes-${safeReportNum}.docx`;
+    } else if (kind === 'surat-camat-lurah') {
+        buffer = buildSuratCamatLurahDocx({ report, meta });
+        filename = `Surat-Penanggulangan-Camat-Lurah-${safeReportNum}.docx`;
+    } else {
+        return NextResponse.json(
+            { error: 'Unknown DOCX template kind' },
+            { status: 400 },
+        );
+    }
+
+    await audit({
+        actor,
+        action: 'READ_PII',
+        entityType: 'REPORT_RS',
+        entityId: report.id,
+        changes: {
+            exportDocxKind: { from: null, to: kind },
+        },
+    });
+
+    return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+            'Content-Type': DOCX_CONTENT_TYPE,
+            'Content-Disposition': `attachment; filename="${filename}"`,
+            'Cache-Control': 'no-store',
+        },
+    });
+}

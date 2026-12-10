@@ -87,7 +87,7 @@ export default async function PeCaseCustomSuratPage({
         <PageBody>
             <PageHeader
                 title={`Custom Surat PE — ${detail.reportNumber}`}
-                context="Sesuaikan kop, tata letak, tanda tangan, dan isi Surat Kadinkes maupun Surat Camat/Lurah khusus untuk laporan PE ini."
+                context="Sesuaikan kop, tata letak, tanda tangan, dan isi Surat Kadinkes, Surat Camat/Lurah, maupun format SRIKANDI TTE (PDF & DOCX) untuk laporan PE ini."
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild variant="outline" size="sm">

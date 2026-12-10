@@ -120,6 +120,23 @@ const LETTERHEAD_TEXT_KEYS = [
     'camatPenutup',
     'camatTembusanTitle',
     'camatTembusan',
+    'srikandiTanggalText',
+    'srikandiNomor',
+    'srikandiHal',
+    'srikandiTujuan',
+    'srikandiTujuanKota',
+    'srikandiSalam',
+    'srikandiPembuka',
+    'srikandiTindakLanjutTitle',
+    'srikandiTindakLanjutBody',
+    'srikandiIsiTambahan',
+    'srikandiPenutup',
+    'srikandiJabatanPengirim',
+    'srikandiTtdPlaceholder',
+    'srikandiNamaPengirim',
+    'srikandiTembusanTitle',
+    'srikandiTembusan',
+    'srikandiElectronicFooterText',
 ] as const;
 
 const LETTERHEAD_CLEARABLE_TEXT_KEYS = [
@@ -127,6 +144,11 @@ const LETTERHEAD_CLEARABLE_TEXT_KEYS = [
     'kadinkesLampiran',
     'camatKepadaPrefix',
     'camatSifat',
+    'srikandiSifat',
+    'srikandiLampiran',
+    'srikandiKepadaPrefix',
+    'srikandiPangkatPengirim',
+    'srikandiNipPengirim',
 ] as const;
 
 const LETTERHEAD_BOOL_KEYS = [
@@ -135,6 +157,9 @@ const LETTERHEAD_BOOL_KEYS = [
     'kadinkesShowTindakLanjutBox',
     'camatShowTable',
     'camatShowDukunganBox',
+    'srikandiShowTable',
+    'srikandiShowTindakLanjutBox',
+    'srikandiShowElectronicFooter',
 ] as const;
 
 const LETTERHEAD_IMAGE_KEYS = [
@@ -1449,5 +1474,30 @@ export function toPeLetterEditorValues(
         camatTembusanTitle: meta.camatTembusanTitle,
         camatTembusan: meta.camatTembusan,
         camatSignerMode: meta.camatSignerMode,
+        srikandiTanggalText: meta.srikandiTanggalText,
+        srikandiNomor: meta.srikandiNomor,
+        srikandiSifat: meta.srikandiSifat,
+        srikandiLampiran: meta.srikandiLampiran,
+        srikandiHal: meta.srikandiHal,
+        srikandiKepadaPrefix: meta.srikandiKepadaPrefix,
+        srikandiTujuan: meta.srikandiTujuan,
+        srikandiTujuanKota: meta.srikandiTujuanKota,
+        srikandiSalam: meta.srikandiSalam,
+        srikandiPembuka: meta.srikandiPembuka,
+        srikandiShowTable: meta.srikandiShowTable,
+        srikandiShowTindakLanjutBox: meta.srikandiShowTindakLanjutBox,
+        srikandiTindakLanjutTitle: meta.srikandiTindakLanjutTitle,
+        srikandiTindakLanjutBody: meta.srikandiTindakLanjutBody,
+        srikandiIsiTambahan: meta.srikandiIsiTambahan,
+        srikandiPenutup: meta.srikandiPenutup,
+        srikandiJabatanPengirim: meta.srikandiJabatanPengirim,
+        srikandiTtdPlaceholder: meta.srikandiTtdPlaceholder,
+        srikandiNamaPengirim: meta.srikandiNamaPengirim,
+        srikandiPangkatPengirim: meta.srikandiPangkatPengirim,
+        srikandiNipPengirim: meta.srikandiNipPengirim,
+        srikandiTembusanTitle: meta.srikandiTembusanTitle,
+        srikandiTembusan: meta.srikandiTembusan,
+        srikandiShowElectronicFooter: meta.srikandiShowElectronicFooter,
+        srikandiElectronicFooterText: meta.srikandiElectronicFooterText,
     };
 }

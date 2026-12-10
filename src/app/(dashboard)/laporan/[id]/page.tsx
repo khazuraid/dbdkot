@@ -1192,6 +1192,25 @@ export default async function LaporanDetailPage({
                                     PDF Surat Camat &amp; Lurah
                                 </a>
                             </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/pdf/surat-srikandi/${report.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <FileText className="size-4 text-sky-600" aria-hidden />
+                                    PDF SRIKANDI TTE
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/export/pe/${report.id}/docx?kind=surat-srikandi`}
+                                    download
+                                >
+                                    <FileDown className="size-4 text-sky-600" aria-hidden />
+                                    DOCX SRIKANDI TTE (.docx)
+                                </a>
+                            </Button>
                         </div>
                     </Panel>
                 )}

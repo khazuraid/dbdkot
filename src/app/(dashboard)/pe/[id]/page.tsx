@@ -5,6 +5,7 @@ import {
     AlertCircle,
     ArrowLeft,
     CheckCircle2,
+    FileDown,
     FileEdit,
     FileSpreadsheet,
     FileText,
@@ -225,6 +226,40 @@ export default async function PeDetailPage({
                                 />
                                 Form PE Kemenkes (PDF)
                             </Link>
+                        </Button>
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs"
+                        >
+                            <Link
+                                href={`/api/pdf/surat-srikandi/${pe.id}`}
+                                target="_blank"
+                            >
+                                <FileText
+                                    className="size-3.5 text-sky-600"
+                                    aria-hidden
+                                />
+                                SRIKANDI (PDF)
+                            </Link>
+                        </Button>
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs"
+                        >
+                            <a
+                                href={`/api/export/pe/${pe.id}/docx?kind=surat-srikandi`}
+                                download
+                            >
+                                <FileDown
+                                    className="size-3.5 text-sky-600"
+                                    aria-hidden
+                                />
+                                SRIKANDI (DOCX)
+                            </a>
                         </Button>
                         <Button
                             asChild

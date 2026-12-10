@@ -42,11 +42,23 @@ export function PeOfflineToolbar({ puskesmasId }: PeOfflineToolbarProps) {
                         <ChevronDown className="size-3.5 opacity-70" aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuContent align="end" className="w-72">
                     <DropdownMenuItem asChild>
                         <a href={`/api/pdf/pe-blanko${qs}`} download>
                             <FileText className="size-4" aria-hidden />
                             Blanko PDF Siap Cetak (40 Rumah)
+                        </a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <a href={`/api/export/pe/template/docx${qs}`} download>
+                            <FileDown className="size-4 text-sky-600" aria-hidden />
+                            Template SRIKANDI TTE (.docx)
+                        </a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <a href={`/api/pdf/srikandi-template${qs}`} download>
+                            <FileText className="size-4 text-sky-600" aria-hidden />
+                            Template SRIKANDI TTE (.pdf)
                         </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>

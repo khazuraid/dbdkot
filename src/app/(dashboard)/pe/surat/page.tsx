@@ -86,7 +86,7 @@ export default async function PeCustomSuratDefaultsPage({
         <PageBody>
             <PageHeader
                 title="Custom Surat & Kop PE"
-                context="Kustomisasi luas kop surat, logo, tata letak, tanda tangan, serta redaksi Surat Kadinkes dan Surat Camat/Lurah."
+                context="Kustomisasi luas kop surat, logo, tata letak, tanda tangan, serta redaksi Surat Kadinkes, Camat/Lurah, dan format SRIKANDI TTE (PDF & DOCX)."
                 aside={
                     <Button asChild variant="outline" size="sm">
                         <Link href="/pe">
