@@ -211,7 +211,7 @@ export default async function AdminUploadedFilesPage({
                     <Stat
                         label="Total Penyimpanan"
                         value={formatBytes(summary.totalBytes)}
-                        hint="Pemakaian direktori uploads/"
+                        hint="Tersimpan persisten di PostgreSQL & cache disk"
                         icon={HardDrive}
                         signal="neutral"
                     />

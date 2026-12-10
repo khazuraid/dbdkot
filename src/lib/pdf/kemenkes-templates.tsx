@@ -5,10 +5,12 @@ import {
     Page,
     StyleSheet,
     Text,
+    type TextProps,
     View,
 } from '@react-pdf/renderer';
 import type { ReportDetail } from '../domain/report-detail';
 import {
+    interpolatePeLetterTemplate,
     isValidPeImageDataUrl,
     resolvePeDocumentMeta,
     type PeDocumentDefaults,
@@ -48,6 +50,11 @@ const styles = StyleSheet.create({
     kopTextCol: {
         flex: 1,
         alignItems: 'center',
+    },
+    kopTextColLeft: {
+        flex: 1,
+        alignItems: 'flex-start',
+        paddingLeft: 8,
     },
     kopThinLine: {
         borderBottomWidth: 0.75,
@@ -325,6 +332,12 @@ function getDocMeta(
     });
 }
 
+const KOP_FONT_SIZES = {
+    sm: { line1: 9.5, line2: 11, line3: 10, sub: 7.5 },
+    md: { line1: 10.5, line2: 12, line3: 11, sub: 8 },
+    lg: { line1: 11.5, line2: 13.5, line3: 12, sub: 8.5 },
+} as const;
+
 function KopSurat({
     meta,
     unitTitle,
@@ -333,38 +346,164 @@ function KopSurat({
     unitTitle?: string;
 }) {
     const unit = unitTitle ?? meta.kopLine3;
-    const hasLogo = isValidPeImageDataUrl(meta.kopLogoDataUrl);
+    const hasLeftLogo = isValidPeImageDataUrl(meta.kopLogoDataUrl);
+    const hasRightLogo = isValidPeImageDataUrl(meta.kopLogoRightDataUrl);
+    const isLeftAlign = meta.kopAlign === 'left';
+    const fontSizes = KOP_FONT_SIZES[meta.kopFontScale ?? 'md'];
+    const borderBottomWidth =
+        meta.kopBorderStyle === 'thick'
+            ? 2.5
+            : meta.kopBorderStyle === 'single'
+              ? 1
+              : 2;
+    const isDoubleBorder = (meta.kopBorderStyle ?? 'double') === 'double';
+
+    const textBlock = (
+        <View
+            style={
+                isLeftAlign
+                    ? hasLeftLogo
+                        ? styles.kopTextColLeft
+                        : { width: '100%', alignItems: 'flex-start' }
+                    : styles.kopTextCol
+            }
+        >
+            <Text
+                style={[
+                    styles.kopLine1,
+                    { fontSize: fontSizes.line1, textAlign: isLeftAlign ? 'left' : 'center' },
+                ]}
+            >
+                {meta.kopLine1}
+            </Text>
+            <Text
+                style={[
+                    styles.kopLine2,
+                    { fontSize: fontSizes.line2, textAlign: isLeftAlign ? 'left' : 'center' },
+                ]}
+            >
+                {meta.kopLine2}
+            </Text>
+            <Text
+                style={[
+                    styles.kopLine3,
+                    { fontSize: fontSizes.line3, textAlign: isLeftAlign ? 'left' : 'center' },
+                ]}
+            >
+                {unit}
+            </Text>
+            <Text
+                style={[
+                    styles.kopSub,
+                    { fontSize: fontSizes.sub, textAlign: isLeftAlign ? 'left' : 'center' },
+                ]}
+            >
+                {meta.kopSub}
+            </Text>
+        </View>
+    );
 
     return (
         <View>
-            <View style={styles.kopWrapper}>
-                {hasLogo ? (
+            <View
+                style={[
+                    styles.kopWrapper,
+                    {
+                        borderBottomWidth,
+                        marginBottom: isDoubleBorder ? 3 : 12,
+                        alignItems: isLeftAlign ? 'flex-start' : 'center',
+                    },
+                ]}
+            >
+                {hasLeftLogo || hasRightLogo ? (
                     <View style={styles.kopRow}>
-                        {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                        <Image
-                            src={meta.kopLogoDataUrl as string}
-                            style={styles.kopLogo}
-                        />
-                        <View style={styles.kopTextCol}>
-                            <Text style={styles.kopLine1}>{meta.kopLine1}</Text>
-                            <Text style={styles.kopLine2}>{meta.kopLine2}</Text>
-                            <Text style={styles.kopLine3}>{unit}</Text>
-                            <Text style={styles.kopSub}>{meta.kopSub}</Text>
-                        </View>
-                        <View style={styles.kopLogoSpacer} />
+                        {hasLeftLogo ? (
+                            // eslint-disable-next-line jsx-a11y/alt-text
+                            <Image
+                                src={meta.kopLogoDataUrl as string}
+                                style={styles.kopLogo}
+                            />
+                        ) : !isLeftAlign ? (
+                            <View style={styles.kopLogoSpacer} />
+                        ) : null}
+                        {textBlock}
+                        {hasRightLogo ? (
+                            // eslint-disable-next-line jsx-a11y/alt-text
+                            <Image
+                                src={meta.kopLogoRightDataUrl as string}
+                                style={styles.kopLogo}
+                            />
+                        ) : !isLeftAlign && hasLeftLogo ? (
+                            <View style={styles.kopLogoSpacer} />
+                        ) : null}
                     </View>
                 ) : (
-                    <>
-                        <Text style={styles.kopLine1}>{meta.kopLine1}</Text>
-                        <Text style={styles.kopLine2}>{meta.kopLine2}</Text>
-                        <Text style={styles.kopLine3}>{unit}</Text>
-                        <Text style={styles.kopSub}>{meta.kopSub}</Text>
-                    </>
+                    textBlock
                 )}
             </View>
-            <View style={styles.kopThinLine} />
+            {isDoubleBorder ? <View style={styles.kopThinLine} /> : null}
         </View>
     );
+}
+
+function buildPeLetterVars(
+    report: ReportDetail,
+    peDateStr: string,
+): Record<string, string | number | null | undefined> {
+    const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
+    return {
+        nomor_laporan: report.reportNumber,
+        faskes:
+            report.sourceFacilityName ??
+            report.institutionName ??
+            'fasilitas kesehatan',
+        nama_pasien: report.patient.name,
+        umur: report.patient.age,
+        alamat: report.patient.address,
+        kelurahan: report.kelurahan ?? '-',
+        kecamatan: report.kecamatan ?? '-',
+        kota: report.kota ?? 'Kabupaten/Kota',
+        puskesmas: report.assignedPuskesmasName ?? 'Puskesmas',
+        tanggal_pe: peDateStr,
+        abj: report.pe?.abj ?? '-',
+        hi: report.pe?.houseIndex ?? '-',
+        ci: report.pe?.containerIndex ?? '-',
+        bi: report.pe?.breteauIndex ?? '-',
+        status_risiko: isPositif ? 'POSITIF PENULARAN' : 'NEGATIF PENULARAN',
+    };
+}
+
+function renderMultilineParagraphs(
+    text: string,
+    style?: TextProps['style'],
+) {
+    const lines = text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    return lines.map((line, idx) => (
+        <Text key={`${idx}-${line.slice(0, 16)}`} style={style}>
+            {line}
+        </Text>
+    ));
+}
+
+function renderRecipientLines(text: string) {
+    const lines = text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    return lines.map((line, idx) => {
+        const isDiTempat = /^di\s+tempat$/i.test(line);
+        return (
+            <Text
+                key={`${idx}-${line.slice(0, 16)}`}
+                style={isDiTempat ? undefined : { fontWeight: 'bold' }}
+            >
+                {line}
+            </Text>
+        );
+    });
 }
 
 function SignatureBlock({
@@ -700,7 +839,7 @@ function renderPeFormulirPages(
 
             <View style={styles.pageFooter} fixed>
                 <Text>
-                    VEKTORIS · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
+                    {meta.footerText} ({report.reportNumber})
                 </Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
@@ -896,14 +1035,14 @@ function renderPeFormulirPages(
             {/* PENGESAHAN 2 KOLOM */}
             <View style={styles.sigContainer}>
                 <SignatureBlock
-                    topLine1="Mengetahui,"
+                    topLine1={meta.headPrefix}
                     topLine2={meta.headTitle}
                     name={meta.headOfPuskesmasName}
                     nip={meta.headOfPuskesmasNip}
                     signatureDataUrl={meta.headSignatureDataUrl}
                 />
                 <SignatureBlock
-                    topLine1={`${meta.signatureCity}, ${fmtDate(report.pe?.peDate)}`}
+                    topLine1={`${meta.signatureCity}, ${meta.letterDateText || fmtDate(report.pe?.peDate)}`}
                     topLine2={meta.officerTitle}
                     name={meta.officerName}
                     nip={meta.officerNip}
@@ -913,7 +1052,7 @@ function renderPeFormulirPages(
 
             <View style={styles.pageFooter} fixed>
                 <Text>
-                    VEKTORIS · Format Penyelidikan Epidemiologi DBD ({report.reportNumber})
+                    {meta.footerText} ({report.reportNumber})
                 </Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
@@ -1113,8 +1252,8 @@ function renderPeFormulirPages(
                 <View style={styles.sigContainer}>
                     <View style={styles.sigBox} />
                     <SignatureBlock
-                        topLine1={`${meta.signatureCity}, ${fmtDate(report.pe?.peDate)}`}
-                        topLine2="Petugas Pelaksana PE"
+                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || fmtDate(report.pe?.peDate)}`}
+                        topLine2={meta.lampiranOfficerTitle}
                         name={meta.officerName}
                         nip={meta.officerNip}
                         signatureDataUrl={meta.officerSignatureDataUrl}
@@ -1124,7 +1263,7 @@ function renderPeFormulirPages(
 
             <View style={styles.pageFooter} fixed>
                 <Text>
-                    Lampiran 1 (Formulir PE) · {report.reportNumber}
+                    {meta.footerText} · Lampiran 1 ({report.reportNumber})
                 </Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
@@ -1145,6 +1284,32 @@ function renderSuratKadinkesPage(
     const meta = getDocMeta(report, documentDefaults);
     const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
     const peDateStr = fmtDate(report.pe?.peDate ?? new Date());
+    const letterDate = meta.letterDateText || peDateStr;
+    const vars = buildPeLetterVars(report, peDateStr);
+    const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
+
+    const nomor = t(meta.kadinkesNomor);
+    const sifat = t(meta.kadinkesSifat);
+    const lampiran = t(meta.kadinkesLampiran);
+    const perihal = t(meta.kadinkesPerihal);
+    const kepada = t(meta.kadinkesKepada);
+    const salam = t(meta.kadinkesSalam);
+    const pembuka = t(meta.kadinkesPembuka);
+    const tlTitle = t(meta.kadinkesTindakLanjutTitle);
+    const tlBody = meta.kadinkesTindakLanjutBody.trim()
+        ? t(meta.kadinkesTindakLanjutBody)
+        : (report.pe?.recommendation ??
+          (isPositif
+              ? 'Direkomendasikan pelaksanaan Fogging Fokus 2 Siklus (H+0 dan H+7), Larvasidasi (Abatisasi), serta gerakan PSN 3M Plus serentak di lokasi fokus.'
+              : 'Tidak diperlukan fogging fokus. Dilaksanakan PSN 3M Plus, abatisasi selektif, serta penyuluhan Jumantik mandiri di tingkat RT/RW.'));
+    const penutup = t(meta.kadinkesPenutup);
+    const tembusanLines = meta.kadinkesTembusan
+        ? t(meta.kadinkesTembusan)
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean)
+        : [];
+
     return (
         <Page key="surat-kadinkes" size="A4" style={styles.page}>
             <KopSurat meta={meta} />
@@ -1153,46 +1318,41 @@ function renderSuratKadinkesPage(
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Nomor</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1 }}>
-                        443.42 / PE-{report.reportNumber} / PKM
-                    </Text>
+                    <Text style={{ flex: 1 }}>{nomor}</Text>
                     <Text style={{ width: 170, textAlign: 'right' }}>
-                        {meta.signatureCity}, {peDateStr}
+                        {meta.signatureCity}, {letterDate}
                     </Text>
                 </View>
-                <View style={styles.row}>
-                    <Text style={{ width: 70 }}>Lampiran</Text>
-                    <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1 }}>1 (satu) berkas Formulir PE &amp; Lampiran 1</Text>
-                </View>
+                {sifat ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 70 }}>Sifat</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1, fontWeight: 'bold' }}>
+                            {sifat}
+                        </Text>
+                    </View>
+                ) : null}
+                {lampiran ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 70 }}>Lampiran</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1 }}>{lampiran}</Text>
+                    </View>
+                ) : null}
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Perihal</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1, fontWeight: 'bold' }}>
-                        Laporan Hasil Penyelidikan Epidemiologi (PE) Kasus DBD
-                    </Text>
+                    <Text style={{ flex: 1, fontWeight: 'bold' }}>{perihal}</Text>
                 </View>
             </View>
 
             <View style={{ marginBottom: 10 }}>
                 <Text>Kepada Yth.</Text>
-                <Text style={{ fontWeight: 'bold' }}>
-                    Kepala Dinas Kesehatan {report.kota ?? 'Kabupaten/Kota'}
-                </Text>
-                <Text>di Tempat</Text>
+                {renderRecipientLines(kepada)}
             </View>
 
-            <Text style={styles.letterBody}>
-                Dengan hormat,
-            </Text>
-            <Text style={styles.letterBody}>
-                Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor{' '}
-                {report.reportNumber} dari {report.sourceFacilityName ?? report.institutionName ?? 'fasilitas kesehatan'} atas nama penderita{' '}
-                {report.patient.name} ({report.patient.age} tahun) yang berdomisili di{' '}
-                {report.patient.address}, Kel. {report.kelurahan ?? '-'}, Kec.{' '}
-                {report.kecamatan ?? '-'}, Tim Surveilans Epidemiologi{' '}
-                {report.assignedPuskesmasName ?? 'Puskesmas'} telah melaksanakan Penyelidikan Epidemiologi (PE) lapangan pada radius 100 meter pada tanggal {peDateStr} dengan hasil sebagai berikut:
-            </Text>
+            {salam ? <Text style={styles.letterBody}>{salam}</Text> : null}
+            {renderMultilineParagraphs(pembuka, styles.letterBody)}
 
             <View style={styles.table}>
                 <View style={styles.tableRowHeader}>
@@ -1238,23 +1398,17 @@ function renderSuratKadinkesPage(
 
             <View style={styles.box}>
                 <Text style={{ fontWeight: 'bold', marginBottom: 3 }}>
-                    Kesimpulan &amp; Rencana Tindak Lanjut:
+                    {tlTitle}
                 </Text>
-                <Text>
-                    {report.pe?.recommendation ??
-                        (isPositif
-                            ? 'Direkomendasikan pelaksanaan Fogging Fokus 2 Siklus (H+0 dan H+7), Larvasidasi (Abatisasi), serta gerakan PSN 3M Plus serentak di lokasi fokus.'
-                            : 'Tidak diperlukan fogging fokus. Dilaksanakan PSN 3M Plus, abatisasi selektif, serta penyuluhan Jumantik mandiri di tingkat RT/RW.')}
-                </Text>
+                {renderMultilineParagraphs(tlBody, { marginBottom: 2 })}
             </View>
 
-            <Text style={styles.letterBody}>
-                Demikian laporan hasil penyelidikan epidemiologi ini kami sampaikan. Atas perhatian dan arahan lebih lanjut kami ucapkan terima kasih.
-            </Text>
+            {renderMultilineParagraphs(penutup, styles.letterBody)}
 
             <View style={styles.sigContainer}>
                 <View style={styles.sigBox} />
                 <SignatureBlock
+                    topLine1={meta.headPrefix}
                     topLine2={meta.headTitle}
                     name={meta.headOfPuskesmasName}
                     nip={meta.headOfPuskesmasNip}
@@ -1262,8 +1416,21 @@ function renderSuratKadinkesPage(
                 />
             </View>
 
+            {tembusanLines.length > 0 ? (
+                <View style={{ marginTop: 12 }}>
+                    <Text style={{ fontWeight: 'bold', fontSize: 8.5, marginBottom: 2 }}>
+                        Tembusan disampaikan kepada Yth.:
+                    </Text>
+                    {tembusanLines.map((line, idx) => (
+                        <Text key={`${idx}-${line.slice(0, 16)}`} style={{ fontSize: 8.5 }}>
+                            {line}
+                        </Text>
+                    ))}
+                </View>
+            ) : null}
+
             <View style={styles.pageFooter} fixed>
-                <Text>Surat Hasil PE ke Kepala Dinas Kesehatan · {report.reportNumber}</Text>
+                <Text>{meta.footerText} · Surat Kadinkes · {report.reportNumber}</Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
                         `Halaman ${pageNumber} dari ${totalPages}`
@@ -1281,6 +1448,27 @@ function renderSuratCamatLurahPage(
     const meta = getDocMeta(report, documentDefaults);
     const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
     const peDateStr = fmtDate(report.pe?.peDate ?? new Date());
+    const letterDate = meta.letterDateText || peDateStr;
+    const vars = buildPeLetterVars(report, peDateStr);
+    const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
+
+    const nomor = t(meta.camatNomor);
+    const sifat = t(meta.camatSifat);
+    const lampiran = t(meta.camatLampiran);
+    const perihal = t(meta.camatPerihal);
+    const kepada = t(meta.camatKepada);
+    const salam = t(meta.camatSalam);
+    const pembuka = t(meta.camatPembuka);
+    const dukunganTitle = t(meta.camatDukunganTitle);
+    const dukunganBody = t(meta.camatDukunganBody);
+    const penutup = t(meta.camatPenutup);
+    const tembusanLines = meta.camatTembusan
+        ? t(meta.camatTembusan)
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean)
+        : [];
+
     return (
         <Page key="surat-camat-lurah" size="A4" style={styles.page}>
             <KopSurat meta={meta} />
@@ -1289,44 +1477,39 @@ function renderSuratCamatLurahPage(
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Nomor</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1 }}>
-                        443.42 / PEMBERITAHUAN-{report.reportNumber} / PKM
-                    </Text>
+                    <Text style={{ flex: 1 }}>{nomor}</Text>
                     <Text style={{ width: 170, textAlign: 'right' }}>
-                        {meta.signatureCity}, {peDateStr}
+                        {meta.signatureCity}, {letterDate}
                     </Text>
                 </View>
-                <View style={styles.row}>
-                    <Text style={{ width: 70 }}>Sifat</Text>
-                    <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1, fontWeight: 'bold' }}>Segera / Penting</Text>
-                </View>
+                {sifat ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 70 }}>Sifat</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1, fontWeight: 'bold' }}>{sifat}</Text>
+                    </View>
+                ) : null}
+                {lampiran ? (
+                    <View style={styles.row}>
+                        <Text style={{ width: 70 }}>Lampiran</Text>
+                        <Text style={{ width: 10 }}>:</Text>
+                        <Text style={{ flex: 1 }}>{lampiran}</Text>
+                    </View>
+                ) : null}
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Perihal</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1, fontWeight: 'bold' }}>
-                        Pemberitahuan Penanggulangan Fokus Kasus DBD
-                    </Text>
+                    <Text style={{ flex: 1, fontWeight: 'bold' }}>{perihal}</Text>
                 </View>
             </View>
 
             <View style={{ marginBottom: 10 }}>
                 <Text>Kepada Yth.</Text>
-                <Text style={{ fontWeight: 'bold' }}>
-                    1. Camat {report.kecamatan ?? '-'}
-                </Text>
-                <Text style={{ fontWeight: 'bold' }}>
-                    2. Lurah / Kepala Desa {report.kelurahan ?? '-'}
-                </Text>
-                <Text>di Tempat</Text>
+                {renderRecipientLines(kepada)}
             </View>
 
-            <Text style={styles.letterBody}>
-                Dengan hormat,
-            </Text>
-            <Text style={styles.letterBody}>
-                Berdasarkan hasil Penyelidikan Epidemiologi (PE) atas kasus Demam Berdarah Dengue (DBD) nomor laporan {report.reportNumber} di wilayah Kelurahan {report.kelurahan ?? '-'}, Kecamatan {report.kecamatan ?? '-'}, bersama ini kami sampaikan ringkasan situasi penularan dan rencana tindakan penanggulangan fokus di lapangan:
-            </Text>
+            {salam ? <Text style={styles.letterBody}>{salam}</Text> : null}
+            {renderMultilineParagraphs(pembuka, styles.letterBody)}
 
             <View style={styles.table}>
                 <View style={styles.tableRowHeader}>
@@ -1367,33 +1550,23 @@ function renderSuratCamatLurahPage(
 
             <View style={styles.box}>
                 <Text style={{ fontWeight: 'bold', marginBottom: 4 }}>
-                    Mohon dukungan Pemerintah Kecamatan, Kelurahan, serta Pengurus RT/RW setempat untuk:
+                    {dukunganTitle}
                 </Text>
-                <Text style={{ marginBottom: 2 }}>
-                    1. Menggerakkan masyarakat melaksanakan Pemberantasan Sarang Nyamuk (PSN) 3M Plus serentak di sekitar lokasi kasus (radius 100–200 meter).
-                </Text>
-                <Text style={{ marginBottom: 2 }}>
-                    2. Mengamankan makanan, minuman, peralatan makan, serta hewan peliharaan apabila dilaksanakan pengasapan (fogging).
-                </Text>
-                <Text>
-                    3. Membantu pemantauan warga sekitar yang mengalami demam mendadak untuk segera memeriksakan diri ke Puskesmas.
-                </Text>
+                {renderMultilineParagraphs(dukunganBody, { marginBottom: 2 })}
             </View>
 
-            <Text style={styles.letterBody}>
-                Demikian pemberitahuan ini kami sampaikan. Atas kerja sama dan dukungannya kami ucapkan terima kasih.
-            </Text>
+            {renderMultilineParagraphs(penutup, styles.letterBody)}
 
             <View style={styles.sigContainer}>
                 <SignatureBlock
-                    topLine1="Mengetahui,"
+                    topLine1={meta.headPrefix}
                     topLine2={meta.headTitle}
                     name={meta.headOfPuskesmasName}
                     nip={meta.headOfPuskesmasNip}
                     signatureDataUrl={meta.headSignatureDataUrl}
                 />
                 <SignatureBlock
-                    topLine1={`${meta.signatureCity}, ${peDateStr}`}
+                    topLine1={`${meta.signatureCity}, ${letterDate}`}
                     topLine2={meta.officerTitle}
                     name={meta.officerName}
                     nip={meta.officerNip}
@@ -1401,8 +1574,21 @@ function renderSuratCamatLurahPage(
                 />
             </View>
 
+            {tembusanLines.length > 0 ? (
+                <View style={{ marginTop: 12 }}>
+                    <Text style={{ fontWeight: 'bold', fontSize: 8.5, marginBottom: 2 }}>
+                        Tembusan disampaikan kepada Yth.:
+                    </Text>
+                    {tembusanLines.map((line, idx) => (
+                        <Text key={`${idx}-${line.slice(0, 16)}`} style={{ fontSize: 8.5 }}>
+                            {line}
+                        </Text>
+                    ))}
+                </View>
+            ) : null}
+
             <View style={styles.pageFooter} fixed>
-                <Text>Pemberitahuan Camat & Lurah · {report.reportNumber}</Text>
+                <Text>{meta.footerText} · Camat &amp; Lurah · {report.reportNumber}</Text>
                 <Text
                     render={({ pageNumber, totalPages }) =>
                         `Halaman ${pageNumber} dari ${totalPages}`
@@ -1753,7 +1939,7 @@ export function PeBlankoDocument({
 
                 <View style={styles.pageFooter} fixed>
                     <Text>
-                        VEKTORIS · Format Blanko Offline PE DBD ({unitLabel})
+                        {meta.footerText} · Blanko Offline ({unitLabel})
                     </Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
@@ -1879,14 +2065,14 @@ export function PeBlankoDocument({
 
                 <View style={styles.sigContainer}>
                     <SignatureBlock
-                        topLine1="Mengetahui,"
+                        topLine1={meta.headPrefix}
                         topLine2={meta.headTitle}
                         name={meta.headOfPuskesmasName}
                         nip={meta.headOfPuskesmasNip}
                         signatureDataUrl={meta.headSignatureDataUrl}
                     />
                     <SignatureBlock
-                        topLine1={`${meta.signatureCity}, ....................... 20....`}
+                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || '....................... 20....'}`}
                         topLine2={meta.officerTitle}
                         name={meta.officerName}
                         nip={meta.officerNip}
@@ -1896,7 +2082,7 @@ export function PeBlankoDocument({
 
                 <View style={styles.pageFooter} fixed>
                     <Text>
-                        VEKTORIS · Format Blanko Offline PE DBD ({unitLabel})
+                        {meta.footerText} · Blanko Offline ({unitLabel})
                     </Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
@@ -1980,8 +2166,8 @@ export function PeBlankoDocument({
                 <View style={styles.sigContainer}>
                     <View style={styles.sigBox} />
                     <SignatureBlock
-                        topLine1={`${meta.signatureCity}, ....................... 20....`}
-                        topLine2="Petugas Pelaksana PE"
+                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || '....................... 20....'}`}
+                        topLine2={meta.lampiranOfficerTitle}
                         name={meta.officerName}
                         nip={meta.officerNip}
                         signatureDataUrl={meta.officerSignatureDataUrl}
@@ -1989,7 +2175,7 @@ export function PeBlankoDocument({
                 </View>
 
                 <View style={styles.pageFooter} fixed>
-                    <Text>Lampiran 1 (Formulir PE) · Rumah 21–40</Text>
+                    <Text>{meta.footerText} · Lampiran 1 (Rumah 21–40)</Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
                             `Halaman ${pageNumber} dari ${totalPages}`

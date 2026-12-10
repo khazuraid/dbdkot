@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 /**
@@ -185,4 +186,17 @@ export function assertInsideUploadRoot(path: string): string {
     }
 
     return normalized;
+}
+
+/**
+ * Resolves the local disk directory used as a cache for uploaded files.
+ * Primary attachment persistence lives in PostgreSQL (`attachments.file_data`),
+ * while `UPLOAD_DIR` (or `<cwd>/uploads`) acts as a fast local cache.
+ */
+export function resolveUploadRoot(): string {
+    const customDir = process.env.UPLOAD_DIR?.trim();
+    if (customDir) {
+        return resolve(customDir);
+    }
+    return resolve(process.cwd(), 'uploads');
 }

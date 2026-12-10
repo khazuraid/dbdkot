@@ -27,6 +27,7 @@ import {
     type CreatePeInput,
     type PeDocumentDefaults,
     type PeLetterhead,
+    type ResolvedPeDocumentMeta,
     type SavePuskesmasPeDefaultsInput,
     type UpdatePeDocumentMetaInput,
 } from './form-contracts';
@@ -74,26 +75,80 @@ function decryptOrDash(value: string | null | undefined): string {
 
 const PE_LETTERHEAD_GLOBAL_KEY = 'PE_LETTERHEAD_GLOBAL';
 
+const LETTERHEAD_TEXT_KEYS = [
+    'kopLine1',
+    'kopLine2',
+    'kopLine3',
+    'kopSub',
+    'footerText',
+    'signatureCity',
+    'letterDateText',
+    'headPrefix',
+    'headTitle',
+    'officerTitle',
+    'lampiranOfficerTitle',
+    'kadinkesNomor',
+    'kadinkesLampiran',
+    'kadinkesSifat',
+    'kadinkesPerihal',
+    'kadinkesKepada',
+    'kadinkesSalam',
+    'kadinkesPembuka',
+    'kadinkesTindakLanjutTitle',
+    'kadinkesTindakLanjutBody',
+    'kadinkesPenutup',
+    'kadinkesTembusan',
+    'camatNomor',
+    'camatSifat',
+    'camatLampiran',
+    'camatPerihal',
+    'camatKepada',
+    'camatSalam',
+    'camatPembuka',
+    'camatDukunganTitle',
+    'camatDukunganBody',
+    'camatPenutup',
+    'camatTembusan',
+] as const;
+
+const LETTERHEAD_IMAGE_KEYS = [
+    'kopLogoDataUrl',
+    'kopLogoRightDataUrl',
+    'headSignatureDataUrl',
+    'officerSignatureDataUrl',
+] as const;
+
 function normalizeLetterheadFromInput(
     input: Partial<PeLetterhead>,
     preserveClearedImages = false,
 ): PeLetterhead {
     const out: PeLetterhead = {};
-    if (input.kopLine1?.trim()) out.kopLine1 = input.kopLine1.trim();
-    if (input.kopLine2?.trim()) out.kopLine2 = input.kopLine2.trim();
-    if (input.kopLine3?.trim()) out.kopLine3 = input.kopLine3.trim();
-    if (input.kopSub?.trim()) out.kopSub = input.kopSub.trim();
-    if (input.signatureCity?.trim())
-        out.signatureCity = input.signatureCity.trim();
-    if (input.headTitle?.trim()) out.headTitle = input.headTitle.trim();
-    if (input.officerTitle?.trim())
-        out.officerTitle = input.officerTitle.trim();
+    for (const key of LETTERHEAD_TEXT_KEYS) {
+        const val = input[key];
+        if (typeof val === 'string' && val.trim()) {
+            out[key] = val.trim();
+        }
+    }
 
-    for (const imgKey of [
-        'kopLogoDataUrl',
-        'headSignatureDataUrl',
-        'officerSignatureDataUrl',
-    ] as const) {
+    if (input.kopAlign === 'center' || input.kopAlign === 'left') {
+        out.kopAlign = input.kopAlign;
+    }
+    if (
+        input.kopBorderStyle === 'double' ||
+        input.kopBorderStyle === 'single' ||
+        input.kopBorderStyle === 'thick'
+    ) {
+        out.kopBorderStyle = input.kopBorderStyle;
+    }
+    if (
+        input.kopFontScale === 'sm' ||
+        input.kopFontScale === 'md' ||
+        input.kopFontScale === 'lg'
+    ) {
+        out.kopFontScale = input.kopFontScale;
+    }
+
+    for (const imgKey of LETTERHEAD_IMAGE_KEYS) {
         const val = input[imgKey];
         if (isValidPeImageDataUrl(val)) {
             out[imgKey] = val;
@@ -106,16 +161,11 @@ function normalizeLetterheadFromInput(
 
 function hasAnyLetterheadInput(input: Partial<PeLetterhead>): boolean {
     return (
-        input.kopLine1 !== undefined ||
-        input.kopLine2 !== undefined ||
-        input.kopLine3 !== undefined ||
-        input.kopSub !== undefined ||
-        input.kopLogoDataUrl !== undefined ||
-        input.signatureCity !== undefined ||
-        input.headTitle !== undefined ||
-        input.officerTitle !== undefined ||
-        input.headSignatureDataUrl !== undefined ||
-        input.officerSignatureDataUrl !== undefined
+        LETTERHEAD_TEXT_KEYS.some((key) => input[key] !== undefined) ||
+        LETTERHEAD_IMAGE_KEYS.some((key) => input[key] !== undefined) ||
+        input.kopAlign !== undefined ||
+        input.kopBorderStyle !== undefined ||
+        input.kopFontScale !== undefined
     );
 }
 
@@ -135,22 +185,43 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
                 : undefined;
         const pickImg = (k: string) =>
             isValidPeImageDataUrl(parsed[k]) ? (parsed[k] as string) : undefined;
-        return {
-            kopLine1: pick('kopLine1'),
-            kopLine2: pick('kopLine2'),
-            kopLine3: pick('kopLine3'),
-            kopSub: pick('kopSub'),
-            kopLogoDataUrl: pickImg('kopLogoDataUrl'),
-            signatureCity: pick('signatureCity'),
-            headTitle: pick('headTitle'),
-            officerTitle: pick('officerTitle'),
-            headSignatureDataUrl: pickImg('headSignatureDataUrl'),
-            officerSignatureDataUrl: pickImg('officerSignatureDataUrl'),
-            officerName: pick('officerName'),
-            officerNip: pick('officerNip'),
-            headOfPuskesmasName: pick('headOfPuskesmasName'),
-            headOfPuskesmasNip: pick('headOfPuskesmasNip'),
-        };
+        const out: PeDocumentDefaults = {};
+        for (const key of LETTERHEAD_TEXT_KEYS) {
+            const v = pick(key);
+            if (v !== undefined) out[key] = v;
+        }
+        if (parsed.kopAlign === 'center' || parsed.kopAlign === 'left') {
+            out.kopAlign = parsed.kopAlign;
+        }
+        if (
+            parsed.kopBorderStyle === 'double' ||
+            parsed.kopBorderStyle === 'single' ||
+            parsed.kopBorderStyle === 'thick'
+        ) {
+            out.kopBorderStyle = parsed.kopBorderStyle;
+        }
+        if (
+            parsed.kopFontScale === 'sm' ||
+            parsed.kopFontScale === 'md' ||
+            parsed.kopFontScale === 'lg'
+        ) {
+            out.kopFontScale = parsed.kopFontScale;
+        }
+        for (const imgKey of LETTERHEAD_IMAGE_KEYS) {
+            const v = pickImg(imgKey);
+            if (v !== undefined) out[imgKey] = v;
+        }
+        const officerName = pick('officerName');
+        const officerNip = pick('officerNip');
+        const headOfPuskesmasName = pick('headOfPuskesmasName');
+        const headOfPuskesmasNip = pick('headOfPuskesmasNip');
+        if (officerName !== undefined) out.officerName = officerName;
+        if (officerNip !== undefined) out.officerNip = officerNip;
+        if (headOfPuskesmasName !== undefined)
+            out.headOfPuskesmasName = headOfPuskesmasName;
+        if (headOfPuskesmasNip !== undefined)
+            out.headOfPuskesmasNip = headOfPuskesmasNip;
+        return out;
     } catch {
         return null;
     }
@@ -1188,4 +1259,57 @@ export async function updatePuskesmasPeDefaults(
     });
 
     return { ok: true };
+}
+
+export function toPeLetterEditorValues(
+    meta: ResolvedPeDocumentMeta,
+    fallbackOfficerName = '',
+) {
+    return {
+        kopLine1: meta.kopLine1,
+        kopLine2: meta.kopLine2,
+        kopLine3: meta.kopLine3,
+        kopSub: meta.kopSub,
+        kopLogoDataUrl: meta.kopLogoDataUrl ?? '',
+        kopLogoRightDataUrl: meta.kopLogoRightDataUrl ?? '',
+        kopAlign: meta.kopAlign,
+        kopBorderStyle: meta.kopBorderStyle,
+        kopFontScale: meta.kopFontScale,
+        footerText: meta.footerText,
+        signatureCity: meta.signatureCity,
+        letterDateText: meta.letterDateText,
+        headPrefix: meta.headPrefix,
+        headTitle: meta.headTitle,
+        officerTitle: meta.officerTitle,
+        lampiranOfficerTitle: meta.lampiranOfficerTitle,
+        officerName:
+            meta.officerName === '—' ? fallbackOfficerName : meta.officerName,
+        officerNip: meta.officerNip,
+        headOfPuskesmasName: meta.headOfPuskesmasName,
+        headOfPuskesmasNip: meta.headOfPuskesmasNip,
+        headSignatureDataUrl: meta.headSignatureDataUrl ?? '',
+        officerSignatureDataUrl: meta.officerSignatureDataUrl ?? '',
+        kadinkesNomor: meta.kadinkesNomor,
+        kadinkesLampiran: meta.kadinkesLampiran,
+        kadinkesSifat: meta.kadinkesSifat,
+        kadinkesPerihal: meta.kadinkesPerihal,
+        kadinkesKepada: meta.kadinkesKepada,
+        kadinkesSalam: meta.kadinkesSalam,
+        kadinkesPembuka: meta.kadinkesPembuka,
+        kadinkesTindakLanjutTitle: meta.kadinkesTindakLanjutTitle,
+        kadinkesTindakLanjutBody: meta.kadinkesTindakLanjutBody,
+        kadinkesPenutup: meta.kadinkesPenutup,
+        kadinkesTembusan: meta.kadinkesTembusan,
+        camatNomor: meta.camatNomor,
+        camatSifat: meta.camatSifat,
+        camatLampiran: meta.camatLampiran,
+        camatPerihal: meta.camatPerihal,
+        camatKepada: meta.camatKepada,
+        camatSalam: meta.camatSalam,
+        camatPembuka: meta.camatPembuka,
+        camatDukunganTitle: meta.camatDukunganTitle,
+        camatDukunganBody: meta.camatDukunganBody,
+        camatPenutup: meta.camatPenutup,
+        camatTembusan: meta.camatTembusan,
+    };
 }

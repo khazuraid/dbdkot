@@ -6,6 +6,7 @@ import type {
 } from '@/lib/abj-calculator';
 import {
     boolean,
+    customType,
     doublePrecision,
     index,
     uniqueIndex,
@@ -19,6 +20,29 @@ import {
     unique,
     uuid,
 } from 'drizzle-orm/pg-core';
+
+const bytea = customType<{
+    data: Buffer;
+    driverData: Buffer | Uint8Array | string;
+}>({
+    dataType() {
+        return 'bytea';
+    },
+    toDriver(value: Buffer): Buffer {
+        return value;
+    },
+    fromDriver(value: Buffer | Uint8Array | string): Buffer {
+        if (Buffer.isBuffer(value)) return value;
+        if (value instanceof Uint8Array) return Buffer.from(value);
+        if (typeof value === 'string') {
+            if (value.startsWith('\\x')) {
+                return Buffer.from(value.slice(2), 'hex');
+            }
+            return Buffer.from(value, 'base64');
+        }
+        return Buffer.alloc(0);
+    },
+});
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () =>
@@ -780,6 +804,7 @@ export const attachments = pgTable(
         filePath: text('file_path').notNull(),
         fileType: text('file_type').notNull(),
         fileSize: integer('file_size').notNull(),
+        fileData: bytea('file_data'),
         uploadedBy: uuid('uploaded_by').notNull(),
         createdAt: createdAt(),
     },

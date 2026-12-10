@@ -334,6 +334,10 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             NULL;
         END $$`,
     },
+    {
+        label: 'attachments_file_data_col',
+        sqlText: `ALTER TABLE "attachments" ADD COLUMN IF NOT EXISTS "file_data" bytea`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

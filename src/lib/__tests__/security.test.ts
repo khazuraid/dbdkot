@@ -20,7 +20,7 @@ import {
     isPrivateIp,
     sanitizeEmailHeaderValue,
 } from '../security-server';
-import { assertInsideUploadRoot } from '../attachments';
+import { assertInsideUploadRoot, resolveUploadRoot } from '../attachments';
 import { hashOtp } from '../rate-limit';
 
 describe('security client-safe helpers', () => {
@@ -126,6 +126,20 @@ describe('security client-safe helpers', () => {
         expect(() => assertInsideUploadRoot('attachments/../secret')).toThrow();
         expect(() => assertInsideUploadRoot('/etc/passwd')).toThrow();
         expect(() => assertInsideUploadRoot('attachments/a\0b.pdf')).toThrow();
+    });
+
+    it('resolves upload root with UPLOAD_DIR override or cwd fallback', () => {
+        const prev = process.env.UPLOAD_DIR;
+        try {
+            delete process.env.UPLOAD_DIR;
+            expect(resolveUploadRoot().endsWith('/uploads')).toBe(true);
+
+            process.env.UPLOAD_DIR = '/var/data/wali-epi-uploads';
+            expect(resolveUploadRoot()).toBe('/var/data/wali-epi-uploads');
+        } finally {
+            if (prev === undefined) delete process.env.UPLOAD_DIR;
+            else process.env.UPLOAD_DIR = prev;
+        }
     });
 });
 

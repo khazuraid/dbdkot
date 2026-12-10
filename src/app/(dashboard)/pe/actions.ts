@@ -105,6 +105,10 @@ export async function updatePeDocumentMetaAction(
 
     revalidatePath('/pe');
     revalidatePath(`/pe/${peId}`);
+    revalidatePath(`/pe/${peId}/surat`);
+    if (parsed.data.saveAsDefault) {
+        revalidatePath('/pe/surat');
+    }
     revalidatePath('/laporan');
     revalidatePath(`/laporan/${result.reportRSId}`);
     revalidatePath('/dasbor');
@@ -133,6 +137,7 @@ export async function savePuskesmasPeDefaultsAction(
 
     revalidatePath('/pe');
     revalidatePath('/pe/baru');
+    revalidatePath('/pe/surat');
     revalidatePath('/laporan');
 
     return { ok: true };

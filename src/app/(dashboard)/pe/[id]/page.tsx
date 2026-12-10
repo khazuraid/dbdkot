@@ -5,6 +5,7 @@ import {
     AlertCircle,
     ArrowLeft,
     CheckCircle2,
+    FileEdit,
     FileSpreadsheet,
     FileText,
     HeartPulse,
@@ -19,11 +20,9 @@ import {
 import { requireRole } from '@/lib/session';
 import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
-    buildAutoPeLetterhead,
     canEditPeDocumentMeta,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
-import { PeDocumentMetaDialog } from '@/components/pe/pe-document-meta-dialog';
 import { formatDate } from '@/lib/format';
 import { DataTable } from '@/components/shell/data-table';
 import {
@@ -134,10 +133,6 @@ export default async function PeDetailPage({
         : [];
     const puskesmasDefaults = await getPuskesmasPeDefaults(
         pe.institutionId ?? resolvedPuskesmasId,
-    );
-    const autoLetterhead = buildAutoPeLetterhead(
-        detail.kota,
-        resolvedPuskesmasName,
     );
     const resolvedDocMeta = resolvePeDocumentMeta({
         formData: pe.formData,
@@ -510,42 +505,12 @@ export default async function PeDetailPage({
                         }
                         aside={
                             canEditDocMeta ? (
-                                <PeDocumentMetaDialog
-                                    peId={pe.id}
-                                    initialValues={{
-                                        kopLine1: resolvedDocMeta.kopLine1,
-                                        kopLine2: resolvedDocMeta.kopLine2,
-                                        kopLine3: resolvedDocMeta.kopLine3,
-                                        kopSub: resolvedDocMeta.kopSub,
-                                        kopLogoDataUrl:
-                                            resolvedDocMeta.kopLogoDataUrl ??
-                                            '',
-                                        signatureCity:
-                                            resolvedDocMeta.signatureCity,
-                                        headTitle: resolvedDocMeta.headTitle,
-                                        officerTitle:
-                                            resolvedDocMeta.officerTitle,
-                                        officerName: resolvedDocMeta.officerName,
-                                        officerNip: resolvedDocMeta.officerNip,
-                                        headOfPuskesmasName:
-                                            resolvedDocMeta.headOfPuskesmasName,
-                                        headOfPuskesmasNip:
-                                            resolvedDocMeta.headOfPuskesmasNip,
-                                        headSignatureDataUrl:
-                                            resolvedDocMeta.headSignatureDataUrl ??
-                                            '',
-                                        officerSignatureDataUrl:
-                                            resolvedDocMeta.officerSignatureDataUrl ??
-                                            '',
-                                    }}
-                                    placeholders={{
-                                        ...autoLetterhead,
-                                        signatureCity:
-                                            detail.kota ?? 'Setempat',
-                                    }}
-                                    puskesmasName={resolvedPuskesmasName}
-                                    triggerSize="xs"
-                                />
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href={`/pe/${pe.id}/surat`}>
+                                        <FileEdit className="size-3.5" aria-hidden />
+                                        Custom Surat &amp; TTD
+                                    </Link>
+                                </Button>
                             ) : undefined
                         }
                     >

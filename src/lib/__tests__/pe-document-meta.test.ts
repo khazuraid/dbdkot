@@ -4,15 +4,43 @@ import { describe, expect, it } from 'vitest';
 import {
     canEditPeDocumentMeta,
     createPeSchema,
+    DEFAULT_CAMAT_DUKUNGAN_BODY,
+    DEFAULT_CAMAT_DUKUNGAN_TITLE,
+    DEFAULT_CAMAT_KEPADA,
+    DEFAULT_CAMAT_LAMPIRAN,
+    DEFAULT_CAMAT_NOMOR,
+    DEFAULT_CAMAT_PEMBUKA,
+    DEFAULT_CAMAT_PENUTUP,
+    DEFAULT_CAMAT_PERIHAL,
+    DEFAULT_CAMAT_SALAM,
+    DEFAULT_CAMAT_SIFAT,
+    DEFAULT_KADINKES_KEPADA,
+    DEFAULT_KADINKES_LAMPIRAN,
+    DEFAULT_KADINKES_NOMOR,
+    DEFAULT_KADINKES_PEMBUKA,
+    DEFAULT_KADINKES_PENUTUP,
+    DEFAULT_KADINKES_PERIHAL,
+    DEFAULT_KADINKES_SALAM,
+    DEFAULT_KADINKES_SIFAT,
+    DEFAULT_KADINKES_TL_TITLE,
+    DEFAULT_PE_FOOTER_TEXT,
+    DEFAULT_PE_HEAD_PREFIX,
     DEFAULT_PE_KOP_LINE2,
     DEFAULT_PE_KOP_SUB,
+    DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
     extractPeLetterhead,
+    interpolatePeLetterTemplate,
     isValidPeImageDataUrl,
     resolvePeDocumentMeta,
     savePuskesmasPeDefaultsSchema,
     updatePeDocumentMetaSchema,
 } from '../domain/form-contracts';
-import { PeBlankoDocument } from '../pdf/kemenkes-templates';
+import {
+    PeBlankoDocument,
+    SuratCamatLurahDocument,
+    SuratHasilKadinkesDocument,
+} from '../pdf/kemenkes-templates';
+import type { ReportDetail } from '../domain/report-detail';
 
 // 1x1 transparent PNG data URI
 const SAMPLE_PNG_DATA_URL =
@@ -130,9 +158,17 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             kopLine3: 'UPTD PUSKESMAS KEJAKSAN',
             kopSub: DEFAULT_PE_KOP_SUB,
             kopLogoDataUrl: null,
+            kopLogoRightDataUrl: null,
+            kopAlign: 'center',
+            kopBorderStyle: 'double',
+            kopFontScale: 'md',
+            footerText: DEFAULT_PE_FOOTER_TEXT,
             signatureCity: 'Kota Cirebon',
+            letterDateText: '',
+            headPrefix: DEFAULT_PE_HEAD_PREFIX,
             headTitle: 'Kepala UPTD Puskesmas Kejaksan',
             officerTitle: 'Pengelola Program Surveilans / DBD',
+            lampiranOfficerTitle: DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
             officerName: 'Sari',
             officerNip: '',
             headOfPuskesmasName: '',
@@ -141,6 +177,28 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             officerSignatureDataUrl: null,
             headUnitLabel: 'UPTD Puskesmas Kejaksan',
             hasCustomLetterhead: false,
+            kadinkesNomor: DEFAULT_KADINKES_NOMOR,
+            kadinkesLampiran: DEFAULT_KADINKES_LAMPIRAN,
+            kadinkesSifat: DEFAULT_KADINKES_SIFAT,
+            kadinkesPerihal: DEFAULT_KADINKES_PERIHAL,
+            kadinkesKepada: DEFAULT_KADINKES_KEPADA,
+            kadinkesSalam: DEFAULT_KADINKES_SALAM,
+            kadinkesPembuka: DEFAULT_KADINKES_PEMBUKA,
+            kadinkesTindakLanjutTitle: DEFAULT_KADINKES_TL_TITLE,
+            kadinkesTindakLanjutBody: '',
+            kadinkesPenutup: DEFAULT_KADINKES_PENUTUP,
+            kadinkesTembusan: '',
+            camatNomor: DEFAULT_CAMAT_NOMOR,
+            camatSifat: DEFAULT_CAMAT_SIFAT,
+            camatLampiran: DEFAULT_CAMAT_LAMPIRAN,
+            camatPerihal: DEFAULT_CAMAT_PERIHAL,
+            camatKepada: DEFAULT_CAMAT_KEPADA,
+            camatSalam: DEFAULT_CAMAT_SALAM,
+            camatPembuka: DEFAULT_CAMAT_PEMBUKA,
+            camatDukunganTitle: DEFAULT_CAMAT_DUKUNGAN_TITLE,
+            camatDukunganBody: DEFAULT_CAMAT_DUKUNGAN_BODY,
+            camatPenutup: DEFAULT_CAMAT_PENUTUP,
+            camatTembusan: '',
         });
 
         const fromDefaults = resolvePeDocumentMeta({
@@ -294,5 +352,95 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             '%PDF-',
         );
         expect(buffer.byteLength).toBeGreaterThan(2000);
+    });
+
+    it('interpolates letter template variables cleanly', () => {
+        const rendered = interpolatePeLetterTemplate(
+            'Kasus {{NOMOR_LAPORAN}} di Kel. {{kelurahan}}, ABJ {{abj}}% ({{unknown}}), telp {{empty}}',
+            {
+                nomor_laporan: 'DBD-2026-001',
+                kelurahan: 'Kejaksan',
+                abj: 94.5,
+                empty: '',
+            },
+        );
+        expect(rendered).toBe(
+            'Kasus DBD-2026-001 di Kel. Kejaksan, ABJ 94.5% ({{unknown}}), telp -',
+        );
+    });
+
+    it('renders SuratHasilKadinkesDocument and SuratCamatLurahDocument with custom kop, dual logos, and tembusan', async () => {
+        const mockReport = {
+            id: '11111111-1111-4111-8111-111111111111',
+            reportNumber: 'DBD-2026-0099',
+            caseType: 'DBD',
+            diagnosis: 'DBD Grade I',
+            kelurahan: 'Kejaksan',
+            kecamatan: 'Kejaksan',
+            kota: 'Kota Cirebon',
+            provinsi: 'Jawa Barat',
+            institutionName: 'RSUD Gunung Jati',
+            sourceFacilityName: 'RSUD Gunung Jati',
+            assignedPuskesmasName: 'Puskesmas Kejaksan',
+            patient: {
+                name: 'Budi Santoso',
+                nik: '3274010101010001',
+                age: 12,
+                gender: 'L',
+                address: 'Jl. Kartini No. 10',
+            },
+            foggingCycles: [],
+            pe: {
+                id: '22222222-2222-4222-8222-222222222222',
+                peDate: new Date('2026-12-09'),
+                abj: '92.5',
+                houseIndex: '7.5',
+                containerIndex: '6.0',
+                breteauIndex: '10.0',
+                housesInspected: 40,
+                housesPositive: 3,
+                containersInspected: 80,
+                containersPositive: 5,
+                transmissionRisk: 'POSITIF_PENULARAN',
+                foggingRecommended: true,
+                officerName: 'Sari Dewi, SKM',
+                officerNip: '19900101 201502 2 001',
+                headOfPuskesmasName: 'dr. Rina Wijaya',
+                headOfPuskesmasNip: '19770202 200604 2 001',
+                recommendation: 'Lakukan fogging fokus 2 siklus dan PSN.',
+                formData: {
+                    letterhead: {
+                        kopLogoDataUrl: SAMPLE_PNG_DATA_URL,
+                        kopLogoRightDataUrl: SAMPLE_PNG_DATA_URL,
+                        kopAlign: 'left',
+                        kopBorderStyle: 'thick',
+                        kopFontScale: 'lg',
+                        footerText: 'Custom Footer Puskesmas Kejaksan',
+                        kadinkesSifat: 'Segera',
+                        kadinkesPembuka:
+                            'Laporan khusus kasus {{nomor_laporan}} di Kel. {{kelurahan}}.',
+                        kadinkesTembusan: '1. Arsip\n2. Camat Kejaksan',
+                        camatLampiran: '1 lembar peta lokasi',
+                        camatTembusan: '1. Kepala Dinas Kesehatan',
+                    },
+                },
+            },
+        } as unknown as ReportDetail;
+
+        const kadinkesDoc = React.createElement(SuratHasilKadinkesDocument, {
+            report: mockReport,
+        }) as unknown as Parameters<typeof renderToBuffer>[0];
+        const kadinkesBuf = await renderToBuffer(kadinkesDoc);
+        expect(Buffer.from(kadinkesBuf).subarray(0, 5).toString('ascii')).toBe(
+            '%PDF-',
+        );
+
+        const camatDoc = React.createElement(SuratCamatLurahDocument, {
+            report: mockReport,
+        }) as unknown as Parameters<typeof renderToBuffer>[0];
+        const camatBuf = await renderToBuffer(camatDoc);
+        expect(Buffer.from(camatBuf).subarray(0, 5).toString('ascii')).toBe(
+            '%PDF-',
+        );
     });
 });

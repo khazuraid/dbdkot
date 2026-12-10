@@ -58,6 +58,7 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/pe/tugas', label: 'Tugas PE Aktif' },
                 { href: '/pe/baru', label: 'Formulir PE' },
                 { href: '/pe', label: 'Riwayat PE' },
+                { href: '/pe/surat', label: 'Custom Surat & Kop' },
             ],
         },
         {
@@ -110,6 +111,7 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/pe', label: 'Monitoring PE' },
                 { href: '/pe/verifikasi', label: 'Verifikasi PE' },
                 { href: '/pe/analitik', label: 'Analitik Entomologi' },
+                { href: '/pe/surat', label: 'Custom Surat & Kop' },
                 { href: '/abj', label: 'Monitoring & Peta ABJ' },
                 { href: '/abj/verifikasi', label: 'Verifikasi ABJ' },
                 { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
@@ -161,6 +163,7 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/pe', label: 'Laporan PE' },
                 { href: '/pe/verifikasi', label: 'Verifikasi PE' },
                 { href: '/pe/analitik', label: 'Analitik Entomologi' },
+                { href: '/pe/surat', label: 'Custom Surat & Kop' },
                 { href: '/abj', label: 'Monitoring & Peta ABJ' },
                 { href: '/abj/verifikasi', label: 'Verifikasi ABJ' },
                 { href: '/abj/baru', label: 'Input Survei ABJ' },

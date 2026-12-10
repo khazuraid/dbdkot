@@ -157,7 +157,7 @@ export function UploadedFileRowActions({
                                 Lokasi Penyimpanan Server
                             </dt>
                             <dd className="break-all font-mono text-[11.5px] text-muted-foreground">
-                                uploads/{row.filePath}
+                                PostgreSQL (persisten) · cache: uploads/{row.filePath}
                             </dd>
                         </div>
                     </dl>

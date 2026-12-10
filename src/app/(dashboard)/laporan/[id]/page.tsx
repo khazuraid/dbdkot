@@ -8,6 +8,7 @@ import {
     Building2,
     Clock,
     FileDown,
+    FileEdit,
     FileSpreadsheet,
     FileText,
     Flame,
@@ -52,11 +53,9 @@ import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
 import { institutionChoices } from '@/lib/domain/master';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
-    buildAutoPeLetterhead,
     canEditPeDocumentMeta,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
-import { PeDocumentMetaDialog } from '@/components/pe/pe-document-meta-dialog';
 import { ReassignControl } from '@/app/(dashboard)/admin/koreksi-wilayah/reassign-control';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
@@ -151,10 +150,6 @@ export default async function LaporanDetailPage({
               )
             : Promise.resolve(null),
     ]);
-    const autoPeLetterhead = buildAutoPeLetterhead(
-        report.kota,
-        resolvedPuskesmasName,
-    );
     const resolvedPeMeta = report.pe
         ? resolvePeDocumentMeta({
               formData: report.pe.formData,
@@ -1133,45 +1128,12 @@ export default async function LaporanDetailPage({
                                     </p>
                                 </div>
                                 {canEditPeMeta && (
-                                    <PeDocumentMetaDialog
-                                        peId={report.pe.id}
-                                        initialValues={{
-                                            kopLine1: resolvedPeMeta.kopLine1,
-                                            kopLine2: resolvedPeMeta.kopLine2,
-                                            kopLine3: resolvedPeMeta.kopLine3,
-                                            kopSub: resolvedPeMeta.kopSub,
-                                            kopLogoDataUrl:
-                                                resolvedPeMeta.kopLogoDataUrl ??
-                                                '',
-                                            signatureCity:
-                                                resolvedPeMeta.signatureCity,
-                                            headTitle: resolvedPeMeta.headTitle,
-                                            officerTitle:
-                                                resolvedPeMeta.officerTitle,
-                                            officerName:
-                                                resolvedPeMeta.officerName,
-                                            officerNip:
-                                                resolvedPeMeta.officerNip,
-                                            headOfPuskesmasName:
-                                                resolvedPeMeta.headOfPuskesmasName,
-                                            headOfPuskesmasNip:
-                                                resolvedPeMeta.headOfPuskesmasNip,
-                                            headSignatureDataUrl:
-                                                resolvedPeMeta.headSignatureDataUrl ??
-                                                '',
-                                            officerSignatureDataUrl:
-                                                resolvedPeMeta.officerSignatureDataUrl ??
-                                                '',
-                                        }}
-                                        placeholders={{
-                                            ...autoPeLetterhead,
-                                            signatureCity:
-                                                report.kota ?? 'Setempat',
-                                        }}
-                                        puskesmasName={resolvedPuskesmasName}
-                                        triggerVariant="outline"
-                                        triggerSize="sm"
-                                    />
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link href={`/pe/${report.pe.id}/surat`}>
+                                            <FileEdit className="size-3.5" aria-hidden />
+                                            Custom Surat &amp; TTD
+                                        </Link>
+                                    </Button>
                                 )}
                             </div>
                         )}

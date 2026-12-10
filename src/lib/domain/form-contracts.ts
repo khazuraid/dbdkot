@@ -379,6 +379,82 @@ export const householdSchema = z
 export const DEFAULT_PE_KOP_LINE2 = 'DINAS KESEHATAN';
 export const DEFAULT_PE_KOP_SUB =
     'VEKTORIS — Vektor dan Zoonosis Reporting Information System · Standar Kemenkes RI';
+export const DEFAULT_PE_FOOTER_TEXT =
+    'VEKTORIS · Format Penyelidikan Epidemiologi DBD';
+export const DEFAULT_PE_HEAD_PREFIX = 'Mengetahui,';
+export const DEFAULT_PE_OFFICER_TITLE = 'Pengelola Program Surveilans / DBD';
+export const DEFAULT_PE_LAMPIRAN_OFFICER_TITLE = 'Petugas Pelaksana PE';
+
+export const DEFAULT_KADINKES_NOMOR = '443.42 / PE-{{nomor_laporan}} / PKM';
+export const DEFAULT_KADINKES_LAMPIRAN =
+    '1 (satu) berkas Formulir PE & Lampiran 1';
+export const DEFAULT_KADINKES_SIFAT = '';
+export const DEFAULT_KADINKES_PERIHAL =
+    'Laporan Hasil Penyelidikan Epidemiologi (PE) Kasus DBD';
+export const DEFAULT_KADINKES_KEPADA =
+    'Kepala Dinas Kesehatan {{kota}}\ndi Tempat';
+export const DEFAULT_KADINKES_SALAM = 'Dengan hormat,';
+export const DEFAULT_KADINKES_PEMBUKA =
+    'Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor {{nomor_laporan}} dari {{faskes}} atas nama penderita {{nama_pasien}} ({{umur}} tahun) yang berdomisili di {{alamat}}, Kel. {{kelurahan}}, Kec. {{kecamatan}}, Tim Surveilans Epidemiologi {{puskesmas}} telah melaksanakan Penyelidikan Epidemiologi (PE) lapangan pada radius 100 meter pada tanggal {{tanggal_pe}} dengan hasil sebagai berikut:';
+export const DEFAULT_KADINKES_TL_TITLE =
+    'Kesimpulan & Rencana Tindak Lanjut:';
+export const DEFAULT_KADINKES_PENUTUP =
+    'Demikian laporan hasil penyelidikan epidemiologi ini kami sampaikan. Atas perhatian dan arahan lebih lanjut kami ucapkan terima kasih.';
+
+export const DEFAULT_CAMAT_NOMOR =
+    '443.42 / PEMBERITAHUAN-{{nomor_laporan}} / PKM';
+export const DEFAULT_CAMAT_SIFAT = 'Segera / Penting';
+export const DEFAULT_CAMAT_LAMPIRAN = '';
+export const DEFAULT_CAMAT_PERIHAL =
+    'Pemberitahuan Penanggulangan Fokus Kasus DBD';
+export const DEFAULT_CAMAT_KEPADA =
+    '1. Camat {{kecamatan}}\n2. Lurah / Kepala Desa {{kelurahan}}\ndi Tempat';
+export const DEFAULT_CAMAT_SALAM = 'Dengan hormat,';
+export const DEFAULT_CAMAT_PEMBUKA =
+    'Berdasarkan hasil Penyelidikan Epidemiologi (PE) atas kasus Demam Berdarah Dengue (DBD) nomor laporan {{nomor_laporan}} di wilayah Kelurahan {{kelurahan}}, Kecamatan {{kecamatan}}, bersama ini kami sampaikan ringkasan situasi penularan dan rencana tindakan penanggulangan fokus di lapangan:';
+export const DEFAULT_CAMAT_DUKUNGAN_TITLE =
+    'Mohon dukungan Pemerintah Kecamatan, Kelurahan, serta Pengurus RT/RW setempat untuk:';
+export const DEFAULT_CAMAT_DUKUNGAN_BODY =
+    '1. Menggerakkan masyarakat melaksanakan Pemberantasan Sarang Nyamuk (PSN) 3M Plus serentak di sekitar lokasi kasus (radius 100–200 meter).\n2. Mengamankan makanan, minuman, peralatan makan, serta hewan peliharaan apabila dilaksanakan pengasapan (fogging).\n3. Membantu pemantauan warga sekitar yang mengalami demam mendadak untuk segera memeriksakan diri ke Puskesmas.';
+export const DEFAULT_CAMAT_PENUTUP =
+    'Demikian pemberitahuan ini kami sampaikan. Atas kerja sama dan dukungannya kami ucapkan terima kasih.';
+
+export const PE_LETTER_VARIABLES = [
+    { token: '{{nomor_laporan}}', label: 'No. Laporan' },
+    { token: '{{faskes}}', label: 'RS / Faskes' },
+    { token: '{{nama_pasien}}', label: 'Nama Pasien' },
+    { token: '{{umur}}', label: 'Umur' },
+    { token: '{{alamat}}', label: 'Alamat Pasien' },
+    { token: '{{kelurahan}}', label: 'Kelurahan' },
+    { token: '{{kecamatan}}', label: 'Kecamatan' },
+    { token: '{{kota}}', label: 'Kota/Kab' },
+    { token: '{{puskesmas}}', label: 'Puskesmas' },
+    { token: '{{tanggal_pe}}', label: 'Tanggal PE' },
+    { token: '{{abj}}', label: 'ABJ (%)' },
+    { token: '{{hi}}', label: 'HI (%)' },
+    { token: '{{ci}}', label: 'CI (%)' },
+    { token: '{{bi}}', label: 'BI (%)' },
+    { token: '{{status_risiko}}', label: 'Status Risiko' },
+] as const;
+
+export function interpolatePeLetterTemplate(
+    template: string,
+    vars: Record<string, string | number | null | undefined>,
+): string {
+    if (!template) return '';
+    return template.replace(/\{\{([a-z0-9_]+)\}\}/gi, (match, key: string) => {
+        const lower = key.toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(vars, lower)) {
+            const val = vars[lower];
+            if (val !== null && val !== undefined && String(val).trim() !== '') {
+                return String(val);
+            }
+            return '-';
+        }
+        return match;
+    });
+}
+
 export const PE_IMAGE_MAX_LENGTH = 260_000;
 const PE_IMAGE_DATA_URL_REGEX =
     /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -405,17 +481,51 @@ const optionalPeImageDataUrl = z
     )
     .optional();
 
+export type PeKopAlign = 'center' | 'left';
+export type PeKopBorderStyle = 'double' | 'single' | 'thick';
+export type PeKopFontScale = 'sm' | 'md' | 'lg';
+
 export type PeLetterhead = {
     kopLine1?: string;
     kopLine2?: string;
     kopLine3?: string;
     kopSub?: string;
     kopLogoDataUrl?: string;
+    kopLogoRightDataUrl?: string;
+    kopAlign?: PeKopAlign;
+    kopBorderStyle?: PeKopBorderStyle;
+    kopFontScale?: PeKopFontScale;
+    footerText?: string;
     signatureCity?: string;
+    letterDateText?: string;
+    headPrefix?: string;
     headTitle?: string;
     officerTitle?: string;
+    lampiranOfficerTitle?: string;
     headSignatureDataUrl?: string;
     officerSignatureDataUrl?: string;
+    kadinkesNomor?: string;
+    kadinkesLampiran?: string;
+    kadinkesSifat?: string;
+    kadinkesPerihal?: string;
+    kadinkesKepada?: string;
+    kadinkesSalam?: string;
+    kadinkesPembuka?: string;
+    kadinkesTindakLanjutTitle?: string;
+    kadinkesTindakLanjutBody?: string;
+    kadinkesPenutup?: string;
+    kadinkesTembusan?: string;
+    camatNomor?: string;
+    camatSifat?: string;
+    camatLampiran?: string;
+    camatPerihal?: string;
+    camatKepada?: string;
+    camatSalam?: string;
+    camatPembuka?: string;
+    camatDukunganTitle?: string;
+    camatDukunganBody?: string;
+    camatPenutup?: string;
+    camatTembusan?: string;
 };
 
 export type PeDocumentDefaults = PeLetterhead & {
@@ -431,9 +541,17 @@ export type ResolvedPeDocumentMeta = {
     kopLine3: string;
     kopSub: string;
     kopLogoDataUrl: string | null;
+    kopLogoRightDataUrl: string | null;
+    kopAlign: PeKopAlign;
+    kopBorderStyle: PeKopBorderStyle;
+    kopFontScale: PeKopFontScale;
+    footerText: string;
     signatureCity: string;
+    letterDateText: string;
+    headPrefix: string;
     headTitle: string;
     officerTitle: string;
+    lampiranOfficerTitle: string;
     officerName: string;
     officerNip: string;
     headOfPuskesmasName: string;
@@ -442,6 +560,28 @@ export type ResolvedPeDocumentMeta = {
     officerSignatureDataUrl: string | null;
     headUnitLabel: string;
     hasCustomLetterhead: boolean;
+    kadinkesNomor: string;
+    kadinkesLampiran: string;
+    kadinkesSifat: string;
+    kadinkesPerihal: string;
+    kadinkesKepada: string;
+    kadinkesSalam: string;
+    kadinkesPembuka: string;
+    kadinkesTindakLanjutTitle: string;
+    kadinkesTindakLanjutBody: string;
+    kadinkesPenutup: string;
+    kadinkesTembusan: string;
+    camatNomor: string;
+    camatSifat: string;
+    camatLampiran: string;
+    camatPerihal: string;
+    camatKepada: string;
+    camatSalam: string;
+    camatPembuka: string;
+    camatDukunganTitle: string;
+    camatDukunganBody: string;
+    camatPenutup: string;
+    camatTembusan: string;
 };
 
 export const peLetterheadSchema = z.object({
@@ -450,11 +590,22 @@ export const peLetterheadSchema = z.object({
     kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
     kopSub: z.string().trim().max(240, 'Sub-judul kop maksimal 240 karakter').optional(),
     kopLogoDataUrl: optionalPeImageDataUrl,
+    kopLogoRightDataUrl: optionalPeImageDataUrl,
+    kopAlign: z.enum(['center', 'left']).optional(),
+    kopBorderStyle: z.enum(['double', 'single', 'thick']).optional(),
+    kopFontScale: z.enum(['sm', 'md', 'lg']).optional(),
+    footerText: z.string().trim().max(180, 'Teks footer maksimal 180 karakter').optional(),
     signatureCity: z
         .string()
         .trim()
         .max(80, 'Kota tempat TTD maksimal 80 karakter')
         .optional(),
+    letterDateText: z
+        .string()
+        .trim()
+        .max(80, 'Tanggal surat khusus maksimal 80 karakter')
+        .optional(),
+    headPrefix: z.string().trim().max(80, 'Label pengesahan maksimal 80 karakter').optional(),
     headTitle: z
         .string()
         .trim()
@@ -465,8 +616,35 @@ export const peLetterheadSchema = z.object({
         .trim()
         .max(120, 'Jabatan petugas maksimal 120 karakter')
         .optional(),
+    lampiranOfficerTitle: z
+        .string()
+        .trim()
+        .max(120, 'Jabatan petugas lampiran maksimal 120 karakter')
+        .optional(),
     headSignatureDataUrl: optionalPeImageDataUrl,
     officerSignatureDataUrl: optionalPeImageDataUrl,
+    kadinkesNomor: z.string().trim().max(160, 'Nomor surat Kadinkes maksimal 160 karakter').optional(),
+    kadinkesLampiran: z.string().trim().max(160, 'Lampiran surat Kadinkes maksimal 160 karakter').optional(),
+    kadinkesSifat: z.string().trim().max(80, 'Sifat surat Kadinkes maksimal 80 karakter').optional(),
+    kadinkesPerihal: z.string().trim().max(200, 'Perihal surat Kadinkes maksimal 200 karakter').optional(),
+    kadinkesKepada: z.string().trim().max(300, 'Tujuan surat Kadinkes maksimal 300 karakter').optional(),
+    kadinkesSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
+    kadinkesPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    kadinkesTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut maksimal 160 karakter').optional(),
+    kadinkesTindakLanjutBody: z.string().trim().max(1500, 'Isi tindak lanjut maksimal 1500 karakter').optional(),
+    kadinkesPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
+    kadinkesTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
+    camatNomor: z.string().trim().max(160, 'Nomor surat Camat maksimal 160 karakter').optional(),
+    camatSifat: z.string().trim().max(80, 'Sifat surat Camat maksimal 80 karakter').optional(),
+    camatLampiran: z.string().trim().max(160, 'Lampiran surat Camat maksimal 160 karakter').optional(),
+    camatPerihal: z.string().trim().max(200, 'Perihal surat Camat maksimal 200 karakter').optional(),
+    camatKepada: z.string().trim().max(300, 'Tujuan surat Camat maksimal 300 karakter').optional(),
+    camatSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
+    camatPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    camatDukunganTitle: z.string().trim().max(200, 'Judul dukungan maksimal 200 karakter').optional(),
+    camatDukunganBody: z.string().trim().max(2000, 'Isi dukungan maksimal 2000 karakter').optional(),
+    camatPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
+    camatTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
 });
 
 export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
@@ -525,10 +703,16 @@ function pickNonEmpty(...candidates: Array<string | null | undefined>): string |
     return undefined;
 }
 
+type PeImageKey =
+    | 'kopLogoDataUrl'
+    | 'kopLogoRightDataUrl'
+    | 'headSignatureDataUrl'
+    | 'officerSignatureDataUrl';
+
 function resolvePeImageField(
     rawLetterhead: Record<string, unknown> | null,
     defaults: PeDocumentDefaults | null | undefined,
-    key: 'kopLogoDataUrl' | 'headSignatureDataUrl' | 'officerSignatureDataUrl',
+    key: PeImageKey,
 ): string | null {
     if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
         const val = rawLetterhead[key];
@@ -537,6 +721,18 @@ function resolvePeImageField(
     }
     const fallback = defaults?.[key];
     return isValidPeImageDataUrl(fallback) ? fallback : null;
+}
+
+function normalizeKopAlign(val: unknown): PeKopAlign | undefined {
+    return val === 'center' || val === 'left' ? val : undefined;
+}
+function normalizeKopBorderStyle(val: unknown): PeKopBorderStyle | undefined {
+    return val === 'double' || val === 'single' || val === 'thick'
+        ? val
+        : undefined;
+}
+function normalizeKopFontScale(val: unknown): PeKopFontScale | undefined {
+    return val === 'sm' || val === 'md' || val === 'lg' ? val : undefined;
 }
 
 export function extractPeLetterhead(formData: unknown): PeLetterhead {
@@ -554,11 +750,41 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
         kopLine3: pickText('kopLine3'),
         kopSub: pickText('kopSub'),
         kopLogoDataUrl: pickImg('kopLogoDataUrl'),
+        kopLogoRightDataUrl: pickImg('kopLogoRightDataUrl'),
+        kopAlign: normalizeKopAlign(obj.kopAlign),
+        kopBorderStyle: normalizeKopBorderStyle(obj.kopBorderStyle),
+        kopFontScale: normalizeKopFontScale(obj.kopFontScale),
+        footerText: pickText('footerText'),
         signatureCity: pickText('signatureCity'),
+        letterDateText: pickText('letterDateText'),
+        headPrefix: pickText('headPrefix'),
         headTitle: pickText('headTitle'),
         officerTitle: pickText('officerTitle'),
+        lampiranOfficerTitle: pickText('lampiranOfficerTitle'),
         headSignatureDataUrl: pickImg('headSignatureDataUrl'),
         officerSignatureDataUrl: pickImg('officerSignatureDataUrl'),
+        kadinkesNomor: pickText('kadinkesNomor'),
+        kadinkesLampiran: pickText('kadinkesLampiran'),
+        kadinkesSifat: pickText('kadinkesSifat'),
+        kadinkesPerihal: pickText('kadinkesPerihal'),
+        kadinkesKepada: pickText('kadinkesKepada'),
+        kadinkesSalam: pickText('kadinkesSalam'),
+        kadinkesPembuka: pickText('kadinkesPembuka'),
+        kadinkesTindakLanjutTitle: pickText('kadinkesTindakLanjutTitle'),
+        kadinkesTindakLanjutBody: pickText('kadinkesTindakLanjutBody'),
+        kadinkesPenutup: pickText('kadinkesPenutup'),
+        kadinkesTembusan: pickText('kadinkesTembusan'),
+        camatNomor: pickText('camatNomor'),
+        camatSifat: pickText('camatSifat'),
+        camatLampiran: pickText('camatLampiran'),
+        camatPerihal: pickText('camatPerihal'),
+        camatKepada: pickText('camatKepada'),
+        camatSalam: pickText('camatSalam'),
+        camatPembuka: pickText('camatPembuka'),
+        camatDukunganTitle: pickText('camatDukunganTitle'),
+        camatDukunganBody: pickText('camatDukunganBody'),
+        camatPenutup: pickText('camatPenutup'),
+        camatTembusan: pickText('camatTembusan'),
     };
 }
 
@@ -613,6 +839,15 @@ export function resolvePeDocumentMeta(params: {
     const kopLine3 = customKop3 ?? auto.kopLine3;
     const kopSub = pickNonEmpty(explicit.kopSub, defaults?.kopSub) ?? auto.kopSub;
 
+    const kopAlign: PeKopAlign = explicit.kopAlign ?? defaults?.kopAlign ?? 'center';
+    const kopBorderStyle: PeKopBorderStyle =
+        explicit.kopBorderStyle ?? defaults?.kopBorderStyle ?? 'double';
+    const kopFontScale: PeKopFontScale =
+        explicit.kopFontScale ?? defaults?.kopFontScale ?? 'md';
+    const footerText =
+        pickNonEmpty(explicit.footerText, defaults?.footerText) ??
+        DEFAULT_PE_FOOTER_TEXT;
+
     const officerName = pickNonEmpty(params.officerName, defaults?.officerName) ?? '—';
     const officerNip = pickNonEmpty(params.officerNip, defaults?.officerNip) ?? '';
     const headOfPuskesmasName =
@@ -627,17 +862,32 @@ export function resolvePeDocumentMeta(params: {
     const signatureCity =
         pickNonEmpty(explicit.signatureCity, defaults?.signatureCity, params.kota) ??
         'Setempat';
+    const letterDateText =
+        pickNonEmpty(explicit.letterDateText, defaults?.letterDateText) ?? '';
+    const headPrefix =
+        pickNonEmpty(explicit.headPrefix, defaults?.headPrefix) ??
+        DEFAULT_PE_HEAD_PREFIX;
     const headTitle =
         pickNonEmpty(explicit.headTitle, defaults?.headTitle) ??
         `Kepala ${headUnitLabel}`;
     const officerTitle =
         pickNonEmpty(explicit.officerTitle, defaults?.officerTitle) ??
-        'Pengelola Program Surveilans / DBD';
+        DEFAULT_PE_OFFICER_TITLE;
+    const lampiranOfficerTitle =
+        pickNonEmpty(
+            explicit.lampiranOfficerTitle,
+            defaults?.lampiranOfficerTitle,
+        ) ?? DEFAULT_PE_LAMPIRAN_OFFICER_TITLE;
 
     const kopLogoDataUrl = resolvePeImageField(
         rawLetterhead,
         defaults,
         'kopLogoDataUrl',
+    );
+    const kopLogoRightDataUrl = resolvePeImageField(
+        rawLetterhead,
+        defaults,
+        'kopLogoRightDataUrl',
     );
     const headSignatureDataUrl = resolvePeImageField(
         rawLetterhead,
@@ -650,12 +900,83 @@ export function resolvePeDocumentMeta(params: {
         'officerSignatureDataUrl',
     );
 
+    const kadinkesNomor =
+        pickNonEmpty(explicit.kadinkesNomor, defaults?.kadinkesNomor) ??
+        DEFAULT_KADINKES_NOMOR;
+    const kadinkesLampiran =
+        pickNonEmpty(explicit.kadinkesLampiran, defaults?.kadinkesLampiran) ??
+        DEFAULT_KADINKES_LAMPIRAN;
+    const kadinkesSifat =
+        pickNonEmpty(explicit.kadinkesSifat, defaults?.kadinkesSifat) ??
+        DEFAULT_KADINKES_SIFAT;
+    const kadinkesPerihal =
+        pickNonEmpty(explicit.kadinkesPerihal, defaults?.kadinkesPerihal) ??
+        DEFAULT_KADINKES_PERIHAL;
+    const kadinkesKepada =
+        pickNonEmpty(explicit.kadinkesKepada, defaults?.kadinkesKepada) ??
+        DEFAULT_KADINKES_KEPADA;
+    const kadinkesSalam =
+        pickNonEmpty(explicit.kadinkesSalam, defaults?.kadinkesSalam) ??
+        DEFAULT_KADINKES_SALAM;
+    const kadinkesPembuka =
+        pickNonEmpty(explicit.kadinkesPembuka, defaults?.kadinkesPembuka) ??
+        DEFAULT_KADINKES_PEMBUKA;
+    const kadinkesTindakLanjutTitle =
+        pickNonEmpty(
+            explicit.kadinkesTindakLanjutTitle,
+            defaults?.kadinkesTindakLanjutTitle,
+        ) ?? DEFAULT_KADINKES_TL_TITLE;
+    const kadinkesTindakLanjutBody =
+        pickNonEmpty(
+            explicit.kadinkesTindakLanjutBody,
+            defaults?.kadinkesTindakLanjutBody,
+        ) ?? '';
+    const kadinkesPenutup =
+        pickNonEmpty(explicit.kadinkesPenutup, defaults?.kadinkesPenutup) ??
+        DEFAULT_KADINKES_PENUTUP;
+    const kadinkesTembusan =
+        pickNonEmpty(explicit.kadinkesTembusan, defaults?.kadinkesTembusan) ?? '';
+
+    const camatNomor =
+        pickNonEmpty(explicit.camatNomor, defaults?.camatNomor) ??
+        DEFAULT_CAMAT_NOMOR;
+    const camatSifat =
+        pickNonEmpty(explicit.camatSifat, defaults?.camatSifat) ??
+        DEFAULT_CAMAT_SIFAT;
+    const camatLampiran =
+        pickNonEmpty(explicit.camatLampiran, defaults?.camatLampiran) ??
+        DEFAULT_CAMAT_LAMPIRAN;
+    const camatPerihal =
+        pickNonEmpty(explicit.camatPerihal, defaults?.camatPerihal) ??
+        DEFAULT_CAMAT_PERIHAL;
+    const camatKepada =
+        pickNonEmpty(explicit.camatKepada, defaults?.camatKepada) ??
+        DEFAULT_CAMAT_KEPADA;
+    const camatSalam =
+        pickNonEmpty(explicit.camatSalam, defaults?.camatSalam) ??
+        DEFAULT_CAMAT_SALAM;
+    const camatPembuka =
+        pickNonEmpty(explicit.camatPembuka, defaults?.camatPembuka) ??
+        DEFAULT_CAMAT_PEMBUKA;
+    const camatDukunganTitle =
+        pickNonEmpty(explicit.camatDukunganTitle, defaults?.camatDukunganTitle) ??
+        DEFAULT_CAMAT_DUKUNGAN_TITLE;
+    const camatDukunganBody =
+        pickNonEmpty(explicit.camatDukunganBody, defaults?.camatDukunganBody) ??
+        DEFAULT_CAMAT_DUKUNGAN_BODY;
+    const camatPenutup =
+        pickNonEmpty(explicit.camatPenutup, defaults?.camatPenutup) ??
+        DEFAULT_CAMAT_PENUTUP;
+    const camatTembusan =
+        pickNonEmpty(explicit.camatTembusan, defaults?.camatTembusan) ?? '';
+
     const hasCustomLetterhead = Boolean(
         explicit.kopLine1 ||
             explicit.kopLine2 ||
             explicit.kopLine3 ||
             explicit.kopSub ||
             kopLogoDataUrl ||
+            kopLogoRightDataUrl ||
             defaults?.kopLine1 ||
             defaults?.kopLine2 ||
             defaults?.kopLine3 ||
@@ -668,9 +989,17 @@ export function resolvePeDocumentMeta(params: {
         kopLine3,
         kopSub,
         kopLogoDataUrl,
+        kopLogoRightDataUrl,
+        kopAlign,
+        kopBorderStyle,
+        kopFontScale,
+        footerText,
         signatureCity,
+        letterDateText,
+        headPrefix,
         headTitle,
         officerTitle,
+        lampiranOfficerTitle,
         officerName,
         officerNip,
         headOfPuskesmasName,
@@ -679,6 +1008,28 @@ export function resolvePeDocumentMeta(params: {
         officerSignatureDataUrl,
         headUnitLabel,
         hasCustomLetterhead,
+        kadinkesNomor,
+        kadinkesLampiran,
+        kadinkesSifat,
+        kadinkesPerihal,
+        kadinkesKepada,
+        kadinkesSalam,
+        kadinkesPembuka,
+        kadinkesTindakLanjutTitle,
+        kadinkesTindakLanjutBody,
+        kadinkesPenutup,
+        kadinkesTembusan,
+        camatNomor,
+        camatSifat,
+        camatLampiran,
+        camatPerihal,
+        camatKepada,
+        camatSalam,
+        camatPembuka,
+        camatDukunganTitle,
+        camatDukunganBody,
+        camatPenutup,
+        camatTembusan,
     };
 }
 

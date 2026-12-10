@@ -1,12 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { institutions, users } from '@/db/schema';
+import { users } from '@/db/schema';
 import { requireRole } from '@/lib/session';
 import { getPuskesmasPeDefaults, peCandidates } from '@/lib/domain/pe';
-import {
-    buildAutoPeLetterhead,
-    resolvePeDocumentMeta,
-} from '@/lib/domain/form-contracts';
 import { PeOfflineToolbar } from '@/components/pe/pe-offline-toolbar';
 import {
     Empty,
@@ -37,31 +33,9 @@ export default async function PeBaruPage({
         .limit(1);
 
     const defaultOfficerName = userRow?.name ?? '';
-    const [defaultDocumentMeta, activeInstitution] = await Promise.all([
-        getPuskesmasPeDefaults(actor.institutionId),
-        actor.institutionId
-            ? getDb()
-                  .select({
-                      id: institutions.id,
-                      name: institutions.name,
-                      city: institutions.city,
-                  })
-                  .from(institutions)
-                  .where(eq(institutions.id, actor.institutionId))
-                  .limit(1)
-                  .then((r) => r[0] ?? null)
-            : Promise.resolve(null),
-    ]);
-
-    const autoLetterhead = buildAutoPeLetterhead(
-        activeInstitution?.city ?? null,
-        activeInstitution?.name ?? null,
+    const defaultDocumentMeta = await getPuskesmasPeDefaults(
+        actor.institutionId,
     );
-    const resolvedDefaults = resolvePeDocumentMeta({
-        defaults: defaultDocumentMeta,
-        kota: activeInstitution?.city ?? null,
-        puskesmasName: activeInstitution?.name ?? null,
-    });
 
     return (
         <PageBody>
@@ -73,39 +47,7 @@ export default async function PeBaruPage({
                         : 'Formulir standar Kemenkes 6 bagian dengan kalkulator ABJ/HI/CI/BI real-time.'
                 }
                 aside={
-                    <PeOfflineToolbar
-                        puskesmasId={actor.institutionId}
-                        puskesmasName={activeInstitution?.name ?? null}
-                        initialValues={{
-                            kopLine1: resolvedDefaults.kopLine1,
-                            kopLine2: resolvedDefaults.kopLine2,
-                            kopLine3: resolvedDefaults.kopLine3,
-                            kopSub: resolvedDefaults.kopSub,
-                            kopLogoDataUrl:
-                                resolvedDefaults.kopLogoDataUrl ?? '',
-                            signatureCity: resolvedDefaults.signatureCity,
-                            headTitle: resolvedDefaults.headTitle,
-                            officerTitle: resolvedDefaults.officerTitle,
-                            officerName:
-                                resolvedDefaults.officerName === '—'
-                                    ? defaultOfficerName
-                                    : resolvedDefaults.officerName,
-                            officerNip: resolvedDefaults.officerNip,
-                            headOfPuskesmasName:
-                                resolvedDefaults.headOfPuskesmasName,
-                            headOfPuskesmasNip:
-                                resolvedDefaults.headOfPuskesmasNip,
-                            headSignatureDataUrl:
-                                resolvedDefaults.headSignatureDataUrl ?? '',
-                            officerSignatureDataUrl:
-                                resolvedDefaults.officerSignatureDataUrl ?? '',
-                        }}
-                        placeholders={{
-                            ...autoLetterhead,
-                            signatureCity:
-                                activeInstitution?.city ?? 'Setempat',
-                        }}
-                    />
+                    <PeOfflineToolbar puskesmasId={actor.institutionId} />
                 }
             />
 

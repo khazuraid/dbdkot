@@ -1,9 +1,9 @@
 import { unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { attachments, reportsRS, users } from '@/db/schema';
-import { assertInsideUploadRoot } from '@/lib/attachments';
+import { assertInsideUploadRoot, resolveUploadRoot } from '@/lib/attachments';
 import { audit } from '@/lib/audit';
 import type { Actor } from '@/lib/session';
 import { getReport } from './report-detail';
@@ -256,7 +256,7 @@ export async function deleteUploadedFile(
     }
 
     const safeRelPath = assertInsideUploadRoot(existing.filePath);
-    const absolutePath = join(process.cwd(), 'uploads', safeRelPath);
+    const absolutePath = resolve(resolveUploadRoot(), safeRelPath);
 
     try {
         await unlink(absolutePath);

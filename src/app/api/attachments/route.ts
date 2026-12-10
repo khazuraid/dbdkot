@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { requireActor, scopeToInstitution } from '@/lib/session';
 import { getReport } from '@/lib/domain/report-detail';
 import { listAttachments, listPeAttachments } from '@/lib/domain/attachments';
 import { peDetail } from '@/lib/domain/pe';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { attachments } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
@@ -16,10 +17,9 @@ import {
     attachmentUploadSchema,
     buildStoragePath,
     isAllowedExtension,
+    resolveUploadRoot,
     validateMagicBytes,
 } from '@/lib/attachments';
-
-const UPLOAD_ROOT = resolve(process.cwd(), 'uploads');
 
 /**
  * One attachment's bytes, for the download link the report page renders.
@@ -43,13 +43,16 @@ async function serve(request: Request) {
         );
     }
 
-    const [row] = await getDb()
+    await ensureDatabaseSchema();
+    const db = getDb();
+    const [row] = await db
         .select({
             filePath: attachments.filePath,
             fileName: attachments.fileName,
             fileType: attachments.fileType,
             reportRSId: attachments.reportRSId,
             reportPEId: attachments.reportPEId,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
         })
         .from(attachments)
         .where(eq(attachments.id, id))
@@ -92,18 +95,41 @@ async function serve(request: Request) {
         );
     }
 
-    const absolute = resolve(UPLOAD_ROOT, safeRel);
-    if (!absolute.startsWith(`${UPLOAD_ROOT}/`)) {
+    const uploadRoot = resolveUploadRoot();
+    const absolute = resolve(uploadRoot, safeRel);
+    if (!absolute.startsWith(`${uploadRoot}/`)) {
         return NextResponse.json(
             { error: 'Berkas tidak ditemukan.' },
             { status: 404 },
         );
     }
 
-    let bytes: Uint8Array;
+    let bytes: Uint8Array | null = null;
     try {
         bytes = new Uint8Array(await readFile(absolute));
+        if (!row.hasFileData && bytes.byteLength > 0) {
+            void db
+                .update(attachments)
+                .set({ fileData: Buffer.from(bytes) })
+                .where(eq(attachments.id, id))
+                .catch(() => {});
+        }
     } catch {
+        // Disk cache may be empty after a container redeploy; fall back to PostgreSQL.
+        const [dbRow] = await db
+            .select({ fileData: attachments.fileData })
+            .from(attachments)
+            .where(eq(attachments.id, id))
+            .limit(1);
+        if (dbRow?.fileData && dbRow.fileData.byteLength > 0) {
+            bytes = new Uint8Array(dbRow.fileData);
+            void mkdir(dirname(absolute), { recursive: true })
+                .then(() => writeFile(absolute, bytes!))
+                .catch(() => {});
+        }
+    }
+
+    if (!bytes) {
         return NextResponse.json(
             { error: 'Berkas tidak ditemukan.' },
             { status: 404 },
@@ -304,39 +330,45 @@ export async function POST(request: Request) {
     const storagePath = assertInsideUploadRoot(
         buildStoragePath(folderPrefix, file.name),
     );
-    const absolute = resolve(UPLOAD_ROOT, storagePath);
+    await ensureDatabaseSchema();
+    const db = getDb();
 
-    await mkdir(dirname(absolute), { recursive: true });
-    try {
-        await writeFile(absolute, rawBytes, { flag: 'wx' });
-    } catch (error) {
-        if ((error as { code?: string }).code === 'EEXIST') {
-            return NextResponse.json(
-                { error: 'Nama berkas sudah dipakai di laporan ini.' },
-                { status: 409 },
-            );
-        }
-        throw error;
+    const [duplicate] = await db
+        .select({ id: attachments.id })
+        .from(attachments)
+        .where(eq(attachments.filePath, storagePath))
+        .limit(1);
+    if (duplicate) {
+        return NextResponse.json(
+            { error: 'Nama berkas sudah dipakai di laporan ini.' },
+            { status: 409 },
+        );
     }
 
-    let row: { id: string };
-    try {
-        [row] = await getDb()
-            .insert(attachments)
-            .values({
-                reportRSId: targetReportRSId,
-                reportPEId: reportPEId,
-                fileName: file.name,
-                filePath: storagePath,
-                fileType: magic.mime,
-                fileSize: rawBytes.byteLength,
-                uploadedBy: actor.userId,
-            })
-            .returning({ id: attachments.id });
-    } catch (err) {
-        // Avoid orphaned files on disk when DB insert fails
-        await unlink(absolute).catch(() => {});
-        throw err;
+    const [row] = await db
+        .insert(attachments)
+        .values({
+            reportRSId: targetReportRSId,
+            reportPEId: reportPEId,
+            fileName: file.name,
+            filePath: storagePath,
+            fileType: magic.mime,
+            fileSize: rawBytes.byteLength,
+            fileData: Buffer.from(rawBytes),
+            uploadedBy: actor.userId,
+        })
+        .returning({ id: attachments.id });
+
+    // Best-effort local disk cache; PostgreSQL is the durable primary store across deploys.
+    const uploadRoot = resolveUploadRoot();
+    const absolute = resolve(uploadRoot, storagePath);
+    if (absolute.startsWith(`${uploadRoot}/`)) {
+        try {
+            await mkdir(dirname(absolute), { recursive: true });
+            await writeFile(absolute, rawBytes);
+        } catch (err) {
+            console.warn('[attachments] disk cache write skipped:', err);
+        }
     }
 
     await audit({
