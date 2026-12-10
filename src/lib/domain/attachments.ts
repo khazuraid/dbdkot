@@ -2,10 +2,16 @@ import { unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { attachments, reportsRS, users } from '@/db/schema';
-import { assertInsideUploadRoot, resolveUploadRoot } from '@/lib/attachments';
+import {
+    assertInsideUploadRoot,
+    attachmentFileExists,
+    resolveUploadRoot,
+} from '@/lib/attachments';
 import { audit } from '@/lib/audit';
-import type { Actor } from '@/lib/session';
+import { isValidUuid } from '@/lib/security';
+import { scopeToInstitution, type Actor } from '@/lib/session';
 import { getReport } from './report-detail';
 import { peDetail } from './pe';
 
@@ -16,6 +22,7 @@ export type AttachmentRow = {
     fileSize: number;
     href: string;
     createdAt: Date;
+    exists: boolean;
 };
 
 /**
@@ -34,6 +41,7 @@ export async function listAttachments(
     const report = await getReport(actor, reportRSId);
     if (!report) return null;
 
+    await ensureDatabaseSchema();
     const rows = await getDb()
         .select({
             id: attachments.id,
@@ -42,6 +50,7 @@ export async function listAttachments(
             fileSize: attachments.fileSize,
             filePath: attachments.filePath,
             createdAt: attachments.createdAt,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
         })
         .from(attachments)
         .where(eq(attachments.reportRSId, report.id))
@@ -50,14 +59,20 @@ export async function listAttachments(
     // The href addresses the row, not the storage path: the handler owns the
     // lookup and re-checks the report, so the URL a caller sees reveals
     // nothing about the upload layout.
-    return rows.map((row) => ({
-        id: row.id,
-        fileName: row.fileName,
-        fileType: row.fileType,
-        fileSize: row.fileSize,
-        createdAt: row.createdAt,
-        href: `/api/attachments?id=${row.id}`,
-    }));
+    return Promise.all(
+        rows.map(async (row) => ({
+            id: row.id,
+            fileName: row.fileName,
+            fileType: row.fileType,
+            fileSize: row.fileSize,
+            createdAt: row.createdAt,
+            href: `/api/attachments?id=${row.id}`,
+            exists: await attachmentFileExists(
+                row.filePath,
+                Boolean(row.hasFileData),
+            ),
+        })),
+    );
 }
 
 /**
@@ -70,6 +85,7 @@ export async function listPeAttachments(
     const detail = await peDetail(actor, reportPEId);
     if (!detail) return null;
 
+    await ensureDatabaseSchema();
     const rows = await getDb()
         .select({
             id: attachments.id,
@@ -78,19 +94,26 @@ export async function listPeAttachments(
             fileSize: attachments.fileSize,
             filePath: attachments.filePath,
             createdAt: attachments.createdAt,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
         })
         .from(attachments)
         .where(eq(attachments.reportPEId, reportPEId))
         .orderBy(desc(attachments.createdAt));
 
-    return rows.map((row) => ({
-        id: row.id,
-        fileName: row.fileName,
-        fileType: row.fileType,
-        fileSize: row.fileSize,
-        createdAt: row.createdAt,
-        href: `/api/attachments?id=${row.id}`,
-    }));
+    return Promise.all(
+        rows.map(async (row) => ({
+            id: row.id,
+            fileName: row.fileName,
+            fileType: row.fileType,
+            fileSize: row.fileSize,
+            createdAt: row.createdAt,
+            href: `/api/attachments?id=${row.id}`,
+            exists: await attachmentFileExists(
+                row.filePath,
+                Boolean(row.hasFileData),
+            ),
+        })),
+    );
 }
 
 export type AdminUploadedFileRow = {
@@ -281,6 +304,125 @@ export async function deleteUploadedFile(
             fileType: { from: existing.fileType, to: null },
             fileSize: { from: existing.fileSize, to: null },
             reportRSId: { from: existing.reportRSId, to: null },
+        },
+    });
+
+    return { ok: true };
+}
+
+/**
+ * Deletes a case/PE attachment when the underlying file is missing from both
+ * PostgreSQL and disk (any authorized party to the report/PE may clean up the
+ * orphaned row), or when the caller is ADMIN.
+ */
+export async function deleteCaseAttachment(
+    actor: Actor,
+    id: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+    if (!isValidUuid(id)) {
+        return { ok: false, status: 400, error: 'ID berkas tidak valid.' };
+    }
+
+    await ensureDatabaseSchema();
+    const db = getDb();
+    const [existing] = await db
+        .select({
+            id: attachments.id,
+            fileName: attachments.fileName,
+            filePath: attachments.filePath,
+            fileType: attachments.fileType,
+            fileSize: attachments.fileSize,
+            reportRSId: attachments.reportRSId,
+            reportPEId: attachments.reportPEId,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
+        })
+        .from(attachments)
+        .where(eq(attachments.id, id))
+        .limit(1);
+
+    if (!existing) {
+        return { ok: false, status: 404, error: 'Berkas tidak ditemukan.' };
+    }
+
+    if (actor.role !== 'ADMIN') {
+        const instId = scopeToInstitution(actor);
+        if (existing.reportPEId) {
+            if (actor.role === 'RUMAH_SAKIT') {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran PE.',
+                };
+            }
+            const pe = await peDetail(actor, existing.reportPEId);
+            if (!pe) {
+                return {
+                    ok: false,
+                    status: 404,
+                    error: 'Berkas tidak ditemukan.',
+                };
+            }
+        } else if (existing.reportRSId) {
+            const report = await getReport(actor, existing.reportRSId);
+            if (!report) {
+                return {
+                    ok: false,
+                    status: 404,
+                    error: 'Berkas tidak ditemukan.',
+                };
+            }
+            if (actor.role === 'RUMAH_SAKIT' && report.institutionId !== instId) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran pada laporan ini.',
+                };
+            }
+        } else {
+            return {
+                ok: false,
+                status: 403,
+                error: 'Tidak memiliki izin menghapus berkas ini.',
+            };
+        }
+    }
+
+    const exists = await attachmentFileExists(
+        existing.filePath,
+        Boolean(existing.hasFileData),
+    );
+    if (exists && actor.role !== 'ADMIN') {
+        return {
+            ok: false,
+            status: 403,
+            error: 'Berkas yang masih tersedia hanya dapat dihapus oleh administrator.',
+        };
+    }
+
+    try {
+        const safeRel = assertInsideUploadRoot(existing.filePath);
+        const absolutePath = resolve(resolveUploadRoot(), safeRel);
+        if (absolutePath.startsWith(`${resolveUploadRoot()}/`)) {
+            await unlink(absolutePath).catch(() => {});
+        }
+    } catch {
+        // Ignore invalid/missing disk cache paths during orphan cleanup.
+    }
+
+    await db.delete(attachments).where(eq(attachments.id, id));
+
+    await audit({
+        actor,
+        action: 'DELETE',
+        entityType: 'ATTACHMENT',
+        entityId: id,
+        changes: {
+            fileName: { from: existing.fileName, to: null },
+            fileType: { from: existing.fileType, to: null },
+            fileSize: { from: existing.fileSize, to: null },
+            reportRSId: { from: existing.reportRSId, to: null },
+            reportPEId: { from: existing.reportPEId, to: null },
+            missingFileCleanup: { from: null, to: !exists },
         },
     });
 

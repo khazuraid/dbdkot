@@ -23,13 +23,23 @@ import {
     DEFAULT_KADINKES_SALAM,
     DEFAULT_KADINKES_SIFAT,
     DEFAULT_KADINKES_TL_TITLE,
+    DEFAULT_KEPADA_PREFIX,
+    DEFAULT_PE_BLANKO_SUBTITLE,
     DEFAULT_PE_FOOTER_TEXT,
+    DEFAULT_PE_FORM_SUBTITLE,
+    DEFAULT_PE_FORM_TITLE,
     DEFAULT_PE_HEAD_PREFIX,
     DEFAULT_PE_KOP_LINE2,
     DEFAULT_PE_KOP_SUB,
+    DEFAULT_PE_LAMPIRAN_FOOTNOTE,
     DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
+    DEFAULT_PE_LAMPIRAN_SUBTITLE,
+    DEFAULT_PE_LAMPIRAN_TAG,
+    DEFAULT_PE_LAMPIRAN_TITLE,
+    DEFAULT_TEMBUSAN_TITLE,
     extractPeLetterhead,
     interpolatePeLetterTemplate,
+    isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
     resolvePeDocumentMeta,
     savePuskesmasPeDefaultsSchema,
@@ -37,6 +47,7 @@ import {
 } from '../domain/form-contracts';
 import {
     PeBlankoDocument,
+    PeLengkapDocument,
     SuratCamatLurahDocument,
     SuratHasilKadinkesDocument,
 } from '../pdf/kemenkes-templates';
@@ -153,15 +164,22 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             officerName: 'Sari',
         });
         expect(fallback).toEqual({
+            kopMode: 'text',
+            kopBannerDataUrl: null,
             kopLine1: 'PEMERINTAH KOTA CIREBON',
             kopLine2: DEFAULT_PE_KOP_LINE2,
             kopLine3: 'UPTD PUSKESMAS KEJAKSAN',
             kopSub: DEFAULT_PE_KOP_SUB,
             kopLogoDataUrl: null,
             kopLogoRightDataUrl: null,
+            kopLogoSize: 'md',
+            kopLine12Weight: 'bold',
             kopAlign: 'center',
             kopBorderStyle: 'double',
             kopFontScale: 'md',
+            docFontFamily: 'Helvetica',
+            bodyFontSize: 'md',
+            showFooter: true,
             footerText: DEFAULT_PE_FOOTER_TEXT,
             signatureCity: 'Kota Cirebon',
             letterDateText: '',
@@ -177,28 +195,48 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             officerSignatureDataUrl: null,
             headUnitLabel: 'UPTD Puskesmas Kejaksan',
             hasCustomLetterhead: false,
+            peFormTitle: DEFAULT_PE_FORM_TITLE,
+            peFormSubtitle: DEFAULT_PE_FORM_SUBTITLE,
+            peBlankoSubtitle: DEFAULT_PE_BLANKO_SUBTITLE,
+            peLampiranTag: DEFAULT_PE_LAMPIRAN_TAG,
+            peLampiranTitle: DEFAULT_PE_LAMPIRAN_TITLE,
+            peLampiranSubtitle: DEFAULT_PE_LAMPIRAN_SUBTITLE,
+            peLampiranFootnote: DEFAULT_PE_LAMPIRAN_FOOTNOTE,
+            peCustomNotes: '',
             kadinkesNomor: DEFAULT_KADINKES_NOMOR,
             kadinkesLampiran: DEFAULT_KADINKES_LAMPIRAN,
             kadinkesSifat: DEFAULT_KADINKES_SIFAT,
             kadinkesPerihal: DEFAULT_KADINKES_PERIHAL,
+            kadinkesKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             kadinkesKepada: DEFAULT_KADINKES_KEPADA,
             kadinkesSalam: DEFAULT_KADINKES_SALAM,
             kadinkesPembuka: DEFAULT_KADINKES_PEMBUKA,
+            kadinkesShowTable: true,
+            kadinkesShowTindakLanjutBox: true,
             kadinkesTindakLanjutTitle: DEFAULT_KADINKES_TL_TITLE,
             kadinkesTindakLanjutBody: '',
+            kadinkesIsiTambahan: '',
             kadinkesPenutup: DEFAULT_KADINKES_PENUTUP,
+            kadinkesTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             kadinkesTembusan: '',
+            kadinkesSignerMode: 'head_only',
             camatNomor: DEFAULT_CAMAT_NOMOR,
             camatSifat: DEFAULT_CAMAT_SIFAT,
             camatLampiran: DEFAULT_CAMAT_LAMPIRAN,
             camatPerihal: DEFAULT_CAMAT_PERIHAL,
+            camatKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             camatKepada: DEFAULT_CAMAT_KEPADA,
             camatSalam: DEFAULT_CAMAT_SALAM,
             camatPembuka: DEFAULT_CAMAT_PEMBUKA,
+            camatShowTable: true,
+            camatShowDukunganBox: true,
             camatDukunganTitle: DEFAULT_CAMAT_DUKUNGAN_TITLE,
             camatDukunganBody: DEFAULT_CAMAT_DUKUNGAN_BODY,
+            camatIsiTambahan: '',
             camatPenutup: DEFAULT_CAMAT_PENUTUP,
+            camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
+            camatSignerMode: 'both',
         });
 
         const fromDefaults = resolvePeDocumentMeta({
@@ -228,7 +266,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         expect(fromDefaults.officerSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.hasCustomLetterhead).toBe(true);
 
-        // Explicit empty string '' clears default signature on a single PE
+        // Explicit empty string '' clears default signature, banner, & clearable fields on a single PE
         const explicitClearedSig = resolvePeDocumentMeta({
             kota: 'Kota Cirebon',
             puskesmasName: 'Puskesmas Kejaksan',
@@ -236,21 +274,31 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                 letterhead: {
                     kopLine3: 'PUSKESMAS PEMBANTU KEBON BARU',
                     headSignatureDataUrl: '',
+                    kopBannerDataUrl: '',
+                    kadinkesKepadaPrefix: '',
+                    camatSifat: '',
                 },
             },
             officerName: 'Rudi Hartono',
             defaults: {
                 kopLine1: 'PEMERINTAH DAERAH KOTA CIREBON',
                 kopLine3: 'UPTD PUSKESMAS KEJAKSAN DTP',
+                kopBannerDataUrl: SAMPLE_PNG_DATA_URL,
                 kopLogoDataUrl: SAMPLE_PNG_DATA_URL,
                 headSignatureDataUrl: SAMPLE_PNG_DATA_URL,
                 officerSignatureDataUrl: SAMPLE_PNG_DATA_URL,
+                kadinkesKepadaPrefix: 'Kepada Yth.',
+                camatSifat: 'Penting',
             },
         });
         expect(explicitClearedSig.kopLine3).toBe('PUSKESMAS PEMBANTU KEBON BARU');
         expect(explicitClearedSig.kopLogoDataUrl).toBe(SAMPLE_PNG_DATA_URL);
+        expect(explicitClearedSig.kopBannerDataUrl).toBeNull();
         expect(explicitClearedSig.headSignatureDataUrl).toBeNull();
         expect(explicitClearedSig.officerSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
+        expect(explicitClearedSig.kadinkesKepadaPrefix).toBe('');
+        expect(explicitClearedSig.camatSifat).toBe('');
+        expect(isValidPeBannerDataUrl(SAMPLE_PNG_DATA_URL)).toBe(true);
     });
 
     it('extracts letterhead safely from unknown formData', () => {
@@ -442,5 +490,86 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         expect(Buffer.from(camatBuf).subarray(0, 5).toString('ascii')).toBe(
             '%PDF-',
         );
+    });
+
+    it('renders PeLengkapDocument with banner kop, Times-Roman font, hidden tables, isiTambahan, and disabled footer', async () => {
+        const bannerReport = {
+            id: '11111111-1111-4111-8111-111111111111',
+            reportNumber: 'DBD-2026-0100',
+            caseType: 'DBD',
+            diagnosis: 'DBD',
+            kelurahan: 'Kesambi',
+            kecamatan: 'Kesambi',
+            kota: 'Kota Cirebon',
+            provinsi: 'Jawa Barat',
+            institutionName: 'RSUD Gunung Jati',
+            sourceFacilityName: 'RSUD Gunung Jati',
+            assignedPuskesmasName: 'Puskesmas Kesambi',
+            patient: {
+                name: 'Siti Aisyah',
+                nik: '3274010101010002',
+                age: 20,
+                gender: 'P',
+                address: 'Jl. Sudarsono No. 4',
+            },
+            foggingCycles: [],
+            pe: {
+                id: '22222222-2222-4222-8222-222222222222',
+                peDate: new Date('2026-12-10'),
+                abj: '96.0',
+                houseIndex: '4.0',
+                containerIndex: '3.0',
+                breteauIndex: '5.0',
+                housesInspected: 40,
+                housesPositive: 2,
+                containersInspected: 80,
+                containersPositive: 3,
+                transmissionRisk: 'NEGATIF_PENULARAN',
+                foggingRecommended: false,
+                officerName: 'Petugas Kesambi',
+                officerNip: '19900101 201502 2 001',
+                headOfPuskesmasName: 'dr. Kepala Kesambi',
+                headOfPuskesmasNip: '19770202 200604 2 001',
+                recommendation: 'Lakukan PSN 3M Plus.',
+                formData: {
+                    letterhead: {
+                        kopMode: 'banner',
+                        kopBannerDataUrl: SAMPLE_PNG_DATA_URL,
+                        kopBorderStyle: 'none',
+                        docFontFamily: 'Times-Roman',
+                        bodyFontSize: 'lg',
+                        showFooter: false,
+                        peCustomNotes: 'Catatan khusus PE {{nomor_laporan}} ({{petugas_pe}})',
+                        kadinkesShowTable: false,
+                        kadinkesShowTindakLanjutBox: false,
+                        kadinkesIsiTambahan: 'Isi bebas tambahan ke Kadinkes untuk NIK {{nik}}.',
+                        kadinkesSignerMode: 'both',
+                        camatShowTable: false,
+                        camatShowDukunganBox: false,
+                        camatIsiTambahan: 'Isi bebas tambahan ke Camat.',
+                        camatSignerMode: 'head_only',
+                    },
+                },
+            },
+        } as unknown as ReportDetail;
+
+        const fullDoc = React.createElement(PeLengkapDocument, {
+            report: bannerReport,
+            households: [
+                {
+                    address: 'Jl. Sudarsono No. 5',
+                    houseCount: 1,
+                    population: 4,
+                    larvaCount: 0,
+                    larvaType: null,
+                    abateUsed: false,
+                },
+            ],
+        }) as unknown as Parameters<typeof renderToBuffer>[0];
+        const buf = await renderToBuffer(fullDoc);
+        expect(Buffer.from(buf).subarray(0, 5).toString('ascii')).toBe(
+            '%PDF-',
+        );
+        expect(buf.byteLength).toBeGreaterThan(2000);
     });
 });

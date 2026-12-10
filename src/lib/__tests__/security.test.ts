@@ -20,7 +20,11 @@ import {
     isPrivateIp,
     sanitizeEmailHeaderValue,
 } from '../security-server';
-import { assertInsideUploadRoot, resolveUploadRoot } from '../attachments';
+import {
+    assertInsideUploadRoot,
+    attachmentFileExists,
+    resolveUploadRoot,
+} from '../attachments';
 import { hashOtp } from '../rate-limit';
 
 describe('security client-safe helpers', () => {
@@ -128,7 +132,7 @@ describe('security client-safe helpers', () => {
         expect(() => assertInsideUploadRoot('attachments/a\0b.pdf')).toThrow();
     });
 
-    it('resolves upload root with UPLOAD_DIR override or cwd fallback', () => {
+    it('resolves upload root with UPLOAD_DIR override or cwd fallback', async () => {
         const prev = process.env.UPLOAD_DIR;
         try {
             delete process.env.UPLOAD_DIR;
@@ -136,6 +140,16 @@ describe('security client-safe helpers', () => {
 
             process.env.UPLOAD_DIR = '/var/data/wali-epi-uploads';
             expect(resolveUploadRoot()).toBe('/var/data/wali-epi-uploads');
+
+            expect(
+                await attachmentFileExists('attachments/missing/none.pdf', true),
+            ).toBe(true);
+            expect(
+                await attachmentFileExists('attachments/missing/none.pdf', false),
+            ).toBe(false);
+            expect(
+                await attachmentFileExists('../secret.pdf', false),
+            ).toBe(false);
         } finally {
             if (prev === undefined) delete process.env.UPLOAD_DIR;
             else process.env.UPLOAD_DIR = prev;

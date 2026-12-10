@@ -130,7 +130,18 @@ export default async function PeCaseCustomSuratPage({
                             'Fasilitas Kesehatan',
                         nama_pasien: report?.patient.name ?? 'Penderita DBD',
                         umur: report?.patient.age ?? '-',
+                        nik: report?.patient.nik ?? '-',
+                        jenis_kelamin:
+                            report?.patient.gender === 'L'
+                                ? 'Laki-laki'
+                                : report?.patient.gender === 'P'
+                                  ? 'Perempuan'
+                                  : '-',
                         alamat: report?.patient.address ?? '-',
+                        rt_rw:
+                            detail.pe.rt || detail.pe.rw || report?.rt || report?.rw
+                                ? `RT ${detail.pe.rt ?? report?.rt ?? '-'} / RW ${detail.pe.rw ?? report?.rw ?? '-'}`
+                                : '-',
                         kelurahan: detail.kelurahan ?? '-',
                         kecamatan: report?.kecamatan ?? '-',
                         kota: detail.kota ?? 'Kabupaten/Kota',
@@ -140,6 +151,8 @@ export default async function PeCaseCustomSuratPage({
                         hi: detail.pe.houseIndex ?? '-',
                         ci: detail.pe.containerIndex ?? '-',
                         bi: detail.pe.breteauIndex ?? '-',
+                        rumah_diperiksa: detail.pe.housesInspected ?? 0,
+                        rumah_positif: detail.pe.housesPositive ?? 0,
                         status_risiko: isPositif
                             ? 'POSITIF PENULARAN'
                             : 'NEGATIF PENULARAN',

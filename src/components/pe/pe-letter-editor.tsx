@@ -10,9 +10,11 @@ import {
     FileDown,
     FileSpreadsheet,
     FileText,
+    Image as ImageIcon,
     RotateCcw,
     Save,
     Sparkles,
+    Type,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -42,14 +44,30 @@ import {
     DEFAULT_KADINKES_SALAM,
     DEFAULT_KADINKES_SIFAT,
     DEFAULT_KADINKES_TL_TITLE,
+    DEFAULT_KEPADA_PREFIX,
+    DEFAULT_PE_BLANKO_SUBTITLE,
     DEFAULT_PE_FOOTER_TEXT,
+    DEFAULT_PE_FORM_SUBTITLE,
+    DEFAULT_PE_FORM_TITLE,
     DEFAULT_PE_HEAD_PREFIX,
+    DEFAULT_PE_LAMPIRAN_FOOTNOTE,
     DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
+    DEFAULT_PE_LAMPIRAN_SUBTITLE,
+    DEFAULT_PE_LAMPIRAN_TAG,
+    DEFAULT_PE_LAMPIRAN_TITLE,
+    DEFAULT_TEMBUSAN_TITLE,
+    PE_BANNER_MAX_LENGTH,
     PE_LETTER_VARIABLES,
     interpolatePeLetterTemplate,
+    type PeBodyFontSize,
+    type PeDocFontFamily,
     type PeKopAlign,
     type PeKopBorderStyle,
     type PeKopFontScale,
+    type PeKopLogoSize,
+    type PeKopMode,
+    type PeKopWeight,
+    type PeSignerMode,
 } from '@/lib/domain/form-contracts';
 import {
     savePuskesmasPeDefaultsAction,
@@ -58,15 +76,22 @@ import {
 import { SignatureInput } from './signature-input';
 
 export interface PeLetterEditorValues {
+    kopMode: PeKopMode;
+    kopBannerDataUrl: string;
     kopLine1: string;
     kopLine2: string;
     kopLine3: string;
     kopSub: string;
     kopLogoDataUrl: string;
     kopLogoRightDataUrl: string;
+    kopLogoSize: PeKopLogoSize;
+    kopLine12Weight: PeKopWeight;
     kopAlign: PeKopAlign;
     kopBorderStyle: PeKopBorderStyle;
     kopFontScale: PeKopFontScale;
+    docFontFamily: PeDocFontFamily;
+    bodyFontSize: PeBodyFontSize;
+    showFooter: boolean;
     footerText: string;
     signatureCity: string;
     letterDateText: string;
@@ -80,28 +105,48 @@ export interface PeLetterEditorValues {
     headOfPuskesmasNip: string;
     headSignatureDataUrl: string;
     officerSignatureDataUrl: string;
+    peFormTitle: string;
+    peFormSubtitle: string;
+    peBlankoSubtitle: string;
+    peLampiranTag: string;
+    peLampiranTitle: string;
+    peLampiranSubtitle: string;
+    peLampiranFootnote: string;
+    peCustomNotes: string;
     kadinkesNomor: string;
     kadinkesLampiran: string;
     kadinkesSifat: string;
     kadinkesPerihal: string;
+    kadinkesKepadaPrefix: string;
     kadinkesKepada: string;
     kadinkesSalam: string;
     kadinkesPembuka: string;
+    kadinkesShowTable: boolean;
+    kadinkesShowTindakLanjutBox: boolean;
     kadinkesTindakLanjutTitle: string;
     kadinkesTindakLanjutBody: string;
+    kadinkesIsiTambahan: string;
     kadinkesPenutup: string;
+    kadinkesTembusanTitle: string;
     kadinkesTembusan: string;
+    kadinkesSignerMode: PeSignerMode;
     camatNomor: string;
     camatSifat: string;
     camatLampiran: string;
     camatPerihal: string;
+    camatKepadaPrefix: string;
     camatKepada: string;
     camatSalam: string;
     camatPembuka: string;
+    camatShowTable: boolean;
+    camatShowDukunganBox: boolean;
     camatDukunganTitle: string;
     camatDukunganBody: string;
+    camatIsiTambahan: string;
     camatPenutup: string;
+    camatTembusanTitle: string;
     camatTembusan: string;
+    camatSignerMode: PeSignerMode;
 }
 
 export interface PeLetterPreviewContext {
@@ -109,7 +154,10 @@ export interface PeLetterPreviewContext {
     faskes: string;
     nama_pasien: string;
     umur: string | number;
+    nik?: string;
+    jenis_kelamin?: string;
     alamat: string;
+    rt_rw?: string;
     kelurahan: string;
     kecamatan: string;
     kota: string;
@@ -119,6 +167,8 @@ export interface PeLetterPreviewContext {
     hi: string;
     ci: string;
     bi: string;
+    rumah_diperiksa?: string | number;
+    rumah_positif?: string | number;
     status_risiko: string;
     recommendation?: string;
 }
@@ -144,8 +194,8 @@ export interface PeLetterEditorProps {
     previewContext: PeLetterPreviewContext;
 }
 
-type EditorTab = 'kop' | 'ttd' | 'kadinkes' | 'camat';
-type PreviewTab = 'kop' | 'kadinkes' | 'camat';
+type EditorTab = 'kop' | 'ttd' | 'formulir' | 'kadinkes' | 'camat';
+type PreviewTab = 'formulir' | 'kadinkes' | 'camat';
 type TextFieldKey = {
     [K in keyof PeLetterEditorValues]: PeLetterEditorValues[K] extends string
         ? K
@@ -202,7 +252,7 @@ export function PeLetterEditor({
         const target = activeFieldRef.current;
         if (!target) {
             toast.info(
-                'Klik salah satu kolom teks surat terlebih dahulu sebelum menyisipkan variabel.',
+                'Klik salah satu kolom teks terlebih dahulu sebelum menyisipkan variabel.',
             );
             return;
         }
@@ -238,7 +288,24 @@ export function PeLetterEditor({
         setEditorTab(tab);
         if (tab === 'kadinkes') setPreviewTab('kadinkes');
         else if (tab === 'camat') setPreviewTab('camat');
-        else if (tab === 'kop' || tab === 'ttd') setPreviewTab('kop');
+        else if (tab === 'formulir' || tab === 'kop' || tab === 'ttd') {
+            setPreviewTab('formulir');
+        }
+    }
+
+    function resetFormulirTemplates() {
+        setValues((prev) => ({
+            ...prev,
+            peFormTitle: DEFAULT_PE_FORM_TITLE,
+            peFormSubtitle: DEFAULT_PE_FORM_SUBTITLE,
+            peBlankoSubtitle: DEFAULT_PE_BLANKO_SUBTITLE,
+            peLampiranTag: DEFAULT_PE_LAMPIRAN_TAG,
+            peLampiranTitle: DEFAULT_PE_LAMPIRAN_TITLE,
+            peLampiranSubtitle: DEFAULT_PE_LAMPIRAN_SUBTITLE,
+            peLampiranFootnote: DEFAULT_PE_LAMPIRAN_FOOTNOTE,
+            peCustomNotes: '',
+        }));
+        toast.success('Teks Formulir & Lampiran PE dikembalikan ke standar.');
     }
 
     function resetKadinkesTemplates() {
@@ -248,13 +315,19 @@ export function PeLetterEditor({
             kadinkesSifat: DEFAULT_KADINKES_SIFAT,
             kadinkesLampiran: DEFAULT_KADINKES_LAMPIRAN,
             kadinkesPerihal: DEFAULT_KADINKES_PERIHAL,
+            kadinkesKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             kadinkesKepada: DEFAULT_KADINKES_KEPADA,
             kadinkesSalam: DEFAULT_KADINKES_SALAM,
             kadinkesPembuka: DEFAULT_KADINKES_PEMBUKA,
+            kadinkesShowTable: true,
+            kadinkesShowTindakLanjutBox: true,
             kadinkesTindakLanjutTitle: DEFAULT_KADINKES_TL_TITLE,
             kadinkesTindakLanjutBody: '',
+            kadinkesIsiTambahan: '',
             kadinkesPenutup: DEFAULT_KADINKES_PENUTUP,
+            kadinkesTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             kadinkesTembusan: '',
+            kadinkesSignerMode: 'head_only',
         }));
         toast.success('Teks Surat Kadinkes dikembalikan ke standar.');
     }
@@ -266,13 +339,19 @@ export function PeLetterEditor({
             camatSifat: DEFAULT_CAMAT_SIFAT,
             camatLampiran: DEFAULT_CAMAT_LAMPIRAN,
             camatPerihal: DEFAULT_CAMAT_PERIHAL,
+            camatKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             camatKepada: DEFAULT_CAMAT_KEPADA,
             camatSalam: DEFAULT_CAMAT_SALAM,
             camatPembuka: DEFAULT_CAMAT_PEMBUKA,
+            camatShowTable: true,
+            camatShowDukunganBox: true,
             camatDukunganTitle: DEFAULT_CAMAT_DUKUNGAN_TITLE,
             camatDukunganBody: DEFAULT_CAMAT_DUKUNGAN_BODY,
+            camatIsiTambahan: '',
             camatPenutup: DEFAULT_CAMAT_PENUTUP,
+            camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
+            camatSignerMode: 'both',
         }));
         toast.success('Teks Surat Camat & Lurah dikembalikan ke standar.');
     }
@@ -280,13 +359,19 @@ export function PeLetterEditor({
     function resetAllToStandard() {
         setValues((prev) => ({
             ...prev,
+            kopMode: 'text',
             kopLine1: placeholders.kopLine1,
             kopLine2: placeholders.kopLine2,
             kopLine3: placeholders.kopLine3,
             kopSub: placeholders.kopSub,
+            kopLogoSize: 'md',
+            kopLine12Weight: 'bold',
             kopAlign: 'center',
             kopBorderStyle: 'double',
             kopFontScale: 'md',
+            docFontFamily: 'Helvetica',
+            bodyFontSize: 'md',
+            showFooter: true,
             footerText: DEFAULT_PE_FOOTER_TEXT,
             signatureCity: placeholders.signatureCity,
             letterDateText: '',
@@ -294,31 +379,51 @@ export function PeLetterEditor({
             headTitle: placeholders.headTitle,
             officerTitle: placeholders.officerTitle,
             lampiranOfficerTitle: DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
+            peFormTitle: DEFAULT_PE_FORM_TITLE,
+            peFormSubtitle: DEFAULT_PE_FORM_SUBTITLE,
+            peBlankoSubtitle: DEFAULT_PE_BLANKO_SUBTITLE,
+            peLampiranTag: DEFAULT_PE_LAMPIRAN_TAG,
+            peLampiranTitle: DEFAULT_PE_LAMPIRAN_TITLE,
+            peLampiranSubtitle: DEFAULT_PE_LAMPIRAN_SUBTITLE,
+            peLampiranFootnote: DEFAULT_PE_LAMPIRAN_FOOTNOTE,
+            peCustomNotes: '',
             kadinkesNomor: DEFAULT_KADINKES_NOMOR,
             kadinkesSifat: DEFAULT_KADINKES_SIFAT,
             kadinkesLampiran: DEFAULT_KADINKES_LAMPIRAN,
             kadinkesPerihal: DEFAULT_KADINKES_PERIHAL,
+            kadinkesKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             kadinkesKepada: DEFAULT_KADINKES_KEPADA,
             kadinkesSalam: DEFAULT_KADINKES_SALAM,
             kadinkesPembuka: DEFAULT_KADINKES_PEMBUKA,
+            kadinkesShowTable: true,
+            kadinkesShowTindakLanjutBox: true,
             kadinkesTindakLanjutTitle: DEFAULT_KADINKES_TL_TITLE,
             kadinkesTindakLanjutBody: '',
+            kadinkesIsiTambahan: '',
             kadinkesPenutup: DEFAULT_KADINKES_PENUTUP,
+            kadinkesTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             kadinkesTembusan: '',
+            kadinkesSignerMode: 'head_only',
             camatNomor: DEFAULT_CAMAT_NOMOR,
             camatSifat: DEFAULT_CAMAT_SIFAT,
             camatLampiran: DEFAULT_CAMAT_LAMPIRAN,
             camatPerihal: DEFAULT_CAMAT_PERIHAL,
+            camatKepadaPrefix: DEFAULT_KEPADA_PREFIX,
             camatKepada: DEFAULT_CAMAT_KEPADA,
             camatSalam: DEFAULT_CAMAT_SALAM,
             camatPembuka: DEFAULT_CAMAT_PEMBUKA,
+            camatShowTable: true,
+            camatShowDukunganBox: true,
             camatDukunganTitle: DEFAULT_CAMAT_DUKUNGAN_TITLE,
             camatDukunganBody: DEFAULT_CAMAT_DUKUNGAN_BODY,
+            camatIsiTambahan: '',
             camatPenutup: DEFAULT_CAMAT_PENUTUP,
+            camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
+            camatSignerMode: 'both',
         }));
         toast.success(
-            'Kop, tata letak, dan teks surat dikembalikan ke pengaturan standar (nama & TTD dipertahankan).',
+            'Seluruh gaya, kop, dan redaksi surat dikembalikan ke standar (gambar & TTD dipertahankan).',
         );
     }
 
@@ -360,7 +465,10 @@ export function PeLetterEditor({
         faskes: previewContext.faskes,
         nama_pasien: previewContext.nama_pasien,
         umur: previewContext.umur,
+        nik: previewContext.nik ?? '-',
+        jenis_kelamin: previewContext.jenis_kelamin ?? '-',
         alamat: previewContext.alamat,
+        rt_rw: previewContext.rt_rw ?? '-',
         kelurahan: previewContext.kelurahan,
         kecamatan: previewContext.kecamatan,
         kota: previewContext.kota,
@@ -370,14 +478,21 @@ export function PeLetterEditor({
         hi: previewContext.hi,
         ci: previewContext.ci,
         bi: previewContext.bi,
+        rumah_diperiksa: previewContext.rumah_diperiksa ?? 40,
+        rumah_positif: previewContext.rumah_positif ?? 0,
         status_risiko: previewContext.status_risiko,
+        petugas_pe: values.officerName.trim() || '-',
+        kepala_puskesmas: values.headOfPuskesmasName.trim() || '-',
     };
     const interp = (tpl: string) => interpolatePeLetterTemplate(tpl, varsMap);
 
     const previewLine1 = values.kopLine1.trim() || placeholders.kopLine1;
     const previewLine2 = values.kopLine2.trim() || placeholders.kopLine2;
     const previewLine3 = values.kopLine3.trim() || placeholders.kopLine3;
-    const previewSub = values.kopSub.trim() || placeholders.kopSub;
+    const previewSubLines = (values.kopSub.trim() || placeholders.kopSub)
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
     const previewCity =
         values.signatureCity.trim() || placeholders.signatureCity;
     const previewDate =
@@ -396,6 +511,23 @@ export function PeLetterEditor({
             : values.kopFontScale === 'lg'
               ? { l1: 'text-[11.5px]', l2: 'text-[13px]', l3: 'text-[12px]', sub: 'text-[9.5px]' }
               : { l1: 'text-[10.5px]', l2: 'text-[12px]', l3: 'text-[11px]', sub: 'text-[8.5px]' };
+
+    const logoBoxClass =
+        values.kopLogoSize === 'sm'
+            ? 'size-9'
+            : values.kopLogoSize === 'lg'
+              ? 'size-14'
+              : 'size-11';
+
+    const previewBodySizeClass =
+        values.bodyFontSize === 'sm'
+            ? 'text-[9.5px]'
+            : values.bodyFontSize === 'lg'
+              ? 'text-[11.5px]'
+              : 'text-[10.5px]';
+
+    const previewFontClass =
+        values.docFontFamily === 'Times-Roman' ? 'font-serif' : 'font-sans';
 
     const variableChipBar = (
         <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 p-3">
@@ -420,9 +552,85 @@ export function PeLetterEditor({
         </div>
     );
 
+    const renderDualSigners = () => (
+        <div className="grid grid-cols-2 gap-4 pt-2 text-center text-[10px]">
+            <div className="flex flex-col items-center">
+                <p>{previewHeadPrefix}</p>
+                <p>{previewHeadTitle}</p>
+                <div className="my-1 flex h-9 items-center justify-center">
+                    {values.headSignatureDataUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                            src={values.headSignatureDataUrl}
+                            alt="TTD Kepala"
+                            className="max-h-9 max-w-[100px] object-contain"
+                        />
+                    )}
+                </div>
+                <p className="font-bold underline">
+                    {values.headOfPuskesmasName.trim() ||
+                        '( ___________________ )'}
+                </p>
+                <p className="text-[9px] text-slate-600">
+                    NIP.{' '}
+                    {values.headOfPuskesmasNip.trim() || '......................'}
+                </p>
+            </div>
+            <div className="flex flex-col items-center">
+                <p>
+                    {previewCity}, {previewDate}
+                </p>
+                <p>{previewOfficerTitle}</p>
+                <div className="my-1 flex h-9 items-center justify-center">
+                    {values.officerSignatureDataUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                            src={values.officerSignatureDataUrl}
+                            alt="TTD Petugas"
+                            className="max-h-9 max-w-[100px] object-contain"
+                        />
+                    )}
+                </div>
+                <p className="font-bold underline">
+                    {values.officerName.trim() || '( ___________________ )'}
+                </p>
+                <p className="text-[9px] text-slate-600">
+                    NIP. {values.officerNip.trim() || '......................'}
+                </p>
+            </div>
+        </div>
+    );
+
+    const renderSingleHeadSigner = () => (
+        <div className="flex justify-end pt-2 text-center text-[10px]">
+            <div className="flex w-1/2 flex-col items-center">
+                <p>{previewHeadPrefix}</p>
+                <p>{previewHeadTitle}</p>
+                <div className="my-1 flex h-9 items-center justify-center">
+                    {values.headSignatureDataUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                            src={values.headSignatureDataUrl}
+                            alt="TTD Kepala"
+                            className="max-h-9 max-w-[100px] object-contain"
+                        />
+                    )}
+                </div>
+                <p className="font-bold underline">
+                    {values.headOfPuskesmasName.trim() ||
+                        '( ___________________ )'}
+                </p>
+                <p className="text-[9px] text-slate-600">
+                    NIP.{' '}
+                    {values.headOfPuskesmasNip.trim() || '......................'}
+                </p>
+            </div>
+        </div>
+    );
+
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Top Bar: Institution switcher or PDF quick download links */}
+            {/* Top Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4">
                 <div className="flex flex-wrap items-center gap-3">
                     {isDefaultsMode && canSwitchInstitution ? (
@@ -530,7 +738,6 @@ export function PeLetterEditor({
 
             {/* Main 2-column Editor + Sticky Live Preview */}
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                {/* Editor Left Column */}
                 <div className="xl:col-span-7">
                     <Panel padded>
                         <Tabs
@@ -538,149 +745,299 @@ export function PeLetterEditor({
                             onValueChange={handleEditorTabChange}
                             className="space-y-4"
                         >
-                            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+                            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
                                 <TabsTrigger value="kop" className="py-1.5 text-xs">
-                                    1. Kop &amp; Tata Letak
+                                    1. Kop &amp; Gaya
                                 </TabsTrigger>
                                 <TabsTrigger value="ttd" className="py-1.5 text-xs">
-                                    2. Penandatangan &amp; TTD
+                                    2. Penandatangan
+                                </TabsTrigger>
+                                <TabsTrigger value="formulir" className="py-1.5 text-xs">
+                                    3. Formulir PE
                                 </TabsTrigger>
                                 <TabsTrigger value="kadinkes" className="py-1.5 text-xs">
-                                    3. Surat Kadinkes
+                                    4. Surat Kadinkes
                                 </TabsTrigger>
                                 <TabsTrigger value="camat" className="py-1.5 text-xs">
-                                    4. Surat Camat &amp; Lurah
+                                    5. Camat &amp; Lurah
                                 </TabsTrigger>
                             </TabsList>
 
-                            {/* TAB 1: Kop & Tata Letak */}
+                            {/* TAB 1: Kop & Gaya */}
                             <TabsContent value="kop" className="space-y-4">
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="kopLine1">
-                                            Baris 1 (Instansi Pemerintah)
-                                        </Label>
-                                        <Input
-                                            id="kopLine1"
-                                            value={values.kopLine1}
-                                            onChange={(e) =>
-                                                setField('kopLine1', e.target.value)
+                                <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3">
+                                    <Label className="text-[12.5px] font-semibold">
+                                        Mode Kop Surat Dokumen
+                                    </Label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={
+                                                values.kopMode === 'text'
+                                                    ? 'default'
+                                                    : 'outline'
                                             }
-                                            placeholder={placeholders.kopLine1}
-                                            maxLength={160}
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="kopLine2">
-                                            Baris 2 (Dinas / Instansi)
-                                        </Label>
-                                        <Input
-                                            id="kopLine2"
-                                            value={values.kopLine2}
-                                            onChange={(e) =>
-                                                setField('kopLine2', e.target.value)
+                                            onClick={() =>
+                                                setField('kopMode', 'text')
                                             }
-                                            placeholder={placeholders.kopLine2}
-                                            maxLength={160}
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5 sm:col-span-2">
-                                        <Label htmlFor="kopLine3">
-                                            Baris 3 (Nama UPTD / Puskesmas)
-                                        </Label>
-                                        <Input
-                                            id="kopLine3"
-                                            value={values.kopLine3}
-                                            onChange={(e) =>
-                                                setField('kopLine3', e.target.value)
+                                        >
+                                            <Type className="size-3.5" aria-hidden />
+                                            Teks &amp; Logo Terpisah
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={
+                                                values.kopMode === 'banner'
+                                                    ? 'default'
+                                                    : 'outline'
                                             }
-                                            placeholder={placeholders.kopLine3}
-                                            maxLength={160}
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5 sm:col-span-2">
-                                        <Label htmlFor="kopSub">
-                                            Baris 4 (Alamat / Telepon / Email / Sub-judul)
-                                        </Label>
-                                        <Input
-                                            id="kopSub"
-                                            value={values.kopSub}
-                                            onChange={(e) =>
-                                                setField('kopSub', e.target.value)
+                                            onClick={() =>
+                                                setField('kopMode', 'banner')
                                             }
-                                            placeholder={placeholders.kopSub}
-                                            maxLength={240}
-                                        />
+                                        >
+                                            <ImageIcon className="size-3.5" aria-hidden />
+                                            Upload Gambar Kop Utuh
+                                        </Button>
                                     </div>
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Pilih &quot;Upload Gambar Kop Utuh&quot; jika instansi sudah memiliki file gambar kop surat siap pakai.
+                                    </p>
                                 </div>
 
-                                <div className="grid gap-4 border-t border-[var(--rule)] pt-4 sm:grid-cols-2">
-                                    <SignatureInput
-                                        id="kopLogoLeft"
-                                        label="Logo Kop Kiri (Pemda / Dinas)"
-                                        value={values.kopLogoDataUrl}
-                                        onChange={(val) =>
-                                            setField('kopLogoDataUrl', val)
-                                        }
-                                        allowDraw={false}
-                                        maxWidth={220}
-                                        maxHeight={220}
-                                        hint="PNG/JPG, tampil di kiri kop"
-                                    />
-                                    <SignatureInput
-                                        id="kopLogoRight"
-                                        label="Logo Kop Kanan (Bakti Husada / Opsional)"
-                                        value={values.kopLogoRightDataUrl}
-                                        onChange={(val) =>
-                                            setField('kopLogoRightDataUrl', val)
-                                        }
-                                        allowDraw={false}
-                                        maxWidth={220}
-                                        maxHeight={220}
-                                        hint="PNG/JPG, tampil di kanan kop"
-                                    />
-                                </div>
-
-                                <div className="grid gap-4 border-t border-[var(--rule)] pt-4 sm:grid-cols-3">
-                                    <div className="space-y-1.5">
-                                        <Label>Perataan Teks Kop</Label>
-                                        <div className="grid grid-cols-2 gap-1.5">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant={
-                                                    values.kopAlign === 'center'
-                                                        ? 'default'
-                                                        : 'outline'
-                                                }
-                                                onClick={() =>
-                                                    setField('kopAlign', 'center')
-                                                }
-                                            >
-                                                <AlignCenter className="size-3.5" aria-hidden />
-                                                Tengah
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant={
-                                                    values.kopAlign === 'left'
-                                                        ? 'default'
-                                                        : 'outline'
-                                                }
-                                                onClick={() =>
-                                                    setField('kopAlign', 'left')
-                                                }
-                                            >
-                                                <AlignLeft className="size-3.5" aria-hidden />
-                                                Kiri
-                                            </Button>
+                                {values.kopMode === 'banner' ? (
+                                    <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                                        <SignatureInput
+                                            id="kopBanner"
+                                            label="Gambar Banner Kop Surat Utuh (PNG / JPG)"
+                                            value={values.kopBannerDataUrl}
+                                            onChange={(val) =>
+                                                setField('kopBannerDataUrl', val)
+                                            }
+                                            allowDraw={false}
+                                            widePreview
+                                            maxWidth={1200}
+                                            maxHeight={300}
+                                            maxLength={PE_BANNER_MAX_LENGTH}
+                                            hint="Lebar penuh, proporsional (mis. 1200×250px)"
+                                        />
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="grid gap-3 sm:grid-cols-2">
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="kopLine1">
+                                                    Baris 1 (Instansi Pemerintah)
+                                                </Label>
+                                                <Input
+                                                    id="kopLine1"
+                                                    value={values.kopLine1}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopLine1',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder={placeholders.kopLine1}
+                                                    maxLength={160}
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="kopLine2">
+                                                    Baris 2 (Dinas / Instansi)
+                                                </Label>
+                                                <Input
+                                                    id="kopLine2"
+                                                    value={values.kopLine2}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopLine2',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder={placeholders.kopLine2}
+                                                    maxLength={160}
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5 sm:col-span-2">
+                                                <Label htmlFor="kopLine3">
+                                                    Baris 3 (Nama UPTD / Puskesmas)
+                                                </Label>
+                                                <Input
+                                                    id="kopLine3"
+                                                    value={values.kopLine3}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopLine3',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder={placeholders.kopLine3}
+                                                    maxLength={160}
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5 sm:col-span-2">
+                                                <Label htmlFor="kopSub">
+                                                    Baris 4+ (Alamat, Telepon, Email, Website — tekan Enter untuk baris baru)
+                                                </Label>
+                                                <Textarea
+                                                    id="kopSub"
+                                                    rows={3}
+                                                    value={values.kopSub}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopSub',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder={
+                                                        'Jl. Sudarsono No 04 Telp. (0231) 211548\nEmail: puskesmaskesambi@cirebonkota.go.id Website: puskesmaskesambi.cirebonkota.go.id'
+                                                    }
+                                                    maxLength={600}
+                                                />
+                                            </div>
                                         </div>
-                                    </div>
 
+                                        <div className="grid gap-4 border-t border-[var(--rule)] pt-4 sm:grid-cols-2">
+                                            <SignatureInput
+                                                id="kopLogoLeft"
+                                                label="Logo Kop Kiri (Pemda / Daerah)"
+                                                value={values.kopLogoDataUrl}
+                                                onChange={(val) =>
+                                                    setField(
+                                                        'kopLogoDataUrl',
+                                                        val,
+                                                    )
+                                                }
+                                                allowDraw={false}
+                                                maxWidth={260}
+                                                maxHeight={260}
+                                                hint="PNG/JPG, sisi kiri kop"
+                                            />
+                                            <SignatureInput
+                                                id="kopLogoRight"
+                                                label="Logo Kop Kanan (Bakti Husada / Opsional)"
+                                                value={
+                                                    values.kopLogoRightDataUrl
+                                                }
+                                                onChange={(val) =>
+                                                    setField(
+                                                        'kopLogoRightDataUrl',
+                                                        val,
+                                                    )
+                                                }
+                                                allowDraw={false}
+                                                maxWidth={260}
+                                                maxHeight={260}
+                                                hint="PNG/JPG, sisi kanan kop"
+                                            />
+                                        </div>
+
+                                        <div className="grid gap-3 border-t border-[var(--rule)] pt-4 sm:grid-cols-3">
+                                            <div className="space-y-1.5">
+                                                <Label>Perataan Teks Kop</Label>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={
+                                                            values.kopAlign ===
+                                                            'center'
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                        onClick={() =>
+                                                            setField(
+                                                                'kopAlign',
+                                                                'center',
+                                                            )
+                                                        }
+                                                    >
+                                                        <AlignCenter className="size-3.5" aria-hidden />
+                                                        Tengah
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={
+                                                            values.kopAlign ===
+                                                            'left'
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                        onClick={() =>
+                                                            setField(
+                                                                'kopAlign',
+                                                                'left',
+                                                            )
+                                                        }
+                                                    >
+                                                        <AlignLeft className="size-3.5" aria-hidden />
+                                                        Kiri
+                                                    </Button>
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="kopLogoSize">
+                                                    Ukuran Logo Kop
+                                                </Label>
+                                                <select
+                                                    id="kopLogoSize"
+                                                    value={values.kopLogoSize}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopLogoSize',
+                                                            e.target.value as PeKopLogoSize,
+                                                        )
+                                                    }
+                                                    className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
+                                                >
+                                                    <option value="sm">
+                                                        Kecil (36px)
+                                                    </option>
+                                                    <option value="md">
+                                                        Sedang (48px)
+                                                    </option>
+                                                    <option value="lg">
+                                                        Besar (62px)
+                                                    </option>
+                                                </select>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="kopLine12Weight">
+                                                    Ketebalan Baris 1–2
+                                                </Label>
+                                                <select
+                                                    id="kopLine12Weight"
+                                                    value={values.kopLine12Weight}
+                                                    onChange={(e) =>
+                                                        setField(
+                                                            'kopLine12Weight',
+                                                            e.target.value as PeKopWeight,
+                                                        )
+                                                    }
+                                                    className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
+                                                >
+                                                    <option value="bold">
+                                                        Tebal (Bold)
+                                                    </option>
+                                                    <option value="normal">
+                                                        Normal (Baris 3 tetap Bold)
+                                                    </option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Global Document Typography & Border */}
+                                <div className="grid gap-3 border-t border-[var(--rule)] pt-4 sm:grid-cols-2 lg:grid-cols-4">
                                     <div className="space-y-1.5">
                                         <Label htmlFor="kopBorderStyle">
-                                            Gaya Garis Pembatas Kop
+                                            Garis Pembatas Kop
                                         </Label>
                                         <select
                                             id="kopBorderStyle"
@@ -702,6 +1059,9 @@ export function PeLetterEditor({
                                             <option value="thick">
                                                 Garis Tunggal Tebal
                                             </option>
+                                            <option value="none">
+                                                Tanpa Garis
+                                            </option>
                                         </select>
                                     </div>
 
@@ -720,26 +1080,96 @@ export function PeLetterEditor({
                                             }
                                             className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
                                         >
-                                            <option value="sm">Ringkas (Kecil)</option>
+                                            <option value="sm">Ringkas</option>
                                             <option value="md">Standar</option>
-                                            <option value="lg">Tegas (Besar)</option>
+                                            <option value="lg">Besar</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="docFontFamily">
+                                            Jenis Huruf PDF
+                                        </Label>
+                                        <select
+                                            id="docFontFamily"
+                                            value={values.docFontFamily}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'docFontFamily',
+                                                    e.target.value as PeDocFontFamily,
+                                                )
+                                            }
+                                            className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
+                                        >
+                                            <option value="Helvetica">
+                                                Sans-Serif (Modern)
+                                            </option>
+                                            <option value="Times-Roman">
+                                                Times (Resmi Dinas)
+                                            </option>
+                                        </select>
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="bodyFontSize">
+                                            Ukuran Huruf Isi
+                                        </Label>
+                                        <select
+                                            id="bodyFontSize"
+                                            value={values.bodyFontSize}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'bodyFontSize',
+                                                    e.target.value as PeBodyFontSize,
+                                                )
+                                            }
+                                            className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
+                                        >
+                                            <option value="sm">Kecil (8.8pt)</option>
+                                            <option value="md">Standar (9.5pt)</option>
+                                            <option value="lg">Besar (10.5pt)</option>
                                         </select>
                                     </div>
                                 </div>
 
-                                <div className="space-y-1.5 border-t border-[var(--rule)] pt-4">
-                                    <Label htmlFor="footerText">
-                                        Teks Footer Halaman PDF
-                                    </Label>
-                                    <Input
-                                        id="footerText"
-                                        value={values.footerText}
-                                        onChange={(e) =>
-                                            setField('footerText', e.target.value)
-                                        }
-                                        placeholder={DEFAULT_PE_FOOTER_TEXT}
-                                        maxLength={180}
-                                    />
+                                <div className="space-y-2.5 border-t border-[var(--rule)] pt-4">
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="showFooter"
+                                            checked={values.showFooter}
+                                            onCheckedChange={(checked) =>
+                                                setField(
+                                                    'showFooter',
+                                                    Boolean(checked),
+                                                )
+                                            }
+                                        />
+                                        <Label
+                                            htmlFor="showFooter"
+                                            className="cursor-pointer text-[13px]"
+                                        >
+                                            Tampilkan Footer Halaman &amp; Nomor Halaman PDF
+                                        </Label>
+                                    </div>
+                                    {values.showFooter && (
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="footerText">
+                                                Teks Footer Halaman PDF
+                                            </Label>
+                                            <Input
+                                                id="footerText"
+                                                value={values.footerText}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'footerText',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder={DEFAULT_PE_FOOTER_TEXT}
+                                                maxLength={180}
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             </TabsContent>
 
@@ -783,7 +1213,6 @@ export function PeLetterEditor({
                                 </div>
 
                                 <div className="grid gap-4 border-t border-[var(--rule)] pt-4 sm:grid-cols-2">
-                                    {/* Kepala Puskesmas */}
                                     <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
                                         <p className="text-[12.5px] font-semibold text-foreground">
                                             Penandatangan 1 (Kepala Puskesmas)
@@ -872,7 +1301,6 @@ export function PeLetterEditor({
                                         />
                                     </div>
 
-                                    {/* Petugas PE */}
                                     <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
                                         <p className="text-[12.5px] font-semibold text-foreground">
                                             Penandatangan 2 (Petugas PE)
@@ -969,11 +1397,186 @@ export function PeLetterEditor({
                                 </div>
                             </TabsContent>
 
-                            {/* TAB 3: Surat Kadinkes */}
+                            {/* TAB 3: Formulir & Lampiran PE */}
+                            <TabsContent value="formulir" className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-[12.5px] text-muted-foreground">
+                                        Ubah judul, sub-judul, catatan kaki, serta kotak catatan khusus pada Formulir PE, Blanko Offline, dan Lampiran 1.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="xs"
+                                        onClick={resetFormulirTemplates}
+                                    >
+                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        Reset Teks Formulir PE
+                                    </Button>
+                                </div>
+
+                                {variableChipBar}
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="peFormTitle">
+                                        Judul Utama Formulir PE
+                                    </Label>
+                                    <Input
+                                        id="peFormTitle"
+                                        data-field-key="peFormTitle"
+                                        value={values.peFormTitle}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'peFormTitle',
+                                                e.target.value,
+                                            )
+                                        }
+                                        maxLength={200}
+                                    />
+                                </div>
+
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="peFormSubtitle">
+                                            Sub-judul Formulir PE (Hasil Kasus)
+                                        </Label>
+                                        <Input
+                                            id="peFormSubtitle"
+                                            data-field-key="peFormSubtitle"
+                                            value={values.peFormSubtitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peFormSubtitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={240}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="peBlankoSubtitle">
+                                            Sub-judul Blanko Offline
+                                        </Label>
+                                        <Input
+                                            id="peBlankoSubtitle"
+                                            data-field-key="peBlankoSubtitle"
+                                            value={values.peBlankoSubtitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peBlankoSubtitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={240}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-3 border-t border-[var(--rule)] pt-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="peLampiranTag">
+                                            Label Sudut Kiri Lampiran 1
+                                        </Label>
+                                        <Input
+                                            id="peLampiranTag"
+                                            data-field-key="peLampiranTag"
+                                            value={values.peLampiranTag}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peLampiranTag',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="peLampiranTitle">
+                                            Judul Utama Lampiran 1
+                                        </Label>
+                                        <Input
+                                            id="peLampiranTitle"
+                                            data-field-key="peLampiranTitle"
+                                            value={values.peLampiranTitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peLampiranTitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={200}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="peLampiranSubtitle">
+                                            Sub-judul Lampiran 1
+                                        </Label>
+                                        <Input
+                                            id="peLampiranSubtitle"
+                                            data-field-key="peLampiranSubtitle"
+                                            value={values.peLampiranSubtitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peLampiranSubtitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={240}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="peLampiranFootnote">
+                                            Catatan Kaki Kriteria Positif (**) pada Lampiran 1
+                                        </Label>
+                                        <Textarea
+                                            id="peLampiranFootnote"
+                                            data-field-key="peLampiranFootnote"
+                                            rows={2}
+                                            value={values.peLampiranFootnote}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'peLampiranFootnote',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={400}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5 border-t border-[var(--rule)] pt-4">
+                                    <Label htmlFor="peCustomNotes">
+                                        Kotak Catatan Khusus / Tambahan (Opsional, tampil di Formulir PE sebelum TTD)
+                                    </Label>
+                                    <Textarea
+                                        id="peCustomNotes"
+                                        data-field-key="peCustomNotes"
+                                        rows={3}
+                                        value={values.peCustomNotes}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'peCustomNotes',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Tambahkan catatan khusus puskesmas/tim surveilans bila diperlukan..."
+                                        maxLength={1500}
+                                    />
+                                </div>
+                            </TabsContent>
+
+                            {/* TAB 4: Surat Kadinkes */}
                             <TabsContent value="kadinkes" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Kustomisasi penuh redaksi Surat Laporan Hasil PE ke Kepala Dinas Kesehatan.
+                                        Kustomisasi penuh redaksi, tabel, kotak tindak lanjut, paragraf tambahan, &amp; penandatangan Surat Kadinkes.
                                     </p>
                                     <Button
                                         type="button"
@@ -1031,7 +1634,7 @@ export function PeLetterEditor({
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <Label htmlFor="kadinkesLampiran">
-                                            Lampiran (Opsional)
+                                            Lampiran (kosongkan untuk sembunyikan)
                                         </Label>
                                         <Input
                                             id="kadinkesLampiran"
@@ -1067,29 +1670,29 @@ export function PeLetterEditor({
                                     </div>
                                 </div>
 
-                                <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="grid gap-3 sm:grid-cols-3">
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="kadinkesKepada">
-                                            Tujuan Surat (Kepada Yth.)
+                                        <Label htmlFor="kadinkesKepadaPrefix">
+                                            Awalan Tujuan
                                         </Label>
-                                        <Textarea
-                                            id="kadinkesKepada"
-                                            data-field-key="kadinkesKepada"
-                                            rows={3}
-                                            value={values.kadinkesKepada}
+                                        <Input
+                                            id="kadinkesKepadaPrefix"
+                                            data-field-key="kadinkesKepadaPrefix"
+                                            value={values.kadinkesKepadaPrefix}
                                             onFocus={handleFieldFocus}
                                             onChange={(e) =>
                                                 setField(
-                                                    'kadinkesKepada',
+                                                    'kadinkesKepadaPrefix',
                                                     e.target.value,
                                                 )
                                             }
-                                            maxLength={300}
+                                            placeholder="Kepada Yth. (atau kosong)"
+                                            maxLength={80}
                                         />
                                     </div>
-                                    <div className="space-y-1.5">
+                                    <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="kadinkesSalam">
-                                            Salam Pembuka
+                                            Salam Pembuka (atau kosong)
                                         </Label>
                                         <Input
                                             id="kadinkesSalam"
@@ -1105,6 +1708,26 @@ export function PeLetterEditor({
                                             maxLength={120}
                                         />
                                     </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="kadinkesKepada">
+                                        Tujuan Surat
+                                    </Label>
+                                    <Textarea
+                                        id="kadinkesKepada"
+                                        data-field-key="kadinkesKepada"
+                                        rows={2}
+                                        value={values.kadinkesKepada}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'kadinkesKepada',
+                                                e.target.value,
+                                            )
+                                        }
+                                        maxLength={300}
+                                    />
                                 </div>
 
                                 <div className="space-y-1.5">
@@ -1127,49 +1750,139 @@ export function PeLetterEditor({
                                     />
                                 </div>
 
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <div className="space-y-1.5 sm:col-span-2">
-                                        <Label htmlFor="kadinkesTindakLanjutTitle">
-                                            Judul Kotak Tindak Lanjut
-                                        </Label>
-                                        <Input
-                                            id="kadinkesTindakLanjutTitle"
-                                            data-field-key="kadinkesTindakLanjutTitle"
-                                            value={
-                                                values.kadinkesTindakLanjutTitle
-                                            }
-                                            onFocus={handleFieldFocus}
-                                            onChange={(e) =>
+                                <div className="grid gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 sm:grid-cols-3">
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="kadinkesShowTable"
+                                            checked={values.kadinkesShowTable}
+                                            onCheckedChange={(checked) =>
                                                 setField(
-                                                    'kadinkesTindakLanjutTitle',
-                                                    e.target.value,
+                                                    'kadinkesShowTable',
+                                                    Boolean(checked),
                                                 )
                                             }
-                                            maxLength={160}
                                         />
-                                    </div>
-                                    <div className="space-y-1.5 sm:col-span-2">
-                                        <Label htmlFor="kadinkesTindakLanjutBody">
-                                            Isi Tindak Lanjut Khusus (Opsional — kosongkan untuk pakai rekomendasi otomatis hasil PE)
+                                        <Label
+                                            htmlFor="kadinkesShowTable"
+                                            className="cursor-pointer text-xs"
+                                        >
+                                            Tampilkan Tabel Indikator
                                         </Label>
-                                        <Textarea
-                                            id="kadinkesTindakLanjutBody"
-                                            data-field-key="kadinkesTindakLanjutBody"
-                                            rows={3}
-                                            value={
-                                                values.kadinkesTindakLanjutBody
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="kadinkesShowTindakLanjutBox"
+                                            checked={
+                                                values.kadinkesShowTindakLanjutBox
                                             }
-                                            onFocus={handleFieldFocus}
-                                            onChange={(e) =>
+                                            onCheckedChange={(checked) =>
                                                 setField(
-                                                    'kadinkesTindakLanjutBody',
-                                                    e.target.value,
+                                                    'kadinkesShowTindakLanjutBox',
+                                                    Boolean(checked),
                                                 )
                                             }
-                                            placeholder="Kosongkan agar otomatis mengikuti rekomendasi hasil PE atau isi teks khusus di sini..."
-                                            maxLength={1500}
                                         />
+                                        <Label
+                                            htmlFor="kadinkesShowTindakLanjutBox"
+                                            className="cursor-pointer text-xs"
+                                        >
+                                            Tampilkan Kotak Tindak Lanjut
+                                        </Label>
                                     </div>
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="kadinkesSignerMode"
+                                            className="text-xs"
+                                        >
+                                            Penandatangan Surat
+                                        </Label>
+                                        <select
+                                            id="kadinkesSignerMode"
+                                            value={values.kadinkesSignerMode}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'kadinkesSignerMode',
+                                                    e.target.value as PeSignerMode,
+                                                )
+                                            }
+                                            className="h-8 w-full rounded-[var(--radius-control)] border border-border bg-[var(--surface)] px-2 text-xs text-foreground"
+                                        >
+                                            <option value="head_only">
+                                                Kepala Puskesmas Saja
+                                            </option>
+                                            <option value="both">
+                                                2 Kolom (Kepala &amp; Petugas)
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {values.kadinkesShowTindakLanjutBox && (
+                                    <div className="grid gap-3">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="kadinkesTindakLanjutTitle">
+                                                Judul Kotak Tindak Lanjut
+                                            </Label>
+                                            <Input
+                                                id="kadinkesTindakLanjutTitle"
+                                                data-field-key="kadinkesTindakLanjutTitle"
+                                                value={
+                                                    values.kadinkesTindakLanjutTitle
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'kadinkesTindakLanjutTitle',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                maxLength={160}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="kadinkesTindakLanjutBody">
+                                                Isi Tindak Lanjut Khusus (kosongkan untuk rekomendasi otomatis PE)
+                                            </Label>
+                                            <Textarea
+                                                id="kadinkesTindakLanjutBody"
+                                                data-field-key="kadinkesTindakLanjutBody"
+                                                rows={3}
+                                                value={
+                                                    values.kadinkesTindakLanjutBody
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'kadinkesTindakLanjutBody',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Kosongkan agar otomatis mengikuti rekomendasi hasil PE atau isi teks khusus di sini..."
+                                                maxLength={1500}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="kadinkesIsiTambahan">
+                                        Paragraf Isi Bebas / Tambahan (Opsional, cocok jika tabel disembunyikan atau butuh penjelasan ekstra)
+                                    </Label>
+                                    <Textarea
+                                        id="kadinkesIsiTambahan"
+                                        data-field-key="kadinkesIsiTambahan"
+                                        rows={3}
+                                        value={values.kadinkesIsiTambahan}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'kadinkesIsiTambahan',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Tulis paragraf tambahan bebas (mendukung variabel seperti {{abj}}, {{alamat}}, {{petugas_pe}})..."
+                                        maxLength={3000}
+                                    />
                                 </div>
 
                                 <div className="space-y-1.5">
@@ -1192,33 +1905,53 @@ export function PeLetterEditor({
                                     />
                                 </div>
 
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="kadinkesTembusan">
-                                        Tembusan (Opsional, 1 baris per tujuan)
-                                    </Label>
-                                    <Textarea
-                                        id="kadinkesTembusan"
-                                        data-field-key="kadinkesTembusan"
-                                        rows={2}
-                                        value={values.kadinkesTembusan}
-                                        onFocus={handleFieldFocus}
-                                        onChange={(e) =>
-                                            setField(
-                                                'kadinkesTembusan',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="1. Arsip&#10;2. Kepala Bidang P2P Dinas Kesehatan"
-                                        maxLength={500}
-                                    />
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="kadinkesTembusanTitle">
+                                            Judul Tembusan
+                                        </Label>
+                                        <Input
+                                            id="kadinkesTembusanTitle"
+                                            data-field-key="kadinkesTembusanTitle"
+                                            value={values.kadinkesTembusanTitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'kadinkesTembusanTitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="kadinkesTembusan">
+                                            Daftar Tembusan (Opsional, 1 baris per tujuan)
+                                        </Label>
+                                        <Textarea
+                                            id="kadinkesTembusan"
+                                            data-field-key="kadinkesTembusan"
+                                            rows={2}
+                                            value={values.kadinkesTembusan}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'kadinkesTembusan',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="1. Arsip&#10;2. Kepala Bidang P2P Dinas Kesehatan"
+                                            maxLength={500}
+                                        />
+                                    </div>
                                 </div>
                             </TabsContent>
 
-                            {/* TAB 4: Surat Camat & Lurah */}
+                            {/* TAB 5: Surat Camat & Lurah */}
                             <TabsContent value="camat" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Kustomisasi penuh redaksi Surat Pemberitahuan ke Camat &amp; Lurah/Kepala Desa.
+                                        Kustomisasi penuh redaksi, tabel, kotak dukungan, paragraf tambahan, &amp; penandatangan Surat Camat &amp; Lurah.
                                     </p>
                                     <Button
                                         type="button"
@@ -1254,7 +1987,7 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="camatSifat">
-                                            Sifat Surat
+                                            Sifat (atau kosong)
                                         </Label>
                                         <Input
                                             id="camatSifat"
@@ -1312,29 +2045,29 @@ export function PeLetterEditor({
                                     </div>
                                 </div>
 
-                                <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="grid gap-3 sm:grid-cols-3">
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="camatKepada">
-                                            Tujuan Surat (Kepada Yth.)
+                                        <Label htmlFor="camatKepadaPrefix">
+                                            Awalan Tujuan
                                         </Label>
-                                        <Textarea
-                                            id="camatKepada"
-                                            data-field-key="camatKepada"
-                                            rows={3}
-                                            value={values.camatKepada}
+                                        <Input
+                                            id="camatKepadaPrefix"
+                                            data-field-key="camatKepadaPrefix"
+                                            value={values.camatKepadaPrefix}
                                             onFocus={handleFieldFocus}
                                             onChange={(e) =>
                                                 setField(
-                                                    'camatKepada',
+                                                    'camatKepadaPrefix',
                                                     e.target.value,
                                                 )
                                             }
-                                            maxLength={300}
+                                            placeholder="Kepada Yth. (atau kosong)"
+                                            maxLength={80}
                                         />
                                     </div>
-                                    <div className="space-y-1.5">
+                                    <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="camatSalam">
-                                            Salam Pembuka
+                                            Salam Pembuka (atau kosong)
                                         </Label>
                                         <Input
                                             id="camatSalam"
@@ -1350,6 +2083,26 @@ export function PeLetterEditor({
                                             maxLength={120}
                                         />
                                     </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="camatKepada">
+                                        Tujuan Surat
+                                    </Label>
+                                    <Textarea
+                                        id="camatKepada"
+                                        data-field-key="camatKepada"
+                                        rows={2}
+                                        value={values.camatKepada}
+                                        onFocus={handleFieldFocus}
+                                        onChange={(e) =>
+                                            setField(
+                                                'camatKepada',
+                                                e.target.value,
+                                            )
+                                        }
+                                        maxLength={300}
+                                    />
                                 </div>
 
                                 <div className="space-y-1.5">
@@ -1372,42 +2125,131 @@ export function PeLetterEditor({
                                     />
                                 </div>
 
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="camatDukunganTitle">
-                                        Judul Kotak Permohonan Dukungan
-                                    </Label>
-                                    <Input
-                                        id="camatDukunganTitle"
-                                        data-field-key="camatDukunganTitle"
-                                        value={values.camatDukunganTitle}
-                                        onFocus={handleFieldFocus}
-                                        onChange={(e) =>
-                                            setField(
-                                                'camatDukunganTitle',
-                                                e.target.value,
-                                            )
-                                        }
-                                        maxLength={200}
-                                    />
+                                <div className="grid gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 sm:grid-cols-3">
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="camatShowTable"
+                                            checked={values.camatShowTable}
+                                            onCheckedChange={(checked) =>
+                                                setField(
+                                                    'camatShowTable',
+                                                    Boolean(checked),
+                                                )
+                                            }
+                                        />
+                                        <Label
+                                            htmlFor="camatShowTable"
+                                            className="cursor-pointer text-xs"
+                                        >
+                                            Tampilkan Tabel Parameter
+                                        </Label>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Checkbox
+                                            id="camatShowDukunganBox"
+                                            checked={values.camatShowDukunganBox}
+                                            onCheckedChange={(checked) =>
+                                                setField(
+                                                    'camatShowDukunganBox',
+                                                    Boolean(checked),
+                                                )
+                                            }
+                                        />
+                                        <Label
+                                            htmlFor="camatShowDukunganBox"
+                                            className="cursor-pointer text-xs"
+                                        >
+                                            Tampilkan Kotak Dukungan
+                                        </Label>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="camatSignerMode"
+                                            className="text-xs"
+                                        >
+                                            Penandatangan Surat
+                                        </Label>
+                                        <select
+                                            id="camatSignerMode"
+                                            value={values.camatSignerMode}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'camatSignerMode',
+                                                    e.target.value as PeSignerMode,
+                                                )
+                                            }
+                                            className="h-8 w-full rounded-[var(--radius-control)] border border-border bg-[var(--surface)] px-2 text-xs text-foreground"
+                                        >
+                                            <option value="both">
+                                                2 Kolom (Kepala &amp; Petugas)
+                                            </option>
+                                            <option value="head_only">
+                                                Kepala Puskesmas Saja
+                                            </option>
+                                        </select>
+                                    </div>
                                 </div>
 
+                                {values.camatShowDukunganBox && (
+                                    <div className="grid gap-3">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="camatDukunganTitle">
+                                                Judul Kotak Permohonan Dukungan
+                                            </Label>
+                                            <Input
+                                                id="camatDukunganTitle"
+                                                data-field-key="camatDukunganTitle"
+                                                value={values.camatDukunganTitle}
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'camatDukunganTitle',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                maxLength={200}
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="camatDukunganBody">
+                                                Poin-poin Permohonan Dukungan
+                                            </Label>
+                                            <Textarea
+                                                id="camatDukunganBody"
+                                                data-field-key="camatDukunganBody"
+                                                rows={4}
+                                                value={values.camatDukunganBody}
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'camatDukunganBody',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                maxLength={2000}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="camatDukunganBody">
-                                        Poin-poin Permohonan Dukungan
+                                    <Label htmlFor="camatIsiTambahan">
+                                        Paragraf Isi Bebas / Tambahan (Opsional)
                                     </Label>
                                     <Textarea
-                                        id="camatDukunganBody"
-                                        data-field-key="camatDukunganBody"
-                                        rows={4}
-                                        value={values.camatDukunganBody}
+                                        id="camatIsiTambahan"
+                                        data-field-key="camatIsiTambahan"
+                                        rows={3}
+                                        value={values.camatIsiTambahan}
                                         onFocus={handleFieldFocus}
                                         onChange={(e) =>
                                             setField(
-                                                'camatDukunganBody',
+                                                'camatIsiTambahan',
                                                 e.target.value,
                                             )
                                         }
-                                        maxLength={2000}
+                                        placeholder="Tulis paragraf tambahan bebas (misal jadwal fogging detail atau imbauan khusus)..."
+                                        maxLength={3000}
                                     />
                                 </div>
 
@@ -1431,25 +2273,45 @@ export function PeLetterEditor({
                                     />
                                 </div>
 
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="camatTembusan">
-                                        Tembusan (Opsional, 1 baris per tujuan)
-                                    </Label>
-                                    <Textarea
-                                        id="camatTembusan"
-                                        data-field-key="camatTembusan"
-                                        rows={2}
-                                        value={values.camatTembusan}
-                                        onFocus={handleFieldFocus}
-                                        onChange={(e) =>
-                                            setField(
-                                                'camatTembusan',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="1. Kepala Dinas Kesehatan&#10;2. Ketua RW/RT setempat"
-                                        maxLength={500}
-                                    />
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="camatTembusanTitle">
+                                            Judul Tembusan
+                                        </Label>
+                                        <Input
+                                            id="camatTembusanTitle"
+                                            data-field-key="camatTembusanTitle"
+                                            value={values.camatTembusanTitle}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'camatTembusanTitle',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={120}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="camatTembusan">
+                                            Daftar Tembusan (Opsional, 1 baris per tujuan)
+                                        </Label>
+                                        <Textarea
+                                            id="camatTembusan"
+                                            data-field-key="camatTembusan"
+                                            rows={2}
+                                            value={values.camatTembusan}
+                                            onFocus={handleFieldFocus}
+                                            onChange={(e) =>
+                                                setField(
+                                                    'camatTembusan',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="1. Kepala Dinas Kesehatan&#10;2. Ketua RW/RT setempat"
+                                            maxLength={500}
+                                        />
+                                    </div>
                                 </div>
                             </TabsContent>
                         </Tabs>
@@ -1466,7 +2328,7 @@ export function PeLetterEditor({
                             <div className="flex items-center gap-1">
                                 {(
                                     [
-                                        { id: 'kop', label: 'Kop & TTD' },
+                                        { id: 'formulir', label: 'Formulir PE' },
                                         { id: 'kadinkes', label: 'Kadinkes' },
                                         { id: 'camat', label: 'Camat/Lurah' },
                                     ] as const
@@ -1488,140 +2350,140 @@ export function PeLetterEditor({
                         </div>
 
                         {/* Simulated A4 Paper */}
-                        <div className="rounded-[var(--radius-card)] border border-slate-300 bg-white p-5 text-[10.5px] leading-relaxed text-slate-900 shadow-sm">
+                        <div
+                            className={`rounded-[var(--radius-card)] border border-slate-300 bg-white p-5 leading-relaxed text-slate-900 shadow-sm ${previewFontClass} ${previewBodySizeClass}`}
+                        >
                             {/* Live Kop Surat */}
                             <div
-                                className={`pb-2 ${
-                                    values.kopBorderStyle === 'thick'
-                                        ? 'border-b-[2.5px] border-slate-900 mb-3'
-                                        : values.kopBorderStyle === 'single'
-                                          ? 'border-b border-slate-900 mb-3'
-                                          : 'border-b-2 border-slate-900'
+                                className={`${
+                                    values.kopBorderStyle === 'none'
+                                        ? 'pb-1 mb-3'
+                                        : values.kopBorderStyle === 'thick'
+                                          ? 'pb-2 border-b-[2.5px] border-slate-900 mb-3'
+                                          : values.kopBorderStyle === 'single'
+                                            ? 'pb-2 border-b border-slate-900 mb-3'
+                                            : 'pb-2 border-b-2 border-slate-900'
                                 }`}
                             >
-                                <div className="flex items-center gap-2.5">
-                                    {values.kopLogoDataUrl ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                            src={values.kopLogoDataUrl}
-                                            alt="Logo Kiri"
-                                            className="size-11 shrink-0 object-contain"
-                                        />
-                                    ) : values.kopAlign === 'center' &&
-                                      values.kopLogoRightDataUrl ? (
-                                        <div className="size-11 shrink-0" />
-                                    ) : null}
+                                {values.kopMode === 'banner' &&
+                                values.kopBannerDataUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                        src={values.kopBannerDataUrl}
+                                        alt="Banner Kop Surat"
+                                        className="mx-auto max-h-24 w-full object-contain"
+                                    />
+                                ) : (
+                                    <div className="flex items-center gap-2.5">
+                                        {values.kopLogoDataUrl ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={values.kopLogoDataUrl}
+                                                alt="Logo Kiri"
+                                                className={`${logoBoxClass} shrink-0 object-contain`}
+                                            />
+                                        ) : values.kopAlign === 'center' &&
+                                          values.kopLogoRightDataUrl ? (
+                                            <div
+                                                className={`${logoBoxClass} shrink-0`}
+                                            />
+                                        ) : null}
 
-                                    <div
-                                        className={`flex-1 ${
-                                            values.kopAlign === 'left'
-                                                ? 'text-left'
-                                                : 'text-center'
-                                        }`}
-                                    >
-                                        <p
-                                            className={`font-bold tracking-wide uppercase ${kopScaleClass.l1}`}
+                                        <div
+                                            className={`flex-1 ${
+                                                values.kopAlign === 'left'
+                                                    ? 'text-left'
+                                                    : 'text-center'
+                                            }`}
                                         >
-                                            {previewLine1}
-                                        </p>
-                                        <p
-                                            className={`font-bold tracking-wide uppercase ${kopScaleClass.l2}`}
-                                        >
-                                            {previewLine2}
-                                        </p>
-                                        <p
-                                            className={`font-bold tracking-wide uppercase ${kopScaleClass.l3}`}
-                                        >
-                                            {previewLine3}
-                                        </p>
-                                        <p
-                                            className={`mt-0.5 text-slate-600 ${kopScaleClass.sub}`}
-                                        >
-                                            {previewSub}
-                                        </p>
+                                            <p
+                                                className={`tracking-wide ${
+                                                    values.kopLine12Weight ===
+                                                    'normal'
+                                                        ? 'font-normal'
+                                                        : 'font-bold'
+                                                } ${kopScaleClass.l1}`}
+                                            >
+                                                {previewLine1}
+                                            </p>
+                                            <p
+                                                className={`tracking-wide ${
+                                                    values.kopLine12Weight ===
+                                                    'normal'
+                                                        ? 'font-normal'
+                                                        : 'font-bold'
+                                                } ${kopScaleClass.l2}`}
+                                            >
+                                                {previewLine2}
+                                            </p>
+                                            <p
+                                                className={`font-bold tracking-wide ${kopScaleClass.l3}`}
+                                            >
+                                                {previewLine3}
+                                            </p>
+                                            <div className="mt-0.5 space-y-0.5 text-slate-700">
+                                                {previewSubLines.map((line, idx) => (
+                                                    <p
+                                                        key={idx}
+                                                        className={kopScaleClass.sub}
+                                                    >
+                                                        {line}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {values.kopLogoRightDataUrl ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={values.kopLogoRightDataUrl}
+                                                alt="Logo Kanan"
+                                                className={`${logoBoxClass} shrink-0 object-contain`}
+                                            />
+                                        ) : values.kopAlign === 'center' &&
+                                          values.kopLogoDataUrl ? (
+                                            <div
+                                                className={`${logoBoxClass} shrink-0`}
+                                            />
+                                        ) : null}
                                     </div>
-
-                                    {values.kopLogoRightDataUrl ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                            src={values.kopLogoRightDataUrl}
-                                            alt="Logo Kanan"
-                                            className="size-11 shrink-0 object-contain"
-                                        />
-                                    ) : values.kopAlign === 'center' &&
-                                      values.kopLogoDataUrl ? (
-                                        <div className="size-11 shrink-0" />
-                                    ) : null}
-                                </div>
+                                )}
                             </div>
                             {values.kopBorderStyle === 'double' && (
                                 <div className="mt-[2px] mb-3 border-b border-slate-900" />
                             )}
 
                             {/* Preview Body by Tab */}
-                            {previewTab === 'kop' && (
-                                <div className="space-y-4 py-2">
+                            {previewTab === 'formulir' && (
+                                <div className="space-y-3 py-1">
                                     <div className="text-center">
                                         <p className="text-[11px] font-bold uppercase">
-                                            FORMAT PENYELIDIKAN EPIDEMIOLOGI KASUS DBD
+                                            {interp(values.peFormTitle)}
                                         </p>
                                         <p className="text-[9.5px] text-slate-600">
-                                            Nomor Kasus: {previewContext.nomor_laporan} · Tanggal PE: {previewDate}
+                                            {interp(values.peFormSubtitle)}
                                         </p>
                                     </div>
-                                    <div className="rounded border border-dashed border-slate-300 bg-slate-50/70 p-3 text-center text-[9.5px] text-slate-500">
-                                        Isi formulir PE (Identitas, Gejala, Hasil Lab, Rekap Jentik &amp; Lampiran 1) dirender di antara kop dan blok tanda tangan ini.
+                                    <div className="rounded border border-dashed border-slate-300 bg-slate-50/70 p-2.5 text-center text-[9.5px] text-slate-600">
+                                        Bagian I–VI (Identitas Responden, Pasien, Klinis, Lab, Rekap Jentik) &amp;{' '}
+                                        <span className="font-semibold">
+                                            {interp(values.peLampiranTag)}: {interp(values.peLampiranTitle)}
+                                        </span>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4 pt-2 text-center text-[10px]">
-                                        <div className="flex flex-col items-center">
-                                            <p>{previewHeadPrefix}</p>
-                                            <p>{previewHeadTitle}</p>
-                                            <div className="my-1 flex h-10 items-center justify-center">
-                                                {values.headSignatureDataUrl && (
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img
-                                                        src={values.headSignatureDataUrl}
-                                                        alt="TTD Kepala"
-                                                        className="max-h-10 max-w-[110px] object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                            <p className="font-bold underline">
-                                                {values.headOfPuskesmasName.trim() ||
-                                                    '( ___________________ )'}
+                                    {values.peCustomNotes.trim() && (
+                                        <div className="border border-slate-900 p-2">
+                                            <p className="font-bold">
+                                                Catatan Khusus / Tambahan:
                                             </p>
-                                            <p className="text-[9px] text-slate-600">
-                                                NIP.{' '}
-                                                {values.headOfPuskesmasNip.trim() ||
-                                                    '......................'}
+                                            <p className="mt-0.5 whitespace-pre-line">
+                                                {interp(values.peCustomNotes)}
                                             </p>
                                         </div>
-                                        <div className="flex flex-col items-center">
-                                            <p>
-                                                {previewCity}, {previewDate}
-                                            </p>
-                                            <p>{previewOfficerTitle}</p>
-                                            <div className="my-1 flex h-10 items-center justify-center">
-                                                {values.officerSignatureDataUrl && (
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img
-                                                        src={values.officerSignatureDataUrl}
-                                                        alt="TTD Petugas"
-                                                        className="max-h-10 max-w-[110px] object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                            <p className="font-bold underline">
-                                                {values.officerName.trim() ||
-                                                    '( ___________________ )'}
-                                            </p>
-                                            <p className="text-[9px] text-slate-600">
-                                                NIP.{' '}
-                                                {values.officerNip.trim() ||
-                                                    '......................'}
-                                            </p>
-                                        </div>
-                                    </div>
+                                    )}
+                                    {renderDualSigners()}
+                                    <p className="text-[8.5px] italic text-slate-500">
+                                        {interp(values.peLampiranFootnote)}
+                                    </p>
                                 </div>
                             )}
 
@@ -1659,7 +2521,9 @@ export function PeLetterEditor({
                                     </div>
 
                                     <div className="text-[10px]">
-                                        <p>Kepada Yth.</p>
+                                        {values.kadinkesKepadaPrefix.trim() && (
+                                            <p>{interp(values.kadinkesKepadaPrefix)}</p>
+                                        )}
                                         {interp(values.kadinkesKepada)
                                             .split('\n')
                                             .filter(Boolean)
@@ -1686,63 +2550,53 @@ export function PeLetterEditor({
                                         {interp(values.kadinkesPembuka)}
                                     </p>
 
-                                    <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
-                                        Tabel Ringkasan: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
-                                        <span className="font-bold">
-                                            {previewContext.status_risiko}
-                                        </span>
-                                    </div>
+                                    {values.kadinkesShowTable && (
+                                        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
+                                            Tabel Ringkasan: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
+                                            <span className="font-bold">
+                                                {previewContext.status_risiko}
+                                            </span>
+                                        </div>
+                                    )}
 
-                                    <div className="border border-slate-900 p-2">
-                                        <p className="font-bold">
-                                            {interp(
-                                                values.kadinkesTindakLanjutTitle,
-                                            )}
+                                    {values.kadinkesShowTindakLanjutBox && (
+                                        <div className="border border-slate-900 p-2">
+                                            <p className="font-bold">
+                                                {interp(
+                                                    values.kadinkesTindakLanjutTitle,
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 whitespace-pre-line">
+                                                {values.kadinkesTindakLanjutBody.trim()
+                                                    ? interp(
+                                                          values.kadinkesTindakLanjutBody,
+                                                      )
+                                                    : previewContext.recommendation ||
+                                                      'Mengikuti rekomendasi otomatis hasil PE.'}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {values.kadinkesIsiTambahan.trim() && (
+                                        <p className="text-justify whitespace-pre-line">
+                                            {interp(values.kadinkesIsiTambahan)}
                                         </p>
-                                        <p className="mt-0.5 whitespace-pre-line">
-                                            {values.kadinkesTindakLanjutBody.trim()
-                                                ? interp(
-                                                      values.kadinkesTindakLanjutBody,
-                                                  )
-                                                : previewContext.recommendation ||
-                                                  'Mengikuti rekomendasi otomatis hasil PE.'}
-                                        </p>
-                                    </div>
+                                    )}
 
                                     <p className="text-justify whitespace-pre-line">
                                         {interp(values.kadinkesPenutup)}
                                     </p>
 
-                                    <div className="flex justify-end pt-2 text-center text-[10px]">
-                                        <div className="flex w-1/2 flex-col items-center">
-                                            <p>{previewHeadPrefix}</p>
-                                            <p>{previewHeadTitle}</p>
-                                            <div className="my-1 flex h-9 items-center justify-center">
-                                                {values.headSignatureDataUrl && (
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img
-                                                        src={values.headSignatureDataUrl}
-                                                        alt="TTD Kepala"
-                                                        className="max-h-9 max-w-[100px] object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                            <p className="font-bold underline">
-                                                {values.headOfPuskesmasName.trim() ||
-                                                    '( ___________________ )'}
-                                            </p>
-                                            <p className="text-[9px] text-slate-600">
-                                                NIP.{' '}
-                                                {values.headOfPuskesmasNip.trim() ||
-                                                    '......................'}
-                                            </p>
-                                        </div>
-                                    </div>
+                                    {values.kadinkesSignerMode === 'both'
+                                        ? renderDualSigners()
+                                        : renderSingleHeadSigner()}
 
                                     {values.kadinkesTembusan.trim() && (
                                         <div className="pt-1 text-[9.5px]">
                                             <p className="font-bold">
-                                                Tembusan disampaikan kepada Yth.:
+                                                {interp(
+                                                    values.kadinkesTembusanTitle,
+                                                )}
                                             </p>
                                             <p className="whitespace-pre-line">
                                                 {interp(values.kadinkesTembusan)}
@@ -1786,7 +2640,9 @@ export function PeLetterEditor({
                                     </div>
 
                                     <div className="text-[10px]">
-                                        <p>Kepada Yth.</p>
+                                        {values.camatKepadaPrefix.trim() && (
+                                            <p>{interp(values.camatKepadaPrefix)}</p>
+                                        )}
                                         {interp(values.camatKepada)
                                             .split('\n')
                                             .filter(Boolean)
@@ -1813,78 +2669,41 @@ export function PeLetterEditor({
                                         {interp(values.camatPembuka)}
                                     </p>
 
-                                    <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
-                                        Parameter Lapangan: {previewContext.status_risiko} · ABJ {previewContext.abj}% · HI {previewContext.hi}%
-                                    </div>
+                                    {values.camatShowTable && (
+                                        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
+                                            Parameter Lapangan: {previewContext.status_risiko} · ABJ {previewContext.abj}% · HI {previewContext.hi}%
+                                        </div>
+                                    )}
 
-                                    <div className="border border-slate-900 p-2">
-                                        <p className="font-bold">
-                                            {interp(values.camatDukunganTitle)}
+                                    {values.camatShowDukunganBox && (
+                                        <div className="border border-slate-900 p-2">
+                                            <p className="font-bold">
+                                                {interp(values.camatDukunganTitle)}
+                                            </p>
+                                            <p className="mt-0.5 whitespace-pre-line">
+                                                {interp(values.camatDukunganBody)}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {values.camatIsiTambahan.trim() && (
+                                        <p className="text-justify whitespace-pre-line">
+                                            {interp(values.camatIsiTambahan)}
                                         </p>
-                                        <p className="mt-0.5 whitespace-pre-line">
-                                            {interp(values.camatDukunganBody)}
-                                        </p>
-                                    </div>
+                                    )}
 
                                     <p className="text-justify whitespace-pre-line">
                                         {interp(values.camatPenutup)}
                                     </p>
 
-                                    <div className="grid grid-cols-2 gap-4 pt-2 text-center text-[10px]">
-                                        <div className="flex flex-col items-center">
-                                            <p>{previewHeadPrefix}</p>
-                                            <p>{previewHeadTitle}</p>
-                                            <div className="my-1 flex h-9 items-center justify-center">
-                                                {values.headSignatureDataUrl && (
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img
-                                                        src={values.headSignatureDataUrl}
-                                                        alt="TTD Kepala"
-                                                        className="max-h-9 max-w-[100px] object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                            <p className="font-bold underline">
-                                                {values.headOfPuskesmasName.trim() ||
-                                                    '( ___________________ )'}
-                                            </p>
-                                            <p className="text-[9px] text-slate-600">
-                                                NIP.{' '}
-                                                {values.headOfPuskesmasNip.trim() ||
-                                                    '......................'}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-col items-center">
-                                            <p>
-                                                {previewCity}, {previewDate}
-                                            </p>
-                                            <p>{previewOfficerTitle}</p>
-                                            <div className="my-1 flex h-9 items-center justify-center">
-                                                {values.officerSignatureDataUrl && (
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img
-                                                        src={values.officerSignatureDataUrl}
-                                                        alt="TTD Petugas"
-                                                        className="max-h-9 max-w-[100px] object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                            <p className="font-bold underline">
-                                                {values.officerName.trim() ||
-                                                    '( ___________________ )'}
-                                            </p>
-                                            <p className="text-[9px] text-slate-600">
-                                                NIP.{' '}
-                                                {values.officerNip.trim() ||
-                                                    '......................'}
-                                            </p>
-                                        </div>
-                                    </div>
+                                    {values.camatSignerMode === 'head_only'
+                                        ? renderSingleHeadSigner()
+                                        : renderDualSigners()}
 
                                     {values.camatTembusan.trim() && (
                                         <div className="pt-1 text-[9.5px]">
                                             <p className="font-bold">
-                                                Tembusan disampaikan kepada Yth.:
+                                                {interp(values.camatTembusanTitle)}
                                             </p>
                                             <p className="whitespace-pre-line">
                                                 {interp(values.camatTembusan)}
@@ -1895,10 +2714,14 @@ export function PeLetterEditor({
                             )}
 
                             {/* Live Page Footer */}
-                            <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
-                                <span className="truncate">{previewFooter}</span>
-                                <span className="shrink-0">Halaman 1 dari 1</span>
-                            </div>
+                            {values.showFooter && (
+                                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
+                                    <span className="truncate">{previewFooter}</span>
+                                    <span className="shrink-0">
+                                        Halaman 1 dari 1
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

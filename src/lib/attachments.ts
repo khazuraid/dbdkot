@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
@@ -199,4 +200,27 @@ export function resolveUploadRoot(): string {
         return resolve(customDir);
     }
     return resolve(process.cwd(), 'uploads');
+}
+
+/**
+ * Checks whether an attachment's actual bytes exist either in PostgreSQL
+ * (`file_data` is non-null) or on the local disk cache.
+ */
+export async function attachmentFileExists(
+    filePath: string,
+    hasFileData: boolean,
+): Promise<boolean> {
+    if (hasFileData) return true;
+    try {
+        const safeRel = assertInsideUploadRoot(filePath);
+        const uploadRoot = resolveUploadRoot();
+        const absolute = resolve(uploadRoot, safeRel);
+        if (!absolute.startsWith(`${uploadRoot}/`)) {
+            return false;
+        }
+        await access(absolute);
+        return true;
+    } catch {
+        return false;
+    }
 }

@@ -6,16 +6,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
     AlertCircle,
+    AlertTriangle,
     CheckCircle2,
     ExternalLink,
     Eye,
     FileCheck2,
     FileDown,
     FileText,
-    ImageIcon,
     Loader2,
-    Paperclip,
     ShieldCheck,
+    Trash2,
     UploadCloud,
     X,
 } from 'lucide-react';
@@ -190,6 +190,8 @@ export function AttachmentDropzone({
     const queryClient = useQueryClient();
     const reduceMotion = useReducedMotion();
     const [busy, setBusy] = useState(false);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [brokenIds, setBrokenIds] = useState<Set<string>>(() => new Set());
     const [queue, setQueue] = useState<UploadItem[]>([]);
     const [previewItem, setPreviewItem] = useState<AttachmentRow | null>(null);
     const { compressing, lastStats, compressIfImage } = useCompressedUpload();
@@ -330,6 +332,36 @@ export function AttachmentDropzone({
                 return item.error || 'Gagal mengunggah';
         }
     };
+
+    const handleDeleteMissing = useCallback(
+        async (item: AttachmentRow) => {
+            setDeletingId(item.id);
+            try {
+                const res = await fetch(
+                    `/api/attachments?id=${encodeURIComponent(item.id)}`,
+                    { method: 'DELETE' },
+                );
+                const payload = (await res.json().catch(() => ({}))) as {
+                    error?: string;
+                };
+                if (!res.ok) {
+                    toast.error(
+                        payload.error || 'Gagal menghapus catatan berkas.',
+                    );
+                    return;
+                }
+                toast.success(`Catatan "${item.fileName}" berhasil dihapus.`);
+                await queryClient.invalidateQueries({
+                    queryKey: ['attachments', targetKey],
+                });
+            } catch {
+                toast.error('Koneksi jaringan terputus saat menghapus berkas.');
+            } finally {
+                setDeletingId(null);
+            }
+        },
+        [queryClient, targetKey],
+    );
 
     return (
         <div className="space-y-3">
@@ -547,6 +579,8 @@ export function AttachmentDropzone({
                             {uploaded.map((u) => {
                                 const isImg = u.fileType.startsWith('image/');
                                 const isPdf = u.fileType === 'application/pdf';
+                                const isMissing =
+                                    u.exists === false || brokenIds.has(u.id);
                                 const inlineUrl = `${u.href}&inline=true`;
 
                                 return (
@@ -555,10 +589,22 @@ export function AttachmentDropzone({
                                         initial={reduceMotion ? false : { opacity: 0, y: 4 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ duration: 0.18 }}
-                                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-2.5 transition-colors hover:bg-[var(--raised)]/50"
+                                        className={cn(
+                                            'flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border p-2.5 transition-colors',
+                                            isMissing
+                                                ? 'border-amber-500/40 bg-amber-500/5'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]/50',
+                                        )}
                                     >
                                         <div className="flex min-w-0 items-center gap-3">
-                                            {isImg ? (
+                                            {isMissing ? (
+                                                <div
+                                                    className="flex size-11 shrink-0 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+                                                    title="File tidak ditemukan di penyimpanan server"
+                                                >
+                                                    <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400" />
+                                                </div>
+                                            ) : isImg ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => setPreviewItem(u)}
@@ -570,6 +616,11 @@ export function AttachmentDropzone({
                                                         alt={u.fileName}
                                                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
                                                         loading="lazy"
+                                                        onError={() =>
+                                                            setBrokenIds((prev) =>
+                                                                new Set(prev).add(u.id),
+                                                            )
+                                                        }
                                                     />
                                                 </button>
                                             ) : (
@@ -585,45 +636,77 @@ export function AttachmentDropzone({
                                                 >
                                                     {u.fileName}
                                                 </p>
-                                                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                                                     <span className="font-mono tabular-nums">
                                                         {formatSize(u.fileSize)}
                                                     </span>
                                                     <span>·</span>
-                                                    <span>
-                                                        {isPdf
-                                                            ? 'Dokumen PDF'
-                                                            : isImg
-                                                              ? 'Foto / Gambar'
-                                                              : 'Lampiran Berkas'}
-                                                    </span>
+                                                    {isMissing ? (
+                                                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+                                                            File tidak ada di server
+                                                        </span>
+                                                    ) : (
+                                                        <span>
+                                                            {isPdf
+                                                                ? 'Dokumen PDF'
+                                                                : isImg
+                                                                  ? 'Foto / Gambar'
+                                                                  : 'Lampiran Berkas'}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
 
                                         <div className="flex shrink-0 items-center gap-1.5 ml-auto sm:ml-0">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setPreviewItem(u)}
-                                                className="h-7 text-xs font-medium gap-1 px-2.5 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] shadow-2xs"
-                                            >
-                                                <Eye className="size-3.5" />
-                                                <span>Lihat Berkas</span>
-                                            </Button>
+                                            {isMissing ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={deletingId === u.id}
+                                                    onClick={() =>
+                                                        void handleDeleteMissing(u)
+                                                    }
+                                                    className="h-7 gap-1 border-destructive/40 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                >
+                                                    {deletingId === u.id ? (
+                                                        <Loader2 className="size-3.5 animate-spin" />
+                                                    ) : (
+                                                        <Trash2 className="size-3.5" />
+                                                    )}
+                                                    <span>
+                                                        {deletingId === u.id
+                                                            ? 'Menghapus…'
+                                                            : 'Hapus'}
+                                                    </span>
+                                                </Button>
+                                            ) : (
+                                                <>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => setPreviewItem(u)}
+                                                        className="h-7 text-xs font-medium gap-1 px-2.5 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] shadow-2xs"
+                                                    >
+                                                        <Eye className="size-3.5" />
+                                                        <span>Lihat Berkas</span>
+                                                    </Button>
 
-                                            <Button
-                                                asChild
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-7 text-xs font-medium gap-1 px-2 text-muted-foreground hover:text-foreground"
-                                            >
-                                                <a href={u.href} download={u.fileName} title="Unduh berkas ke perangkat">
-                                                    <FileDown className="size-3.5" />
-                                                    <span className="sr-only sm:not-sr-only">Unduh</span>
-                                                </a>
-                                            </Button>
+                                                    <Button
+                                                        asChild
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-7 text-xs font-medium gap-1 px-2 text-muted-foreground hover:text-foreground"
+                                                    >
+                                                        <a href={u.href} download={u.fileName} title="Unduh berkas ke perangkat">
+                                                            <FileDown className="size-3.5" />
+                                                            <span className="sr-only sm:not-sr-only">Unduh</span>
+                                                        </a>
+                                                    </Button>
+                                                </>
+                                            )}
                                         </div>
                                     </motion.li>
                                 );

@@ -29,6 +29,7 @@ async function resizeFileToDataUrl(
     file: File,
     maxWidth: number,
     maxHeight: number,
+    maxLength: number = PE_IMAGE_MAX_LENGTH,
 ): Promise<string> {
     if (!file.type.startsWith('image/')) {
         throw new Error('Silakan pilih file gambar (PNG, JPG, WEBP).');
@@ -58,10 +59,10 @@ async function resizeFileToDataUrl(
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
     let dataUrl = canvas.toDataURL('image/png');
-    if (dataUrl.length > PE_IMAGE_MAX_LENGTH) {
+    if (dataUrl.length > maxLength) {
         dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     }
-    if (dataUrl.length > PE_IMAGE_MAX_LENGTH) {
+    if (dataUrl.length > maxLength) {
         throw new Error(
             'Hasil kompresi gambar masih terlalu besar. Gunakan gambar beresolusi lebih kecil.',
         );
@@ -77,6 +78,8 @@ export interface SignatureInputProps {
     allowDraw?: boolean;
     maxWidth?: number;
     maxHeight?: number;
+    maxLength?: number;
+    widePreview?: boolean;
     hint?: string;
 }
 
@@ -88,6 +91,8 @@ export function SignatureInput({
     allowDraw = true,
     maxWidth = 360,
     maxHeight = 140,
+    maxLength = PE_IMAGE_MAX_LENGTH,
+    widePreview = false,
     hint,
 }: SignatureInputProps) {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -101,7 +106,12 @@ export function SignatureInput({
         e.target.value = '';
         if (!file) return;
         try {
-            const dataUrl = await resizeFileToDataUrl(file, maxWidth, maxHeight);
+            const dataUrl = await resizeFileToDataUrl(
+                file,
+                maxWidth,
+                maxHeight,
+                maxLength,
+            );
             onChange(dataUrl);
             setDrawOpen(false);
         } catch (err) {
@@ -177,7 +187,7 @@ export function SignatureInput({
             return;
         }
         const dataUrl = canvas.toDataURL('image/png');
-        if (dataUrl.length > PE_IMAGE_MAX_LENGTH) {
+        if (dataUrl.length > maxLength) {
             toast.error('Gambar TTD terlalu besar.');
             return;
         }
@@ -214,7 +224,11 @@ export function SignatureInput({
                     <img
                         src={value}
                         alt={label}
-                        className="h-12 max-w-[160px] object-contain"
+                        className={
+                            widePreview
+                                ? 'max-h-24 w-full flex-1 object-contain'
+                                : 'h-12 max-w-[160px] object-contain'
+                        }
                     />
                     <Button
                         type="button"

@@ -22,6 +22,7 @@ export {
 import {
     canEditPeDocumentMeta,
     extractPeLetterhead,
+    isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
     normalizeRtRw,
     type CreatePeInput,
@@ -87,8 +88,15 @@ const LETTERHEAD_TEXT_KEYS = [
     'headTitle',
     'officerTitle',
     'lampiranOfficerTitle',
+    'peFormTitle',
+    'peFormSubtitle',
+    'peBlankoSubtitle',
+    'peLampiranTag',
+    'peLampiranTitle',
+    'peLampiranSubtitle',
+    'peLampiranFootnote',
+    'peCustomNotes',
     'kadinkesNomor',
-    'kadinkesLampiran',
     'kadinkesSifat',
     'kadinkesPerihal',
     'kadinkesKepada',
@@ -96,10 +104,11 @@ const LETTERHEAD_TEXT_KEYS = [
     'kadinkesPembuka',
     'kadinkesTindakLanjutTitle',
     'kadinkesTindakLanjutBody',
+    'kadinkesIsiTambahan',
     'kadinkesPenutup',
+    'kadinkesTembusanTitle',
     'kadinkesTembusan',
     'camatNomor',
-    'camatSifat',
     'camatLampiran',
     'camatPerihal',
     'camatKepada',
@@ -107,8 +116,25 @@ const LETTERHEAD_TEXT_KEYS = [
     'camatPembuka',
     'camatDukunganTitle',
     'camatDukunganBody',
+    'camatIsiTambahan',
     'camatPenutup',
+    'camatTembusanTitle',
     'camatTembusan',
+] as const;
+
+const LETTERHEAD_CLEARABLE_TEXT_KEYS = [
+    'kadinkesKepadaPrefix',
+    'kadinkesLampiran',
+    'camatKepadaPrefix',
+    'camatSifat',
+] as const;
+
+const LETTERHEAD_BOOL_KEYS = [
+    'showFooter',
+    'kadinkesShowTable',
+    'kadinkesShowTindakLanjutBox',
+    'camatShowTable',
+    'camatShowDukunganBox',
 ] as const;
 
 const LETTERHEAD_IMAGE_KEYS = [
@@ -129,14 +155,36 @@ function normalizeLetterheadFromInput(
             out[key] = val.trim();
         }
     }
+    for (const key of LETTERHEAD_CLEARABLE_TEXT_KEYS) {
+        const val = input[key];
+        if (typeof val === 'string') {
+            out[key] = val.trim();
+        }
+    }
+    for (const key of LETTERHEAD_BOOL_KEYS) {
+        const val = input[key];
+        if (typeof val === 'boolean') {
+            out[key] = val;
+        }
+    }
 
+    if (input.kopMode === 'text' || input.kopMode === 'banner') {
+        out.kopMode = input.kopMode;
+    }
+    if (input.kopLogoSize === 'sm' || input.kopLogoSize === 'md' || input.kopLogoSize === 'lg') {
+        out.kopLogoSize = input.kopLogoSize;
+    }
+    if (input.kopLine12Weight === 'bold' || input.kopLine12Weight === 'normal') {
+        out.kopLine12Weight = input.kopLine12Weight;
+    }
     if (input.kopAlign === 'center' || input.kopAlign === 'left') {
         out.kopAlign = input.kopAlign;
     }
     if (
         input.kopBorderStyle === 'double' ||
         input.kopBorderStyle === 'single' ||
-        input.kopBorderStyle === 'thick'
+        input.kopBorderStyle === 'thick' ||
+        input.kopBorderStyle === 'none'
     ) {
         out.kopBorderStyle = input.kopBorderStyle;
     }
@@ -146,6 +194,24 @@ function normalizeLetterheadFromInput(
         input.kopFontScale === 'lg'
     ) {
         out.kopFontScale = input.kopFontScale;
+    }
+    if (input.docFontFamily === 'Helvetica' || input.docFontFamily === 'Times-Roman') {
+        out.docFontFamily = input.docFontFamily;
+    }
+    if (input.bodyFontSize === 'sm' || input.bodyFontSize === 'md' || input.bodyFontSize === 'lg') {
+        out.bodyFontSize = input.bodyFontSize;
+    }
+    if (input.kadinkesSignerMode === 'head_only' || input.kadinkesSignerMode === 'both') {
+        out.kadinkesSignerMode = input.kadinkesSignerMode;
+    }
+    if (input.camatSignerMode === 'head_only' || input.camatSignerMode === 'both') {
+        out.camatSignerMode = input.camatSignerMode;
+    }
+
+    if (isValidPeBannerDataUrl(input.kopBannerDataUrl)) {
+        out.kopBannerDataUrl = input.kopBannerDataUrl;
+    } else if (preserveClearedImages && input.kopBannerDataUrl === '') {
+        out.kopBannerDataUrl = '';
     }
 
     for (const imgKey of LETTERHEAD_IMAGE_KEYS) {
@@ -162,10 +228,20 @@ function normalizeLetterheadFromInput(
 function hasAnyLetterheadInput(input: Partial<PeLetterhead>): boolean {
     return (
         LETTERHEAD_TEXT_KEYS.some((key) => input[key] !== undefined) ||
+        LETTERHEAD_CLEARABLE_TEXT_KEYS.some((key) => input[key] !== undefined) ||
+        LETTERHEAD_BOOL_KEYS.some((key) => input[key] !== undefined) ||
         LETTERHEAD_IMAGE_KEYS.some((key) => input[key] !== undefined) ||
+        input.kopBannerDataUrl !== undefined ||
+        input.kopMode !== undefined ||
+        input.kopLogoSize !== undefined ||
+        input.kopLine12Weight !== undefined ||
         input.kopAlign !== undefined ||
         input.kopBorderStyle !== undefined ||
-        input.kopFontScale !== undefined
+        input.kopFontScale !== undefined ||
+        input.docFontFamily !== undefined ||
+        input.bodyFontSize !== undefined ||
+        input.kadinkesSignerMode !== undefined ||
+        input.camatSignerMode !== undefined
     );
 }
 
@@ -190,13 +266,36 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
             const v = pick(key);
             if (v !== undefined) out[key] = v;
         }
+        for (const key of LETTERHEAD_CLEARABLE_TEXT_KEYS) {
+            if (typeof parsed[key] === 'string') {
+                out[key] = parsed[key].trim();
+            }
+        }
+        for (const key of LETTERHEAD_BOOL_KEYS) {
+            if (typeof parsed[key] === 'boolean') {
+                out[key] = parsed[key] as boolean;
+            }
+        }
+        if (parsed.kopMode === 'text' || parsed.kopMode === 'banner') {
+            out.kopMode = parsed.kopMode;
+        }
+        if (isValidPeBannerDataUrl(parsed.kopBannerDataUrl)) {
+            out.kopBannerDataUrl = parsed.kopBannerDataUrl;
+        }
+        if (parsed.kopLogoSize === 'sm' || parsed.kopLogoSize === 'md' || parsed.kopLogoSize === 'lg') {
+            out.kopLogoSize = parsed.kopLogoSize;
+        }
+        if (parsed.kopLine12Weight === 'bold' || parsed.kopLine12Weight === 'normal') {
+            out.kopLine12Weight = parsed.kopLine12Weight;
+        }
         if (parsed.kopAlign === 'center' || parsed.kopAlign === 'left') {
             out.kopAlign = parsed.kopAlign;
         }
         if (
             parsed.kopBorderStyle === 'double' ||
             parsed.kopBorderStyle === 'single' ||
-            parsed.kopBorderStyle === 'thick'
+            parsed.kopBorderStyle === 'thick' ||
+            parsed.kopBorderStyle === 'none'
         ) {
             out.kopBorderStyle = parsed.kopBorderStyle;
         }
@@ -206,6 +305,18 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
             parsed.kopFontScale === 'lg'
         ) {
             out.kopFontScale = parsed.kopFontScale;
+        }
+        if (parsed.docFontFamily === 'Helvetica' || parsed.docFontFamily === 'Times-Roman') {
+            out.docFontFamily = parsed.docFontFamily;
+        }
+        if (parsed.bodyFontSize === 'sm' || parsed.bodyFontSize === 'md' || parsed.bodyFontSize === 'lg') {
+            out.bodyFontSize = parsed.bodyFontSize;
+        }
+        if (parsed.kadinkesSignerMode === 'head_only' || parsed.kadinkesSignerMode === 'both') {
+            out.kadinkesSignerMode = parsed.kadinkesSignerMode;
+        }
+        if (parsed.camatSignerMode === 'head_only' || parsed.camatSignerMode === 'both') {
+            out.camatSignerMode = parsed.camatSignerMode;
         }
         for (const imgKey of LETTERHEAD_IMAGE_KEYS) {
             const v = pickImg(imgKey);
@@ -1266,15 +1377,22 @@ export function toPeLetterEditorValues(
     fallbackOfficerName = '',
 ) {
     return {
+        kopMode: meta.kopMode,
+        kopBannerDataUrl: meta.kopBannerDataUrl ?? '',
         kopLine1: meta.kopLine1,
         kopLine2: meta.kopLine2,
         kopLine3: meta.kopLine3,
         kopSub: meta.kopSub,
         kopLogoDataUrl: meta.kopLogoDataUrl ?? '',
         kopLogoRightDataUrl: meta.kopLogoRightDataUrl ?? '',
+        kopLogoSize: meta.kopLogoSize,
+        kopLine12Weight: meta.kopLine12Weight,
         kopAlign: meta.kopAlign,
         kopBorderStyle: meta.kopBorderStyle,
         kopFontScale: meta.kopFontScale,
+        docFontFamily: meta.docFontFamily,
+        bodyFontSize: meta.bodyFontSize,
+        showFooter: meta.showFooter,
         footerText: meta.footerText,
         signatureCity: meta.signatureCity,
         letterDateText: meta.letterDateText,
@@ -1289,27 +1407,47 @@ export function toPeLetterEditorValues(
         headOfPuskesmasNip: meta.headOfPuskesmasNip,
         headSignatureDataUrl: meta.headSignatureDataUrl ?? '',
         officerSignatureDataUrl: meta.officerSignatureDataUrl ?? '',
+        peFormTitle: meta.peFormTitle,
+        peFormSubtitle: meta.peFormSubtitle,
+        peBlankoSubtitle: meta.peBlankoSubtitle,
+        peLampiranTag: meta.peLampiranTag,
+        peLampiranTitle: meta.peLampiranTitle,
+        peLampiranSubtitle: meta.peLampiranSubtitle,
+        peLampiranFootnote: meta.peLampiranFootnote,
+        peCustomNotes: meta.peCustomNotes,
         kadinkesNomor: meta.kadinkesNomor,
         kadinkesLampiran: meta.kadinkesLampiran,
         kadinkesSifat: meta.kadinkesSifat,
         kadinkesPerihal: meta.kadinkesPerihal,
+        kadinkesKepadaPrefix: meta.kadinkesKepadaPrefix,
         kadinkesKepada: meta.kadinkesKepada,
         kadinkesSalam: meta.kadinkesSalam,
         kadinkesPembuka: meta.kadinkesPembuka,
+        kadinkesShowTable: meta.kadinkesShowTable,
+        kadinkesShowTindakLanjutBox: meta.kadinkesShowTindakLanjutBox,
         kadinkesTindakLanjutTitle: meta.kadinkesTindakLanjutTitle,
         kadinkesTindakLanjutBody: meta.kadinkesTindakLanjutBody,
+        kadinkesIsiTambahan: meta.kadinkesIsiTambahan,
         kadinkesPenutup: meta.kadinkesPenutup,
+        kadinkesTembusanTitle: meta.kadinkesTembusanTitle,
         kadinkesTembusan: meta.kadinkesTembusan,
+        kadinkesSignerMode: meta.kadinkesSignerMode,
         camatNomor: meta.camatNomor,
         camatSifat: meta.camatSifat,
         camatLampiran: meta.camatLampiran,
         camatPerihal: meta.camatPerihal,
+        camatKepadaPrefix: meta.camatKepadaPrefix,
         camatKepada: meta.camatKepada,
         camatSalam: meta.camatSalam,
         camatPembuka: meta.camatPembuka,
+        camatShowTable: meta.camatShowTable,
+        camatShowDukunganBox: meta.camatShowDukunganBox,
         camatDukunganTitle: meta.camatDukunganTitle,
         camatDukunganBody: meta.camatDukunganBody,
+        camatIsiTambahan: meta.camatIsiTambahan,
         camatPenutup: meta.camatPenutup,
+        camatTembusanTitle: meta.camatTembusanTitle,
         camatTembusan: meta.camatTembusan,
+        camatSignerMode: meta.camatSignerMode,
     };
 }

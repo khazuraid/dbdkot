@@ -385,6 +385,22 @@ export const DEFAULT_PE_HEAD_PREFIX = 'Mengetahui,';
 export const DEFAULT_PE_OFFICER_TITLE = 'Pengelola Program Surveilans / DBD';
 export const DEFAULT_PE_LAMPIRAN_OFFICER_TITLE = 'Petugas Pelaksana PE';
 
+export const DEFAULT_PE_FORM_TITLE =
+    'FORMAT PENYELIDIKAN EPIDEMIOLOGI KASUS DEMAM BERDARAH DENGUE';
+export const DEFAULT_PE_FORM_SUBTITLE =
+    'Nomor Kasus: {{nomor_laporan}} · Tanggal Penyelidikan: {{tanggal_pe}}';
+export const DEFAULT_PE_BLANKO_SUBTITLE =
+    'Formulir Pengisian Offline / Lapangan · Standar Kemenkes RI';
+export const DEFAULT_PE_LAMPIRAN_TAG = 'Lampiran 1 (Formulir PE)';
+export const DEFAULT_PE_LAMPIRAN_TITLE =
+    'FORMULIR PENYELIDIKAN EPIDEMIOLOGIS (PE)';
+export const DEFAULT_PE_LAMPIRAN_SUBTITLE =
+    'Pemeriksaan Jentik Rumah & Pemantauan Kontak Radius 100 Meter';
+export const DEFAULT_PE_LAMPIRAN_FOOTNOTE =
+    '**) Positif : Jika ada 1 penderita infeksi dengue lainnya dan/atau ada 3 suspek infeksi dengue, dan ada jentik >= 5%.';
+export const DEFAULT_KEPADA_PREFIX = 'Kepada Yth.';
+export const DEFAULT_TEMBUSAN_TITLE = 'Tembusan disampaikan kepada Yth.:';
+
 export const DEFAULT_KADINKES_NOMOR = '443.42 / PE-{{nomor_laporan}} / PKM';
 export const DEFAULT_KADINKES_LAMPIRAN =
     '1 (satu) berkas Formulir PE & Lampiran 1';
@@ -424,7 +440,10 @@ export const PE_LETTER_VARIABLES = [
     { token: '{{faskes}}', label: 'RS / Faskes' },
     { token: '{{nama_pasien}}', label: 'Nama Pasien' },
     { token: '{{umur}}', label: 'Umur' },
+    { token: '{{nik}}', label: 'NIK Pasien' },
+    { token: '{{jenis_kelamin}}', label: 'Jenis Kelamin' },
     { token: '{{alamat}}', label: 'Alamat Pasien' },
+    { token: '{{rt_rw}}', label: 'RT/RW' },
     { token: '{{kelurahan}}', label: 'Kelurahan' },
     { token: '{{kecamatan}}', label: 'Kecamatan' },
     { token: '{{kota}}', label: 'Kota/Kab' },
@@ -434,7 +453,11 @@ export const PE_LETTER_VARIABLES = [
     { token: '{{hi}}', label: 'HI (%)' },
     { token: '{{ci}}', label: 'CI (%)' },
     { token: '{{bi}}', label: 'BI (%)' },
+    { token: '{{rumah_diperiksa}}', label: 'Rumah Diperiksa' },
+    { token: '{{rumah_positif}}', label: 'Rumah Positif' },
     { token: '{{status_risiko}}', label: 'Status Risiko' },
+    { token: '{{petugas_pe}}', label: 'Nama Petugas PE' },
+    { token: '{{kepala_puskesmas}}', label: 'Kepala Puskesmas' },
 ] as const;
 
 export function interpolatePeLetterTemplate(
@@ -456,6 +479,7 @@ export function interpolatePeLetterTemplate(
 }
 
 export const PE_IMAGE_MAX_LENGTH = 260_000;
+export const PE_BANNER_MAX_LENGTH = 550_000;
 const PE_IMAGE_DATA_URL_REGEX =
     /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 
@@ -464,6 +488,15 @@ export function isValidPeImageDataUrl(val: unknown): val is string {
         typeof val === 'string' &&
         val.length > 0 &&
         val.length <= PE_IMAGE_MAX_LENGTH &&
+        PE_IMAGE_DATA_URL_REGEX.test(val)
+    );
+}
+
+export function isValidPeBannerDataUrl(val: unknown): val is string {
+    return (
+        typeof val === 'string' &&
+        val.length > 0 &&
+        val.length <= PE_BANNER_MAX_LENGTH &&
         PE_IMAGE_DATA_URL_REGEX.test(val)
     );
 }
@@ -481,20 +514,46 @@ const optionalPeImageDataUrl = z
     )
     .optional();
 
+const optionalPeBannerDataUrl = z
+    .string()
+    .trim()
+    .max(
+        PE_BANNER_MAX_LENGTH,
+        'Ukuran banner kop surat terlalu besar (maksimal ~400KB)',
+    )
+    .refine(
+        (val) => val === '' || PE_IMAGE_DATA_URL_REGEX.test(val),
+        'Gambar banner kop harus berformat PNG atau JPEG yang valid',
+    )
+    .optional();
+
+export type PeKopMode = 'text' | 'banner';
 export type PeKopAlign = 'center' | 'left';
-export type PeKopBorderStyle = 'double' | 'single' | 'thick';
+export type PeKopBorderStyle = 'double' | 'single' | 'thick' | 'none';
 export type PeKopFontScale = 'sm' | 'md' | 'lg';
+export type PeKopLogoSize = 'sm' | 'md' | 'lg';
+export type PeKopWeight = 'bold' | 'normal';
+export type PeDocFontFamily = 'Helvetica' | 'Times-Roman';
+export type PeBodyFontSize = 'sm' | 'md' | 'lg';
+export type PeSignerMode = 'head_only' | 'both';
 
 export type PeLetterhead = {
+    kopMode?: PeKopMode;
+    kopBannerDataUrl?: string;
     kopLine1?: string;
     kopLine2?: string;
     kopLine3?: string;
     kopSub?: string;
     kopLogoDataUrl?: string;
     kopLogoRightDataUrl?: string;
+    kopLogoSize?: PeKopLogoSize;
+    kopLine12Weight?: PeKopWeight;
     kopAlign?: PeKopAlign;
     kopBorderStyle?: PeKopBorderStyle;
     kopFontScale?: PeKopFontScale;
+    docFontFamily?: PeDocFontFamily;
+    bodyFontSize?: PeBodyFontSize;
+    showFooter?: boolean;
     footerText?: string;
     signatureCity?: string;
     letterDateText?: string;
@@ -504,28 +563,48 @@ export type PeLetterhead = {
     lampiranOfficerTitle?: string;
     headSignatureDataUrl?: string;
     officerSignatureDataUrl?: string;
+    peFormTitle?: string;
+    peFormSubtitle?: string;
+    peBlankoSubtitle?: string;
+    peLampiranTag?: string;
+    peLampiranTitle?: string;
+    peLampiranSubtitle?: string;
+    peLampiranFootnote?: string;
+    peCustomNotes?: string;
     kadinkesNomor?: string;
     kadinkesLampiran?: string;
     kadinkesSifat?: string;
     kadinkesPerihal?: string;
+    kadinkesKepadaPrefix?: string;
     kadinkesKepada?: string;
     kadinkesSalam?: string;
     kadinkesPembuka?: string;
+    kadinkesShowTable?: boolean;
+    kadinkesShowTindakLanjutBox?: boolean;
     kadinkesTindakLanjutTitle?: string;
     kadinkesTindakLanjutBody?: string;
+    kadinkesIsiTambahan?: string;
     kadinkesPenutup?: string;
+    kadinkesTembusanTitle?: string;
     kadinkesTembusan?: string;
+    kadinkesSignerMode?: PeSignerMode;
     camatNomor?: string;
     camatSifat?: string;
     camatLampiran?: string;
     camatPerihal?: string;
+    camatKepadaPrefix?: string;
     camatKepada?: string;
     camatSalam?: string;
     camatPembuka?: string;
+    camatShowTable?: boolean;
+    camatShowDukunganBox?: boolean;
     camatDukunganTitle?: string;
     camatDukunganBody?: string;
+    camatIsiTambahan?: string;
     camatPenutup?: string;
+    camatTembusanTitle?: string;
     camatTembusan?: string;
+    camatSignerMode?: PeSignerMode;
 };
 
 export type PeDocumentDefaults = PeLetterhead & {
@@ -536,15 +615,22 @@ export type PeDocumentDefaults = PeLetterhead & {
 };
 
 export type ResolvedPeDocumentMeta = {
+    kopMode: PeKopMode;
+    kopBannerDataUrl: string | null;
     kopLine1: string;
     kopLine2: string;
     kopLine3: string;
     kopSub: string;
     kopLogoDataUrl: string | null;
     kopLogoRightDataUrl: string | null;
+    kopLogoSize: PeKopLogoSize;
+    kopLine12Weight: PeKopWeight;
     kopAlign: PeKopAlign;
     kopBorderStyle: PeKopBorderStyle;
     kopFontScale: PeKopFontScale;
+    docFontFamily: PeDocFontFamily;
+    bodyFontSize: PeBodyFontSize;
+    showFooter: boolean;
     footerText: string;
     signatureCity: string;
     letterDateText: string;
@@ -560,40 +646,67 @@ export type ResolvedPeDocumentMeta = {
     officerSignatureDataUrl: string | null;
     headUnitLabel: string;
     hasCustomLetterhead: boolean;
+    peFormTitle: string;
+    peFormSubtitle: string;
+    peBlankoSubtitle: string;
+    peLampiranTag: string;
+    peLampiranTitle: string;
+    peLampiranSubtitle: string;
+    peLampiranFootnote: string;
+    peCustomNotes: string;
     kadinkesNomor: string;
     kadinkesLampiran: string;
     kadinkesSifat: string;
     kadinkesPerihal: string;
+    kadinkesKepadaPrefix: string;
     kadinkesKepada: string;
     kadinkesSalam: string;
     kadinkesPembuka: string;
+    kadinkesShowTable: boolean;
+    kadinkesShowTindakLanjutBox: boolean;
     kadinkesTindakLanjutTitle: string;
     kadinkesTindakLanjutBody: string;
+    kadinkesIsiTambahan: string;
     kadinkesPenutup: string;
+    kadinkesTembusanTitle: string;
     kadinkesTembusan: string;
+    kadinkesSignerMode: PeSignerMode;
     camatNomor: string;
     camatSifat: string;
     camatLampiran: string;
     camatPerihal: string;
+    camatKepadaPrefix: string;
     camatKepada: string;
     camatSalam: string;
     camatPembuka: string;
+    camatShowTable: boolean;
+    camatShowDukunganBox: boolean;
     camatDukunganTitle: string;
     camatDukunganBody: string;
+    camatIsiTambahan: string;
     camatPenutup: string;
+    camatTembusanTitle: string;
     camatTembusan: string;
+    camatSignerMode: PeSignerMode;
 };
 
 export const peLetterheadSchema = z.object({
+    kopMode: z.enum(['text', 'banner']).optional(),
+    kopBannerDataUrl: optionalPeBannerDataUrl,
     kopLine1: z.string().trim().max(160, 'Baris 1 kop maksimal 160 karakter').optional(),
     kopLine2: z.string().trim().max(160, 'Baris 2 kop maksimal 160 karakter').optional(),
     kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
-    kopSub: z.string().trim().max(240, 'Sub-judul kop maksimal 240 karakter').optional(),
+    kopSub: z.string().trim().max(600, 'Sub-judul kop maksimal 600 karakter').optional(),
     kopLogoDataUrl: optionalPeImageDataUrl,
     kopLogoRightDataUrl: optionalPeImageDataUrl,
+    kopLogoSize: z.enum(['sm', 'md', 'lg']).optional(),
+    kopLine12Weight: z.enum(['bold', 'normal']).optional(),
     kopAlign: z.enum(['center', 'left']).optional(),
-    kopBorderStyle: z.enum(['double', 'single', 'thick']).optional(),
+    kopBorderStyle: z.enum(['double', 'single', 'thick', 'none']).optional(),
     kopFontScale: z.enum(['sm', 'md', 'lg']).optional(),
+    docFontFamily: z.enum(['Helvetica', 'Times-Roman']).optional(),
+    bodyFontSize: z.enum(['sm', 'md', 'lg']).optional(),
+    showFooter: z.boolean().optional(),
     footerText: z.string().trim().max(180, 'Teks footer maksimal 180 karakter').optional(),
     signatureCity: z
         .string()
@@ -623,28 +736,48 @@ export const peLetterheadSchema = z.object({
         .optional(),
     headSignatureDataUrl: optionalPeImageDataUrl,
     officerSignatureDataUrl: optionalPeImageDataUrl,
+    peFormTitle: z.string().trim().max(200, 'Judul formulir PE maksimal 200 karakter').optional(),
+    peFormSubtitle: z.string().trim().max(240, 'Sub-judul formulir PE maksimal 240 karakter').optional(),
+    peBlankoSubtitle: z.string().trim().max(240, 'Sub-judul blanko maksimal 240 karakter').optional(),
+    peLampiranTag: z.string().trim().max(120, 'Label lampiran maksimal 120 karakter').optional(),
+    peLampiranTitle: z.string().trim().max(200, 'Judul lampiran maksimal 200 karakter').optional(),
+    peLampiranSubtitle: z.string().trim().max(240, 'Sub-judul lampiran maksimal 240 karakter').optional(),
+    peLampiranFootnote: z.string().trim().max(400, 'Catatan kaki lampiran maksimal 400 karakter').optional(),
+    peCustomNotes: z.string().trim().max(1500, 'Catatan khusus formulir maksimal 1500 karakter').optional(),
     kadinkesNomor: z.string().trim().max(160, 'Nomor surat Kadinkes maksimal 160 karakter').optional(),
     kadinkesLampiran: z.string().trim().max(160, 'Lampiran surat Kadinkes maksimal 160 karakter').optional(),
     kadinkesSifat: z.string().trim().max(80, 'Sifat surat Kadinkes maksimal 80 karakter').optional(),
     kadinkesPerihal: z.string().trim().max(200, 'Perihal surat Kadinkes maksimal 200 karakter').optional(),
+    kadinkesKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan maksimal 80 karakter').optional(),
     kadinkesKepada: z.string().trim().max(300, 'Tujuan surat Kadinkes maksimal 300 karakter').optional(),
     kadinkesSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
     kadinkesPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    kadinkesShowTable: z.boolean().optional(),
+    kadinkesShowTindakLanjutBox: z.boolean().optional(),
     kadinkesTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut maksimal 160 karakter').optional(),
     kadinkesTindakLanjutBody: z.string().trim().max(1500, 'Isi tindak lanjut maksimal 1500 karakter').optional(),
+    kadinkesIsiTambahan: z.string().trim().max(3000, 'Isi tambahan maksimal 3000 karakter').optional(),
     kadinkesPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
+    kadinkesTembusanTitle: z.string().trim().max(120, 'Judul tembusan maksimal 120 karakter').optional(),
     kadinkesTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
+    kadinkesSignerMode: z.enum(['head_only', 'both']).optional(),
     camatNomor: z.string().trim().max(160, 'Nomor surat Camat maksimal 160 karakter').optional(),
     camatSifat: z.string().trim().max(80, 'Sifat surat Camat maksimal 80 karakter').optional(),
     camatLampiran: z.string().trim().max(160, 'Lampiran surat Camat maksimal 160 karakter').optional(),
     camatPerihal: z.string().trim().max(200, 'Perihal surat Camat maksimal 200 karakter').optional(),
+    camatKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan maksimal 80 karakter').optional(),
     camatKepada: z.string().trim().max(300, 'Tujuan surat Camat maksimal 300 karakter').optional(),
     camatSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
     camatPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    camatShowTable: z.boolean().optional(),
+    camatShowDukunganBox: z.boolean().optional(),
     camatDukunganTitle: z.string().trim().max(200, 'Judul dukungan maksimal 200 karakter').optional(),
     camatDukunganBody: z.string().trim().max(2000, 'Isi dukungan maksimal 2000 karakter').optional(),
+    camatIsiTambahan: z.string().trim().max(3000, 'Isi tambahan maksimal 3000 karakter').optional(),
     camatPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
+    camatTembusanTitle: z.string().trim().max(120, 'Judul tembusan maksimal 120 karakter').optional(),
     camatTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
+    camatSignerMode: z.enum(['head_only', 'both']).optional(),
 });
 
 export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
@@ -723,16 +856,74 @@ function resolvePeImageField(
     return isValidPeImageDataUrl(fallback) ? fallback : null;
 }
 
+function resolvePeBannerField(
+    rawLetterhead: Record<string, unknown> | null,
+    defaults: PeDocumentDefaults | null | undefined,
+): string | null {
+    if (
+        rawLetterhead &&
+        Object.prototype.hasOwnProperty.call(rawLetterhead, 'kopBannerDataUrl')
+    ) {
+        const val = rawLetterhead.kopBannerDataUrl;
+        if (val === '') return null;
+        if (isValidPeBannerDataUrl(val)) return val;
+    }
+    const fallback = defaults?.kopBannerDataUrl;
+    return isValidPeBannerDataUrl(fallback) ? fallback : null;
+}
+
+function resolveClearableText(
+    rawLetterhead: Record<string, unknown> | null,
+    defaults: PeDocumentDefaults | null | undefined,
+    key:
+        | 'kadinkesKepadaPrefix'
+        | 'kadinkesLampiran'
+        | 'camatKepadaPrefix'
+        | 'camatSifat',
+    fallback: string,
+): string {
+    if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
+        const val = rawLetterhead[key];
+        if (typeof val === 'string') return val.trim();
+    }
+    if (defaults && Object.prototype.hasOwnProperty.call(defaults, key)) {
+        const val = defaults[key];
+        if (typeof val === 'string') return val.trim();
+    }
+    return fallback;
+}
+
+function normalizeKopMode(val: unknown): PeKopMode | undefined {
+    return val === 'text' || val === 'banner' ? val : undefined;
+}
 function normalizeKopAlign(val: unknown): PeKopAlign | undefined {
     return val === 'center' || val === 'left' ? val : undefined;
 }
 function normalizeKopBorderStyle(val: unknown): PeKopBorderStyle | undefined {
-    return val === 'double' || val === 'single' || val === 'thick'
+    return val === 'double' ||
+        val === 'single' ||
+        val === 'thick' ||
+        val === 'none'
         ? val
         : undefined;
 }
 function normalizeKopFontScale(val: unknown): PeKopFontScale | undefined {
     return val === 'sm' || val === 'md' || val === 'lg' ? val : undefined;
+}
+function normalizeKopLogoSize(val: unknown): PeKopLogoSize | undefined {
+    return val === 'sm' || val === 'md' || val === 'lg' ? val : undefined;
+}
+function normalizeKopWeight(val: unknown): PeKopWeight | undefined {
+    return val === 'bold' || val === 'normal' ? val : undefined;
+}
+function normalizeDocFontFamily(val: unknown): PeDocFontFamily | undefined {
+    return val === 'Helvetica' || val === 'Times-Roman' ? val : undefined;
+}
+function normalizeBodyFontSize(val: unknown): PeBodyFontSize | undefined {
+    return val === 'sm' || val === 'md' || val === 'lg' ? val : undefined;
+}
+function normalizeSignerMode(val: unknown): PeSignerMode | undefined {
+    return val === 'head_only' || val === 'both' ? val : undefined;
 }
 
 export function extractPeLetterhead(formData: unknown): PeLetterhead {
@@ -742,18 +933,31 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
     const obj = raw as Record<string, unknown>;
     const pickText = (k: string) =>
         typeof obj[k] === 'string' ? obj[k].trim() || undefined : undefined;
+    const pickClearable = (k: string) =>
+        typeof obj[k] === 'string' ? obj[k].trim() : undefined;
+    const pickBool = (k: string) =>
+        typeof obj[k] === 'boolean' ? (obj[k] as boolean) : undefined;
     const pickImg = (k: string) =>
         isValidPeImageDataUrl(obj[k]) ? (obj[k] as string) : undefined;
     return {
+        kopMode: normalizeKopMode(obj.kopMode),
+        kopBannerDataUrl: isValidPeBannerDataUrl(obj.kopBannerDataUrl)
+            ? (obj.kopBannerDataUrl as string)
+            : undefined,
         kopLine1: pickText('kopLine1'),
         kopLine2: pickText('kopLine2'),
         kopLine3: pickText('kopLine3'),
         kopSub: pickText('kopSub'),
         kopLogoDataUrl: pickImg('kopLogoDataUrl'),
         kopLogoRightDataUrl: pickImg('kopLogoRightDataUrl'),
+        kopLogoSize: normalizeKopLogoSize(obj.kopLogoSize),
+        kopLine12Weight: normalizeKopWeight(obj.kopLine12Weight),
         kopAlign: normalizeKopAlign(obj.kopAlign),
         kopBorderStyle: normalizeKopBorderStyle(obj.kopBorderStyle),
         kopFontScale: normalizeKopFontScale(obj.kopFontScale),
+        docFontFamily: normalizeDocFontFamily(obj.docFontFamily),
+        bodyFontSize: normalizeBodyFontSize(obj.bodyFontSize),
+        showFooter: pickBool('showFooter'),
         footerText: pickText('footerText'),
         signatureCity: pickText('signatureCity'),
         letterDateText: pickText('letterDateText'),
@@ -763,28 +967,48 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
         lampiranOfficerTitle: pickText('lampiranOfficerTitle'),
         headSignatureDataUrl: pickImg('headSignatureDataUrl'),
         officerSignatureDataUrl: pickImg('officerSignatureDataUrl'),
+        peFormTitle: pickText('peFormTitle'),
+        peFormSubtitle: pickText('peFormSubtitle'),
+        peBlankoSubtitle: pickText('peBlankoSubtitle'),
+        peLampiranTag: pickText('peLampiranTag'),
+        peLampiranTitle: pickText('peLampiranTitle'),
+        peLampiranSubtitle: pickText('peLampiranSubtitle'),
+        peLampiranFootnote: pickText('peLampiranFootnote'),
+        peCustomNotes: pickText('peCustomNotes'),
         kadinkesNomor: pickText('kadinkesNomor'),
-        kadinkesLampiran: pickText('kadinkesLampiran'),
+        kadinkesLampiran: pickClearable('kadinkesLampiran'),
         kadinkesSifat: pickText('kadinkesSifat'),
         kadinkesPerihal: pickText('kadinkesPerihal'),
+        kadinkesKepadaPrefix: pickClearable('kadinkesKepadaPrefix'),
         kadinkesKepada: pickText('kadinkesKepada'),
         kadinkesSalam: pickText('kadinkesSalam'),
         kadinkesPembuka: pickText('kadinkesPembuka'),
+        kadinkesShowTable: pickBool('kadinkesShowTable'),
+        kadinkesShowTindakLanjutBox: pickBool('kadinkesShowTindakLanjutBox'),
         kadinkesTindakLanjutTitle: pickText('kadinkesTindakLanjutTitle'),
         kadinkesTindakLanjutBody: pickText('kadinkesTindakLanjutBody'),
+        kadinkesIsiTambahan: pickText('kadinkesIsiTambahan'),
         kadinkesPenutup: pickText('kadinkesPenutup'),
+        kadinkesTembusanTitle: pickText('kadinkesTembusanTitle'),
         kadinkesTembusan: pickText('kadinkesTembusan'),
+        kadinkesSignerMode: normalizeSignerMode(obj.kadinkesSignerMode),
         camatNomor: pickText('camatNomor'),
-        camatSifat: pickText('camatSifat'),
+        camatSifat: pickClearable('camatSifat'),
         camatLampiran: pickText('camatLampiran'),
         camatPerihal: pickText('camatPerihal'),
+        camatKepadaPrefix: pickClearable('camatKepadaPrefix'),
         camatKepada: pickText('camatKepada'),
         camatSalam: pickText('camatSalam'),
         camatPembuka: pickText('camatPembuka'),
+        camatShowTable: pickBool('camatShowTable'),
+        camatShowDukunganBox: pickBool('camatShowDukunganBox'),
         camatDukunganTitle: pickText('camatDukunganTitle'),
         camatDukunganBody: pickText('camatDukunganBody'),
+        camatIsiTambahan: pickText('camatIsiTambahan'),
         camatPenutup: pickText('camatPenutup'),
+        camatTembusanTitle: pickText('camatTembusanTitle'),
         camatTembusan: pickText('camatTembusan'),
+        camatSignerMode: normalizeSignerMode(obj.camatSignerMode),
     };
 }
 
@@ -833,17 +1057,29 @@ export function resolvePeDocumentMeta(params: {
     const auto = buildAutoPeLetterhead(params.kota, params.puskesmasName);
     const defaults = params.defaults;
 
+    const kopMode: PeKopMode = explicit.kopMode ?? defaults?.kopMode ?? 'text';
+    const kopBannerDataUrl = resolvePeBannerField(rawLetterhead, defaults);
     const kopLine1 = pickNonEmpty(explicit.kopLine1, defaults?.kopLine1) ?? auto.kopLine1;
     const kopLine2 = pickNonEmpty(explicit.kopLine2, defaults?.kopLine2) ?? auto.kopLine2;
     const customKop3 = pickNonEmpty(explicit.kopLine3, defaults?.kopLine3);
     const kopLine3 = customKop3 ?? auto.kopLine3;
     const kopSub = pickNonEmpty(explicit.kopSub, defaults?.kopSub) ?? auto.kopSub;
 
+    const kopLogoSize: PeKopLogoSize =
+        explicit.kopLogoSize ?? defaults?.kopLogoSize ?? 'md';
+    const kopLine12Weight: PeKopWeight =
+        explicit.kopLine12Weight ?? defaults?.kopLine12Weight ?? 'bold';
     const kopAlign: PeKopAlign = explicit.kopAlign ?? defaults?.kopAlign ?? 'center';
     const kopBorderStyle: PeKopBorderStyle =
         explicit.kopBorderStyle ?? defaults?.kopBorderStyle ?? 'double';
     const kopFontScale: PeKopFontScale =
         explicit.kopFontScale ?? defaults?.kopFontScale ?? 'md';
+    const docFontFamily: PeDocFontFamily =
+        explicit.docFontFamily ?? defaults?.docFontFamily ?? 'Helvetica';
+    const bodyFontSize: PeBodyFontSize =
+        explicit.bodyFontSize ?? defaults?.bodyFontSize ?? 'md';
+    const showFooter =
+        explicit.showFooter ?? defaults?.showFooter ?? true;
     const footerText =
         pickNonEmpty(explicit.footerText, defaults?.footerText) ??
         DEFAULT_PE_FOOTER_TEXT;
@@ -900,18 +1136,51 @@ export function resolvePeDocumentMeta(params: {
         'officerSignatureDataUrl',
     );
 
+    const peFormTitle =
+        pickNonEmpty(explicit.peFormTitle, defaults?.peFormTitle) ??
+        DEFAULT_PE_FORM_TITLE;
+    const peFormSubtitle =
+        pickNonEmpty(explicit.peFormSubtitle, defaults?.peFormSubtitle) ??
+        DEFAULT_PE_FORM_SUBTITLE;
+    const peBlankoSubtitle =
+        pickNonEmpty(explicit.peBlankoSubtitle, defaults?.peBlankoSubtitle) ??
+        DEFAULT_PE_BLANKO_SUBTITLE;
+    const peLampiranTag =
+        pickNonEmpty(explicit.peLampiranTag, defaults?.peLampiranTag) ??
+        DEFAULT_PE_LAMPIRAN_TAG;
+    const peLampiranTitle =
+        pickNonEmpty(explicit.peLampiranTitle, defaults?.peLampiranTitle) ??
+        DEFAULT_PE_LAMPIRAN_TITLE;
+    const peLampiranSubtitle =
+        pickNonEmpty(explicit.peLampiranSubtitle, defaults?.peLampiranSubtitle) ??
+        DEFAULT_PE_LAMPIRAN_SUBTITLE;
+    const peLampiranFootnote =
+        pickNonEmpty(explicit.peLampiranFootnote, defaults?.peLampiranFootnote) ??
+        DEFAULT_PE_LAMPIRAN_FOOTNOTE;
+    const peCustomNotes =
+        pickNonEmpty(explicit.peCustomNotes, defaults?.peCustomNotes) ?? '';
+
     const kadinkesNomor =
         pickNonEmpty(explicit.kadinkesNomor, defaults?.kadinkesNomor) ??
         DEFAULT_KADINKES_NOMOR;
-    const kadinkesLampiran =
-        pickNonEmpty(explicit.kadinkesLampiran, defaults?.kadinkesLampiran) ??
-        DEFAULT_KADINKES_LAMPIRAN;
+    const kadinkesLampiran = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'kadinkesLampiran',
+        DEFAULT_KADINKES_LAMPIRAN,
+    );
     const kadinkesSifat =
         pickNonEmpty(explicit.kadinkesSifat, defaults?.kadinkesSifat) ??
         DEFAULT_KADINKES_SIFAT;
     const kadinkesPerihal =
         pickNonEmpty(explicit.kadinkesPerihal, defaults?.kadinkesPerihal) ??
         DEFAULT_KADINKES_PERIHAL;
+    const kadinkesKepadaPrefix = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'kadinkesKepadaPrefix',
+        DEFAULT_KEPADA_PREFIX,
+    );
     const kadinkesKepada =
         pickNonEmpty(explicit.kadinkesKepada, defaults?.kadinkesKepada) ??
         DEFAULT_KADINKES_KEPADA;
@@ -921,6 +1190,12 @@ export function resolvePeDocumentMeta(params: {
     const kadinkesPembuka =
         pickNonEmpty(explicit.kadinkesPembuka, defaults?.kadinkesPembuka) ??
         DEFAULT_KADINKES_PEMBUKA;
+    const kadinkesShowTable =
+        explicit.kadinkesShowTable ?? defaults?.kadinkesShowTable ?? true;
+    const kadinkesShowTindakLanjutBox =
+        explicit.kadinkesShowTindakLanjutBox ??
+        defaults?.kadinkesShowTindakLanjutBox ??
+        true;
     const kadinkesTindakLanjutTitle =
         pickNonEmpty(
             explicit.kadinkesTindakLanjutTitle,
@@ -931,24 +1206,45 @@ export function resolvePeDocumentMeta(params: {
             explicit.kadinkesTindakLanjutBody,
             defaults?.kadinkesTindakLanjutBody,
         ) ?? '';
+    const kadinkesIsiTambahan =
+        pickNonEmpty(
+            explicit.kadinkesIsiTambahan,
+            defaults?.kadinkesIsiTambahan,
+        ) ?? '';
     const kadinkesPenutup =
         pickNonEmpty(explicit.kadinkesPenutup, defaults?.kadinkesPenutup) ??
         DEFAULT_KADINKES_PENUTUP;
+    const kadinkesTembusanTitle =
+        pickNonEmpty(
+            explicit.kadinkesTembusanTitle,
+            defaults?.kadinkesTembusanTitle,
+        ) ?? DEFAULT_TEMBUSAN_TITLE;
     const kadinkesTembusan =
         pickNonEmpty(explicit.kadinkesTembusan, defaults?.kadinkesTembusan) ?? '';
+    const kadinkesSignerMode: PeSignerMode =
+        explicit.kadinkesSignerMode ?? defaults?.kadinkesSignerMode ?? 'head_only';
 
     const camatNomor =
         pickNonEmpty(explicit.camatNomor, defaults?.camatNomor) ??
         DEFAULT_CAMAT_NOMOR;
-    const camatSifat =
-        pickNonEmpty(explicit.camatSifat, defaults?.camatSifat) ??
-        DEFAULT_CAMAT_SIFAT;
+    const camatSifat = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'camatSifat',
+        DEFAULT_CAMAT_SIFAT,
+    );
     const camatLampiran =
         pickNonEmpty(explicit.camatLampiran, defaults?.camatLampiran) ??
         DEFAULT_CAMAT_LAMPIRAN;
     const camatPerihal =
         pickNonEmpty(explicit.camatPerihal, defaults?.camatPerihal) ??
         DEFAULT_CAMAT_PERIHAL;
+    const camatKepadaPrefix = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'camatKepadaPrefix',
+        DEFAULT_KEPADA_PREFIX,
+    );
     const camatKepada =
         pickNonEmpty(explicit.camatKepada, defaults?.camatKepada) ??
         DEFAULT_CAMAT_KEPADA;
@@ -958,23 +1254,35 @@ export function resolvePeDocumentMeta(params: {
     const camatPembuka =
         pickNonEmpty(explicit.camatPembuka, defaults?.camatPembuka) ??
         DEFAULT_CAMAT_PEMBUKA;
+    const camatShowTable =
+        explicit.camatShowTable ?? defaults?.camatShowTable ?? true;
+    const camatShowDukunganBox =
+        explicit.camatShowDukunganBox ?? defaults?.camatShowDukunganBox ?? true;
     const camatDukunganTitle =
         pickNonEmpty(explicit.camatDukunganTitle, defaults?.camatDukunganTitle) ??
         DEFAULT_CAMAT_DUKUNGAN_TITLE;
     const camatDukunganBody =
         pickNonEmpty(explicit.camatDukunganBody, defaults?.camatDukunganBody) ??
         DEFAULT_CAMAT_DUKUNGAN_BODY;
+    const camatIsiTambahan =
+        pickNonEmpty(explicit.camatIsiTambahan, defaults?.camatIsiTambahan) ?? '';
     const camatPenutup =
         pickNonEmpty(explicit.camatPenutup, defaults?.camatPenutup) ??
         DEFAULT_CAMAT_PENUTUP;
+    const camatTembusanTitle =
+        pickNonEmpty(explicit.camatTembusanTitle, defaults?.camatTembusanTitle) ??
+        DEFAULT_TEMBUSAN_TITLE;
     const camatTembusan =
         pickNonEmpty(explicit.camatTembusan, defaults?.camatTembusan) ?? '';
+    const camatSignerMode: PeSignerMode =
+        explicit.camatSignerMode ?? defaults?.camatSignerMode ?? 'both';
 
     const hasCustomLetterhead = Boolean(
         explicit.kopLine1 ||
             explicit.kopLine2 ||
             explicit.kopLine3 ||
             explicit.kopSub ||
+            kopBannerDataUrl ||
             kopLogoDataUrl ||
             kopLogoRightDataUrl ||
             defaults?.kopLine1 ||
@@ -984,15 +1292,22 @@ export function resolvePeDocumentMeta(params: {
     );
 
     return {
+        kopMode,
+        kopBannerDataUrl,
         kopLine1,
         kopLine2,
         kopLine3,
         kopSub,
         kopLogoDataUrl,
         kopLogoRightDataUrl,
+        kopLogoSize,
+        kopLine12Weight,
         kopAlign,
         kopBorderStyle,
         kopFontScale,
+        docFontFamily,
+        bodyFontSize,
+        showFooter,
         footerText,
         signatureCity,
         letterDateText,
@@ -1008,28 +1323,48 @@ export function resolvePeDocumentMeta(params: {
         officerSignatureDataUrl,
         headUnitLabel,
         hasCustomLetterhead,
+        peFormTitle,
+        peFormSubtitle,
+        peBlankoSubtitle,
+        peLampiranTag,
+        peLampiranTitle,
+        peLampiranSubtitle,
+        peLampiranFootnote,
+        peCustomNotes,
         kadinkesNomor,
         kadinkesLampiran,
         kadinkesSifat,
         kadinkesPerihal,
+        kadinkesKepadaPrefix,
         kadinkesKepada,
         kadinkesSalam,
         kadinkesPembuka,
+        kadinkesShowTable,
+        kadinkesShowTindakLanjutBox,
         kadinkesTindakLanjutTitle,
         kadinkesTindakLanjutBody,
+        kadinkesIsiTambahan,
         kadinkesPenutup,
+        kadinkesTembusanTitle,
         kadinkesTembusan,
+        kadinkesSignerMode,
         camatNomor,
         camatSifat,
         camatLampiran,
         camatPerihal,
+        camatKepadaPrefix,
         camatKepada,
         camatSalam,
         camatPembuka,
+        camatShowTable,
+        camatShowDukunganBox,
         camatDukunganTitle,
         camatDukunganBody,
+        camatIsiTambahan,
         camatPenutup,
+        camatTembusanTitle,
         camatTembusan,
+        camatSignerMode,
     };
 }
 

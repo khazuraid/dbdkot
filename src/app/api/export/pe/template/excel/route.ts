@@ -97,7 +97,9 @@ export async function GET(req: Request) {
     wsForm.mergeCells('A4:D4');
     wsForm.getCell('A4').value = docMeta.kopSub;
     wsForm.getCell('A4').font = { size: 9, italic: true };
-    wsForm.getCell('A4').alignment = { horizontal: 'center' };
+    wsForm.getCell('A4').alignment = { horizontal: 'center', wrapText: true };
+    const kopSubLineCount = Math.max(1, docMeta.kopSub.split('\n').length);
+    wsForm.getRow(4).height = Math.max(18, kopSubLineCount * 14);
     wsForm.getRow(4).border = { bottom: { style: 'double' } };
 
     wsForm.mergeCells('A6:D6');

@@ -3,7 +3,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { requireActor, scopeToInstitution } from '@/lib/session';
 import { getReport } from '@/lib/domain/report-detail';
-import { listAttachments, listPeAttachments } from '@/lib/domain/attachments';
+import {
+    deleteCaseAttachment,
+    listAttachments,
+    listPeAttachments,
+} from '@/lib/domain/attachments';
 import { peDetail } from '@/lib/domain/pe';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
@@ -383,4 +387,19 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ id: row.id, fileName: file.name });
+}
+
+export async function DELETE(request: Request) {
+    const actor = await requireActor().catch(() => null);
+    if (!actor) {
+        return NextResponse.json({ error: 'Tidak masuk.' }, { status: 401 });
+    }
+
+    const id = new URL(request.url).searchParams.get('id') ?? '';
+    const res = await deleteCaseAttachment(actor, id);
+    if (!res.ok) {
+        return NextResponse.json({ error: res.error }, { status: res.status });
+    }
+
+    return NextResponse.json({ ok: true });
 }
