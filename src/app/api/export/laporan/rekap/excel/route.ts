@@ -14,8 +14,11 @@ import {
     generateEndemicityWorkbook,
     getPeComplianceReport,
     generatePeComplianceWorkbook,
+    getFaskesDiscoveryReport,
+    generateFaskesDiscoveryWorkbook,
     parseDiagnosisFilter,
     type AgeBracketKey,
+    type AgeGroupBy,
     type DailyTableId,
     type WilayahScope,
 } from '@/lib/domain/surveillance-report';
@@ -168,15 +171,41 @@ export async function GET(req: Request) {
             });
             workbook = await generatePeComplianceWorkbook(data);
             filename = `KEPATUHAN_WAKTU_RESPON_PE${dxSlug}_${data.periodFileSlug}.xlsx`;
-        } else {
-            const reportData = await getSurveillanceReportData(actor, {
+        } else if (type === 'faskes') {
+            if (actor.role === 'RUMAH_SAKIT') {
+                return NextResponse.json(
+                    {
+                        error: 'Laporan penemuan RS & Puskesmas tidak tersedia untuk akun Rumah Sakit.',
+                    },
+                    { status: 403 },
+                );
+            }
+            const data = await getFaskesDiscoveryReport(actor, {
                 period: resolvedPeriod.spec,
                 scope,
                 diagnosis,
             });
-            workbook = await generateSurveillanceWorkbook(reportData);
+            workbook = await generateFaskesDiscoveryWorkbook(data);
+            filename = `REKAP_PENEMUAN_KASUS_RS_PUSKESMAS_${safeSlug(data.locationName)}${dxSlug}_${data.periodFileSlug}.xlsx`;
+        } else {
+            const groupBy: AgeGroupBy =
+                isCityRole && searchParams.get('gb') === 'puskesmas'
+                    ? 'puskesmas'
+                    : 'wilayah';
+            const format =
+                searchParams.get('format') === 'dinas' ? 'dinas' : 'standard';
+            const reportData = await getSurveillanceReportData(actor, {
+                period: resolvedPeriod.spec,
+                scope,
+                diagnosis,
+                groupBy,
+            });
+            workbook = await generateSurveillanceWorkbook(reportData, {
+                format,
+            });
             const locSlug = safeSlug(reportData.locationName);
-            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${locSlug}${dxSlug}_${reportData.periodFileSlug}.xlsx`;
+            const fmtSlug = format === 'dinas' ? '_FORMAT_DINAS' : '';
+            filename = `LAPORAN_DBD_GOLONGAN_UMUR_${locSlug}${fmtSlug}${dxSlug}_${reportData.periodFileSlug}.xlsx`;
         }
 
         await audit({

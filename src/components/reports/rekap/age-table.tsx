@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createColumnHelper, useTable } from '@tanstack/react-table';
 import {
@@ -13,6 +13,7 @@ import {
     Columns3,
     LayoutList,
     MoveHorizontal,
+    Table2,
 } from 'lucide-react';
 import {
     TanStackDataTable,
@@ -28,6 +29,7 @@ import {
 } from '@/lib/domain/form-contracts';
 import {
     computeSurveillanceTotals,
+    type AgeGroupBy,
     type AgeGroupCounts,
     type DrillKey,
     type SurveillanceReportResult,
@@ -40,6 +42,8 @@ const STICKY_RIGHT_SHADOW =
 
 function locationHeaderLabel(level: SurveillanceReportResult['level']): string {
     switch (level) {
+        case 'puskesmas':
+            return 'PUSKESMAS';
         case 'kecamatan':
             return 'KECAMATAN';
         case 'kelurahan':
@@ -82,16 +86,33 @@ function SortGlyph({ sorted }: { sorted: false | 'asc' | 'desc' }) {
     return <ArrowUpDown className="size-2.5 shrink-0 opacity-35" aria-hidden />;
 }
 
+export type AgeViewMode = 'ringkas' | 'lengkap' | 'dinas';
+
 export function AgeTable({
     data,
     searchQuery,
     onDrillDown,
+    mode: controlledMode,
+    onModeChange,
+    groupBy = 'wilayah',
+    onGroupByChange,
+    canGroupByPuskesmas = false,
 }: {
     data: SurveillanceReportResult;
     searchQuery: string;
     onDrillDown: (key: DrillKey) => void;
+    mode?: AgeViewMode;
+    onModeChange?: (m: AgeViewMode) => void;
+    groupBy?: AgeGroupBy;
+    onGroupByChange?: (gb: AgeGroupBy) => void;
+    canGroupByPuskesmas?: boolean;
 }) {
-    const [mode, setMode] = useState<'ringkas' | 'lengkap'>('ringkas');
+    const [internalMode, setInternalMode] = useState<AgeViewMode>('ringkas');
+    const mode = controlledMode ?? internalMode;
+    const setMode = (next: AgeViewMode) => {
+        if (onModeChange) onModeChange(next);
+        else setInternalMode(next);
+    };
 
     const q = searchQuery.trim().toLowerCase();
     const filteredRows = useMemo(() => {
@@ -544,6 +565,41 @@ export function AgeTable({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {canGroupByPuskesmas && data.level !== 'rt_cases' && onGroupByChange && (
+                            <div
+                                role="group"
+                                aria-label="Pengelompokan baris golongan umur"
+                                className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-xs"
+                            >
+                                <button
+                                    type="button"
+                                    aria-pressed={groupBy === 'wilayah'}
+                                    onClick={() => onGroupByChange('wilayah')}
+                                    className={cn(
+                                        'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                        groupBy === 'wilayah'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-xs'
+                                            : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
+                                    )}
+                                >
+                                    Per Wilayah
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={groupBy === 'puskesmas'}
+                                    onClick={() => onGroupByChange('puskesmas')}
+                                    className={cn(
+                                        'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                        groupBy === 'puskesmas'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-xs'
+                                            : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
+                                    )}
+                                >
+                                    Per Puskesmas
+                                </button>
+                            </div>
+                        )}
+
                         <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
                             <MoveHorizontal className="size-3" aria-hidden />
                             Geser kanan untuk detail PE &amp; ABJ
@@ -556,11 +612,11 @@ export function AgeTable({
                         >
                             <button
                                 type="button"
-                                aria-pressed={isCompact}
+                                aria-pressed={mode === 'ringkas'}
                                 onClick={() => setMode('ringkas')}
                                 className={cn(
-                                    'inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
-                                    isCompact
+                                    'inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                    mode === 'ringkas'
                                         ? 'bg-[var(--surface)] text-foreground shadow-xs'
                                         : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
                                 )}
@@ -570,11 +626,11 @@ export function AgeTable({
                             </button>
                             <button
                                 type="button"
-                                aria-pressed={!isCompact}
+                                aria-pressed={mode === 'lengkap'}
                                 onClick={() => setMode('lengkap')}
                                 className={cn(
-                                    'inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
-                                    !isCompact
+                                    'inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                    mode === 'lengkap'
                                         ? 'bg-[var(--surface)] text-foreground shadow-xs'
                                         : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
                                 )}
@@ -582,10 +638,363 @@ export function AgeTable({
                                 <Columns3 className="size-3.5" aria-hidden />
                                 Lengkap (P/M)
                             </button>
+                            <button
+                                type="button"
+                                aria-pressed={mode === 'dinas'}
+                                onClick={() => setMode('dinas')}
+                                className={cn(
+                                    'inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                    mode === 'dinas'
+                                        ? 'bg-[var(--surface)] text-foreground shadow-xs'
+                                        : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
+                                )}
+                            >
+                                <Table2 className="size-3.5" aria-hidden />
+                                Format Dinas
+                            </button>
                         </div>
                     </div>
                 </div>
 
+                {mode === 'dinas' ? (
+                    <div className="space-y-3 p-3">
+                        <div className="text-center">
+                            <h3 className="text-xs font-bold tracking-wide text-foreground uppercase underline underline-offset-4">
+                                LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR{' '}
+                                {data.locationName}
+                            </h3>
+                            <p className="mt-1 text-[11px] font-semibold text-muted-foreground uppercase">
+                                {data.periodLabel}
+                            </p>
+                        </div>
+
+                        <div className="isolate relative max-h-[68vh] w-full overflow-auto rounded border border-slate-400/70 dark:border-slate-700">
+                            <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px] text-slate-900 dark:text-slate-100">
+                                <thead className="sticky top-0 z-30 font-semibold">
+                                    <tr className="bg-[#D9D9D9] text-[10.5px] dark:bg-slate-800">
+                                        <th
+                                            scope="col"
+                                            rowSpan={4}
+                                            className="sticky left-0 z-40 w-[40px] min-w-[40px] max-w-[40px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-1.5 py-2 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800"
+                                        >
+                                            No
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            rowSpan={4}
+                                            className={cn(
+                                                'sticky left-[40px] z-40 w-[195px] min-w-[195px] max-w-[195px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-3 py-2 text-left whitespace-nowrap dark:border-slate-700 dark:bg-slate-800',
+                                                STICKY_RIGHT_SHADOW,
+                                            )}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={nameCol?.getToggleSortingHandler()}
+                                                className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                            >
+                                                {data.level === 'puskesmas'
+                                                    ? 'Puskesmas'
+                                                    : locationHeaderLabel(
+                                                          data.level,
+                                                      )}
+                                                <SortGlyph
+                                                    sorted={
+                                                        nameCol?.getIsSorted() ??
+                                                        false
+                                                    }
+                                                />
+                                            </button>
+                                        </th>
+                                        <th
+                                            colSpan={24}
+                                            className="border-r border-b border-slate-400/80 px-2 py-1 whitespace-nowrap dark:border-slate-700"
+                                        >
+                                            Golongan Umur
+                                        </th>
+                                        <th
+                                            colSpan={5}
+                                            className="border-r border-b border-slate-400/80 px-2 py-1 whitespace-nowrap dark:border-slate-700"
+                                        >
+                                            Jumlah kasus
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            rowSpan={4}
+                                            className="min-w-[54px] border-b border-slate-400/80 bg-[#D9D9D9] px-2 py-2 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800"
+                                        >
+                                            ABJ
+                                        </th>
+                                    </tr>
+
+                                    <tr className="bg-[#D9D9D9] text-[10px] dark:bg-slate-800">
+                                        {[
+                                            '< 1 th',
+                                            '1 - 4 th',
+                                            '5 - 14 th',
+                                            '15 - 44 th',
+                                            '> 44 th',
+                                            'Total',
+                                        ].map((lbl) => (
+                                            <th
+                                                key={lbl}
+                                                colSpan={4}
+                                                className="border-r border-b border-slate-400/80 px-1.5 py-1 whitespace-nowrap dark:border-slate-700"
+                                            >
+                                                {lbl}
+                                            </th>
+                                        ))}
+                                        {[
+                                            'P',
+                                            'M',
+                                            'di PE',
+                                            'Larvasidasi',
+                                            'Difogging',
+                                        ].map((lbl) => (
+                                            <th
+                                                key={lbl}
+                                                rowSpan={3}
+                                                className="min-w-[44px] border-r border-b border-slate-400/80 px-1.5 py-1 whitespace-nowrap dark:border-slate-700"
+                                            >
+                                                {lbl}
+                                            </th>
+                                        ))}
+                                    </tr>
+
+                                    <tr className="bg-[#D9D9D9] text-[9.5px] dark:bg-slate-800">
+                                        {Array.from({ length: 6 }).map(
+                                            (_, idx) => (
+                                                <React.Fragment key={idx}>
+                                                    <th
+                                                        colSpan={2}
+                                                        className="border-r border-b border-slate-400/80 px-1 py-0.5 whitespace-nowrap dark:border-slate-700"
+                                                    >
+                                                        Laki
+                                                    </th>
+                                                    <th
+                                                        colSpan={2}
+                                                        className="border-r border-b border-slate-400/80 px-1 py-0.5 whitespace-nowrap dark:border-slate-700"
+                                                    >
+                                                        Perempuan
+                                                    </th>
+                                                </React.Fragment>
+                                            ),
+                                        )}
+                                    </tr>
+
+                                    <tr className="bg-[#D9D9D9] text-[9.5px] dark:bg-slate-800">
+                                        {Array.from({ length: 12 }).map(
+                                            (_, idx) => (
+                                                <React.Fragment key={idx}>
+                                                    <th className="min-w-[26px] border-r border-b border-slate-400/80 px-1 py-0.5 whitespace-nowrap dark:border-slate-700">
+                                                        P
+                                                    </th>
+                                                    <th className="min-w-[26px] border-r border-b border-slate-400/80 px-1 py-0.5 whitespace-nowrap dark:border-slate-700">
+                                                        M
+                                                    </th>
+                                                </React.Fragment>
+                                            ),
+                                        )}
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {sortedRows.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={32}
+                                                className="border-b border-slate-400/80 py-10 text-center text-xs text-muted-foreground dark:border-slate-700"
+                                            >
+                                                Tidak ada baris yang cocok
+                                                dengan filter saat ini.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        sortedRows.map((r, idx) => {
+                                            const ageGroups = [
+                                                r.under1,
+                                                r.age1_4,
+                                                r.age5_14,
+                                                r.age15_44,
+                                                r.over44,
+                                            ];
+                                            const canDrill = Boolean(
+                                                r.drillKey,
+                                            );
+                                            return (
+                                                <tr key={r.id}>
+                                                    <td className="sticky left-0 z-20 w-[40px] min-w-[40px] max-w-[40px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-1.5 py-1.5 font-mono text-[10.5px] tabular-nums whitespace-nowrap dark:border-slate-700">
+                                                        {idx + 1}.
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            'sticky left-[40px] z-20 w-[195px] min-w-[195px] max-w-[195px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-3 py-1.5 text-left dark:border-slate-700',
+                                                            STICKY_RIGHT_SHADOW,
+                                                        )}
+                                                    >
+                                                        {canDrill ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    onDrillDown(
+                                                                        r.drillKey!,
+                                                                    )
+                                                                }
+                                                                className="group flex w-full cursor-pointer items-center justify-between gap-1.5 text-left font-medium uppercase hover:text-[var(--accent)]"
+                                                            >
+                                                                <span className="truncate">
+                                                                    {r.name}
+                                                                </span>
+                                                                <ChevronRight
+                                                                    className="size-3 shrink-0 opacity-50 group-hover:opacity-100"
+                                                                    aria-hidden
+                                                                />
+                                                            </button>
+                                                        ) : (
+                                                            <span className="block truncate font-medium uppercase">
+                                                                {r.name}
+                                                            </span>
+                                                        )}
+                                                    </td>
+
+                                                    {ageGroups.map((ag, bIdx) => (
+                                                        <React.Fragment
+                                                            key={bIdx}
+                                                        >
+                                                            <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
+                                                                {ag.l_p > 0
+                                                                    ? ag.l_p
+                                                                    : ''}
+                                                            </td>
+                                                            <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
+                                                                {ag.l_m > 0
+                                                                    ? ag.l_m
+                                                                    : ''}
+                                                            </td>
+                                                            <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
+                                                                {ag.p_p > 0
+                                                                    ? ag.p_p
+                                                                    : ''}
+                                                            </td>
+                                                            <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
+                                                                {ag.p_m > 0
+                                                                    ? ag.p_m
+                                                                    : ''}
+                                                            </td>
+                                                        </React.Fragment>
+                                                    ))}
+
+                                                    {/* Total L/P & Jumlah Kasus P/M (coral red) */}
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalGender.l_p}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalGender.l_m}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalGender.p_p}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalGender.p_m}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalCases.p}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
+                                                        {r.totalCases.m}
+                                                    </td>
+
+                                                    {/* di PE, Larvasidasi, Difogging, ABJ (light blue) */}
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#CFE2F3] px-1.5 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-sky-950/45">
+                                                        {r.diPe > 0
+                                                            ? r.diPe
+                                                            : ''}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#CFE2F3] px-1.5 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-sky-950/45">
+                                                        {r.larvasidasi > 0
+                                                            ? r.larvasidasi
+                                                            : ''}
+                                                    </td>
+                                                    <td className="border-r border-b border-slate-400/80 bg-[#CFE2F3] px-1.5 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-sky-950/45">
+                                                        {r.difogging > 0
+                                                            ? r.difogging
+                                                            : ''}
+                                                    </td>
+                                                    <td className="border-b border-slate-400/80 bg-[#CFE2F3] px-1.5 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-sky-950/45">
+                                                        {r.abj !== null
+                                                            ? r.abj
+                                                                  .toFixed(1)
+                                                                  .replace(
+                                                                      '.',
+                                                                      ',',
+                                                                  )
+                                                            : ''}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+
+                                <tfoot className="sticky bottom-0 z-30 font-bold">
+                                    <tr>
+                                        <td
+                                            colSpan={2}
+                                            className={cn(
+                                                'sticky left-0 z-40 border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-3 py-2 text-center whitespace-nowrap dark:border-slate-700 dark:bg-rose-800/80',
+                                                STICKY_RIGHT_SHADOW,
+                                            )}
+                                        >
+                                            Jumlah
+                                        </td>
+                                        {[
+                                            filteredTotals.under1,
+                                            filteredTotals.age1_4,
+                                            filteredTotals.age5_14,
+                                            filteredTotals.age15_44,
+                                            filteredTotals.over44,
+                                            filteredTotals.totalGender,
+                                        ].map((ag, idx) => (
+                                            <React.Fragment key={idx}>
+                                                <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                                    {ag.l_p}
+                                                </td>
+                                                <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                                    {ag.l_m}
+                                                </td>
+                                                <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                                    {ag.p_p}
+                                                </td>
+                                                <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                                    {ag.p_m}
+                                                </td>
+                                            </React.Fragment>
+                                        ))}
+                                        <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {filteredTotals.totalCases.p}
+                                        </td>
+                                        <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {filteredTotals.totalCases.m}
+                                        </td>
+                                        <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1.5 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {filteredTotals.diPe}
+                                        </td>
+                                        <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1.5 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {filteredTotals.larvasidasi}
+                                        </td>
+                                        <td className="border-t-2 border-r border-slate-400/80 bg-[#E06666]/90 px-1.5 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {filteredTotals.difogging}
+                                        </td>
+                                        <td className="border-t-2 border-slate-400/80 bg-[#E06666]/90 px-1.5 py-2 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-800/80">
+                                            {(filteredTotals.avgAbj ?? 0)
+                                                .toFixed(1)
+                                                .replace('.', ',')}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                ) : (
                 <div className="isolate relative max-h-[68vh] w-full overflow-auto">
                     <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
                         <thead className="sticky top-0 z-30 text-foreground">
@@ -1041,6 +1450,7 @@ export function AgeTable({
                         </tfoot>
                     </table>
                 </div>
+                )}
             </div>
 
             {/* RT Case List Validation Table (non-PII) */}

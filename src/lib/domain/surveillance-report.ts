@@ -37,6 +37,7 @@ import type { ReportStatus } from './report-labels';
 import {
     buildAgeReportFromRecords,
     buildDailyCaseReportsFromRecords,
+    buildFaskesDiscoveryReportFromRecords,
     buildSkeletonEntries,
     diagnosisLabel,
     extractRtRw,
@@ -46,6 +47,7 @@ import {
     resolveRecordGroupKey,
     sortGroupKeysForLevel,
     type AgeBracketKey,
+    type AgeGroupBy,
     type BreadcrumbItem,
     type DailyCaseReportsResult,
     type DiagnosisKey,
@@ -56,6 +58,7 @@ import {
     type EpiWeekReportResult,
     type EpiWeekRow,
     type FaskesCategory,
+    type FaskesDiscoveryResult,
     type NormalizedSurveillanceRecord,
     type PeComplianceResult,
     type PeComplianceRow,
@@ -314,11 +317,14 @@ type FetchScopeContext = {
     rtRwUnconfigured: boolean;
     institutionLookup: Map<string, { name: string; type: string }>;
     allActiveInstitutions: Array<{ id: string; name: string; type: string }>;
+    puskesmasOptions: Array<{ id: string; name: string }>;
+    puskesmasIdByLowerKelName: Map<string, string>;
 };
 
 async function resolveScopeContext(
     actor: Actor,
     rawScope: WilayahScope = {},
+    options?: { groupBy?: AgeGroupBy },
 ): Promise<FetchScopeContext> {
     const db = getDb();
     const isRs = actor.role === 'RUMAH_SAKIT';
@@ -373,6 +379,21 @@ async function resolveScopeContext(
         .map((i) => ({ id: i.id, name: safeTrim(i.name), type: i.type }))
         .filter((i) => Boolean(i.name));
 
+    const puskesmasOptions = allInstRows
+        .filter((i) => i.isActive && i.type === 'PUSKESMAS' && Boolean(safeTrim(i.name)))
+        .map((i) => ({ id: i.id, name: safeTrim(i.name) }));
+
+    const puskesmasIdByLowerKelName = new Map<string, string>();
+    for (const inst of allInstRows) {
+        if (!inst.isActive || inst.type !== 'PUSKESMAS') continue;
+        for (const kel of inst.kelurahanList ?? []) {
+            const cleanKel = safeTrim(kel).toLowerCase();
+            if (cleanKel && !puskesmasIdByLowerKelName.has(cleanKel)) {
+                puskesmasIdByLowerKelName.set(cleanKel, inst.id);
+            }
+        }
+    }
+
     const allKel: WilayahKelurahanOption[] = allKelRows.map((k) => ({
         id: k.id,
         name: safeTrim(k.name),
@@ -400,6 +421,8 @@ async function resolveScopeContext(
             rtRwUnconfigured: false,
             institutionLookup,
             allActiveInstitutions,
+            puskesmasOptions,
+            puskesmasIdByLowerKelName,
         };
     }
 
@@ -468,6 +491,8 @@ async function resolveScopeContext(
         level = 'rw';
     } else if (selectedKecamatan || isPuskesmas || effectivePuskesmasId) {
         level = 'kelurahan';
+    } else if (options?.groupBy === 'puskesmas') {
+        level = 'puskesmas';
     } else {
         level = 'kecamatan';
     }
@@ -545,6 +570,8 @@ async function resolveScopeContext(
         ),
         institutionLookup,
         allActiveInstitutions,
+        puskesmasOptions,
+        puskesmasIdByLowerKelName,
     };
 }
 
@@ -835,6 +862,7 @@ export async function getSurveillanceReportData(
         scope?: WilayahScope;
         puskesmasId?: string;
         diagnosis?: DiagnosisKey;
+        groupBy?: AgeGroupBy;
     } = {},
 ): Promise<SurveillanceReportResult> {
     const resolved = resolvePeriod(
@@ -849,7 +877,9 @@ export async function getSurveillanceReportData(
         puskesmasId: params.scope?.puskesmasId ?? params.puskesmasId,
     };
 
-    const ctx = await resolveScopeContext(actor, scope);
+    const ctx = await resolveScopeContext(actor, scope, {
+        groupBy: params.groupBy,
+    });
     const dateCond = and(
         gte(reportsRS.admissionDate, resolved.start),
         lt(reportsRS.admissionDate, resolved.end),
@@ -861,6 +891,7 @@ export async function getSurveillanceReportData(
     const skeleton = buildSkeletonEntries({
         level: ctx.level,
         allowedKelurahan: ctx.allowedKelurahan,
+        puskesmasOptions: ctx.puskesmasOptions,
         selectedKecamatan: ctx.resolvedScope.kecamatan,
         selectedKelurahan: ctx.selectedKelurahan,
         selectedRwNum: ctx.selectedRwNum,
@@ -872,6 +903,8 @@ export async function getSurveillanceReportData(
         level: ctx.level,
         skeleton,
         allowedKelurahan: ctx.allowedKelurahan,
+        puskesmasOptions: ctx.puskesmasOptions,
+        puskesmasIdByLowerKelName: ctx.puskesmasIdByLowerKelName,
         selectedKelurahan: ctx.selectedKelurahan,
         selectedRwNum: ctx.selectedRwNum,
     });
@@ -892,6 +925,7 @@ export async function getSurveillanceReportData(
         month: resolved.referenceMonth,
         year: resolved.referenceYear,
         level: ctx.level,
+        groupBy: ctx.level === 'puskesmas' ? 'puskesmas' : 'wilayah',
         scope: ctx.resolvedScope,
         diagnosisFilter: params.diagnosis,
         breadcrumbs: ctx.breadcrumbs,
@@ -1544,5 +1578,76 @@ export async function getPeComplianceReport(
         diagnosisFilter: params.diagnosis,
         rows,
         totals,
+    };
+}
+
+/* ── 6. Total Penemuan Kasus RS & Puskesmas ────────────────────────────── */
+
+export async function getFaskesDiscoveryReport(
+    actor: Actor,
+    params: {
+        period?: Partial<PeriodSpec>;
+        year?: number;
+        month?: number;
+        scope?: WilayahScope;
+        puskesmasId?: string;
+        diagnosis?: DiagnosisKey;
+    } = {},
+): Promise<FaskesDiscoveryResult> {
+    const resolved = resolvePeriod(
+        params.period ?? {
+            type: 'bulanan',
+            year: params.year,
+            value: params.month,
+        },
+    );
+    const scope: WilayahScope = {
+        ...params.scope,
+        puskesmasId: params.scope?.puskesmasId ?? params.puskesmasId,
+    };
+
+    const ctx = await resolveScopeContext(actor, scope);
+    const dateCond = and(
+        gte(reportsRS.admissionDate, resolved.start),
+        lt(reportsRS.admissionDate, resolved.end),
+    )!;
+    const records = await fetchNormalizedReports(ctx, dateCond, {
+        decryptAddressFallback: Boolean(ctx.selectedRwNum || ctx.selectedRtNum),
+        diagnosis: params.diagnosis,
+    });
+
+    const seedHospitals = ctx.isRs
+        ? [ctx.rsName ?? 'Rumah Sakit']
+        : ctx.allActiveInstitutions
+              .filter((i) => i.type === 'RUMAH_SAKIT')
+              .map((i) => i.name);
+
+    const seedPuskesmas = ctx.isRs
+        ? []
+        : ctx.effectivePuskesmasId && ctx.puskesmasName
+          ? [ctx.puskesmasName]
+          : ctx.allActiveInstitutions
+                .filter((i) => i.type === 'PUSKESMAS')
+                .map((i) => i.name);
+
+    const result = buildFaskesDiscoveryReportFromRecords({
+        records,
+        locationName: ctx.locationName,
+        periodLabel: resolved.label,
+        periodShortLabel: resolved.shortLabel,
+        periodFileSlug: resolved.fileSlug,
+        diagnosisFilter: params.diagnosis,
+        seedHospitals,
+        seedPuskesmas,
+        isRs: ctx.isRs,
+        rsName: ctx.rsName,
+    });
+
+    return {
+        ...result,
+        subtitle: withDiagnosisSuffix(
+            `${ctx.locationName} — ${resolved.label}`,
+            params.diagnosis,
+        ),
     };
 }

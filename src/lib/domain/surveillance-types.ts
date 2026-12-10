@@ -120,12 +120,15 @@ export const AGE_BRACKET_LABELS: Record<AgeBracketKey, string> = {
 };
 
 export type DrillLevel =
+    | 'puskesmas'
     | 'kecamatan'
     | 'kelurahan'
     | 'rw'
     | 'rt'
     | 'rt_cases'
     | 'rs_daily';
+
+export type AgeGroupBy = 'wilayah' | 'puskesmas';
 
 export type WilayahScope = {
     kecamatan?: string;
@@ -145,6 +148,7 @@ export type WilayahKelurahanOption = {
 };
 
 export type DrillKey = {
+    pk?: string;
     kec?: string;
     kel?: string;
     rw?: string;
@@ -211,6 +215,68 @@ export type FaskesPenemuItem = {
     count: number;
 };
 
+export type FaskesDiscoveryRow = {
+    id: string;
+    no: number;
+    faskesName: string;
+    category: FaskesCategory;
+    categoryLabel: string;
+    totalCases: number;
+    aliveCount: number;
+    deceasedCount: number;
+    maleCount: number;
+    femaleCount: number;
+    diagnosisCounts: DiagnosisCounts;
+    diPe: number;
+    belumPe: number;
+    difogging: number;
+    sharePct: number;
+};
+
+export type FaskesDiscoveryGroupSummary = {
+    category: FaskesCategory;
+    label: string;
+    facilityCount: number;
+    activeFacilityCount: number;
+    totalCases: number;
+    aliveCount: number;
+    deceasedCount: number;
+    maleCount: number;
+    femaleCount: number;
+    diagnosisCounts: DiagnosisCounts;
+    diPe: number;
+    belumPe: number;
+    difogging: number;
+    sharePct: number;
+};
+
+export type FaskesDiscoveryResult = {
+    title: string;
+    subtitle: string;
+    locationName: string;
+    periodLabel: string;
+    periodShortLabel: string;
+    periodFileSlug: string;
+    diagnosisFilter?: DiagnosisKey;
+    rows: FaskesDiscoveryRow[];
+    groups: {
+        rumahSakit: FaskesDiscoveryGroupSummary;
+        puskesmas: FaskesDiscoveryGroupSummary;
+        lainnya: FaskesDiscoveryGroupSummary;
+    };
+    totals: {
+        totalCases: number;
+        aliveCount: number;
+        deceasedCount: number;
+        maleCount: number;
+        femaleCount: number;
+        diagnosisCounts: DiagnosisCounts;
+        diPe: number;
+        belumPe: number;
+        difogging: number;
+    };
+};
+
 export type BreadcrumbItem = {
     label: string;
     scope: DrillKey;
@@ -227,6 +293,7 @@ export type SurveillanceReportResult = {
     month: number;
     year: number;
     level: DrillLevel;
+    groupBy?: AgeGroupBy;
     scope: WilayahScope;
     diagnosisFilter?: DiagnosisKey;
     breadcrumbs: BreadcrumbItem[];
@@ -675,6 +742,20 @@ export function resolveFaskesPenemu(params: {
         };
     }
 
+    const inferFreeTextCategory = (text: string): FaskesCategory => {
+        if (
+            params.sourceType === 'RS' ||
+            params.sourceType === 'RUMAH_SAKIT' ||
+            /^(rs|rsu|rsud|rsia|rsd|rumah\s+sakit)\b/i.test(text)
+        ) {
+            return 'RUMAH_SAKIT';
+        }
+        if (/^(uptd\s+)?(puskesmas|pkm)\b/i.test(text)) {
+            return 'PUSKESMAS';
+        }
+        return 'LAINNYA';
+    };
+
     const freeText = params.sourceFacilityName?.trim();
     if (freeText) {
         const matched = params.institutionLookupByLowerName?.get(
@@ -686,7 +767,7 @@ export function resolveFaskesPenemu(params: {
                 category: mapType(matched.type),
             };
         }
-        return { name: freeText, category: 'LAINNYA' };
+        return { name: freeText, category: inferFreeTextCategory(freeText) };
     }
 
     if (params.reporterInstName?.trim()) {
@@ -791,13 +872,14 @@ export type SkeletonEntry = {
     kelurahanId?: string;
     rw?: string;
     rt?: string;
-    drillKey?: { kec?: string; kel?: string; rw?: string; rt?: string };
+    drillKey?: DrillKey;
     rtRwUnconfigured?: boolean;
 };
 
 export function buildSkeletonEntries(params: {
     level: DrillLevel;
     allowedKelurahan: WilayahKelurahanOption[];
+    puskesmasOptions?: Array<{ id: string; name: string }>;
     selectedKecamatan?: string;
     selectedKelurahan: WilayahKelurahanOption | null;
     selectedRwNum: number | null;
@@ -806,6 +888,7 @@ export function buildSkeletonEntries(params: {
     const {
         level,
         allowedKelurahan,
+        puskesmasOptions,
         selectedKecamatan,
         selectedKelurahan,
         selectedRwNum,
@@ -814,6 +897,14 @@ export function buildSkeletonEntries(params: {
 
     if (level === 'rs_daily') {
         return [];
+    }
+
+    if (level === 'puskesmas') {
+        return (puskesmasOptions ?? []).map((p) => ({
+            id: `pkm:${p.id}`,
+            name: p.name,
+            drillKey: { pk: p.id },
+        }));
     }
 
     if (level === 'kecamatan') {
@@ -954,8 +1045,43 @@ export function resolveRecordGroupKey(
     context?: {
         selectedKelurahan?: WilayahKelurahanOption | null;
         selectedRwNum?: number | null;
+        puskesmasById?: Map<string, string>;
+        puskesmasIdByLowerKelName?: Map<string, string>;
+        puskesmasIdByLowerName?: Map<string, string>;
     },
 ): { key: string; fallbackEntry: SkeletonEntry } {
+    if (level === 'puskesmas') {
+        const pkmId =
+            r.assignedPuskesmasId ??
+            (r.kelurahan
+                ? context?.puskesmasIdByLowerKelName?.get(
+                      r.kelurahan.toLowerCase(),
+                  )
+                : undefined) ??
+            (r.faskesCategory === 'PUSKESMAS'
+                ? context?.puskesmasIdByLowerName?.get(
+                      r.faskesName.toLowerCase(),
+                  )
+                : undefined);
+        if (pkmId) {
+            return {
+                key: `pkm:${pkmId}`,
+                fallbackEntry: {
+                    id: `pkm:${pkmId}`,
+                    name: context?.puskesmasById?.get(pkmId) ?? 'Puskesmas',
+                    drillKey: { pk: pkmId },
+                },
+            };
+        }
+        return {
+            key: 'other',
+            fallbackEntry: {
+                id: 'other',
+                name: 'Luar Wilayah / Belum Ditugaskan',
+            },
+        };
+    }
+
     if (level === 'rs_daily') {
         const parts = toWibParts(r.admissionDate);
         return {
@@ -1094,6 +1220,8 @@ export function buildAgeReportFromRecords(params: {
     level: DrillLevel;
     skeleton: SkeletonEntry[];
     allowedKelurahan: WilayahKelurahanOption[];
+    puskesmasOptions?: Array<{ id: string; name: string }>;
+    puskesmasIdByLowerKelName?: Map<string, string>;
     selectedKelurahan?: WilayahKelurahanOption | null;
     selectedRwNum?: number | null;
 }): {
@@ -1152,6 +1280,13 @@ export function buildAgeReportFromRecords(params: {
         kelIdByLowerName.set(k.name.toLowerCase(), k.id);
     }
 
+    const puskesmasById = new Map<string, string>();
+    const puskesmasIdByLowerName = new Map<string, string>();
+    for (const p of params.puskesmasOptions ?? []) {
+        puskesmasById.set(p.id, p.name);
+        puskesmasIdByLowerName.set(p.name.toLowerCase(), p.id);
+    }
+
     const faskesMap = new Map<
         string,
         { name: string; category: FaskesCategory; count: number }
@@ -1175,6 +1310,9 @@ export function buildAgeReportFromRecords(params: {
             {
                 selectedKelurahan: params.selectedKelurahan,
                 selectedRwNum: params.selectedRwNum,
+                puskesmasById,
+                puskesmasIdByLowerKelName: params.puskesmasIdByLowerKelName,
+                puskesmasIdByLowerName,
             },
         );
         let group = groupMap.get(key);
@@ -1627,5 +1765,254 @@ export function buildDailyCaseReportsFromRecords(params: {
         genderFilter: params.genderFilter,
         ageBracketFilter: params.ageBracketFilter,
         tables,
+    };
+}
+
+const FASKES_CATEGORY_LABEL: Record<FaskesCategory, string> = {
+    RUMAH_SAKIT: 'Rumah Sakit',
+    PUSKESMAS: 'Puskesmas',
+    LAINNYA: 'Faskes Luar / Mandiri',
+};
+
+export function buildFaskesDiscoveryReportFromRecords(params: {
+    records: NormalizedSurveillanceRecord[];
+    locationName: string;
+    periodLabel: string;
+    periodShortLabel: string;
+    periodFileSlug: string;
+    diagnosisFilter?: DiagnosisKey;
+    seedHospitals: string[];
+    seedPuskesmas: string[];
+    isRs?: boolean;
+    rsName?: string;
+}): FaskesDiscoveryResult {
+    type FaskesAcc = {
+        key: string;
+        faskesName: string;
+        category: FaskesCategory;
+        totalCases: number;
+        aliveCount: number;
+        deceasedCount: number;
+        maleCount: number;
+        femaleCount: number;
+        diagnosisCounts: DiagnosisCounts;
+        diPe: number;
+        belumPe: number;
+        difogging: number;
+    };
+
+    const accMap = new Map<string, FaskesAcc>();
+
+    const ensureEntry = (
+        category: FaskesCategory,
+        faskesName: string,
+    ): FaskesAcc => {
+        const cleanName = faskesName.trim() || FASKES_CATEGORY_LABEL[category];
+        const key = `${category}:${cleanName.toLowerCase()}`;
+        let existing = accMap.get(key);
+        if (!existing) {
+            existing = {
+                key,
+                faskesName: cleanName,
+                category,
+                totalCases: 0,
+                aliveCount: 0,
+                deceasedCount: 0,
+                maleCount: 0,
+                femaleCount: 0,
+                diagnosisCounts: createEmptyDiagnosisCounts(),
+                diPe: 0,
+                belumPe: 0,
+                difogging: 0,
+            };
+            accMap.set(key, existing);
+        }
+        return existing;
+    };
+
+    for (const h of params.seedHospitals) {
+        ensureEntry('RUMAH_SAKIT', h);
+    }
+    if (!params.isRs) {
+        for (const p of params.seedPuskesmas) {
+            ensureEntry('PUSKESMAS', p);
+        }
+    }
+
+    for (const r of params.records) {
+        const category: FaskesCategory = params.isRs
+            ? 'RUMAH_SAKIT'
+            : r.faskesCategory;
+        const name = params.isRs
+            ? params.rsName || r.faskesName
+            : r.faskesName;
+        const entry = ensureEntry(category, name);
+
+        entry.totalCases += 1;
+        if (isDeceasedStatus(r.dischargeStatus)) {
+            entry.deceasedCount += 1;
+        } else {
+            entry.aliveCount += 1;
+        }
+        if (r.patientGender === 'P') {
+            entry.femaleCount += 1;
+        } else {
+            entry.maleCount += 1;
+        }
+        incrementDiagnosisCounts(entry.diagnosisCounts, r.caseType);
+        if (r.peValid) {
+            entry.diPe += 1;
+        } else {
+            entry.belumPe += 1;
+        }
+        if (r.hasDoneFogging) {
+            entry.difogging += 1;
+        }
+    }
+
+    const allEntries = Array.from(accMap.values());
+    const grandTotal = allEntries.reduce((sum, e) => sum + e.totalCases, 0);
+
+    const sortEntries = (items: FaskesAcc[]) =>
+        items.sort(
+            (a, b) =>
+                b.totalCases - a.totalCases ||
+                a.faskesName.localeCompare(b.faskesName, 'id'),
+        );
+
+    const rsEntries = sortEntries(
+        allEntries.filter((e) => e.category === 'RUMAH_SAKIT'),
+    );
+    const pkmEntries = sortEntries(
+        allEntries.filter((e) => e.category === 'PUSKESMAS'),
+    );
+    const lainnyaEntries = sortEntries(
+        allEntries.filter((e) => e.category === 'LAINNYA'),
+    );
+
+    const ordered = [...rsEntries, ...pkmEntries, ...lainnyaEntries];
+    const rows: FaskesDiscoveryRow[] = ordered.map((e, idx) => ({
+        id: e.key,
+        no: idx + 1,
+        faskesName: e.faskesName,
+        category: e.category,
+        categoryLabel: FASKES_CATEGORY_LABEL[e.category],
+        totalCases: e.totalCases,
+        aliveCount: e.aliveCount,
+        deceasedCount: e.deceasedCount,
+        maleCount: e.maleCount,
+        femaleCount: e.femaleCount,
+        diagnosisCounts: e.diagnosisCounts,
+        diPe: e.diPe,
+        belumPe: e.belumPe,
+        difogging: e.difogging,
+        sharePct:
+            grandTotal > 0
+                ? Number(((e.totalCases / grandTotal) * 100).toFixed(1))
+                : 0,
+    }));
+
+    const buildGroupSummary = (
+        category: FaskesCategory,
+        items: FaskesAcc[],
+    ): FaskesDiscoveryGroupSummary => {
+        const diagnosisCounts = createEmptyDiagnosisCounts();
+        let totalCases = 0;
+        let aliveCount = 0;
+        let deceasedCount = 0;
+        let maleCount = 0;
+        let femaleCount = 0;
+        let diPe = 0;
+        let belumPe = 0;
+        let difogging = 0;
+        let activeFacilityCount = 0;
+
+        for (const item of items) {
+            if (item.totalCases > 0) activeFacilityCount += 1;
+            totalCases += item.totalCases;
+            aliveCount += item.aliveCount;
+            deceasedCount += item.deceasedCount;
+            maleCount += item.maleCount;
+            femaleCount += item.femaleCount;
+            addDiagnosisCounts(diagnosisCounts, item.diagnosisCounts);
+            diPe += item.diPe;
+            belumPe += item.belumPe;
+            difogging += item.difogging;
+        }
+
+        return {
+            category,
+            label: FASKES_CATEGORY_LABEL[category],
+            facilityCount: items.length,
+            activeFacilityCount,
+            totalCases,
+            aliveCount,
+            deceasedCount,
+            maleCount,
+            femaleCount,
+            diagnosisCounts,
+            diPe,
+            belumPe,
+            difogging,
+            sharePct:
+                grandTotal > 0
+                    ? Number(((totalCases / grandTotal) * 100).toFixed(1))
+                    : 0,
+        };
+    };
+
+    const rumahSakit = buildGroupSummary('RUMAH_SAKIT', rsEntries);
+    const puskesmas = buildGroupSummary('PUSKESMAS', pkmEntries);
+    const lainnya = buildGroupSummary('LAINNYA', lainnyaEntries);
+
+    const totalDiagnosis = createEmptyDiagnosisCounts();
+    addDiagnosisCounts(totalDiagnosis, rumahSakit.diagnosisCounts);
+    addDiagnosisCounts(totalDiagnosis, puskesmas.diagnosisCounts);
+    addDiagnosisCounts(totalDiagnosis, lainnya.diagnosisCounts);
+
+    return {
+        title: 'REKAPITULASI TOTAL PENEMUAN KASUS DBD — RUMAH SAKIT & PUSKESMAS',
+        subtitle: `${params.locationName} — ${params.periodLabel}`,
+        locationName: params.locationName,
+        periodLabel: params.periodLabel,
+        periodShortLabel: params.periodShortLabel,
+        periodFileSlug: params.periodFileSlug,
+        diagnosisFilter: params.diagnosisFilter,
+        rows,
+        groups: {
+            rumahSakit,
+            puskesmas,
+            lainnya,
+        },
+        totals: {
+            totalCases:
+                rumahSakit.totalCases +
+                puskesmas.totalCases +
+                lainnya.totalCases,
+            aliveCount:
+                rumahSakit.aliveCount +
+                puskesmas.aliveCount +
+                lainnya.aliveCount,
+            deceasedCount:
+                rumahSakit.deceasedCount +
+                puskesmas.deceasedCount +
+                lainnya.deceasedCount,
+            maleCount:
+                rumahSakit.maleCount +
+                puskesmas.maleCount +
+                lainnya.maleCount,
+            femaleCount:
+                rumahSakit.femaleCount +
+                puskesmas.femaleCount +
+                lainnya.femaleCount,
+            diagnosisCounts: totalDiagnosis,
+            diPe: rumahSakit.diPe + puskesmas.diPe + lainnya.diPe,
+            belumPe:
+                rumahSakit.belumPe + puskesmas.belumPe + lainnya.belumPe,
+            difogging:
+                rumahSakit.difogging +
+                puskesmas.difogging +
+                lainnya.difogging,
+        },
     };
 }

@@ -7,6 +7,8 @@ import {
     type DailyTableId,
     type EndemicityResult,
     type EpiWeekReportResult,
+    type FaskesDiscoveryGroupSummary,
+    type FaskesDiscoveryResult,
     type PeComplianceResult,
     type SurveillanceReportResult,
 } from './surveillance-types';
@@ -51,6 +53,8 @@ const SUBTOTAL_FILL: ExcelJS.Fill = {
 
 function locationColumnLabel(level: SurveillanceReportResult['level']): string {
     switch (level) {
+        case 'puskesmas':
+            return 'PUSKESMAS';
         case 'kecamatan':
             return 'KECAMATAN';
         case 'kelurahan':
@@ -65,11 +69,308 @@ function locationColumnLabel(level: SurveillanceReportResult['level']): string {
     }
 }
 
+const DINAS_P_FILL: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFFFF2CC' },
+};
+
+const DINAS_M_FILL: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFFCE4D6' },
+};
+
+const DINAS_RED_FILL: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFE06666' },
+};
+
+const DINAS_BLUE_FILL: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFCFE2F3' },
+};
+
+const DINAS_HEADER_FILL: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFD9D9D9' },
+};
+
+async function generateDinasSurveillanceWorkbook(
+    data: SurveillanceReportResult,
+): Promise<ExcelJS.Workbook> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
+    wb.created = new Date();
+
+    const ws = wb.addWorksheet('Golongan Umur (Format Dinas)', {
+        views: [{ state: 'frozen', xSplit: 2, ySplit: 7 }],
+        pageSetup: {
+            orientation: 'landscape',
+            paperSize: 9,
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+        },
+    });
+
+    const totalCols = 32;
+    const locLabel =
+        data.level === 'puskesmas'
+            ? 'Puskesmas'
+            : locationColumnLabel(data.level);
+    const titleStr = `LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR ${data.locationName}`;
+    const subtitleStr = `${data.periodLabel.toUpperCase()}${data.diagnosisFilter ? ` · DIAGNOSA: ${diagnosisLabel(data.diagnosisFilter).toUpperCase()}` : ''}`;
+
+    ws.mergeCells(1, 1, 1, totalCols);
+    ws.getCell(1, 1).value = titleStr;
+    ws.getCell(1, 1).font = {
+        name: 'Times New Roman',
+        size: 13,
+        bold: true,
+        underline: true,
+        color: { argb: 'FF0F172A' },
+    };
+    ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 22;
+
+    ws.mergeCells(2, 1, 2, totalCols);
+    ws.getCell(2, 1).value = subtitleStr;
+    ws.getCell(2, 1).font = {
+        name: 'Times New Roman',
+        size: 11,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
+    ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(2).height = 18;
+    ws.getRow(3).height = 8;
+
+    ws.getColumn(1).width = 5;
+    ws.getColumn(2).width = 24;
+    for (let c = 3; c <= 28; c++) {
+        ws.getColumn(c).width = 4.3;
+    }
+    ws.getColumn(29).width = 6.5;
+    ws.getColumn(30).width = 7.5;
+    ws.getColumn(31).width = 7;
+    ws.getColumn(32).width = 7;
+
+    ws.mergeCells(4, 1, 7, 1);
+    ws.getCell(4, 1).value = 'No';
+    ws.getCell(4, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.mergeCells(4, 2, 7, 2);
+    ws.getCell(4, 2).value = locLabel;
+    ws.getCell(4, 2).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.mergeCells(4, 3, 4, 26);
+    ws.getCell(4, 3).value = 'Golongan Umur';
+    ws.getCell(4, 3).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const blocks = ['< 1 th', '1 - 4 th', '5 - 14 th', '15 - 44 th', '> 44 th', 'Total'];
+    let col = 3;
+    for (const lbl of blocks) {
+        ws.mergeCells(5, col, 5, col + 3);
+        ws.getCell(5, col).value = lbl;
+        ws.getCell(5, col).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(6, col, 6, col + 1);
+        ws.getCell(6, col).value = 'Laki';
+        ws.getCell(6, col).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(6, col + 2, 6, col + 3);
+        ws.getCell(6, col + 2).value = 'Perempuan';
+        ws.getCell(6, col + 2).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        for (const [offsetIdx, sub] of ['P', 'M', 'P', 'M'].entries()) {
+            ws.getCell(7, col + offsetIdx).value = sub;
+            ws.getCell(7, col + offsetIdx).alignment = {
+                horizontal: 'center',
+                vertical: 'middle',
+            };
+        }
+        col += 4;
+    }
+
+    ws.mergeCells(4, 27, 4, 31);
+    ws.getCell(4, 27).value = 'Jumlah kasus';
+    ws.getCell(4, 27).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const caseCols = ['P', 'M', 'di PE', 'Larvasidasi', 'Difogging'];
+    caseCols.forEach((lbl, idx) => {
+        const c = 27 + idx;
+        ws.mergeCells(5, c, 7, c);
+        ws.getCell(5, c).value = lbl;
+        ws.getCell(5, c).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+            wrapText: true,
+        };
+    });
+
+    ws.mergeCells(4, 32, 7, 32);
+    ws.getCell(4, 32).value = 'ABJ';
+    ws.getCell(4, 32).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const headerFont: Partial<ExcelJS.Font> = {
+        name: 'Times New Roman',
+        size: 9,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
+    for (let r = 4; r <= 7; r++) {
+        ws.getRow(r).height = r === 6 ? 17 : 18;
+        for (let c = 1; c <= totalCols; c++) {
+            const cell = ws.getCell(r, c);
+            cell.font = headerFont;
+            cell.fill = DINAS_HEADER_FILL;
+            cell.border = THIN_BORDER;
+        }
+    }
+
+    let rIdx = 8;
+    for (const r of data.rows) {
+        ws.getRow(rIdx).height = 17;
+        ws.getCell(rIdx, 1).value = r.no;
+        ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(rIdx, 2).value = r.name;
+        ws.getCell(rIdx, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+
+        const ageGroups = [
+            r.under1,
+            r.age1_4,
+            r.age5_14,
+            r.age15_44,
+            r.over44,
+        ];
+        let cPos = 3;
+        for (const ag of ageGroups) {
+            const vals = [ag.l_p, ag.l_m, ag.p_p, ag.p_m];
+            vals.forEach((v, idx) => {
+                const cell = ws.getCell(rIdx, cPos + idx);
+                cell.value = v > 0 ? v : '';
+                cell.fill = idx % 2 === 0 ? DINAS_P_FILL : DINAS_M_FILL;
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            });
+            cPos += 4;
+        }
+
+        const redVals = [
+            r.totalGender.l_p,
+            r.totalGender.l_m,
+            r.totalGender.p_p,
+            r.totalGender.p_m,
+            r.totalCases.p,
+            r.totalCases.m,
+        ];
+        redVals.forEach((v, idx) => {
+            const cell = ws.getCell(rIdx, 23 + idx);
+            cell.value = v;
+            cell.fill = DINAS_RED_FILL;
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+
+        const blueVals: Array<number | string> = [
+            r.diPe > 0 ? r.diPe : '',
+            r.larvasidasi > 0 ? r.larvasidasi : '',
+            r.difogging > 0 ? r.difogging : '',
+            r.abj !== null ? r.abj.toFixed(1).replace('.', ',') : '',
+        ];
+        blueVals.forEach((v, idx) => {
+            const cell = ws.getCell(rIdx, 29 + idx);
+            cell.value = v;
+            cell.fill = DINAS_BLUE_FILL;
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+
+        for (let c = 1; c <= totalCols; c++) {
+            const cell = ws.getCell(rIdx, c);
+            cell.font = {
+                name: 'Times New Roman',
+                size: 9,
+                bold: c >= 23 && c <= 28,
+                color: { argb: 'FF0F172A' },
+            };
+            cell.border = THIN_BORDER;
+        }
+        rIdx++;
+    }
+
+    // Jumlah footer row
+    ws.getRow(rIdx).height = 19;
+    ws.mergeCells(rIdx, 1, rIdx, 2);
+    ws.getCell(rIdx, 1).value = 'Jumlah';
+    ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const totAll = [
+        data.totals.under1.l_p,
+        data.totals.under1.l_m,
+        data.totals.under1.p_p,
+        data.totals.under1.p_m,
+        data.totals.age1_4.l_p,
+        data.totals.age1_4.l_m,
+        data.totals.age1_4.p_p,
+        data.totals.age1_4.p_m,
+        data.totals.age5_14.l_p,
+        data.totals.age5_14.l_m,
+        data.totals.age5_14.p_p,
+        data.totals.age5_14.p_m,
+        data.totals.age15_44.l_p,
+        data.totals.age15_44.l_m,
+        data.totals.age15_44.p_p,
+        data.totals.age15_44.p_m,
+        data.totals.over44.l_p,
+        data.totals.over44.l_m,
+        data.totals.over44.p_p,
+        data.totals.over44.p_m,
+        data.totals.totalGender.l_p,
+        data.totals.totalGender.l_m,
+        data.totals.totalGender.p_p,
+        data.totals.totalGender.p_m,
+        data.totals.totalCases.p,
+        data.totals.totalCases.m,
+        data.totals.diPe,
+        data.totals.larvasidasi,
+        data.totals.difogging,
+    ];
+    totAll.forEach((v, idx) => {
+        const cell = ws.getCell(rIdx, 3 + idx);
+        cell.value = v ?? 0;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    });
+    ws.getCell(rIdx, 32).value = (data.totals.avgAbj ?? 0)
+        .toFixed(1)
+        .replace('.', ',');
+    ws.getCell(rIdx, 32).alignment = { horizontal: 'center', vertical: 'middle' };
+
+    for (let c = 1; c <= totalCols; c++) {
+        const cell = ws.getCell(rIdx, c);
+        cell.fill = DINAS_RED_FILL;
+        cell.font = {
+            name: 'Times New Roman',
+            size: 9,
+            bold: true,
+            color: { argb: 'FF0F172A' },
+        };
+        cell.border = MEDIUM_BOTTOM_BORDER;
+    }
+
+    return sanitizeWorkbookStrings(wb);
+}
+
 /* ── 1. Golongan Umur × L/P (All Drill Levels + RS Daily) ──────────────── */
 
 export async function generateSurveillanceWorkbook(
     data: SurveillanceReportResult,
+    options?: { format?: 'standard' | 'dinas' },
 ): Promise<ExcelJS.Workbook> {
+    if (options?.format === 'dinas') {
+        return generateDinasSurveillanceWorkbook(data);
+    }
     const wb = new ExcelJS.Workbook();
     wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
     wb.created = new Date();
@@ -793,6 +1094,210 @@ export async function generatePeComplianceWorkbook(
         cell.fill = TOTAL_FILL;
         cell.font = { name: 'Arial', size: 9, bold: true };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = MEDIUM_BOTTOM_BORDER;
+    }
+
+    return sanitizeWorkbookStrings(wb);
+}
+
+/* ── 6. Total Penemuan Kasus RS & Puskesmas ────────────────────────────── */
+
+export async function generateFaskesDiscoveryWorkbook(
+    data: FaskesDiscoveryResult,
+): Promise<ExcelJS.Workbook> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'VEKTORIS — Vektor dan Zoonosis Reporting Information System';
+    wb.created = new Date();
+
+    const ws = wb.addWorksheet('Penemuan Kasus RS & PKM', {
+        views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }],
+        pageSetup: {
+            orientation: 'landscape',
+            paperSize: 9,
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+        },
+    });
+
+    const totalCols = 15;
+    ws.mergeCells(1, 1, 1, totalCols);
+    ws.getCell(1, 1).value = data.title;
+    ws.getCell(1, 1).font = {
+        name: 'Arial',
+        size: 12,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
+    ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 22;
+
+    ws.mergeCells(2, 1, 2, totalCols);
+    ws.getCell(2, 1).value = data.subtitle;
+    ws.getCell(2, 1).font = {
+        name: 'Arial',
+        size: 10,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
+    ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(2).height = 18;
+    ws.getRow(3).height = 8;
+
+    const headers = [
+        'NO',
+        'NAMA FASKES PENEMU',
+        'KATEGORI',
+        'TOTAL KASUS',
+        'KONTRIBUSI (%)',
+        'DD',
+        'DBD',
+        'DSS',
+        'L',
+        'P',
+        'HIDUP',
+        'MENINGGAL',
+        'SUDAH PE',
+        'BELUM PE',
+        'FOGGING',
+    ];
+    ws.getRow(4).height = 24;
+    headers.forEach((h, i) => {
+        const cell = ws.getCell(4, i + 1);
+        cell.value = h;
+        cell.fill = HEADER_FILL_TEAL;
+        cell.font = {
+            name: 'Arial',
+            size: 9,
+            bold: true,
+            color: { argb: 'FFFFFFFF' },
+        };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = THIN_BORDER;
+    });
+
+    const widths = [5, 32, 20, 13, 15, 8, 8, 8, 8, 8, 9, 11, 10, 10, 10];
+    widths.forEach((w, i) => {
+        ws.getColumn(i + 1).width = w;
+    });
+
+    let rIdx = 5;
+    const writeGroupSection = (
+        summary: FaskesDiscoveryGroupSummary,
+        subtotalLabel: string,
+    ) => {
+        const groupRows = data.rows.filter(
+            (row) => row.category === summary.category,
+        );
+        if (groupRows.length === 0 && summary.category === 'LAINNYA') return;
+
+        let localNo = 1;
+        for (const r of groupRows) {
+            ws.getRow(rIdx).height = 18;
+            const vals: Array<string | number> = [
+                localNo++,
+                r.faskesName,
+                r.categoryLabel,
+                r.totalCases,
+                `${r.sharePct}%`,
+                r.diagnosisCounts.dd,
+                r.diagnosisCounts.dbd,
+                r.diagnosisCounts.dss,
+                r.maleCount,
+                r.femaleCount,
+                r.aliveCount,
+                r.deceasedCount,
+                r.diPe,
+                r.belumPe,
+                r.difogging,
+            ];
+            vals.forEach((v, cIdx) => {
+                const cell = ws.getCell(rIdx, cIdx + 1);
+                cell.value = v;
+                cell.font = {
+                    name: 'Arial',
+                    size: 9,
+                    bold: cIdx === 3,
+                };
+                cell.alignment = {
+                    horizontal: cIdx === 1 ? 'left' : 'center',
+                    vertical: 'middle',
+                };
+                cell.border = THIN_BORDER;
+            });
+            rIdx++;
+        }
+
+        ws.getRow(rIdx).height = 19;
+        ws.mergeCells(rIdx, 1, rIdx, 3);
+        ws.getCell(rIdx, 1).value = subtotalLabel;
+        const subVals: Array<string | number> = [
+            summary.totalCases,
+            `${summary.sharePct}%`,
+            summary.diagnosisCounts.dd,
+            summary.diagnosisCounts.dbd,
+            summary.diagnosisCounts.dss,
+            summary.maleCount,
+            summary.femaleCount,
+            summary.aliveCount,
+            summary.deceasedCount,
+            summary.diPe,
+            summary.belumPe,
+            summary.difogging,
+        ];
+        subVals.forEach((v, idx) => {
+            ws.getCell(rIdx, 4 + idx).value = v;
+        });
+        for (let c = 1; c <= totalCols; c++) {
+            const cell = ws.getCell(rIdx, c);
+            cell.fill = SUBTOTAL_FILL;
+            cell.font = { name: 'Arial', size: 9, bold: true };
+            cell.alignment = {
+                horizontal: c === 1 ? 'left' : 'center',
+                vertical: 'middle',
+            };
+            cell.border = THIN_BORDER;
+        }
+        rIdx++;
+    };
+
+    writeGroupSection(data.groups.rumahSakit, 'SUBTOTAL RUMAH SAKIT');
+    writeGroupSection(data.groups.puskesmas, 'SUBTOTAL PUSKESMAS');
+    if (data.groups.lainnya.facilityCount > 0) {
+        writeGroupSection(
+            data.groups.lainnya,
+            'SUBTOTAL FASKES LUAR / MANDIRI',
+        );
+    }
+
+    ws.getRow(rIdx).height = 20;
+    ws.mergeCells(rIdx, 1, rIdx, 3);
+    ws.getCell(rIdx, 1).value = 'TOTAL KESELURUHAN';
+    const totVals: Array<string | number> = [
+        data.totals.totalCases,
+        data.totals.totalCases > 0 ? '100%' : '0%',
+        data.totals.diagnosisCounts.dd,
+        data.totals.diagnosisCounts.dbd,
+        data.totals.diagnosisCounts.dss,
+        data.totals.maleCount,
+        data.totals.femaleCount,
+        data.totals.aliveCount,
+        data.totals.deceasedCount,
+        data.totals.diPe,
+        data.totals.belumPe,
+        data.totals.difogging,
+    ];
+    totVals.forEach((v, idx) => {
+        ws.getCell(rIdx, 4 + idx).value = v;
+    });
+    for (let c = 1; c <= totalCols; c++) {
+        const cell = ws.getCell(rIdx, c);
+        cell.fill = TOTAL_FILL;
+        cell.font = { name: 'Arial', size: 9, bold: true };
+        cell.alignment = {
+            horizontal: c === 1 ? 'left' : 'center',
+            vertical: 'middle',
+        };
         cell.border = MEDIUM_BOTTOM_BORDER;
     }
 

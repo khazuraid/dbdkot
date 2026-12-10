@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 
 function locHeader(level: EpiWeekReportResult['level']): string {
     switch (level) {
+        case 'puskesmas':
+            return 'PUSKESMAS';
         case 'kecamatan':
             return 'KECAMATAN';
         case 'kelurahan':

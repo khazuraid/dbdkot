@@ -40,7 +40,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Props = {
-    activeTab?: 'age' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
+    activeTab?: 'age' | 'faskes' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
     periodSpec: PeriodSpec;
     periodShortLabel: string;
     referenceMonth?: number;
@@ -225,11 +225,13 @@ export function RekapToolbar({
               : effectiveRefMonth;
     const showSearch = !isRs && activeTab !== 'daily';
     const searchPlaceholder =
-        activeTab === 'pe_compliance'
-            ? 'Cari Puskesmas…'
-            : activeTab === 'endemicity'
-              ? 'Cari kelurahan / kecamatan…'
-              : 'Cari wilayah / faskes di tabel…';
+        activeTab === 'faskes'
+            ? 'Cari RS / Puskesmas…'
+            : activeTab === 'pe_compliance'
+              ? 'Cari Puskesmas…'
+              : activeTab === 'endemicity'
+                ? 'Cari kelurahan / kecamatan…'
+                : 'Cari wilayah / faskes di tabel…';
 
     const handlePeriodTypeClick = (type: PeriodType) => {
         if (type === periodSpec.type) return;

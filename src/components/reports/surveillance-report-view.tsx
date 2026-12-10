@@ -4,6 +4,7 @@ import { useCallback, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     BarChart3,
+    Building2,
     Calendar,
     Clock,
     FileSpreadsheet,
@@ -13,12 +14,14 @@ import { toast } from 'sonner';
 import type { PeriodSpec } from '@/lib/domain/report-period';
 import type {
     AgeBracketKey,
+    AgeGroupBy,
     DailyCaseReportsResult,
     DailyTableId,
     DiagnosisKey,
     DrillKey,
     EndemicityResult,
     EpiWeekReportResult,
+    FaskesDiscoveryResult,
     PeComplianceResult,
     SurveillanceReportResult,
     WilayahKelurahanOption,
@@ -28,14 +31,16 @@ import { cn } from '@/lib/utils';
 import { RekapToolbar } from './rekap/rekap-toolbar';
 import { RekapBreadcrumb } from './rekap/rekap-breadcrumb';
 import { RekapSummaryCards } from './rekap/rekap-summary-cards';
-import { AgeTable } from './rekap/age-table';
+import { AgeTable, type AgeViewMode } from './rekap/age-table';
 import { EpiweekTable } from './rekap/epiweek-table';
 import { DailyTables } from './rekap/daily-tables';
 import { EndemicityTable } from './rekap/endemicity-table';
 import { PeComplianceTable } from './rekap/pe-compliance-table';
+import { FaskesDiscoveryTable } from './rekap/faskes-discovery-table';
 
 export type RekapTab =
     | 'age'
+    | 'faskes'
     | 'epiweek'
     | 'daily'
     | 'endemicity'
@@ -43,11 +48,13 @@ export type RekapTab =
 
 type Props = {
     activeTab: RekapTab;
+    groupBy: AgeGroupBy;
     initialData: SurveillanceReportResult;
     epiWeekData: EpiWeekReportResult;
     dailyData: DailyCaseReportsResult;
     endemicityData: EndemicityResult;
     peComplianceData: PeComplianceResult;
+    faskesDiscoveryData: FaskesDiscoveryResult;
     userRole: string;
     availableYears: number[];
     kelurahanOptions: WilayahKelurahanOption[];
@@ -57,11 +64,13 @@ type Props = {
 
 export function SurveillanceReportView({
     activeTab,
+    groupBy,
     initialData,
     epiWeekData,
     dailyData,
     endemicityData,
     peComplianceData,
+    faskesDiscoveryData,
     userRole,
     availableYears,
     kelurahanOptions,
@@ -72,6 +81,7 @@ export function SurveillanceReportView({
     const [isPending, startTransition] = useTransition();
     const [searchQuery, setSearchQuery] = useState('');
     const [downloading, setDownloading] = useState(false);
+    const [ageMode, setAgeMode] = useState<AgeViewMode>('ringkas');
 
     const isRs = userRole === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = userRole === 'DINKES' || userRole === 'ADMIN';
@@ -79,6 +89,7 @@ export function SurveillanceReportView({
     const buildUrlParams = useCallback(
         (overrides: {
             tab?: RekapTab;
+            groupBy?: AgeGroupBy;
             period?: PeriodSpec;
             scope?: WilayahScope;
             dailyMonth?: number | null;
@@ -87,6 +98,7 @@ export function SurveillanceReportView({
             ageBracket?: '' | AgeBracketKey;
         }) => {
             const tab = overrides.tab ?? activeTab;
+            const gb = overrides.groupBy ?? groupBy;
             const period = overrides.period ?? initialData.periodSpec;
             const scope = overrides.scope ?? initialData.scope;
             const dm =
@@ -108,6 +120,9 @@ export function SurveillanceReportView({
 
             const params = new URLSearchParams();
             if (tab !== 'age') params.set('tab', tab);
+            if (isDinkesOrAdmin && tab === 'age' && gb === 'puskesmas') {
+                params.set('gb', 'puskesmas');
+            }
             params.set('p', period.type);
             params.set('y', String(period.year));
             if (period.type === 'harian' && period.date) {
@@ -137,6 +152,7 @@ export function SurveillanceReportView({
         },
         [
             activeTab,
+            groupBy,
             initialData.periodSpec,
             initialData.scope,
             initialData.diagnosisFilter,
@@ -162,8 +178,9 @@ export function SurveillanceReportView({
     const handleDrillDown = useCallback(
         (key: DrillKey) => {
             navigate({
+                groupBy: key.pk ? 'wilayah' : undefined,
                 scope: {
-                    puskesmasId: initialData.scope.puskesmasId,
+                    puskesmasId: key.pk ?? initialData.scope.puskesmasId,
                     kecamatan: key.kec,
                     kelurahanId: key.kel,
                     rw: key.rw,
@@ -182,6 +199,8 @@ export function SurveillanceReportView({
                 params.set('type', singleDailyTable ? 'daily' : activeTab);
                 if (singleDailyTable) {
                     params.set('t', singleDailyTable);
+                } else if (activeTab === 'age' && ageMode === 'dinas') {
+                    params.set('format', 'dinas');
                 }
                 const res = await fetch(
                     `/api/export/laporan/rekap/excel?${params.toString()}`,
@@ -219,7 +238,7 @@ export function SurveillanceReportView({
                 setDownloading(false);
             }
         },
-        [activeTab, buildUrlParams, initialData.periodFileSlug],
+        [activeTab, ageMode, buildUrlParams, initialData.periodFileSlug],
     );
 
     const tabs: Array<{
@@ -232,6 +251,15 @@ export function SurveillanceReportView({
             label: isRs ? 'Rekap Per Tanggal' : 'Golongan Umur',
             icon: BarChart3,
         },
+        ...(!isRs
+            ? [
+                  {
+                      id: 'faskes' as const,
+                      label: 'Penemuan RS & PKM',
+                      icon: Building2,
+                  },
+              ]
+            : []),
         {
             id: 'epiweek',
             label: `Mingguan SKDR`,
@@ -360,6 +388,18 @@ export function SurveillanceReportView({
                     data={initialData}
                     searchQuery={searchQuery}
                     onDrillDown={handleDrillDown}
+                    mode={ageMode}
+                    onModeChange={setAgeMode}
+                    groupBy={groupBy}
+                    onGroupByChange={(gb) => navigate({ groupBy: gb, scope: {} })}
+                    canGroupByPuskesmas={isDinkesOrAdmin}
+                />
+            )}
+
+            {activeTab === 'faskes' && !isRs && (
+                <FaskesDiscoveryTable
+                    data={faskesDiscoveryData}
+                    searchQuery={searchQuery}
                 />
             )}
 
@@ -380,7 +420,16 @@ export function SurveillanceReportView({
                 <DailyTables
                     data={dailyData}
                     periodType={initialData.periodSpec.type}
-                    onDailyMonthChange={(m) => navigate({ dailyMonth: m })}
+                    onDailyMonthChange={(m) =>
+                        navigate({
+                            period: {
+                                type: 'bulanan',
+                                year: initialData.periodSpec.year,
+                                value: m,
+                            },
+                            dailyMonth: null,
+                        })
+                    }
                     onGenderChange={(jk) => navigate({ gender: jk })}
                     onAgeBracketChange={(umur) => navigate({ ageBracket: umur })}
                     onExportSingleTable={(tableId) =>

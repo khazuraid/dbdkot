@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildAgeReportFromRecords,
     buildDailyCaseReportsFromRecords,
+    buildFaskesDiscoveryReportFromRecords,
     buildSkeletonEntries,
     classifyDayInterval,
     classifyDischargeStatus,
@@ -15,6 +16,7 @@ import {
 } from '../domain/surveillance-types';
 import {
     generateDailyWorkbook,
+    generateFaskesDiscoveryWorkbook,
     generateSurveillanceWorkbook,
 } from '../domain/surveillance-excel';
 import { wibMidnight } from '../domain/report-period';
@@ -503,5 +505,207 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         ]);
         expect(res.rows.map((r) => r.totalCases.all)).toEqual([1, 1, 1]);
         expect(res.totals.totalCases.all).toBe(3);
+    });
+
+    it('infers free-text RS and Puskesmas categories cleanly in resolveFaskesPenemu', () => {
+        const emptyLookup = new Map<string, { name: string; type: string }>();
+
+        expect(
+            resolveFaskesPenemu({
+                sourceFacilityName: 'RS Siloam Cirebon',
+                institutionLookupByLowerName: emptyLookup,
+            }),
+        ).toEqual({ name: 'RS Siloam Cirebon', category: 'RUMAH_SAKIT' });
+
+        expect(
+            resolveFaskesPenemu({
+                sourceFacilityName: 'UPTD Puskesmas Baru',
+                institutionLookupByLowerName: emptyLookup,
+            }),
+        ).toEqual({ name: 'UPTD Puskesmas Baru', category: 'PUSKESMAS' });
+
+        expect(
+            resolveFaskesPenemu({
+                sourceFacilityName: 'Klinik Pratama Harapan',
+                institutionLookupByLowerName: emptyLookup,
+            }),
+        ).toEqual({ name: 'Klinik Pratama Harapan', category: 'LAINNYA' });
+    });
+
+    it('supports Per Puskesmas grouping with 0-case rows, drillKey { pk }, and Dinas 4-row-header Excel export', async () => {
+        const pkmOptions = [
+            { id: 'pkm-1', name: 'KEJAKSAN' },
+            { id: 'pkm-2', name: 'PAMITRAN' },
+        ];
+        const kelToPkm = new Map([['kalijaga', 'pkm-1']]);
+
+        const skel = buildSkeletonEntries({
+            level: 'puskesmas',
+            allowedKelurahan: SAMPLE_KEL,
+            puskesmasOptions: pkmOptions,
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        expect(skel).toEqual([
+            { id: 'pkm:pkm-1', name: 'KEJAKSAN', drillKey: { pk: 'pkm-1' } },
+            { id: 'pkm:pkm-2', name: 'PAMITRAN', drillKey: { pk: 'pkm-2' } },
+        ]);
+
+        const res = buildAgeReportFromRecords({
+            records: [
+                makeRecord({
+                    id: 'p1',
+                    patientAge: 10,
+                    patientGender: 'L',
+                    assignedPuskesmasId: 'pkm-1',
+                    abj: 96,
+                }),
+                makeRecord({
+                    id: 'p2',
+                    patientAge: 20,
+                    patientGender: 'P',
+                    assignedPuskesmasId: null,
+                    kelurahan: 'Kalijaga',
+                    abj: 94,
+                }),
+            ],
+            level: 'puskesmas',
+            skeleton: skel,
+            allowedKelurahan: SAMPLE_KEL,
+            puskesmasOptions: pkmOptions,
+            puskesmasIdByLowerKelName: kelToPkm,
+        });
+
+        expect(res.rows).toHaveLength(2);
+        expect(res.rows[0].name).toBe('KEJAKSAN');
+        expect(res.rows[0].drillKey).toEqual({ pk: 'pkm-1' });
+        expect(res.rows[0].totalCases.all).toBe(2);
+        expect(res.rows[1].name).toBe('PAMITRAN');
+        expect(res.rows[1].totalCases.all).toBe(0);
+
+        const wb = await generateSurveillanceWorkbook(
+            {
+                title: 'LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR',
+                subtitle: 'KOTA CIREBON — JANUARI 2026',
+                locationName: 'KOTA CIREBON',
+                periodLabel: 'Januari 2026',
+                periodShortLabel: 'Jan 2026',
+                periodFileSlug: '2026-01',
+                periodSpec: { type: 'bulanan', year: 2026, value: 1 },
+                month: 1,
+                year: 2026,
+                level: 'puskesmas',
+                groupBy: 'puskesmas',
+                scope: {},
+                breadcrumbs: [{ label: 'Kota Cirebon', scope: {} }],
+                faskesPenemu: res.faskesPenemu,
+                rows: res.rows,
+                rtCases: [],
+                totals: res.totals,
+            },
+            { format: 'dinas' },
+        );
+
+        const ws = wb.getWorksheet('Golongan Umur (Format Dinas)')!;
+        expect(ws).toBeDefined();
+        expect(ws.getCell(4, 2).value).toBe('Puskesmas');
+        expect(ws.getCell(4, 3).value).toBe('Golongan Umur');
+        expect(ws.getCell(5, 23).value).toBe('Total');
+        expect(ws.getCell(6, 3).value).toBe('Laki');
+        expect(ws.getCell(6, 5).value).toBe('Perempuan');
+        expect(ws.getCell(7, 3).value).toBe('P');
+        expect(ws.getCell(7, 4).value).toBe('M');
+        expect(ws.getCell(4, 27).value).toBe('Jumlah kasus');
+        expect(ws.getCell(4, 32).value).toBe('ABJ');
+        // Row 8 (KEJAKSAN): < 1 th L(P) is 0 -> blank ''
+        expect(ws.getCell(8, 3).value).toBe('');
+        // Row 8: 5-14 th L(P) (col 11) is 1, Total L(P) (col 23) is 1, Total P(P) (col 25) is 1
+        expect(ws.getCell(8, 11).value).toBe(1);
+        expect(ws.getCell(8, 23).value).toBe(1);
+        expect(ws.getCell(8, 25).value).toBe(1);
+        // Row 9 (PAMITRAN): 0-case Total L(P) stays explicit 0
+        expect(ws.getCell(9, 23).value).toBe(0);
+        // Row 10 (Jumlah footer)
+        expect(ws.getCell(10, 1).value).toBe('Jumlah');
+        expect(ws.getCell(10, 27).value).toBe(2);
+        expect(ws.getCell(10, 32).value).toBe('95,0');
+    });
+
+    it('builds Faskes Discovery report for RS, Puskesmas, and Lainnya with Excel export', async () => {
+        const records = [
+            makeRecord({
+                id: 'f1',
+                faskesName: 'RSD Gunung Jati',
+                faskesCategory: 'RUMAH_SAKIT',
+                caseType: 'DENGUE',
+                dischargeStatus: 'PULANG_SEMBUH',
+                peValid: true,
+                hasDoneFogging: true,
+            }),
+            makeRecord({
+                id: 'f2',
+                faskesName: 'RSD Gunung Jati',
+                faskesCategory: 'RUMAH_SAKIT',
+                caseType: 'DSS',
+                patientGender: 'P',
+                dischargeStatus: 'MENINGGAL',
+                peValid: false,
+                hasDoneFogging: false,
+            }),
+            makeRecord({
+                id: 'f3',
+                faskesName: 'Puskesmas Kejaksan',
+                faskesCategory: 'PUSKESMAS',
+                caseType: 'SUSPECTED_DENGUE',
+                peValid: true,
+                hasDoneFogging: false,
+            }),
+            makeRecord({
+                id: 'f4',
+                faskesName: 'Klinik Mitra',
+                faskesCategory: 'LAINNYA',
+                caseType: 'DENGUE',
+                peValid: false,
+                hasDoneFogging: false,
+            }),
+        ];
+
+        const discovery = buildFaskesDiscoveryReportFromRecords({
+            records,
+            locationName: 'KOTA CIREBON',
+            periodLabel: 'November 2026',
+            periodShortLabel: 'Nov 2026',
+            periodFileSlug: '2026-11',
+            seedHospitals: ['RSD Gunung Jati', 'RS Sumber Kasih'],
+            seedPuskesmas: ['Puskesmas Kejaksan', 'Puskesmas Kesambi'],
+        });
+
+        expect(discovery.totals.totalCases).toBe(4);
+        expect(discovery.totals.deceasedCount).toBe(1);
+        expect(discovery.totals.diPe).toBe(2);
+        expect(discovery.totals.belumPe).toBe(2);
+        expect(discovery.totals.difogging).toBe(1);
+
+        expect(discovery.groups.rumahSakit.totalCases).toBe(2);
+        expect(discovery.groups.rumahSakit.sharePct).toBe(50);
+        expect(discovery.groups.rumahSakit.facilityCount).toBe(2);
+        expect(discovery.groups.rumahSakit.activeFacilityCount).toBe(1);
+
+        expect(discovery.groups.puskesmas.totalCases).toBe(1);
+        expect(discovery.groups.puskesmas.sharePct).toBe(25);
+        expect(discovery.groups.puskesmas.facilityCount).toBe(2);
+        expect(discovery.groups.puskesmas.activeFacilityCount).toBe(1);
+
+        expect(discovery.groups.lainnya.totalCases).toBe(1);
+        expect(discovery.groups.lainnya.sharePct).toBe(25);
+
+        const wb = await generateFaskesDiscoveryWorkbook(discovery);
+        const ws = wb.getWorksheet('Penemuan Kasus RS & PKM')!;
+        expect(ws).toBeDefined();
+        expect(ws.getCell(4, 2).value).toBe('NAMA FASKES PENEMU');
+        expect(ws.getCell(5, 2).value).toBe('RSD Gunung Jati');
+        expect(ws.getCell(5, 4).value).toBe(2);
+        expect(ws.getCell(5, 5).value).toBe('50%');
     });
 });

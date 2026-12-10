@@ -13,18 +13,22 @@ import {
     getDailyCaseReports,
     getEndemicityStratification,
     getEpiWeekReportData,
+    getFaskesDiscoveryReport,
     getPeComplianceReport,
     getSurveillanceReportData,
     getWilayahHierarchy,
     parseDiagnosisFilter,
     type AgeBracketKey,
+    type AgeGroupBy,
     type DailyCaseReportsResult,
     type DiagnosisKey,
     type EndemicityResult,
     type EpiWeekReportResult,
+    type FaskesDiscoveryResult,
     type PeComplianceResult,
     type WilayahScope,
 } from '@/lib/domain/surveillance-report';
+import { createEmptyDiagnosisCounts } from '@/lib/domain/surveillance-types';
 import { PageBody, PageHeader } from '@/components/shell/page';
 import {
     SurveillanceReportView,
@@ -41,8 +45,13 @@ const VALID_AGE_BRACKETS = new Set<AgeBracketKey>([
     'over44',
 ]);
 
-function parseTab(raw: string | undefined, isDinkesOrAdmin: boolean): RekapTab {
+function parseTab(
+    raw: string | undefined,
+    isDinkesOrAdmin: boolean,
+    isRs: boolean,
+): RekapTab {
     if (raw === 'epiweek' || raw === 'daily') return raw;
+    if (!isRs && raw === 'faskes') return raw;
     if (isDinkesOrAdmin && (raw === 'endemicity' || raw === 'pe_compliance')) {
         return raw;
     }
@@ -127,11 +136,59 @@ function emptyPeComplianceData(
     };
 }
 
+function emptyFaskesDiscoveryData(fileSlug: string): FaskesDiscoveryResult {
+    const emptyGroup = (
+        category: 'RUMAH_SAKIT' | 'PUSKESMAS' | 'LAINNYA',
+        label: string,
+    ) => ({
+        category,
+        label,
+        facilityCount: 0,
+        activeFacilityCount: 0,
+        totalCases: 0,
+        aliveCount: 0,
+        deceasedCount: 0,
+        maleCount: 0,
+        femaleCount: 0,
+        diagnosisCounts: createEmptyDiagnosisCounts(),
+        diPe: 0,
+        belumPe: 0,
+        difogging: 0,
+        sharePct: 0,
+    });
+    return {
+        title: '',
+        subtitle: '',
+        locationName: '',
+        periodLabel: '',
+        periodShortLabel: '',
+        periodFileSlug: fileSlug,
+        rows: [],
+        groups: {
+            rumahSakit: emptyGroup('RUMAH_SAKIT', 'Rumah Sakit'),
+            puskesmas: emptyGroup('PUSKESMAS', 'Puskesmas'),
+            lainnya: emptyGroup('LAINNYA', 'Faskes Luar / Mandiri'),
+        },
+        totals: {
+            totalCases: 0,
+            aliveCount: 0,
+            deceasedCount: 0,
+            maleCount: 0,
+            femaleCount: 0,
+            diagnosisCounts: createEmptyDiagnosisCounts(),
+            diPe: 0,
+            belumPe: 0,
+            difogging: 0,
+        },
+    };
+}
+
 export default async function RekapLaporanPage({
     searchParams,
 }: {
     searchParams: Promise<{
         tab?: string;
+        gb?: string;
         p?: string;
         y?: string;
         v?: string;
@@ -159,7 +216,9 @@ export default async function RekapLaporanPage({
 
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const activeTab = parseTab(sp.tab, isDinkesOrAdmin);
+    const activeTab = parseTab(sp.tab, isDinkesOrAdmin, isRs);
+    const groupBy: AgeGroupBy =
+        isDinkesOrAdmin && sp.gb === 'puskesmas' ? 'puskesmas' : 'wilayah';
 
     const resolvedPeriod = parsePeriodParams({
         p: sp.p,
@@ -200,6 +259,20 @@ export default async function RekapLaporanPage({
         sp.dx ?? sp.caseType,
     );
 
+    const summaryPeriodSpec =
+        activeTab === 'epiweek' || activeTab === 'endemicity'
+            ? ({
+                  type: 'tahunan',
+                  year: resolvedPeriod.referenceYear,
+              } as const)
+            : activeTab === 'daily'
+              ? ({
+                    type: 'bulanan',
+                    year: resolvedPeriod.referenceYear,
+                    value: dailyMonth,
+                } as const)
+              : resolvedPeriod.spec;
+
     const db = getDb();
 
     let puskesmasList: Array<{ id: string; name: string }>;
@@ -210,6 +283,7 @@ export default async function RekapLaporanPage({
     let dailyData: DailyCaseReportsResult;
     let endemicityData: EndemicityResult;
     let peComplianceData: PeComplianceResult;
+    let faskesDiscoveryData: FaskesDiscoveryResult;
 
     try {
         [
@@ -221,6 +295,7 @@ export default async function RekapLaporanPage({
             dailyData,
             endemicityData,
             peComplianceData,
+            faskesDiscoveryData,
         ] = await Promise.all([
             isDinkesOrAdmin
                 ? db
@@ -237,9 +312,10 @@ export default async function RekapLaporanPage({
             getAvailableReportYears(actor),
             getWilayahHierarchy(actor),
             getSurveillanceReportData(actor, {
-                period: resolvedPeriod.spec,
+                period: summaryPeriodSpec,
                 scope,
                 diagnosis,
+                groupBy: activeTab === 'age' ? groupBy : 'wilayah',
             }),
             activeTab === 'epiweek'
                 ? getEpiWeekReportData(actor, {
@@ -290,6 +366,15 @@ export default async function RekapLaporanPage({
                           resolvedPeriod.fileSlug,
                       ),
                   ),
+            !isRs && activeTab === 'faskes'
+                ? getFaskesDiscoveryReport(actor, {
+                      period: resolvedPeriod.spec,
+                      scope,
+                      diagnosis,
+                  })
+                : Promise.resolve(
+                      emptyFaskesDiscoveryData(resolvedPeriod.fileSlug),
+                  ),
         ]);
     } catch (err) {
         const pgErr = err as { code?: string; detail?: string; cause?: unknown };
@@ -329,11 +414,13 @@ export default async function RekapLaporanPage({
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <SurveillanceReportView
                     activeTab={activeTab}
+                    groupBy={groupBy}
                     initialData={reportData}
                     epiWeekData={epiWeekData}
                     dailyData={dailyData}
                     endemicityData={endemicityData}
                     peComplianceData={peComplianceData}
+                    faskesDiscoveryData={faskesDiscoveryData}
                     userRole={actor.role}
                     availableYears={availableYears}
                     kelurahanOptions={wilayahHierarchy.kelurahanList}
