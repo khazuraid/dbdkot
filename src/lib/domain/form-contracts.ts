@@ -2182,6 +2182,7 @@ export const createAccountSchema = z
             (v) => (v === '' || v === null || v === undefined ? undefined : v),
             z.uuid({ error: 'Institusi tidak valid' }).optional(),
         ),
+        actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
         if (needsInstitution(v.role) && !v.institutionId) {
@@ -2214,6 +2215,7 @@ export const updateAccountSchema = z
             (v) => (v === '' || v === null || v === undefined ? undefined : v),
             z.uuid({ error: 'Institusi tidak valid' }).optional(),
         ),
+        actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
         if (v.role && needsInstitution(v.role) && !v.institutionId) {

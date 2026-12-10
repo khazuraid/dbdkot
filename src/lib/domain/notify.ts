@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     institutions,
     notifications,
@@ -33,6 +34,7 @@ import {
 import {
     buildDefaultManualNotifyMessage,
     buildManualNotifyTargets,
+    matchesDinkesRecipient,
     type ManualNotifyContext,
     type ManualNotifyTarget,
     type ManualNotifyTargetOption,
@@ -47,7 +49,11 @@ export type {
     ManualNotifyTargetOption,
     PuskesmasOfficerOption,
 };
-export { buildDefaultManualNotifyMessage, buildManualNotifyTargets };
+export {
+    buildDefaultManualNotifyMessage,
+    buildManualNotifyTargets,
+    matchesDinkesRecipient,
+};
 
 function decryptPiiSafe(encrypted: string | null | undefined): string | null {
     if (!encrypted) return null;
@@ -63,6 +69,18 @@ export type NotifyTarget =
     | { kind: 'USER'; userId: string }
     | { kind: 'INSTITUTION'; institutionId: string }
     | { kind: 'ROLE'; role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' };
+
+function roleRecipientCondition(
+    role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
+) {
+    if (role === 'DINKES') {
+        return or(
+            eq(users.role, 'DINKES'),
+            and(eq(users.role, 'ADMIN'), eq(users.actAsDinkes, true)),
+        )!;
+    }
+    return eq(users.role, role);
+}
 
 export type ManualNotifyResult =
     | {
@@ -126,12 +144,15 @@ export async function insertNotifications(
                 );
         }
 
+        if (target.role === 'DINKES') {
+            await ensureDatabaseSchema();
+        }
         return db
             .select({ id: users.id })
             .from(users)
             .where(
                 and(
-                    eq(users.role, target.role),
+                    roleRecipientCondition(target.role),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
                 ),
@@ -181,19 +202,20 @@ export async function resolveWaRecipients(params: {
 
     const phones: string[] = [];
     if (params.recipientRole) {
+        const targetRole = params.recipientRole as
+            | 'ADMIN'
+            | 'DINKES'
+            | 'PUSKESMAS'
+            | 'RUMAH_SAKIT';
+        if (targetRole === 'DINKES') {
+            await ensureDatabaseSchema();
+        }
         const recipients = await getDb()
             .select({ phone: users.whatsappPhone })
             .from(users)
             .where(
                 and(
-                    eq(
-                        users.role,
-                        params.recipientRole as
-                            | 'ADMIN'
-                            | 'DINKES'
-                            | 'PUSKESMAS'
-                            | 'RUMAH_SAKIT',
-                    ),
+                    roleRecipientCondition(targetRole),
                     ...(params.institutionId
                         ? [eq(users.institutionId, params.institutionId)]
                         : []),
@@ -448,36 +470,53 @@ export async function notifySubmittedReport(params: {
             }),
         });
     } else if (!directAccepted) {
+        const dispatchPuskesmasAssignmentNotice = async (puskesmasId: string) => {
+            await insertNotifications(
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: puskesmasId,
+                },
+                {
+                    title: 'Laporan kasus baru masuk',
+                    message: `Laporan ${params.reportNumber} (${params.caseType}) di Kel. ${kelLabel} menunggu verifikasi Puskesmas (SLA 24 jam).`,
+                    type: 'ASSIGNMENT',
+                    entityType: 'REPORT_RS',
+                    entityId: params.reportId,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: puskesmasId,
+                reportRSId: params.reportId,
+                eventKind: 'ASSIGNMENT',
+                message: buildWaReportMessage({
+                    ...waIdentity,
+                    eventKind: 'ASSIGNMENT',
+                    statusOrSla:
+                        'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
+                }),
+            });
+        };
+
         try {
             const assignRes = await assignReportByKelurahan(params.reportId);
             if (assignRes.assigned) {
-                await insertNotifications(
-                    {
-                        kind: 'INSTITUTION',
-                        institutionId: assignRes.puskesmasId,
-                    },
-                    {
-                        title: 'Laporan kasus baru masuk',
-                        message: `Laporan ${params.reportNumber} (${params.caseType}) di Kel. ${kelLabel} menunggu verifikasi Puskesmas (SLA 24 jam).`,
-                        type: 'ASSIGNMENT',
-                        entityType: 'REPORT_RS',
-                        entityId: params.reportId,
-                    },
-                );
-                await enqueueWaSafe({
-                    recipientPhone: '',
-                    recipientRole: 'PUSKESMAS',
-                    institutionId: assignRes.puskesmasId,
-                    reportRSId: params.reportId,
-                    eventKind: 'ASSIGNMENT',
-                    message: buildWaReportMessage({
-                        ...waIdentity,
-                        eventKind: 'ASSIGNMENT',
-                        statusOrSla:
-                            'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
-                    }),
-                });
-            } else if (assignRes.reason !== 'ALREADY_ASSIGNED') {
+                await dispatchPuskesmasAssignmentNotice(assignRes.puskesmasId);
+            } else if (assignRes.reason === 'ALREADY_ASSIGNED') {
+                const [existingRow] = await getDb()
+                    .select({
+                        assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+                    })
+                    .from(reportsRS)
+                    .where(eq(reportsRS.id, params.reportId))
+                    .limit(1);
+                if (existingRow?.assignedPuskesmasId) {
+                    await dispatchPuskesmasAssignmentNotice(
+                        existingRow.assignedPuskesmasId,
+                    );
+                }
+            } else {
                 await insertNotifications(
                     { kind: 'ROLE', role: 'DINKES' },
                     {

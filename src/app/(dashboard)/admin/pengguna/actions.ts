@@ -87,6 +87,14 @@ export async function setAccountActiveAction(
     return { ok: true, message: 'Status akun diperbarui.' };
 }
 
+function parseFormBoolean(value: FormDataEntryValue | null): boolean | undefined {
+    if (value === null) return undefined;
+    const raw = String(value).trim().toLowerCase();
+    if (raw === 'true' || raw === 'on' || raw === '1') return true;
+    if (raw === 'false' || raw === '0' || raw === '') return false;
+    return undefined;
+}
+
 export async function createAccountAction(
     _state: ActionState,
     formData: FormData,
@@ -101,6 +109,7 @@ export async function createAccountAction(
         password: formData.get('password'),
         role: formData.get('role'),
         institutionId: formData.get('institutionId') || undefined,
+        actAsDinkes: parseFormBoolean(formData.get('actAsDinkes')),
     });
 
     if (!parsed.success) {
@@ -134,6 +143,7 @@ export async function updateAccountAction(
         password: formData.get('password') || undefined,
         role: formData.get('role') || undefined,
         institutionId: formData.get('institutionId') || undefined,
+        actAsDinkes: parseFormBoolean(formData.get('actAsDinkes')),
     });
 
     if (!parsed.success) {
@@ -147,6 +157,8 @@ export async function updateAccountAction(
     if (!result.ok) return { ok: false, error: result.error };
 
     revalidatePath('/admin/pengguna');
+    revalidatePath('/pengaturan');
+    revalidatePath('/(dashboard)', 'layout');
     return { ok: true, message: 'Perubahan akun disimpan.' };
 }
 

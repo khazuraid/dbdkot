@@ -5,6 +5,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { systemSettings, users } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { requireActor, requireRole } from '@/lib/session';
@@ -53,12 +54,14 @@ const profileUpdateSchema = z.object({
         }, 'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)')
         .optional(),
     whatsappOptIn: z.boolean(),
+    actAsDinkes: z.boolean().optional(),
 });
 
 export async function updateUserProfileAction(input: {
     name: string;
     whatsappPhone?: string;
     whatsappOptIn: boolean;
+    actAsDinkes?: boolean;
 }) {
     const parsed = profileUpdateSchema.safeParse(input);
     if (!parsed.success) {
@@ -69,13 +72,22 @@ export async function updateUserProfileAction(input: {
         };
     }
 
+    await ensureDatabaseSchema();
     const actor = await requireActor();
+    const actAsDinkesUpdate =
+        actor.role === 'ADMIN'
+            ? parsed.data.actAsDinkes !== undefined
+                ? { actAsDinkes: parsed.data.actAsDinkes }
+                : {}
+            : { actAsDinkes: false };
+
     await getDb()
         .update(users)
         .set({
             name: parsed.data.name,
             whatsappPhone: parsed.data.whatsappPhone || null,
             whatsappOptIn: parsed.data.whatsappOptIn,
+            ...actAsDinkesUpdate,
             updatedAt: new Date(),
         })
         .where(eq(users.id, actor.userId));

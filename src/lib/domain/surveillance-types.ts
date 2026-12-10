@@ -614,6 +614,53 @@ export function classifyDayInterval(
     return 'GT_4W';
 }
 
+export type PeComplianceBucket = 'under24h' | 'hours24to72' | 'over72h';
+
+/**
+ * Computes elapsed PE response hours starting from Puskesmas confirmation / assignment
+ * (`acceptedAt ?? puskesmasReviewedAt ?? assignedAt ?? reportCreatedAt`), falling back
+ * to `admissionDate` only for legacy rows without assignment timestamps.
+ */
+export function computePeResponseHours(params: {
+    acceptedAt?: Date | null;
+    puskesmasReviewedAt?: Date | null;
+    assignedAt?: Date | null;
+    reportCreatedAt?: Date | null;
+    admissionDate?: Date | null;
+    peDate: Date;
+    peCreatedAt?: Date | null;
+}): number {
+    const startRef =
+        params.acceptedAt ??
+        params.puskesmasReviewedAt ??
+        params.assignedAt ??
+        params.reportCreatedAt ??
+        params.admissionDate;
+    if (!startRef) return 0;
+
+    const sameWibDayAsCreated =
+        params.peCreatedAt != null &&
+        wibDayIndex(params.peDate) === wibDayIndex(params.peCreatedAt);
+
+    if (sameWibDayAsCreated && params.peCreatedAt) {
+        const hours =
+            (params.peCreatedAt.getTime() - startRef.getTime()) /
+            (1000 * 60 * 60);
+        return Math.max(0, hours);
+    }
+
+    const diffDays = wibDayIndex(params.peDate) - wibDayIndex(startRef);
+    return Math.max(0, diffDays * 24);
+}
+
+export function classifyPeComplianceBucket(
+    diffHours: number,
+): PeComplianceBucket {
+    if (diffHours <= 24) return 'under24h';
+    if (diffHours <= 72) return 'hours24to72';
+    return 'over72h';
+}
+
 export type FollowUpBucketKey =
     | 'BELUM_PE'
     | 'PE_BERJALAN'
@@ -854,9 +901,14 @@ export type NormalizedSurveillanceRecord = {
     rwNum: number | null;
     rtNum: number | null;
     assignedPuskesmasId: string | null;
+    assignedAt?: Date | null;
+    acceptedAt?: Date | null;
+    puskesmasReviewedAt?: Date | null;
+    reportCreatedAt?: Date | null;
     faskesName: string;
     faskesCategory: FaskesCategory;
     peDate: Date | null;
+    peCreatedAt?: Date | null;
     peValid: boolean;
     abj: number | null;
     hasLarvasidasi: boolean;

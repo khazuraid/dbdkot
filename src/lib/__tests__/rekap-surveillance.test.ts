@@ -6,6 +6,8 @@ import {
     buildSkeletonEntries,
     classifyDayInterval,
     classifyDischargeStatus,
+    classifyPeComplianceBucket,
+    computePeResponseHours,
     extractRtRw,
     formatRtRwLabel,
     parseDiagnosisFilter,
@@ -783,5 +785,55 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         expect(ws.getCell(10, 27).value).toBe(1);
         expect(ws.getCell(11, 1).value).toBe('Jumlah');
         expect(ws.getCell(11, 27).value).toBe(2);
+    });
+
+    it('computes PE compliance from Puskesmas confirmation/assignment rather than RS admissionDate', () => {
+        // 1. Patient admitted Dec 4, Puskesmas confirmed Dec 9 10:00 WIB, PE done Dec 10 08:00 WIB (< 24h)
+        const h1 = computePeResponseHours({
+            admissionDate: new Date('2026-12-04T03:00:00Z'), // Dec 4 10:00 WIB
+            acceptedAt: new Date('2026-12-09T03:00:00Z'), // Dec 9 10:00 WIB
+            peDate: new Date('2026-12-09T17:00:00Z'), // Dec 10 00:00 WIB (date-only)
+            peCreatedAt: new Date('2026-12-10T01:00:00Z'), // Dec 10 08:00 WIB
+        });
+        expect(h1).toBe(22);
+        expect(classifyPeComplianceBucket(h1)).toBe('under24h');
+
+        // 2. Confirmed Dec 8 10:00 WIB, PE submitted Dec 10 08:00 WIB (46h < 2 days) -> hours24to72 (patuh)
+        const h2 = computePeResponseHours({
+            admissionDate: new Date('2026-12-01T03:00:00Z'),
+            acceptedAt: new Date('2026-12-08T03:00:00Z'),
+            peDate: new Date('2026-12-09T17:00:00Z'),
+            peCreatedAt: new Date('2026-12-10T01:00:00Z'),
+        });
+        expect(h2).toBe(46);
+        expect(classifyPeComplianceBucket(h2)).toBe('hours24to72');
+
+        // 3. Backdated date-only peDate on Dec 10 entered later on Dec 12 after Dec 9 confirmation -> 24h (under24h)
+        const h3 = computePeResponseHours({
+            admissionDate: new Date('2026-12-01T03:00:00Z'),
+            acceptedAt: new Date('2026-12-09T03:00:00Z'),
+            peDate: new Date('2026-12-09T17:00:00Z'), // Dec 10 00:00 WIB
+            peCreatedAt: new Date('2026-12-12T04:00:00Z'), // entered Dec 12 11:00 WIB
+        });
+        expect(h3).toBe(24);
+        expect(classifyPeComplianceBucket(h3)).toBe('under24h');
+
+        // 4. Field PE performed before clicking confirm -> clamped to 0h (under24h)
+        const h4 = computePeResponseHours({
+            acceptedAt: new Date('2026-12-10T03:00:00Z'), // Dec 10 10:00 WIB
+            peDate: new Date('2026-12-09T17:00:00Z'), // Dec 10 00:00 WIB
+            peCreatedAt: new Date('2026-12-10T01:00:00Z'), // Dec 10 08:00 WIB
+        });
+        expect(h4).toBe(0);
+        expect(classifyPeComplianceBucket(h4)).toBe('under24h');
+
+        // 5. Overdue PE (> 72h after confirmation) -> over72h
+        const h5 = computePeResponseHours({
+            acceptedAt: new Date('2026-12-05T03:00:00Z'), // Dec 5 10:00 WIB
+            peDate: new Date('2026-12-09T17:00:00Z'), // Dec 10 00:00 WIB
+            peCreatedAt: new Date('2026-12-10T04:00:00Z'), // Dec 10 11:00 WIB (121h)
+        });
+        expect(h5).toBeGreaterThan(72);
+        expect(classifyPeComplianceBucket(h5)).toBe('over72h');
     });
 });

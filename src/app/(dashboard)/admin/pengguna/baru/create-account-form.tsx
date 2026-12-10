@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { createAccountAction, type ActionState } from '../actions';
 
 const initial: ActionState = { ok: false };
@@ -47,6 +48,7 @@ function useCreateAccountForm(onSuccess: () => void) {
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<Role>('PUSKESMAS');
     const [institutionId, setInstitutionId] = useState('');
+    const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [state, action, pending] = useActionState(
@@ -72,9 +74,14 @@ function useCreateAccountForm(onSuccess: () => void) {
         setRole: (next: Role) => {
             setRole(next);
             setInstitutionId('');
+            if (next !== 'ADMIN') {
+                setActAsDinkes(false);
+            }
         },
         institutionId,
         setInstitutionId,
+        actAsDinkes,
+        setActAsDinkes,
         password,
         setPassword,
         showPassword,
@@ -199,6 +206,33 @@ function CreateAccountFields({
                     </div>
                 )}
             </div>
+
+            {form.role === 'ADMIN' && (
+                <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 px-3.5 py-3">
+                    <input
+                        type="hidden"
+                        name="actAsDinkes"
+                        value={form.actAsDinkes ? 'true' : 'false'}
+                    />
+                    <div className="space-y-0.5">
+                        <Label
+                            htmlFor={fieldId('actAsDinkes')}
+                            className="cursor-pointer text-[13px] font-medium text-foreground"
+                        >
+                            Rangkap Peran Dinas Kesehatan (Dinkes)
+                        </Label>
+                        <p className="text-[11.5px] text-muted-foreground">
+                            Akun Admin juga menerima notifikasi aplikasi &amp;
+                            alert WhatsApp yang ditujukan ke Dinkes.
+                        </p>
+                    </div>
+                    <Switch
+                        id={fieldId('actAsDinkes')}
+                        checked={form.actAsDinkes}
+                        onCheckedChange={form.setActAsDinkes}
+                    />
+                </div>
+            )}
 
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">

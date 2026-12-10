@@ -7,6 +7,7 @@ import {
     Inbox,
     BarChart3,
     Bell,
+    BookOpen,
     MessageSquare,
     ClipboardList,
     ClipboardCheck,
@@ -61,4 +62,5 @@ export const NAV_ICON: Record<string, LucideIcon> = {
     '/admin/audit-log': ScrollText,
     '/admin/berkas': FolderOpen,
     '/pengaturan': Settings,
+    '/panduan': BookOpen,
 };

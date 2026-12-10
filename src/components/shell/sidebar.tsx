@@ -24,6 +24,7 @@ type ShellBranding = {
 
 type Props = {
     role: Role;
+    actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
@@ -66,7 +67,18 @@ function subscribeCollapse(onChange: () => void) {
  * pine-teal active indicator so operators can scan up to a dozen routes without
  * chrome noise.
  */
-export function Sidebar({ role, name, email, institution, branding }: Props) {
+export function Sidebar({
+    role,
+    actAsDinkes = false,
+    name,
+    email,
+    institution,
+    branding,
+}: Props) {
+    const roleLabel =
+        role === 'ADMIN' && actAsDinkes
+            ? 'Administrator · Dinkes'
+            : (ROLE_LABEL[role] ?? role);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandTagline =
         branding?.tagline ||
@@ -195,11 +207,13 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                                     (role === 'DINKES'
                                         ? 'Dinas Kesehatan'
                                         : role === 'ADMIN'
-                                          ? 'Pusat Administrator'
+                                          ? actAsDinkes
+                                              ? 'Dinas Kesehatan · Pusat Administrator'
+                                              : 'Pusat Administrator'
                                           : 'Fasilitas Kesehatan')}
                             </p>
                             <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-                                {ROLE_LABEL[role] ?? role}
+                                {roleLabel}
                             </p>
                         </div>
                     </div>
@@ -313,7 +327,7 @@ export function Sidebar({ role, name, email, institution, branding }: Props) {
                 <UserMenu
                     name={name}
                     email={email}
-                    roleLabel={ROLE_LABEL[role]}
+                    roleLabel={roleLabel}
                     institution={institution}
                     compact={collapsed}
                 />

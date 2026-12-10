@@ -2,6 +2,7 @@ import { and, count, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { APIError } from 'better-auth';
 import { hashPassword } from 'better-auth/crypto';
 import { getDb } from '@/db';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import {
     abjSurveys,
@@ -83,6 +84,7 @@ export async function createAccount(
 ): Promise<AccountResult> {
     if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
 
+    await ensureDatabaseSchema();
     const db = getDb();
 
     const [existing] = await db
@@ -155,6 +157,9 @@ export async function createAccount(
             throw new Error('signUpEmail selesai tetapi user tidak ditemukan.');
         }
 
+        const actAsDinkes =
+            input.role === 'ADMIN' ? Boolean(input.actAsDinkes) : false;
+
         await db
             .update(users)
             .set({
@@ -165,6 +170,7 @@ export async function createAccount(
                     needsInstitution(input.role) && input.institutionId
                         ? input.institutionId
                         : null,
+                actAsDinkes,
                 status: 'APPROVED',
                 isActive: true,
                 emailVerified: true,
@@ -179,6 +185,9 @@ export async function createAccount(
             changes: {
                 email: { from: null, to: input.email },
                 role: { from: null, to: input.role },
+                ...(actAsDinkes
+                    ? { actAsDinkes: { from: false, to: true } }
+                    : {}),
                 status: { from: 'PENDING', to: 'APPROVED' },
             },
         });
@@ -374,6 +383,7 @@ export async function updateAccount(
 ): Promise<AccountResult> {
     if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
 
+    await ensureDatabaseSchema();
     const db = getDb();
     const [before] = await db
         .select({
@@ -382,6 +392,7 @@ export async function updateAccount(
             email: users.email,
             role: users.role,
             institutionId: users.institutionId,
+            actAsDinkes: users.actAsDinkes,
             status: users.status,
         })
         .from(users)
@@ -467,6 +478,11 @@ export async function updateAccount(
         }
     }
 
+    const nextActAsDinkes =
+        nextRole === 'ADMIN'
+            ? (input.actAsDinkes ?? before.actAsDinkes)
+            : false;
+
     try {
         await db
             .update(users)
@@ -477,6 +493,7 @@ export async function updateAccount(
                 email: input.email,
                 role: nextRole,
                 institutionId: nextInstitutionId,
+                actAsDinkes: nextActAsDinkes,
             })
             .where(eq(users.id, input.userId));
 
@@ -525,6 +542,12 @@ export async function updateAccount(
             changes.institutionId = {
                 from: before.institutionId,
                 to: nextInstitutionId,
+            };
+        }
+        if (nextActAsDinkes !== before.actAsDinkes) {
+            changes.actAsDinkes = {
+                from: before.actAsDinkes,
+                to: nextActAsDinkes,
             };
         }
         if (input.password) {
@@ -739,6 +762,7 @@ export async function listManagedAccounts(
           } = 1,
     perPage = 25,
 ) {
+    await ensureDatabaseSchema();
     const db = getDb();
     const opts =
         typeof pageOrOpts === 'number'
@@ -784,6 +808,7 @@ export async function listManagedAccounts(
                 username: users.username,
                 email: users.email,
                 role: users.role,
+                actAsDinkes: users.actAsDinkes,
                 status: users.status,
                 isActive: users.isActive,
                 emailVerified: users.emailVerified,

@@ -3,7 +3,8 @@ import { headers } from 'next/headers';
 import { eq } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { getDb } from '@/db';
-import { institutions } from '@/db/schema';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
+import { institutions, users } from '@/db/schema';
 import type { Role } from '@/lib/roles';
 import { getPortalBranding } from '@/lib/branding';
 import { Sidebar } from '@/components/shell/sidebar';
@@ -46,7 +47,12 @@ export default async function DashboardLayout({
         redirect('/masuk?error=pending');
     }
 
-    const [institutionRow, branding] = await Promise.all([
+    const role = (user.role ?? 'PUSKESMAS') as Role;
+    if (role === 'ADMIN') {
+        await ensureDatabaseSchema();
+    }
+
+    const [institutionRow, adminFlagsRow, branding] = await Promise.all([
         user.institutionId
             ? getDb()
                   .select({ name: institutions.name })
@@ -54,11 +60,18 @@ export default async function DashboardLayout({
                   .where(eq(institutions.id, user.institutionId))
                   .limit(1)
             : Promise.resolve([]),
+        role === 'ADMIN'
+            ? getDb()
+                  .select({ actAsDinkes: users.actAsDinkes })
+                  .from(users)
+                  .where(eq(users.id, user.id))
+                  .limit(1)
+            : Promise.resolve([]),
         getPortalBranding(),
     ]);
     const institution: string | null = institutionRow[0]?.name ?? null;
+    const actAsDinkes = role === 'ADMIN' && Boolean(adminFlagsRow[0]?.actAsDinkes);
 
-    const role = (user.role ?? 'PUSKESMAS') as Role;
     const name = user.name ?? 'Pengguna';
     const email = user.email ?? '';
     const shellBranding = {
@@ -75,6 +88,7 @@ export default async function DashboardLayout({
 
             <MobileNav
                 role={role}
+                actAsDinkes={actAsDinkes}
                 name={name}
                 email={email}
                 institution={institution}
@@ -84,6 +98,7 @@ export default async function DashboardLayout({
             <aside className="hidden shrink-0 md:flex md:h-full md:flex-col md:overflow-hidden">
                 <Sidebar
                     role={role}
+                    actAsDinkes={actAsDinkes}
                     name={name}
                     email={email}
                     institution={institution}
@@ -95,6 +110,7 @@ export default async function DashboardLayout({
             <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface)] md:h-full md:overflow-hidden md:rounded-[var(--radius-card)] md:border md:border-[var(--border)] md:shadow-[var(--elev-soft)]">
                 <TopBar
                     role={role}
+                    actAsDinkes={actAsDinkes}
                     name={name}
                     email={email}
                     institution={institution}

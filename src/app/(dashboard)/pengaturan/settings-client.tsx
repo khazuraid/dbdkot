@@ -58,6 +58,7 @@ type UserProfileData = {
     name: string;
     email: string;
     role: Role;
+    actAsDinkes?: boolean;
     status: string;
     institution: string | null;
     whatsappPhone: string;
@@ -143,6 +144,7 @@ export function SettingsClient({
     const [name, setName] = useState(user.name);
     const [phone, setPhone] = useState(user.whatsappPhone);
     const [optIn, setOptIn] = useState(user.whatsappOptIn);
+    const [actAsDinkes, setActAsDinkes] = useState(Boolean(user.actAsDinkes));
     const [profileErrors, setProfileErrors] = useState<Record<string, string>>(
         {},
     );
@@ -187,7 +189,10 @@ export function SettingsClient({
         }
 
         startProfileTransition(async () => {
-            const res = await updateUserProfileAction(parsed.data);
+            const res = await updateUserProfileAction({
+                ...parsed.data,
+                actAsDinkes: user.role === 'ADMIN' ? actAsDinkes : undefined,
+            });
             if (!res.ok) {
                 toast.error(res.error);
                 return;
@@ -467,8 +472,11 @@ export function SettingsClient({
                                         <Input
                                             id="prof-role"
                                             value={
-                                                ROLE_LABEL[user.role] ??
-                                                user.role
+                                                user.role === 'ADMIN' &&
+                                                actAsDinkes
+                                                    ? 'Administrator · Rangkap Dinkes'
+                                                    : (ROLE_LABEL[user.role] ??
+                                                      user.role)
                                             }
                                             readOnly
                                             aria-readonly="true"
@@ -573,6 +581,34 @@ export function SettingsClient({
                                             onCheckedChange={setOptIn}
                                         />
                                     </div>
+
+                                    {user.role === 'ADMIN' && (
+                                        <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/40 p-3">
+                                            <div className="space-y-0.5">
+                                                <Label
+                                                    htmlFor="prof-act-as-dinkes"
+                                                    className="cursor-pointer text-[13px] font-medium text-foreground"
+                                                >
+                                                    Rangkap Peran Dinas
+                                                    Kesehatan (Dinkes)
+                                                </Label>
+                                                <p className="text-[11.5px] text-muted-foreground">
+                                                    Aktifkan agar akun Admin ini
+                                                    juga menerima seluruh
+                                                    notifikasi aplikasi &amp;
+                                                    alert WhatsApp milik Dinas
+                                                    Kesehatan (laporan masuk,
+                                                    verifikasi PE, SLA, dan
+                                                    lintas wilayah).
+                                                </p>
+                                            </div>
+                                            <Switch
+                                                id="prof-act-as-dinkes"
+                                                checked={actAsDinkes}
+                                                onCheckedChange={setActAsDinkes}
+                                            />
+                                        </div>
+                                    )}
 
                                     {userWaWarmth && phone.trim() && (
                                         <div

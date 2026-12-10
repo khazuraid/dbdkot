@@ -381,12 +381,28 @@ export default async function PenggunaPage({
                                 header: 'Peran & Institusi',
                                 cell: (u) => (
                                     <div className="space-y-1">
-                                        <Badge
-                                            variant="outline"
-                                            className={roleBadgeClass(u.role)}
-                                        >
-                                            {ROLE_LABEL[u.role as Role] ?? u.role}
-                                        </Badge>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Badge
+                                                variant="outline"
+                                                className={roleBadgeClass(
+                                                    u.role,
+                                                )}
+                                            >
+                                                {ROLE_LABEL[u.role as Role] ??
+                                                    u.role}
+                                            </Badge>
+                                            {u.role === 'ADMIN' &&
+                                                u.actAsDinkes && (
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={roleBadgeClass(
+                                                            'DINKES',
+                                                        )}
+                                                    >
+                                                        + Dinkes
+                                                    </Badge>
+                                                )}
+                                        </div>
                                         <p className="truncate text-[12px] text-muted-foreground max-w-[220px]">
                                             {u.institutionName ?? <Dash />}
                                         </p>
@@ -444,6 +460,7 @@ export default async function PenggunaPage({
                                                 status: u.status,
                                                 institutionId: u.institutionId,
                                                 institutionName: u.institutionName,
+                                                actAsDinkes: u.actAsDinkes,
                                             }}
                                             institutions={institutions}
                                             self={u.id === actor.userId}

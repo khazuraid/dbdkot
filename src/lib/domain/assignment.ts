@@ -1,6 +1,9 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, reportsRS, users } from '@/db/schema';
+import { normalizeKelurahanLookup } from './report-labels';
+
+export { normalizeKelurahanLookup };
 
 export type AssignmentResult =
     | {
@@ -12,7 +15,8 @@ export type AssignmentResult =
 export async function findPuskesmasByKelurahan(
     kelurahanName: string | null | undefined,
 ): Promise<{ id: string; name: string } | null> {
-    if (!kelurahanName?.trim()) return null;
+    const normalized = normalizeKelurahanLookup(kelurahanName);
+    if (!normalized) return null;
     const [puskesmas] = await getDb()
         .select({ id: institutions.id, name: institutions.name })
         .from(institutions)
@@ -21,10 +25,13 @@ export async function findPuskesmasByKelurahan(
                 eq(institutions.type, 'PUSKESMAS'),
                 eq(institutions.isActive, true),
                 // Array containment: the institution's coverage list holds
-                // this kelurahan. Case- and whitespace-insensitive so ' Cilodong ' matches.
+                // this kelurahan. Case-, whitespace-, and Kel./Desa-prefix-insensitive.
                 sql`exists (
                     select 1 from unnest(${institutions.kelurahanList}) as k
-                    where lower(btrim(k)) = lower(btrim(${kelurahanName}))
+                    where regexp_replace(
+                        regexp_replace(lower(btrim(k)), '^(kelurahan|kel\\.?|desa|ds\\.?)\\s+', ''),
+                        '\\s+', ' ', 'g'
+                    ) = ${normalized}
                 )`,
             ),
         )

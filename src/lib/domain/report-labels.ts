@@ -565,7 +565,6 @@ export function buildManualNotifyTargets(params: {
         return options;
     }
 
-    options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
     if (params.puskesmasId) {
         options.push({ value: 'PUSKESMAS', label: pkmLabel });
         options.push({
@@ -573,7 +572,28 @@ export function buildManualNotifyTargets(params: {
             label: 'Puskesmas Wilayah & Dinkes',
         });
     }
+    options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
     return options;
+}
+
+export function normalizeKelurahanLookup(
+    raw: string | null | undefined,
+): string {
+    return (raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:kelurahan|kel\.?|desa|ds\.?)\s+/i, '')
+        .replace(/\s+/g, ' ');
+}
+
+export function matchesDinkesRecipient(user: {
+    role: string;
+    actAsDinkes?: boolean | null;
+}): boolean {
+    return (
+        user.role === 'DINKES' ||
+        (user.role === 'ADMIN' && Boolean(user.actAsDinkes))
+    );
 }
 
 export function buildDefaultManualNotifyMessage(params: {

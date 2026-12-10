@@ -41,17 +41,23 @@ function subscribeOnline(cb: () => void) {
  */
 export function MobileNav({
     role,
+    actAsDinkes = false,
     name,
     email,
     institution,
     branding,
 }: {
     role: Role;
+    actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     branding?: { title: string; tagline: string; logoUrl: string | null };
 }) {
+    const roleLabel =
+        role === 'ADMIN' && actAsDinkes
+            ? 'Administrator · Dinkes'
+            : (ROLE_LABEL[role] ?? role);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
@@ -232,12 +238,14 @@ export function MobileNav({
                                         (role === 'DINKES'
                                             ? 'Dinas Kesehatan'
                                             : role === 'ADMIN'
-                                              ? 'Pusat Administrator'
+                                              ? actAsDinkes
+                                                  ? 'Dinas Kesehatan · Pusat Administrator'
+                                                  : 'Pusat Administrator'
                                               : 'Fasilitas Kesehatan')}
                                 </p>
                                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                                     <span className="inline-block size-1.5 rounded-full bg-[var(--accent)]" />
-                                    {ROLE_LABEL[role] ?? role}
+                                    {roleLabel}
                                 </p>
                             </div>
                         </div>
@@ -307,7 +315,7 @@ export function MobileNav({
                             <UserMenu
                                 name={name}
                                 email={email}
-                                roleLabel={ROLE_LABEL[role]}
+                                roleLabel={roleLabel}
                                 institution={institution}
                             />
                         </div>

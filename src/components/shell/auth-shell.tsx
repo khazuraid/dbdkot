@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {
     Activity,
     ArrowLeft,
+    BookOpen,
     LockKeyhole,
     MailCheck,
     ShieldCheck,
@@ -64,13 +65,22 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
                 >
                     <div className="flex items-center justify-between gap-4">
                         <AuthMark branding={branding} />
-                        <Link
-                            href="/"
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/80 px-3 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-3.5" />
-                            <span>Beranda Publik</span>
-                        </Link>
+                        <div className="flex items-center gap-2">
+                            <Link
+                                href="/panduan"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--accent)] transition-opacity hover:opacity-90"
+                            >
+                                <BookOpen className="size-3.5" />
+                                <span>Panduan Pemula</span>
+                            </Link>
+                            <Link
+                                href="/"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/80 px-3 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                                <ArrowLeft className="size-3.5" />
+                                <span>Beranda Publik</span>
+                            </Link>
+                        </div>
                     </div>
 
                     <div className="space-y-3">
@@ -130,13 +140,22 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
                 <section className="mx-auto w-full max-w-[460px]">
                     <div className="mb-5 flex items-center justify-between gap-3 lg:hidden">
                         <AuthMark branding={branding} />
-                        <Link
-                            href="/"
-                            className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="size-3.5 shrink-0" />
-                            <span>Beranda</span>
-                        </Link>
+                        <div className="flex shrink-0 items-center gap-3">
+                            <Link
+                                href="/panduan"
+                                className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap text-[var(--accent)] hover:opacity-85"
+                            >
+                                <BookOpen className="size-3.5 shrink-0" />
+                                <span>Panduan</span>
+                            </Link>
+                            <Link
+                                href="/"
+                                className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
+                            >
+                                <ArrowLeft className="size-3.5 shrink-0" />
+                                <span>Beranda</span>
+                            </Link>
+                        </div>
                     </div>
 
                     <AuthTabNav />

@@ -29,6 +29,7 @@ const ROUTE_TITLES: Record<string, string> = {
     notifikasi: 'Notifikasi',
     pesan: 'Pesan Lapangan',
     pengaturan: 'Pengaturan',
+    panduan: 'Panduan Pemula',
     admin: 'Administrasi',
     pengguna: 'Kelola Pengguna',
     institusi: 'Fasilitas Kesehatan',
@@ -50,17 +51,23 @@ const DETAIL_PARENT_LABEL: Record<string, string> = {
 
 export function TopBar({
     role,
+    actAsDinkes = false,
     name,
     email,
     institution,
     brandTitle,
 }: {
     role: Role;
+    actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     brandTitle?: string;
 }) {
+    const roleLabel =
+        role === 'ADMIN' && actAsDinkes
+            ? 'Administrator · Dinkes'
+            : (ROLE_LABEL[role] ?? role);
     const pathname = usePathname();
     const { resolvedTheme, setTheme } = useTheme();
 
@@ -178,7 +185,7 @@ export function TopBar({
                     <UserMenu
                         name={name}
                         email={email}
-                        roleLabel={ROLE_LABEL[role] ?? role}
+                        roleLabel={roleLabel}
                         institution={institution}
                     />
                 </div>

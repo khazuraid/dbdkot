@@ -39,6 +39,8 @@ import {
     buildDailyCaseReportsFromRecords,
     buildFaskesDiscoveryReportFromRecords,
     buildSkeletonEntries,
+    classifyPeComplianceBucket,
+    computePeResponseHours,
     diagnosisLabel,
     extractRtRw,
     formatRtRwLabel,
@@ -698,6 +700,10 @@ async function fetchNormalizedReports(
             rw: reportsRS.rw,
             patientAddressEncrypted: reportsRS.patientAddressEncrypted,
             assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+            assignedAt: reportsRS.assignedAt,
+            acceptedAt: reportsRS.acceptedAt,
+            puskesmasReviewedAt: reportsRS.puskesmasReviewedAt,
+            reportCreatedAt: reportsRS.createdAt,
             sourceType: reportsRS.sourceType,
             sourceFacilityName: reportsRS.sourceFacilityName,
             sourceInstName: sourceInst.name,
@@ -720,6 +726,7 @@ async function fetchNormalizedReports(
             .select({
                 reportRSId: reportsPE.reportRSId,
                 peDate: reportsPE.peDate,
+                createdAt: reportsPE.createdAt,
                 status: reportsPE.status,
                 abj: reportsPE.abj,
                 rt: reportsPE.rt,
@@ -843,9 +850,14 @@ async function fetchNormalizedReports(
             rwNum,
             rtNum,
             assignedPuskesmasId: r.assignedPuskesmasId,
+            assignedAt: toValidDateOrNull(r.assignedAt),
+            acceptedAt: toValidDateOrNull(r.acceptedAt),
+            puskesmasReviewedAt: toValidDateOrNull(r.puskesmasReviewedAt),
+            reportCreatedAt: toValidDateOrNull(r.reportCreatedAt),
             faskesName: faskes.name,
             faskesCategory: faskes.category,
             peDate: toValidDateOrNull(pe?.peDate),
+            peCreatedAt: toValidDateOrNull(pe?.createdAt),
             peValid: Boolean(pe),
             abj: Number.isFinite(parsedAbj) ? parsedAbj : null,
             hasLarvasidasi: Boolean(fog?.hasLarvasidasi),
@@ -1515,12 +1527,19 @@ export async function getPeComplianceReport(
 
         if (r.peValid && r.peDate) {
             item.investigated += 1;
-            const diffHours =
-                (r.peDate.getTime() - r.admissionDate.getTime()) /
-                (1000 * 60 * 60);
-            if (diffHours <= 24) {
+            const diffHours = computePeResponseHours({
+                acceptedAt: r.acceptedAt,
+                puskesmasReviewedAt: r.puskesmasReviewedAt,
+                assignedAt: r.assignedAt,
+                reportCreatedAt: r.reportCreatedAt,
+                admissionDate: r.admissionDate,
+                peDate: r.peDate,
+                peCreatedAt: r.peCreatedAt,
+            });
+            const bucket = classifyPeComplianceBucket(diffHours);
+            if (bucket === 'under24h') {
                 item.under24 += 1;
-            } else if (diffHours <= 72) {
+            } else if (bucket === 'hours24to72') {
                 item.h24to72 += 1;
             } else {
                 item.over72 += 1;
@@ -1578,7 +1597,7 @@ export async function getPeComplianceReport(
     return {
         title: 'LAPORAN REKAPITULASI KEPATUHAN WAKTU RESPON PE PUSKESMAS',
         subtitle: withDiagnosisSuffix(
-            `Standar Kemenkes RI: Maksimal 72 Jam dari Tanggal Masuk RS (${resolved.shortLabel})`,
+            `Standar Kemenkes RI: Maksimal 72 Jam sejak Konfirmasi / Penugasan Puskesmas (${resolved.shortLabel})`,
             params.diagnosis,
         ),
         periodLabel: resolved.shortLabel,

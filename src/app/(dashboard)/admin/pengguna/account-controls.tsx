@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
     approveAccountAction,
     deleteAccountAction,
@@ -585,6 +586,7 @@ export type EditableAccount = {
     status: string;
     institutionId: string | null;
     institutionName?: string | null;
+    actAsDinkes?: boolean;
 };
 
 export function EditAccountButton({
@@ -622,7 +624,7 @@ export function EditAccountButton({
             <Dialog open={open} onOpenChange={setOpen}>
                 {open && (
                     <EditAccountDialogBody
-                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.institutionId ?? ''}`}
+                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.institutionId ?? ''}-${account.actAsDinkes ? '1' : '0'}`}
                         account={account}
                         institutions={institutions}
                         self={self}
@@ -654,6 +656,9 @@ function EditAccountDialogBody({
     const [role, setRole] = useState<Role>(account.role);
     const [institutionId, setInstitutionId] = useState(
         account.institutionId ?? '',
+    );
+    const [actAsDinkes, setActAsDinkes] = useState(
+        Boolean(account.actAsDinkes),
     );
     const [password, setPassword] = useState('');
     const [resetPassword, setResetPassword] = useState(false);
@@ -811,8 +816,12 @@ function EditAccountDialogBody({
                                         name="role"
                                         value={role}
                                         onChange={(e) => {
-                                            setRole(e.target.value as Role);
+                                            const next = e.target.value as Role;
+                                            setRole(next);
                                             setInstitutionId('');
+                                            if (next !== 'ADMIN') {
+                                                setActAsDinkes(false);
+                                            }
                                         }}
                                         className={SELECT_CONTROL}
                                     >
@@ -891,6 +900,33 @@ function EditAccountDialogBody({
                                     ? `Peran (${ROLE_LABEL[account.role]}) tidak dapat diubah dari akun sendiri.`
                                     : 'Peran dan institusi ditetapkan saat pendaftaran disetujui.'}
                             </span>
+                        </div>
+                    )}
+
+                    {role === 'ADMIN' && (
+                        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 px-3.5 py-3">
+                            <input
+                                type="hidden"
+                                name="actAsDinkes"
+                                value={actAsDinkes ? 'true' : 'false'}
+                            />
+                            <div className="space-y-0.5">
+                                <Label
+                                    htmlFor={fieldId('actAsDinkes')}
+                                    className="cursor-pointer text-[12.5px] font-medium text-foreground"
+                                >
+                                    Rangkap Peran Dinas Kesehatan (Dinkes)
+                                </Label>
+                                <p className="text-[11.5px] text-muted-foreground">
+                                    Menerima notifikasi aplikasi &amp; alert
+                                    WhatsApp untuk peran Dinkes.
+                                </p>
+                            </div>
+                            <Switch
+                                id={fieldId('actAsDinkes')}
+                                checked={actAsDinkes}
+                                onCheckedChange={setActAsDinkes}
+                            />
                         </div>
                     )}
 

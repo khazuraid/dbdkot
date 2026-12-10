@@ -244,6 +244,7 @@ export const users = pgTable(
             },
         ),
         isActive: boolean('is_active').notNull().default(true),
+        actAsDinkes: boolean('act_as_dinkes').notNull().default(false),
         whatsappPhone: text('whatsapp_phone'),
         whatsappOptIn: boolean('whatsapp_opt_in').notNull().default(true),
         /**

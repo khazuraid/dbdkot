@@ -3,6 +3,8 @@ import { isValidUsername, loginSchema, registerSchema } from '../auth-schemas';
 import {
     buildDefaultManualNotifyMessage,
     buildManualNotifyTargets,
+    matchesDinkesRecipient,
+    normalizeKelurahanLookup,
     validateTransitionNote,
 } from '../domain/report-labels';
 
@@ -118,9 +120,9 @@ describe('manual notification targets & default messages', () => {
             puskesmasName: 'PKM Kejaksan',
         });
         expect(rsTargets.map((t) => t.value)).toEqual([
-            'DINKES',
             'PUSKESMAS',
             'PUSKESMAS_AND_DINKES',
+            'DINKES',
         ]);
 
         const rsUnassigned = buildManualNotifyTargets({
@@ -202,5 +204,35 @@ describe('manual notification targets & default messages', () => {
                 kelurahan: 'Kejaksan',
             }),
         ).toContain('Fogging Fokus');
+    });
+
+    it('matches DINKES recipients including ADMIN with actAsDinkes enabled', () => {
+        expect(matchesDinkesRecipient({ role: 'DINKES' })).toBe(true);
+        expect(
+            matchesDinkesRecipient({ role: 'DINKES', actAsDinkes: false }),
+        ).toBe(true);
+        expect(
+            matchesDinkesRecipient({ role: 'ADMIN', actAsDinkes: true }),
+        ).toBe(true);
+        expect(
+            matchesDinkesRecipient({ role: 'ADMIN', actAsDinkes: false }),
+        ).toBe(false);
+        expect(matchesDinkesRecipient({ role: 'ADMIN' })).toBe(false);
+        expect(
+            matchesDinkesRecipient({ role: 'PUSKESMAS', actAsDinkes: true }),
+        ).toBe(false);
+        expect(
+            matchesDinkesRecipient({ role: 'RUMAH_SAKIT', actAsDinkes: true }),
+        ).toBe(false);
+    });
+
+    it('normalizes kelurahan names with optional Kel./Kelurahan/Desa prefixes', () => {
+        expect(normalizeKelurahanLookup('Kel. Kesenden')).toBe('kesenden');
+        expect(normalizeKelurahanLookup('Kelurahan Kesenden')).toBe('kesenden');
+        expect(normalizeKelurahanLookup('Desa  Kesenden')).toBe('kesenden');
+        expect(normalizeKelurahanLookup('Ds. Kesenden')).toBe('kesenden');
+        expect(normalizeKelurahanLookup('  Kesenden ')).toBe('kesenden');
+        expect(normalizeKelurahanLookup('')).toBe('');
+        expect(normalizeKelurahanLookup(null)).toBe('');
     });
 });
