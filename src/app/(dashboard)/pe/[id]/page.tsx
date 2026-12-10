@@ -946,7 +946,8 @@ export default async function PeDetailPage({
                                         if (h.insidePositive) locs.push('Dalam');
                                         if (h.outsidePositive) locs.push('Luar');
                                         if (locs.length === 0) {
-                                            return (h.larvaCount ?? 0) > 0
+                                            return (h.larvaCount ?? 0) > 0 ||
+                                                (h.positiveContainers ?? 0) > 0
                                                 ? h.larvaType || 'Positif'
                                                 : '—';
                                         }
@@ -976,10 +977,16 @@ export default async function PeDetailPage({
                                     header: 'Status Jentik',
                                     align: 'center',
                                     sortBy: (h) =>
-                                        (h.larvaCount ?? 0) > 0 ? 1 : 0,
+                                        (h.larvaCount ?? 0) > 0 ||
+                                        (h.positiveContainers ?? 0) > 0 ||
+                                        Boolean(h.insidePositive) ||
+                                        Boolean(h.outsidePositive)
+                                            ? 1
+                                            : 0,
                                     cell: (h) => {
                                         const hasLarva =
                                             (h.larvaCount ?? 0) > 0 ||
+                                            (h.positiveContainers ?? 0) > 0 ||
                                             Boolean(h.insidePositive) ||
                                             Boolean(h.outsidePositive);
                                         return (

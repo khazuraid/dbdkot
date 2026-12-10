@@ -73,6 +73,9 @@ export async function updatePeAction(
 
     revalidatePath('/pe');
     revalidatePath(`/pe/${peId}`);
+    revalidatePath(`/pe/${peId}/edit`);
+    revalidatePath(`/pe/${peId}/surat`);
+    revalidatePath('/pe/verifikasi');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     if (parsed.data.reportRSId) {

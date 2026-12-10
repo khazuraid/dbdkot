@@ -2,7 +2,10 @@ import { and, asc, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { peHouseholdSurveys, reportsPE, reportsRS, systemSettings } from '@/db/schema';
 import { audit } from '@/lib/audit';
-import { calculateEntomologyMetrics } from '@/lib/entomology-calculator';
+import {
+    buildEntomologySurveyRows,
+    calculateEntomologyMetrics,
+} from '@/lib/entomology-calculator';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { decryptPii } from '@/lib/crypto';
 import { isValidUuid } from '@/lib/security';
@@ -21,10 +24,10 @@ export {
 } from './form-contracts';
 import {
     canEditPeDocumentMeta,
-    extractPeHouseholdDetails,
     extractPeLetterhead,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
+    mergePeHouseholdsWithDetails,
     normalizeHouseholdSuspects,
     normalizeRtRw,
     summarizePeHouseholdContacts,
@@ -581,10 +584,20 @@ export async function peCandidates(
     return { rows: candidates, total: candidates.length };
 }
 
+function isHouseholdPositive(h: CreatePeInput['households'][number]): boolean {
+    return (
+        Boolean(h.insidePositive) ||
+        Boolean(h.outsidePositive) ||
+        (h.positiveContainers ?? 0) > 0 ||
+        h.larvaCount > 0
+    );
+}
+
 function toHouseholdDetailsPayload(
     households: CreatePeInput['households'],
+    insertedIds?: ReadonlyArray<string>,
 ): PeHouseholdDetailMeta[] {
-    return households.map((h) => {
+    return households.map((h, idx) => {
         const suspects = normalizeHouseholdSuspects(h);
         const anyFever = suspects.some((s) => Boolean(s.hasFever));
         const anyBleeding = suspects.some((s) =>
@@ -596,6 +609,9 @@ function toHouseholdDetailsPayload(
             .filter(Boolean)
             .join(', ');
         return {
+            ...(insertedIds?.[idx] ? { surveyId: insertedIds[idx] } : {}),
+            rowIndex: idx,
+            address: h.address,
             ...(h.containersChecked !== undefined
                 ? { containersChecked: h.containersChecked }
                 : {}),
@@ -710,28 +726,39 @@ export async function createPe(
         null;
 
     const metrics = calculateEntomologyMetrics(
-        input.households.map((h, idx) => {
-            const containersChecked =
-                h.containersChecked ?? Math.max(h.houseCount * 2, h.larvaCount);
-            const positiveContainers = h.positiveContainers ?? h.larvaCount;
-            const isPositive =
-                Boolean(h.insidePositive) ||
-                Boolean(h.outsidePositive) ||
-                h.larvaCount > 0;
-            return {
-                houseNumber: idx + 1,
-                houseOwner: h.address,
-                isInsideContainerPositive: h.insidePositive ?? isPositive,
-                isOutsideContainerPositive: h.outsidePositive ?? false,
-                totalContainersChecked: containersChecked,
-                totalPositiveContainers: positiveContainers,
-            };
-        }),
+        buildEntomologySurveyRows(input.households),
         effectiveHasOtherDengue,
         effectiveOtherFeverCount,
     );
 
     const db = getDb();
+    const baseInsertMs = Date.now();
+    const baseFormData = {
+        rt: normalizeRtRw(input.rt) ?? null,
+        rw: normalizeRtRw(input.rw) ?? null,
+        clinicalSymptoms: input.clinicalSymptoms ?? [],
+        labRdtNs1: input.labRdtNs1 ?? 'TIDAK_DIPERIKSA',
+        labIgm: input.labIgm ?? 'TIDAK_DIPERIKSA',
+        labIgg: input.labIgg ?? 'TIDAK_DIPERIKSA',
+        labPlatelet: input.labPlatelet ?? null,
+        labHematocrit: input.labHematocrit ?? null,
+        hasOtherDenguePatients: effectiveHasOtherDengue,
+        respondentAge: input.respondentAge ?? null,
+        respondentAddress: input.respondentAddress ?? null,
+        respondentJob: input.respondentJob ?? null,
+        patientJob: input.patientJob ?? null,
+        mainComplaint: input.mainComplaint ?? null,
+        symptomOnsetDate: input.symptomOnsetDate ?? null,
+        firstActionTaken: input.firstActionTaken ?? null,
+        dengueAttackOrder: input.dengueAttackOrder ?? null,
+        comorbidity: input.comorbidity ?? null,
+        treatmentGiven: input.treatmentGiven ?? null,
+        currentPatientCondition: input.currentPatientCondition ?? null,
+        additionalNotes: input.additionalNotes ?? null,
+        ...(hasAnyLetterheadInput(input)
+            ? { letterhead: normalizeLetterheadFromInput(input) }
+            : {}),
+    };
 
     let created: { id: string };
     try {
@@ -764,34 +791,10 @@ export async function createPe(
                     rt: normalizeRtRw(input.rt) ?? null,
                     rw: normalizeRtRw(input.rw) ?? null,
                     formData: {
-                        rt: normalizeRtRw(input.rt) ?? null,
-                        rw: normalizeRtRw(input.rw) ?? null,
-                        clinicalSymptoms: input.clinicalSymptoms ?? [],
-                        labRdtNs1: input.labRdtNs1 ?? 'TIDAK_DIPERIKSA',
-                        labIgm: input.labIgm ?? 'TIDAK_DIPERIKSA',
-                        labIgg: input.labIgg ?? 'TIDAK_DIPERIKSA',
-                        labPlatelet: input.labPlatelet ?? null,
-                        labHematocrit: input.labHematocrit ?? null,
-                        hasOtherDenguePatients: effectiveHasOtherDengue,
-                        respondentAge: input.respondentAge ?? null,
-                        respondentAddress: input.respondentAddress ?? null,
-                        respondentJob: input.respondentJob ?? null,
-                        patientJob: input.patientJob ?? null,
-                        mainComplaint: input.mainComplaint ?? null,
-                        symptomOnsetDate: input.symptomOnsetDate ?? null,
-                        firstActionTaken: input.firstActionTaken ?? null,
-                        dengueAttackOrder: input.dengueAttackOrder ?? null,
-                        comorbidity: input.comorbidity ?? null,
-                        treatmentGiven: input.treatmentGiven ?? null,
-                        currentPatientCondition:
-                            input.currentPatientCondition ?? null,
-                        additionalNotes: input.additionalNotes ?? null,
+                        ...baseFormData,
                         householdDetails: toHouseholdDetailsPayload(
                             input.households,
                         ),
-                        ...(hasAnyLetterheadInput(input)
-                            ? { letterhead: normalizeLetterheadFromInput(input) }
-                            : {}),
                     },
                     createdById: actor.userId,
                     sourceInvestigationDone: Boolean(input.sourceLocation),
@@ -804,18 +807,36 @@ export async function createPe(
 
             if (!pe) throw new Error('INSERT_FAILED');
 
-            await tx.insert(peHouseholdSurveys).values(
-                input.households.map((h) => ({
-                    reportPEId: pe.id,
-                    address: h.address,
-                    houseCount: h.houseCount,
-                    population: h.population,
-                    larvaCount: h.larvaCount,
-                    larvaType: h.larvaType || null,
-                    abateUsed: h.abateUsed ?? false,
-                    notes: h.notes?.trim() || null,
-                })),
-            );
+            const insertedSurveys = await tx
+                .insert(peHouseholdSurveys)
+                .values(
+                    input.households.map((h, idx) => ({
+                        reportPEId: pe.id,
+                        address: h.address,
+                        houseCount: h.houseCount,
+                        population: h.population,
+                        larvaCount: isHouseholdPositive(h) ? 1 : 0,
+                        larvaType: h.larvaType || null,
+                        abateUsed: h.abateUsed ?? false,
+                        notes: h.notes?.trim() || null,
+                        createdAt: new Date(baseInsertMs + idx * 10),
+                        updatedAt: new Date(baseInsertMs + idx * 10),
+                    })),
+                )
+                .returning({ id: peHouseholdSurveys.id });
+
+            await tx
+                .update(reportsPE)
+                .set({
+                    formData: {
+                        ...baseFormData,
+                        householdDetails: toHouseholdDetailsPayload(
+                            input.households,
+                            insertedSurveys.map((s) => s.id),
+                        ),
+                    },
+                })
+                .where(eq(reportsPE.id, pe.id));
 
             // Status advances only inside the same transaction as the PE row: a PE
             // without its report flipped (or vice versa) is the drift C10 produced.
@@ -960,26 +981,10 @@ export async function peDetail(actor: Actor, id: string) {
         .where(eq(peHouseholdSurveys.reportPEId, id))
         .orderBy(asc(peHouseholdSurveys.createdAt), asc(peHouseholdSurveys.id));
 
-    const householdDetails = extractPeHouseholdDetails(row.pe.formData);
-    const households = rawHouseholds.map((h, idx) => {
-        const meta = householdDetails[idx] ?? {};
-        const suspects = normalizeHouseholdSuspects({ ...h, ...meta });
-        return {
-            ...h,
-            containersChecked: meta.containersChecked,
-            positiveContainers: meta.positiveContainers,
-            insidePositive: meta.insidePositive,
-            outsidePositive: meta.outsidePositive,
-            hasFeverContact: meta.hasFeverContact,
-            hasBleedingContact: meta.hasBleedingContact,
-            tourniquetPositive: meta.tourniquetPositive,
-            rdtNs1Positive: meta.rdtNs1Positive,
-            suspectName: meta.suspectName,
-            suspectAge: meta.suspectAge,
-            suspects,
-            notes: h.notes ?? meta.notes ?? null,
-        };
-    });
+    const households = mergePeHouseholdsWithDetails(
+        rawHouseholds,
+        row.pe.formData,
+    );
 
     return { ...row, households };
 }
@@ -1145,24 +1150,7 @@ export async function updatePe(
         };
 
         const metrics = calculateEntomologyMetrics(
-            input.households.map((h, idx) => {
-                const containersChecked =
-                    h.containersChecked ??
-                    Math.max(h.houseCount * 2, h.larvaCount);
-                const positiveContainers = h.positiveContainers ?? h.larvaCount;
-                const isPositive =
-                    Boolean(h.insidePositive) ||
-                    Boolean(h.outsidePositive) ||
-                    h.larvaCount > 0;
-                return {
-                    houseNumber: idx + 1,
-                    houseOwner: h.address,
-                    isInsideContainerPositive: h.insidePositive ?? isPositive,
-                    isOutsideContainerPositive: h.outsidePositive ?? false,
-                    totalContainersChecked: containersChecked,
-                    totalPositiveContainers: positiveContainers,
-                };
-            }),
+            buildEntomologySurveyRows(input.households),
             effectiveHasOtherDengue,
             effectiveOtherFeverCount,
         );
@@ -1318,21 +1306,40 @@ export async function updatePe(
             .where(eq(reportsPE.id, peId));
 
         if (input.households && input.households.length > 0) {
+            const updateBaseMs = Date.now();
             await tx
                 .delete(peHouseholdSurveys)
                 .where(eq(peHouseholdSurveys.reportPEId, peId));
-            await tx.insert(peHouseholdSurveys).values(
-                input.households.map((h) => ({
-                    reportPEId: peId,
-                    address: h.address,
-                    houseCount: h.houseCount,
-                    population: h.population,
-                    larvaCount: h.larvaCount,
-                    larvaType: h.larvaType || null,
-                    abateUsed: h.abateUsed ?? false,
-                    notes: h.notes?.trim() || null,
-                })),
-            );
+            const insertedSurveys = await tx
+                .insert(peHouseholdSurveys)
+                .values(
+                    input.households.map((h, idx) => ({
+                        reportPEId: peId,
+                        address: h.address,
+                        houseCount: h.houseCount,
+                        population: h.population,
+                        larvaCount: isHouseholdPositive(h) ? 1 : 0,
+                        larvaType: h.larvaType || null,
+                        abateUsed: h.abateUsed ?? false,
+                        notes: h.notes?.trim() || null,
+                        createdAt: new Date(updateBaseMs + idx * 10),
+                        updatedAt: new Date(updateBaseMs + idx * 10),
+                    })),
+                )
+                .returning({ id: peHouseholdSurveys.id });
+
+            await tx
+                .update(reportsPE)
+                .set({
+                    formData: {
+                        ...updatedFormData,
+                        householdDetails: toHouseholdDetailsPayload(
+                            input.households,
+                            insertedSurveys.map((s) => s.id),
+                        ),
+                    },
+                })
+                .where(eq(reportsPE.id, peId));
         }
 
         if (normRt !== undefined || normRw !== undefined || isResubmittingRejectedPe) {

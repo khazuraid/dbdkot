@@ -6,8 +6,7 @@ import { peHouseholdSurveys } from '@/db/schema';
 import { getReport } from '@/lib/domain/report-detail';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
-    extractPeHouseholdDetails,
-    normalizeHouseholdSuspects,
+    mergePeHouseholdsWithDetails,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
 import { audit } from '@/lib/audit';
@@ -60,6 +59,8 @@ export async function GET(
         report.pe
             ? getDb()
                   .select({
+                      id: peHouseholdSurveys.id,
+                      createdAt: peHouseholdSurveys.createdAt,
                       address: peHouseholdSurveys.address,
                       houseCount: peHouseholdSurveys.houseCount,
                       population: peHouseholdSurveys.population,
@@ -79,16 +80,10 @@ export async function GET(
             report.pe?.institutionId ?? report.assignedPuskesmasId,
         ),
     ]);
-    const householdDetails = extractPeHouseholdDetails(report.pe?.formData);
-    const households = rawHouseholds.map((h, idx) => {
-        const detail = householdDetails[idx] ?? {};
-        return {
-            ...h,
-            ...detail,
-            suspects: normalizeHouseholdSuspects({ ...h, ...detail }),
-            notes: h.notes ?? detail.notes ?? null,
-        };
-    });
+    const households = mergePeHouseholdsWithDetails(
+        rawHouseholds,
+        report.pe?.formData,
+    );
     const docMeta = resolvePeDocumentMeta({
         formData: report.pe?.formData,
         officerName: report.pe?.officerName,

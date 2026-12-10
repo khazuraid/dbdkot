@@ -22,6 +22,66 @@ export interface EntomologySummary {
     actionPlan: string;
 }
 
+function toSafeNonNegInt(val: unknown, fallback: number): number {
+    if (typeof val === 'number' && Number.isFinite(val)) {
+        return Math.max(0, Math.round(val));
+    }
+    if (typeof val === 'string' && val.trim() !== '') {
+        const parsed = Number(val);
+        if (Number.isFinite(parsed)) {
+            return Math.max(0, Math.round(parsed));
+        }
+    }
+    return fallback;
+}
+
+export interface RawHouseholdSurveyInput {
+    address?: string | null;
+    houseCount?: unknown;
+    larvaCount?: unknown;
+    insidePositive?: boolean | null;
+    outsidePositive?: boolean | null;
+    containersChecked?: unknown;
+    positiveContainers?: unknown;
+}
+
+/**
+ * Shared client/server mapper so live PE metrics match persisted DB metrics
+ * even when TPA (+) > 0 is filled without manually ticking Dalam (+)/Luar (+).
+ */
+export function buildEntomologySurveyRows(
+    households: ReadonlyArray<RawHouseholdSurveyInput>,
+): HouseholdSurveyRow[] {
+    return households.map((h, idx) => {
+        const houseCount = Math.max(1, toSafeNonNegInt(h.houseCount, 1));
+        const larvaCount = toSafeNonNegInt(h.larvaCount, 0);
+        const positiveContainers = toSafeNonNegInt(
+            h.positiveContainers,
+            larvaCount,
+        );
+        const defaultContainers = Math.max(houseCount * 2, positiveContainers);
+        const containersChecked = Math.max(
+            toSafeNonNegInt(h.containersChecked, defaultContainers),
+            positiveContainers,
+        );
+        const insidePos = Boolean(h.insidePositive);
+        const outsidePos = Boolean(h.outsidePositive);
+        const isPositive =
+            insidePos ||
+            outsidePos ||
+            positiveContainers > 0 ||
+            larvaCount > 0;
+        return {
+            houseNumber: idx + 1,
+            houseOwner: h.address?.trim() || `Rumah #${idx + 1}`,
+            isInsideContainerPositive: insidePos || (isPositive && !outsidePos),
+            isOutsideContainerPositive: outsidePos,
+            totalContainersChecked: containersChecked,
+            totalPositiveContainers: positiveContainers,
+        };
+    });
+}
+
 export function calculateEntomologyMetrics(
     surveys: HouseholdSurveyRow[],
     hasOtherDenguePatients: boolean,
@@ -34,7 +94,11 @@ export function calculateEntomologyMetrics(
     let positiveContainersCount = 0;
 
     for (const s of surveys) {
-        if (s.isInsideContainerPositive || s.isOutsideContainerPositive) {
+        if (
+            s.isInsideContainerPositive ||
+            s.isOutsideContainerPositive ||
+            (s.totalPositiveContainers || 0) > 0
+        ) {
             positiveHousesCount++;
         }
         totalContainersChecked += s.totalContainersChecked || 0;

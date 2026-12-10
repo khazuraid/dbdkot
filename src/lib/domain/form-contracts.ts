@@ -399,6 +399,9 @@ export const householdSchema = z
     });
 
 export type PeHouseholdDetailMeta = {
+    surveyId?: string;
+    rowIndex?: number;
+    address?: string;
     containersChecked?: number;
     positiveContainers?: number;
     insidePositive?: boolean;
@@ -413,16 +416,21 @@ export type PeHouseholdDetailMeta = {
     suspects?: PeHouseholdSuspect[];
 };
 
-function sanitizeSuspectList(raw: unknown): PeHouseholdSuspect[] {
+function sanitizeSuspectList(
+    raw: unknown,
+    preserveDraftStrings = false,
+): PeHouseholdSuspect[] {
     if (!Array.isArray(raw)) return [];
     const out: PeHouseholdSuspect[] = [];
     for (const item of raw) {
         if (!item || typeof item !== 'object') continue;
         const o = item as Record<string, unknown>;
-        const name =
-            typeof o.name === 'string' && o.name.trim()
-                ? o.name.trim()
-                : undefined;
+        const rawName = typeof o.name === 'string' ? o.name : undefined;
+        const name = preserveDraftStrings
+            ? rawName
+            : rawName && rawName.trim()
+              ? rawName.trim()
+              : undefined;
         const parsedAge =
             typeof o.age === 'number' && Number.isFinite(o.age)
                 ? o.age
@@ -442,7 +450,7 @@ function sanitizeSuspectList(raw: unknown): PeHouseholdSuspect[] {
                 ? o.rdtNs1Positive
                 : undefined;
         out.push({
-            ...(name ? { name } : {}),
+            ...(name !== undefined ? { name } : {}),
             ...(parsedAge !== undefined ? { age: parsedAge } : {}),
             ...(hasFever ? { hasFever: true } : {}),
             ...(hasBleedingOrTourniquet ? { hasBleedingOrTourniquet: true } : {}),
@@ -460,17 +468,21 @@ export type HouseholdSuspectInputLike = {
     rdtNs1Positive?: boolean | null;
 };
 
-export function normalizeHouseholdSuspects(h: {
-    suspects?: ReadonlyArray<HouseholdSuspectInputLike> | null;
-    hasFeverContact?: boolean | null;
-    hasBleedingContact?: boolean | null;
-    tourniquetPositive?: boolean | null;
-    rdtNs1Positive?: boolean | null;
-    suspectName?: string | null;
-    suspectAge?: unknown;
-}): PeHouseholdSuspect[] {
+export function normalizeHouseholdSuspects(
+    h: {
+        suspects?: ReadonlyArray<HouseholdSuspectInputLike> | null;
+        hasFeverContact?: boolean | null;
+        hasBleedingContact?: boolean | null;
+        tourniquetPositive?: boolean | null;
+        rdtNs1Positive?: boolean | null;
+        suspectName?: string | null;
+        suspectAge?: unknown;
+    },
+    opts?: { preserveDraftStrings?: boolean },
+): PeHouseholdSuspect[] {
+    const preserve = Boolean(opts?.preserveDraftStrings);
     if (Array.isArray(h.suspects) && h.suspects.length > 0) {
-        return sanitizeSuspectList(h.suspects);
+        return sanitizeSuspectList(h.suspects, preserve);
     }
     const hasLegacy =
         Boolean(h.hasFeverContact) ||
@@ -487,9 +499,12 @@ export function normalizeHouseholdSuspects(h: {
                 Number.isFinite(Number(h.suspectAge))
               ? Number(h.suspectAge)
               : undefined;
+    const legacyName = preserve
+        ? (h.suspectName ?? undefined)
+        : h.suspectName?.trim() || undefined;
     return [
         {
-            ...(h.suspectName?.trim() ? { name: h.suspectName.trim() } : {}),
+            ...(legacyName !== undefined ? { name: legacyName } : {}),
             ...(legacyAge !== undefined ? { age: legacyAge } : {}),
             ...(h.hasFeverContact ? { hasFever: true } : {}),
             ...(h.hasBleedingContact || h.tourniquetPositive
@@ -509,8 +524,17 @@ export function extractPeHouseholdDetails(
     return raw.map((item) => {
         if (!item || typeof item !== 'object') return {};
         const o = item as Record<string, unknown>;
-        const suspects = sanitizeSuspectList(o.suspects);
+        const suspects = sanitizeSuspectList(o.suspects, false);
         return {
+            ...(typeof o.surveyId === 'string' && o.surveyId.trim()
+                ? { surveyId: o.surveyId.trim() }
+                : {}),
+            ...(typeof o.rowIndex === 'number' && Number.isFinite(o.rowIndex)
+                ? { rowIndex: o.rowIndex }
+                : {}),
+            ...(typeof o.address === 'string' && o.address.trim()
+                ? { address: o.address.trim() }
+                : {}),
             containersChecked:
                 typeof o.containersChecked === 'number'
                     ? o.containersChecked
@@ -554,6 +578,123 @@ export function extractPeHouseholdDetails(
                     ? o.notes.trim()
                     : undefined,
             ...(suspects.length > 0 ? { suspects } : {}),
+        };
+    });
+}
+
+function parseDefaultHouseNumber(address: string): number | null {
+    const match = /^Rumah\s*#\s*(\d+)$/i.exec(address.trim());
+    return match ? Number(match[1]) : null;
+}
+
+export function mergePeHouseholdsWithDetails<
+    T extends {
+        id?: string;
+        address: string;
+        houseCount: number;
+        population: number;
+        larvaCount: number;
+        larvaType: string | null;
+        abateUsed: boolean;
+        notes?: string | null;
+        createdAt?: Date | string | null;
+    },
+>(
+    rawHouseholds: ReadonlyArray<T>,
+    formData: unknown,
+): Array<
+    T &
+        Omit<PeHouseholdDetailMeta, 'notes'> & {
+            suspects: PeHouseholdSuspect[];
+            notes: string | null;
+        }
+> {
+    const details = extractPeHouseholdDetails(formData);
+    const hasSurveyIds = details.some((d) => Boolean(d.surveyId));
+
+    if (hasSurveyIds) {
+        const bySurveyId = new Map<string, PeHouseholdDetailMeta>();
+        for (const d of details) {
+            if (d.surveyId) bySurveyId.set(d.surveyId, d);
+        }
+        const pairs = rawHouseholds.map((h, idx) => {
+            const meta = (h.id ? bySurveyId.get(h.id) : undefined) ?? details[idx] ?? {};
+            return { h, meta, fallbackIdx: idx };
+        });
+        pairs.sort(
+            (a, b) =>
+                (a.meta.rowIndex ?? a.fallbackIdx) -
+                (b.meta.rowIndex ?? b.fallbackIdx),
+        );
+        return pairs.map(({ h, meta }) => {
+            const suspects = normalizeHouseholdSuspects({ ...h, ...meta });
+            return {
+                ...h,
+                ...meta,
+                suspects,
+                notes: h.notes ?? meta.notes ?? null,
+            };
+        });
+    }
+
+    // Legacy fallback: rows inserted with identical batch createdAt can come back in arbitrary UUID order.
+    const timestamps = rawHouseholds
+        .map((h) => (h.createdAt ? new Date(h.createdAt).getTime() : NaN))
+        .filter((t) => Number.isFinite(t));
+    const allSameTimestamp =
+        timestamps.length === 0 ||
+        timestamps.every((t) => t === timestamps[0]);
+
+    const orderedRows = [...rawHouseholds];
+    if (allSameTimestamp) {
+        const numbered = orderedRows.every(
+            (h) => parseDefaultHouseNumber(h.address) !== null,
+        );
+        if (numbered) {
+            orderedRows.sort(
+                (a, b) =>
+                    (parseDefaultHouseNumber(a.address) ?? 0) -
+                    (parseDefaultHouseNumber(b.address) ?? 0),
+            );
+        }
+    }
+
+    const usedDetailIndices = new Set<number>();
+    const hasDetailAddresses = details.some((d) => Boolean(d.address));
+    const pairs = orderedRows.map((h, idx) => {
+        let meta: PeHouseholdDetailMeta | undefined;
+        if (allSameTimestamp && hasDetailAddresses) {
+            const matchIdx = details.findIndex(
+                (d, dIdx) => !usedDetailIndices.has(dIdx) && d.address === h.address,
+            );
+            if (matchIdx !== -1) {
+                usedDetailIndices.add(matchIdx);
+                meta = details[matchIdx];
+            }
+        }
+        if (!meta && !usedDetailIndices.has(idx)) {
+            meta = details[idx];
+            usedDetailIndices.add(idx);
+        }
+        const resolved = meta ?? {};
+        return { h, meta: resolved, fallbackIdx: idx };
+    });
+
+    if (allSameTimestamp && details.some((d) => d.rowIndex !== undefined)) {
+        pairs.sort(
+            (a, b) =>
+                (a.meta.rowIndex ?? a.fallbackIdx) -
+                (b.meta.rowIndex ?? b.fallbackIdx),
+        );
+    }
+
+    return pairs.map(({ h, meta }) => {
+        const suspects = normalizeHouseholdSuspects({ ...h, ...meta });
+        return {
+            ...h,
+            ...meta,
+            suspects,
+            notes: h.notes ?? meta.notes ?? null,
         };
     });
 }

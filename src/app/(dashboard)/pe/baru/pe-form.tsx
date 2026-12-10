@@ -56,6 +56,7 @@ import {
 import type { PeCandidateDetail } from '@/lib/domain/pe';
 import { DateField } from '@/components/ui/date-field';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { buildEntomologySurveyRows } from '@/lib/entomology-calculator';
 import { useEntomologyCalculator } from '@/hooks/use-entomology-calculator';
 import { cn } from '@/lib/utils';
 import { submitPe } from './actions';
@@ -245,7 +246,7 @@ export function PeForm({
     const [customSymptom, setCustomSymptom] = useState('');
     const [houseFilter, setHouseFilter] = useState<'ALL' | 'POS' | 'NEG' | 'FEVER'>('ALL');
     const [expandedSuspectRows, setExpandedSuspectRows] = useState<
-        Record<number, boolean>
+        Record<string, boolean>
     >({});
     const [showSignerOverride, setShowSignerOverride] = useState(false);
     const isDesktop = useSyncExternalStore(
@@ -264,6 +265,7 @@ export function PeForm({
         control,
         handleSubmit,
         setValue,
+        getValues,
         formState: { errors },
     } = useForm<FormValues, unknown, z.output<typeof createPeSchema>>({
         resolver: zodResolver(createPeSchema),
@@ -331,17 +333,30 @@ export function PeForm({
             households: initialPe?.households && initialPe.households.length > 0
                 ? initialPe.households.map((h, idx) => {
                     const suspects = normalizeHouseholdSuspects(h);
+                    const hasExplicitLarvaMeta =
+                        h.insidePositive !== undefined ||
+                        h.outsidePositive !== undefined ||
+                        h.positiveContainers !== undefined;
+                    const posContainers =
+                        h.positiveContainers ??
+                        (hasExplicitLarvaMeta ? 0 : (h.larvaCount ?? 0));
+                    const insidePos =
+                        h.insidePositive ??
+                        (!hasExplicitLarvaMeta && (h.larvaCount ?? 0) > 0);
+                    const outsidePos = h.outsidePositive ?? false;
+                    const derivedLarva =
+                        insidePos || outsidePos || posContainers > 0 ? 1 : 0;
                     return {
                         address: h.address || `Rumah #${idx + 1}`,
                         houseCount: h.houseCount ?? 1,
                         population: h.population ?? 4,
-                        larvaCount: h.larvaCount ?? 0,
+                        larvaCount: derivedLarva,
                         larvaType: (h.larvaType as 'AEDES_AEGYPTI' | 'AEDES_ALBOPICTUS' | 'CAMPURAN' | 'LAINNYA') ?? undefined,
                         abateUsed: h.abateUsed ?? false,
-                        insidePositive: h.insidePositive ?? (h.larvaCount > 0),
-                        outsidePositive: h.outsidePositive ?? false,
+                        insidePositive: insidePos,
+                        outsidePositive: outsidePos,
                         containersChecked: h.containersChecked ?? 2,
-                        positiveContainers: h.positiveContainers ?? h.larvaCount ?? 0,
+                        positiveContainers: posContainers,
                         hasFeverContact: h.hasFeverContact ?? suspects.some((s) => Boolean(s.hasFever)),
                         hasBleedingContact: h.hasBleedingContact ?? suspects.some((s) => Boolean(s.hasBleedingOrTourniquet)),
                         tourniquetPositive: h.tourniquetPositive ?? suspects.some((s) => Boolean(s.hasBleedingOrTourniquet)),
@@ -412,24 +427,7 @@ export function PeForm({
     }, [activeReport, setValue]);
 
     const surveys = useMemo(
-        () =>
-            (watchedHouseholds ?? []).map((h, i) => {
-                const insidePos =
-                    Boolean(h.insidePositive) || Number(h.larvaCount ?? 0) > 0;
-                const outsidePos = Boolean(h.outsidePositive);
-                const containersChecked = Number(h.containersChecked ?? 2);
-                const positiveContainers = Number(
-                    h.positiveContainers ?? h.larvaCount ?? 0,
-                );
-                return {
-                    houseNumber: i + 1,
-                    houseOwner: h.address || `Rumah #${i + 1}`,
-                    isInsideContainerPositive: insidePos,
-                    isOutsideContainerPositive: outsidePos,
-                    totalContainersChecked: containersChecked,
-                    totalPositiveContainers: positiveContainers,
-                };
-            }),
+        () => buildEntomologySurveyRows(watchedHouseholds ?? []),
         [watchedHouseholds],
     );
 
@@ -482,9 +480,59 @@ export function PeForm({
         append(rows);
     }
 
-    function syncHouseLarvaState(idx: number, nextInside: boolean, nextOutside: boolean, nextPosContainers: number) {
-        const isPos = nextInside || nextOutside || nextPosContainers > 0;
-        setValue(`households.${idx}.larvaCount`, isPos ? 1 : 0);
+    function handlePositiveContainersChange(idx: number, rawVal: string) {
+        const parsed = Number(rawVal || 0);
+        const pos = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+        const curChecked = Number(getValues(`households.${idx}.containersChecked`) ?? 0);
+        if (pos === 0) {
+            setValue(`households.${idx}.larvaCount`, 0, { shouldDirty: true });
+            setValue(`households.${idx}.insidePositive`, false, {
+                shouldDirty: true,
+            });
+            setValue(`households.${idx}.outsidePositive`, false, {
+                shouldDirty: true,
+            });
+        } else {
+            setValue(`households.${idx}.larvaCount`, 1, { shouldDirty: true });
+            if (!Number.isFinite(curChecked) || curChecked < pos) {
+                setValue(`households.${idx}.containersChecked`, pos, {
+                    shouldDirty: true,
+                });
+            }
+        }
+    }
+
+    function handleLocationToggle(
+        idx: number,
+        which: 'inside' | 'outside',
+        checked: boolean,
+    ) {
+        const cur = getValues(`households.${idx}`);
+        const nextInside =
+            which === 'inside' ? checked : Boolean(cur?.insidePositive);
+        const nextOutside =
+            which === 'outside' ? checked : Boolean(cur?.outsidePositive);
+        const curPos = Number(cur?.positiveContainers ?? 0);
+        const curChecked = Number(cur?.containersChecked ?? 0);
+
+        if (nextInside || nextOutside) {
+            setValue(`households.${idx}.larvaCount`, 1, { shouldDirty: true });
+            if (!Number.isFinite(curPos) || curPos === 0) {
+                setValue(`households.${idx}.positiveContainers`, 1, {
+                    shouldDirty: true,
+                });
+                if (!Number.isFinite(curChecked) || curChecked < 1) {
+                    setValue(`households.${idx}.containersChecked`, 1, {
+                        shouldDirty: true,
+                    });
+                }
+            }
+        } else {
+            setValue(`households.${idx}.positiveContainers`, 0, {
+                shouldDirty: true,
+            });
+            setValue(`households.${idx}.larvaCount`, 0, { shouldDirty: true });
+        }
     }
 
     function applySuspectsToHouse(idx: number, nextSuspects: PeHouseholdSuspect[]) {
@@ -509,9 +557,11 @@ export function PeForm({
         setValue(`households.${idx}.suspectName`, joinedNames.slice(0, 120));
     }
 
-    function addSuspectToHouse(idx: number) {
-        const row = watchedHouseholds?.[idx];
-        const current = normalizeHouseholdSuspects(row ?? {});
+    function addSuspectToHouse(idx: number, fieldId?: string) {
+        const row = getValues(`households.${idx}`);
+        const current = normalizeHouseholdSuspects(row ?? {}, {
+            preserveDraftStrings: true,
+        });
         const next: PeHouseholdSuspect[] = [
             ...current,
             {
@@ -523,7 +573,9 @@ export function PeForm({
             },
         ];
         applySuspectsToHouse(idx, next);
-        setExpandedSuspectRows((prev) => ({ ...prev, [idx]: true }));
+        if (fieldId) {
+            setExpandedSuspectRows((prev) => ({ ...prev, [fieldId]: true }));
+        }
     }
 
     function updateSuspectField(
@@ -531,8 +583,10 @@ export function PeForm({
         suspectIdx: number,
         patch: Partial<PeHouseholdSuspect>,
     ) {
-        const row = watchedHouseholds?.[houseIdx];
-        const current = normalizeHouseholdSuspects(row ?? {});
+        const row = getValues(`households.${houseIdx}`);
+        const current = normalizeHouseholdSuspects(row ?? {}, {
+            preserveDraftStrings: true,
+        });
         const next = current.map((s, i) =>
             i === suspectIdx ? { ...s, ...patch } : s,
         );
@@ -540,16 +594,18 @@ export function PeForm({
     }
 
     function removeSuspectFromHouse(houseIdx: number, suspectIdx: number) {
-        const row = watchedHouseholds?.[houseIdx];
-        const current = normalizeHouseholdSuspects(row ?? {});
+        const row = getValues(`households.${houseIdx}`);
+        const current = normalizeHouseholdSuspects(row ?? {}, {
+            preserveDraftStrings: true,
+        });
         const next = current.filter((_, i) => i !== suspectIdx);
         applySuspectsToHouse(houseIdx, next);
     }
 
-    function toggleSuspectRow(idx: number) {
+    function toggleSuspectRow(fieldId: string) {
         setExpandedSuspectRows((prev) => ({
             ...prev,
-            [idx]: prev[idx] === false,
+            [fieldId]: prev[fieldId] === false,
         }));
     }
 
@@ -1601,10 +1657,12 @@ export function PeForm({
                                 {filteredIndices.map(({ idx, isPos, hasContact }) => {
                                     const item = fields[idx];
                                     const row = watchedHouseholds?.[idx];
-                                    const suspects = normalizeHouseholdSuspects(row ?? {});
+                                    const suspects = normalizeHouseholdSuspects(row ?? {}, {
+                                        preserveDraftStrings: true,
+                                    });
                                     const isExpanded =
                                         suspects.length > 0 &&
-                                        expandedSuspectRows[idx] !== false;
+                                        expandedSuspectRows[item.id] !== false;
                                     const feverCnt = suspects.filter((s) => s.hasFever).length;
                                     const dbdCnt = suspects.filter((s) => s.rdtNs1Positive).length;
                                     return (
@@ -1642,7 +1700,7 @@ export function PeForm({
                                                         type="button"
                                                         variant="outline"
                                                         size="sm"
-                                                        onClick={() => addSuspectToHouse(idx)}
+                                                        onClick={() => addSuspectToHouse(idx, item.id)}
                                                         className="h-7 w-full border-dashed px-2 text-[11.5px] text-muted-foreground hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-700"
                                                     >
                                                         <UserPlus className="size-3.5" aria-hidden />
@@ -1652,7 +1710,7 @@ export function PeForm({
                                                     <div className="flex items-center justify-center gap-1">
                                                         <button
                                                             type="button"
-                                                            onClick={() => toggleSuspectRow(idx)}
+                                                            onClick={() => toggleSuspectRow(item.id)}
                                                             className="inline-flex h-7 items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
                                                             title="Klik untuk buka / tutup daftar suspek di rumah ini"
                                                         >
@@ -1672,7 +1730,7 @@ export function PeForm({
                                                             type="button"
                                                             variant="outline"
                                                             size="icon-sm"
-                                                            onClick={() => addSuspectToHouse(idx)}
+                                                            onClick={() => addSuspectToHouse(idx, item.id)}
                                                             title="Tambah suspek lagi di rumah yang sama"
                                                             aria-label={`Tambah suspek lagi rumah ${idx + 1}`}
                                                             className="size-7 border-amber-500/40 text-amber-700 hover:bg-amber-500/15"
@@ -1704,17 +1762,11 @@ export function PeForm({
                                                     {...register(
                                                         `households.${idx}.positiveContainers`,
                                                         {
-                                                            onChange: (e) => {
-                                                                const pos = Number(
-                                                                    e.target.value || 0,
-                                                                );
-                                                                syncHouseLarvaState(
+                                                            onChange: (e) =>
+                                                                handlePositiveContainersChange(
                                                                     idx,
-                                                                    Boolean(row?.insidePositive),
-                                                                    Boolean(row?.outsidePositive),
-                                                                    pos,
-                                                                );
-                                                            },
+                                                                    e.target.value,
+                                                                ),
                                                         },
                                                     )}
                                                 />
@@ -1730,13 +1782,10 @@ export function PeForm({
                                                                 `households.${idx}.insidePositive`,
                                                                 {
                                                                     onChange: (e) =>
-                                                                        syncHouseLarvaState(
+                                                                        handleLocationToggle(
                                                                             idx,
+                                                                            'inside',
                                                                             e.target.checked,
-                                                                            Boolean(row?.outsidePositive),
-                                                                            Number(
-                                                                                row?.positiveContainers ?? 0,
-                                                                            ),
                                                                         ),
                                                                 },
                                                             )}
@@ -1752,13 +1801,10 @@ export function PeForm({
                                                                 `households.${idx}.outsidePositive`,
                                                                 {
                                                                     onChange: (e) =>
-                                                                        syncHouseLarvaState(
+                                                                        handleLocationToggle(
                                                                             idx,
-                                                                            Boolean(row?.insidePositive),
+                                                                            'outside',
                                                                             e.target.checked,
-                                                                            Number(
-                                                                                row?.positiveContainers ?? 0,
-                                                                            ),
                                                                         ),
                                                                 },
                                                             )}
@@ -1822,7 +1868,7 @@ export function PeForm({
                                                                 type="button"
                                                                 variant="outline"
                                                                 size="sm"
-                                                                onClick={() => addSuspectToHouse(idx)}
+                                                                onClick={() => addSuspectToHouse(idx, item.id)}
                                                                 className="h-7 border-amber-500/40 bg-[var(--surface)] px-2.5 text-[11.5px]"
                                                             >
                                                                 <Plus className="size-3.5" aria-hidden />
@@ -1976,7 +2022,9 @@ export function PeForm({
                         {filteredIndices.map(({ idx, isPos }) => {
                             const item = fields[idx];
                             const row = watchedHouseholds?.[idx];
-                            const suspects = normalizeHouseholdSuspects(row ?? {});
+                            const suspects = normalizeHouseholdSuspects(row ?? {}, {
+                                preserveDraftStrings: true,
+                            });
                             return (
                                 <div
                                     key={item.id}
@@ -2023,7 +2071,7 @@ export function PeForm({
                                                 type="button"
                                                 variant="outline"
                                                 size="sm"
-                                                onClick={() => addSuspectToHouse(idx)}
+                                                onClick={() => addSuspectToHouse(idx, item.id)}
                                                 className="h-7 bg-[var(--surface)] px-2 text-[11px]"
                                             >
                                                 <Plus className="size-3" aria-hidden />
@@ -2164,15 +2212,11 @@ export function PeForm({
                                                 {...register(
                                                     `households.${idx}.positiveContainers`,
                                                     {
-                                                        onChange: (e) => {
-                                                            const pos = Number(e.target.value || 0);
-                                                            syncHouseLarvaState(
+                                                        onChange: (e) =>
+                                                            handlePositiveContainersChange(
                                                                 idx,
-                                                                Boolean(row?.insidePositive),
-                                                                Boolean(row?.outsidePositive),
-                                                                pos,
-                                                            );
-                                                        },
+                                                                e.target.value,
+                                                            ),
                                                     },
                                                 )}
                                             />
@@ -2187,11 +2231,10 @@ export function PeForm({
                                                     `households.${idx}.insidePositive`,
                                                     {
                                                         onChange: (e) =>
-                                                            syncHouseLarvaState(
+                                                            handleLocationToggle(
                                                                 idx,
+                                                                'inside',
                                                                 e.target.checked,
-                                                                Boolean(row?.outsidePositive),
-                                                                Number(row?.positiveContainers ?? 0),
                                                             ),
                                                     },
                                                 )}
@@ -2206,11 +2249,10 @@ export function PeForm({
                                                     `households.${idx}.outsidePositive`,
                                                     {
                                                         onChange: (e) =>
-                                                            syncHouseLarvaState(
+                                                            handleLocationToggle(
                                                                 idx,
-                                                                Boolean(row?.insidePositive),
+                                                                'outside',
                                                                 e.target.checked,
-                                                                Number(row?.positiveContainers ?? 0),
                                                             ),
                                                     },
                                                 )}

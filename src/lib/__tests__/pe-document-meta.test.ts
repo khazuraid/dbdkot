@@ -61,12 +61,17 @@ import {
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
+    mergePeHouseholdsWithDetails,
     normalizeHouseholdSuspects,
     resolvePeDocumentMeta,
     savePuskesmasPeDefaultsSchema,
     summarizePeHouseholdContacts,
     updatePeDocumentMetaSchema,
 } from '../domain/form-contracts';
+import {
+    buildEntomologySurveyRows,
+    calculateEntomologyMetrics,
+} from '../entomology-calculator';
 import {
     PeBlankoDocument,
     PeLampiranDocument,
@@ -805,5 +810,142 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             '%PDF-',
         );
         expect(pdfBuf.byteLength).toBeGreaterThan(2000);
+    });
+
+    it('preserves row ordering and exact per-row metadata on scrambled DB order, counts TPA(+)-only houses as positive, and preserves draft spaces', () => {
+        const sameTime = new Date('2026-12-10T05:00:00Z');
+        // Simulate Postgres returning rows in arbitrary UUID order instead of insertion order
+        const scrambledRows = [
+            {
+                id: 'uuid-3',
+                address: 'Pak RT 03',
+                houseCount: 1,
+                population: 3,
+                larvaCount: 0,
+                larvaType: null,
+                abateUsed: false,
+                createdAt: sameTime,
+            },
+            {
+                id: 'uuid-1',
+                address: 'Ibu Siti',
+                houseCount: 1,
+                population: 5,
+                larvaCount: 1,
+                larvaType: 'Aedes aegypti',
+                abateUsed: true,
+                createdAt: sameTime,
+            },
+            {
+                id: 'uuid-2',
+                address: 'Bpk. Anton',
+                houseCount: 1,
+                population: 4,
+                larvaCount: 0,
+                larvaType: null,
+                abateUsed: false,
+                createdAt: sameTime,
+            },
+        ];
+
+        const merged = mergePeHouseholdsWithDetails(scrambledRows, {
+            householdDetails: [
+                {
+                    surveyId: 'uuid-1',
+                    rowIndex: 0,
+                    address: 'Ibu Siti',
+                    containersChecked: 4,
+                    positiveContainers: 2,
+                    insidePositive: true,
+                    suspects: [{ name: 'An. Rara', hasFever: true }],
+                },
+                {
+                    surveyId: 'uuid-2',
+                    rowIndex: 1,
+                    address: 'Bpk. Anton',
+                    containersChecked: 2,
+                    positiveContainers: 0,
+                },
+                {
+                    surveyId: 'uuid-3',
+                    rowIndex: 2,
+                    address: 'Pak RT 03',
+                    containersChecked: 3,
+                    positiveContainers: 0,
+                },
+            ],
+        });
+
+        expect(merged.map((m) => m.address)).toEqual([
+            'Ibu Siti',
+            'Bpk. Anton',
+            'Pak RT 03',
+        ]);
+        expect(merged[0]?.positiveContainers).toBe(2);
+        expect(merged[0]?.suspects[0]?.name).toBe('An. Rara');
+        expect(merged[1]?.containersChecked).toBe(2);
+        expect(merged[2]?.containersChecked).toBe(3);
+
+        // Legacy fallback: scrambled "Rumah #N" rows without surveyId
+        const legacyMerged = mergePeHouseholdsWithDetails(
+            [
+                { ...scrambledRows[0], id: 'l3', address: 'Rumah #3' },
+                { ...scrambledRows[1], id: 'l1', address: 'Rumah #1' },
+                { ...scrambledRows[2], id: 'l2', address: 'Rumah #2' },
+            ],
+            {
+                householdDetails: [
+                    { address: 'Rumah #1', positiveContainers: 1, insidePositive: true },
+                    { address: 'Rumah #2', positiveContainers: 0 },
+                    { address: 'Rumah #3', positiveContainers: 0 },
+                ],
+            },
+        );
+        expect(legacyMerged.map((m) => m.address)).toEqual([
+            'Rumah #1',
+            'Rumah #2',
+            'Rumah #3',
+        ]);
+        expect(legacyMerged[0]?.positiveContainers).toBe(1);
+
+        // TPA (+) > 0 without insidePositive/outsidePositive ticked must still count as positive house identically
+        const surveyRows = buildEntomologySurveyRows([
+            {
+                address: 'Rumah #1',
+                houseCount: 1,
+                larvaCount: 0,
+                insidePositive: false,
+                outsidePositive: false,
+                containersChecked: 2,
+                positiveContainers: 1,
+            },
+            {
+                address: 'Rumah #2',
+                houseCount: 1,
+                larvaCount: 0,
+                insidePositive: false,
+                outsidePositive: false,
+                containersChecked: 2,
+                positiveContainers: 0,
+            },
+        ]);
+        const calc = calculateEntomologyMetrics(surveyRows, false, 0);
+        expect(calc.positiveHousesCount).toBe(1);
+        expect(calc.abj).toBe(50);
+        expect(calc.hi).toBe(50);
+        expect(calc.ci).toBe(25);
+        expect(calc.bi).toBe(50);
+
+        // preserveDraftStrings keeps trailing spaces while typing suspect names
+        expect(
+            normalizeHouseholdSuspects(
+                { suspects: [{ name: 'Budi ' }] },
+                { preserveDraftStrings: true },
+            )[0]?.name,
+        ).toBe('Budi ');
+        expect(
+            normalizeHouseholdSuspects({ suspects: [{ name: 'Budi ' }] })[0]
+                ?.name,
+        ).toBe('Budi');
     });
 });
