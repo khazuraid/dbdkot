@@ -49,6 +49,7 @@ export type RekapTab =
 type Props = {
     activeTab: RekapTab;
     groupBy: AgeGroupBy;
+    initialAgeMode: AgeViewMode;
     initialData: SurveillanceReportResult;
     epiWeekData: EpiWeekReportResult;
     dailyData: DailyCaseReportsResult;
@@ -65,6 +66,7 @@ type Props = {
 export function SurveillanceReportView({
     activeTab,
     groupBy,
+    initialAgeMode,
     initialData,
     epiWeekData,
     dailyData,
@@ -81,7 +83,14 @@ export function SurveillanceReportView({
     const [isPending, startTransition] = useTransition();
     const [searchQuery, setSearchQuery] = useState('');
     const [downloading, setDownloading] = useState(false);
-    const [ageMode, setAgeMode] = useState<AgeViewMode>('ringkas');
+    const [optimisticMode, setOptimisticMode] = useState<{
+        base: AgeViewMode;
+        value: AgeViewMode;
+    } | null>(null);
+    const ageMode: AgeViewMode =
+        optimisticMode && optimisticMode.base === initialAgeMode
+            ? optimisticMode.value
+            : initialAgeMode;
 
     const isRs = userRole === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = userRole === 'DINKES' || userRole === 'ADMIN';
@@ -90,6 +99,7 @@ export function SurveillanceReportView({
         (overrides: {
             tab?: RekapTab;
             groupBy?: AgeGroupBy;
+            ageMode?: AgeViewMode;
             period?: PeriodSpec;
             scope?: WilayahScope;
             dailyMonth?: number | null;
@@ -99,6 +109,7 @@ export function SurveillanceReportView({
         }) => {
             const tab = overrides.tab ?? activeTab;
             const gb = overrides.groupBy ?? groupBy;
+            const fmt = overrides.ageMode ?? ageMode;
             const period = overrides.period ?? initialData.periodSpec;
             const scope = overrides.scope ?? initialData.scope;
             const dm =
@@ -120,7 +131,15 @@ export function SurveillanceReportView({
 
             const params = new URLSearchParams();
             if (tab !== 'age') params.set('tab', tab);
-            if (isDinkesOrAdmin && tab === 'age' && gb === 'puskesmas') {
+            if (!isRs && tab === 'age' && fmt !== 'ringkas') {
+                params.set('fmt', fmt);
+            }
+            if (
+                isDinkesOrAdmin &&
+                tab === 'age' &&
+                fmt !== 'dinas' &&
+                gb === 'puskesmas'
+            ) {
                 params.set('gb', 'puskesmas');
             }
             params.set('p', period.type);
@@ -152,6 +171,7 @@ export function SurveillanceReportView({
         },
         [
             activeTab,
+            ageMode,
             groupBy,
             initialData.periodSpec,
             initialData.scope,
@@ -174,6 +194,37 @@ export function SurveillanceReportView({
         },
         [buildUrlParams, router],
     );
+
+    const handleAgeModeChange = useCallback(
+        (next: AgeViewMode) => {
+            setOptimisticMode({ base: initialAgeMode, value: next });
+            if (next === 'dinas') {
+                navigate({
+                    ageMode: 'dinas',
+                    groupBy: isDinkesOrAdmin ? 'kelurahan' : groupBy,
+                    scope: {
+                        puskesmasId: initialData.scope.puskesmasId,
+                        kecamatan: initialData.scope.kecamatan,
+                    },
+                });
+            } else {
+                navigate({
+                    ageMode: next,
+                    groupBy: groupBy === 'kelurahan' ? 'wilayah' : groupBy,
+                });
+            }
+        },
+        [
+            groupBy,
+            initialAgeMode,
+            initialData.scope.kecamatan,
+            initialData.scope.puskesmasId,
+            isDinkesOrAdmin,
+            navigate,
+        ],
+    );
+
+    const isDinasTableOnly = !isRs && activeTab === 'age' && ageMode === 'dinas';
 
     const handleDrillDown = useCallback(
         (key: DrillKey) => {
@@ -368,14 +419,16 @@ export function SurveillanceReportView({
             />
 
             {/* Unified Compact 4-Metric Strip + Per-Diagnosis Strip */}
-            <RekapSummaryCards
-                totals={initialData.totals}
-                activeDiagnosis={initialData.diagnosisFilter}
-                onDiagnosisChange={(dx) => navigate({ diagnosis: dx })}
-            />
+            {!isDinasTableOnly && (
+                <RekapSummaryCards
+                    totals={initialData.totals}
+                    activeDiagnosis={initialData.diagnosisFilter}
+                    onDiagnosisChange={(dx) => navigate({ diagnosis: dx })}
+                />
+            )}
 
             {/* Contextual Drill-Down Breadcrumb (only rendered when drilled down) */}
-            {!isRs && (
+            {!isRs && !isDinasTableOnly && (
                 <RekapBreadcrumb
                     items={initialData.breadcrumbs}
                     onNavigate={handleDrillDown}
@@ -389,7 +442,7 @@ export function SurveillanceReportView({
                     searchQuery={searchQuery}
                     onDrillDown={handleDrillDown}
                     mode={ageMode}
-                    onModeChange={setAgeMode}
+                    onModeChange={handleAgeModeChange}
                     groupBy={groupBy}
                     onGroupByChange={(gb) => navigate({ groupBy: gb, scope: {} })}
                     canGroupByPuskesmas={isDinkesOrAdmin}

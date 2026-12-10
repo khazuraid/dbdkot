@@ -128,7 +128,7 @@ export type DrillLevel =
     | 'rt_cases'
     | 'rs_daily';
 
-export type AgeGroupBy = 'wilayah' | 'puskesmas';
+export type AgeGroupBy = 'wilayah' | 'kelurahan' | 'puskesmas';
 
 export type WilayahScope = {
     kecamatan?: string;

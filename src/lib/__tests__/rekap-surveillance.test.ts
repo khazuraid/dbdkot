@@ -708,4 +708,80 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         expect(ws.getCell(5, 4).value).toBe(2);
         expect(ws.getCell(5, 5).value).toBe('50%');
     });
+
+    it('renders Format Dinas directly per kelurahan with Kelurahan header and all kelurahan rows', async () => {
+        const kelSkel = buildSkeletonEntries({
+            level: 'kelurahan',
+            allowedKelurahan: SAMPLE_KEL,
+            selectedKelurahan: null,
+            selectedRwNum: null,
+            selectedRtNum: null,
+        });
+        expect(kelSkel.map((s) => s.name)).toEqual([
+            'Kalijaga',
+            'Argasunya',
+            'Kesambi',
+        ]);
+
+        const ageKel = buildAgeReportFromRecords({
+            records: [
+                makeRecord({
+                    id: 'k1',
+                    kelurahan: 'Kalijaga',
+                    patientAge: 8,
+                    patientGender: 'L',
+                }),
+                makeRecord({
+                    id: 'k2',
+                    kelurahan: 'Kesambi',
+                    patientAge: 25,
+                    patientGender: 'P',
+                }),
+            ],
+            level: 'kelurahan',
+            skeleton: kelSkel,
+            allowedKelurahan: SAMPLE_KEL,
+        });
+
+        expect(ageKel.rows.map((r) => r.name)).toEqual([
+            'Kalijaga',
+            'Argasunya',
+            'Kesambi',
+        ]);
+
+        const wb = await generateSurveillanceWorkbook(
+            {
+                title: 'LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR',
+                subtitle: 'KOTA CIREBON — JANUARI 2026',
+                locationName: 'KOTA CIREBON',
+                periodLabel: 'Januari 2026',
+                periodShortLabel: 'Jan 2026',
+                periodFileSlug: '2026-01',
+                periodSpec: { type: 'bulanan', year: 2026, value: 1 },
+                month: 1,
+                year: 2026,
+                level: 'kelurahan',
+                groupBy: 'kelurahan',
+                scope: {},
+                breadcrumbs: [{ label: 'Kota Cirebon', scope: {} }],
+                faskesPenemu: ageKel.faskesPenemu,
+                rows: ageKel.rows,
+                rtCases: [],
+                totals: ageKel.totals,
+            },
+            { format: 'dinas' },
+        );
+
+        const ws = wb.getWorksheet('Golongan Umur (Format Dinas)')!;
+        expect(ws).toBeDefined();
+        expect(ws.getCell(4, 2).value).toBe('Kelurahan');
+        expect(ws.getCell(8, 2).value).toBe('Kalijaga');
+        expect(ws.getCell(8, 27).value).toBe(1);
+        expect(ws.getCell(9, 2).value).toBe('Argasunya');
+        expect(ws.getCell(9, 23).value).toBe(0);
+        expect(ws.getCell(10, 2).value).toBe('Kesambi');
+        expect(ws.getCell(10, 27).value).toBe(1);
+        expect(ws.getCell(11, 1).value).toBe('Jumlah');
+        expect(ws.getCell(11, 27).value).toBe(2);
+    });
 });

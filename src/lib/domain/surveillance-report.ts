@@ -489,7 +489,12 @@ async function resolveScopeContext(
         level = 'rt';
     } else if (selectedKelurahan) {
         level = 'rw';
-    } else if (selectedKecamatan || isPuskesmas || effectivePuskesmasId) {
+    } else if (
+        selectedKecamatan ||
+        isPuskesmas ||
+        effectivePuskesmasId ||
+        options?.groupBy === 'kelurahan'
+    ) {
         level = 'kelurahan';
     } else if (options?.groupBy === 'puskesmas') {
         level = 'puskesmas';
@@ -925,7 +930,12 @@ export async function getSurveillanceReportData(
         month: resolved.referenceMonth,
         year: resolved.referenceYear,
         level: ctx.level,
-        groupBy: ctx.level === 'puskesmas' ? 'puskesmas' : 'wilayah',
+        groupBy:
+            ctx.level === 'puskesmas'
+                ? 'puskesmas'
+                : params.groupBy === 'kelurahan' && ctx.level === 'kelurahan'
+                  ? 'kelurahan'
+                  : 'wilayah',
         scope: ctx.resolvedScope,
         diagnosisFilter: params.diagnosis,
         breadcrumbs: ctx.breadcrumbs,

@@ -188,12 +188,21 @@ export async function GET(req: Request) {
             workbook = await generateFaskesDiscoveryWorkbook(data);
             filename = `REKAP_PENEMUAN_KASUS_RS_PUSKESMAS_${safeSlug(data.locationName)}${dxSlug}_${data.periodFileSlug}.xlsx`;
         } else {
-            const groupBy: AgeGroupBy =
-                isCityRole && searchParams.get('gb') === 'puskesmas'
-                    ? 'puskesmas'
-                    : 'wilayah';
             const format =
-                searchParams.get('format') === 'dinas' ? 'dinas' : 'standard';
+                searchParams.get('format') === 'dinas' ||
+                searchParams.get('fmt') === 'dinas'
+                    ? 'dinas'
+                    : 'standard';
+            const rawGb = searchParams.get('gb');
+            const groupBy: AgeGroupBy = isCityRole
+                ? format === 'dinas'
+                    ? 'kelurahan'
+                    : rawGb === 'puskesmas'
+                      ? 'puskesmas'
+                      : rawGb === 'kelurahan'
+                        ? 'kelurahan'
+                        : 'wilayah'
+                : 'wilayah';
             const reportData = await getSurveillanceReportData(actor, {
                 period: resolvedPeriod.spec,
                 scope,

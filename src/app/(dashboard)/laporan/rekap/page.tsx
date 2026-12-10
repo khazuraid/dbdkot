@@ -34,6 +34,7 @@ import {
     SurveillanceReportView,
     type RekapTab,
 } from '@/components/reports/surveillance-report-view';
+import type { AgeViewMode } from '@/components/reports/rekap/age-table';
 
 export const instant = false;
 
@@ -189,6 +190,7 @@ export default async function RekapLaporanPage({
     searchParams: Promise<{
         tab?: string;
         gb?: string;
+        fmt?: string;
         p?: string;
         y?: string;
         v?: string;
@@ -217,8 +219,22 @@ export default async function RekapLaporanPage({
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const activeTab = parseTab(sp.tab, isDinkesOrAdmin, isRs);
+    const initialAgeMode: AgeViewMode =
+        sp.fmt === 'dinas'
+            ? 'dinas'
+            : sp.fmt === 'lengkap'
+              ? 'lengkap'
+              : 'ringkas';
     const groupBy: AgeGroupBy =
-        isDinkesOrAdmin && sp.gb === 'puskesmas' ? 'puskesmas' : 'wilayah';
+        isDinkesOrAdmin && activeTab === 'age'
+            ? initialAgeMode === 'dinas'
+                ? 'kelurahan'
+                : sp.gb === 'puskesmas'
+                  ? 'puskesmas'
+                  : sp.gb === 'kelurahan'
+                    ? 'kelurahan'
+                    : 'wilayah'
+            : 'wilayah';
 
     const resolvedPeriod = parsePeriodParams({
         p: sp.p,
@@ -415,6 +431,7 @@ export default async function RekapLaporanPage({
                 <SurveillanceReportView
                     activeTab={activeTab}
                     groupBy={groupBy}
+                    initialAgeMode={initialAgeMode}
                     initialData={reportData}
                     epiWeekData={epiWeekData}
                     dailyData={dailyData}

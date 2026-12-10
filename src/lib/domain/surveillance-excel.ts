@@ -119,9 +119,11 @@ async function generateDinasSurveillanceWorkbook(
 
     const totalCols = 32;
     const locLabel =
-        data.level === 'puskesmas'
-            ? 'Puskesmas'
-            : locationColumnLabel(data.level);
+        data.level === 'kelurahan'
+            ? 'Kelurahan'
+            : data.level === 'puskesmas'
+              ? 'Puskesmas'
+              : locationColumnLabel(data.level);
     const titleStr = `LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR ${data.locationName}`;
     const subtitleStr = `${data.periodLabel.toUpperCase()}${data.diagnosisFilter ? ` · DIAGNOSA: ${diagnosisLabel(data.diagnosisFilter).toUpperCase()}` : ''}`;
 

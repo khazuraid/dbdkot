@@ -533,13 +533,14 @@ export function AgeTable({
         );
     }
 
+    const isDinas = mode === 'dinas';
     const isCompact = mode === 'ringkas';
     const ageSpan = isCompact ? 10 : 20;
     const totalCols = 2 + ageSpan + 4 + 2 + 4 + 4; // NO + Wilayah + Age + Total L/P(4) + Jumlah Kasus(2) + Diagnosa(4) + Intervensi(4)
 
     return (
         <div className="min-w-0 space-y-4">
-            {data.rtRwUnconfigured && data.level === 'rw' && (
+            {!isDinas && data.rtRwUnconfigured && data.level === 'rw' && (
                 <div className="flex items-center gap-2 rounded-[var(--radius-card)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-4 py-2.5 text-xs text-[var(--pill-warning-ink)]">
                     <AlertTriangle className="size-4 shrink-0" aria-hidden />
                     <span>
@@ -552,58 +553,79 @@ export function AgeTable({
             )}
 
             <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3">
-                    <div className="min-w-0">
-                        <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                            {data.title}
-                        </h2>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                            {data.subtitle}
-                            {data.level !== 'rt_cases' &&
-                                ' · Klik baris wilayah untuk drill-down'}
-                        </p>
-                    </div>
+                <div
+                    className={cn(
+                        'flex flex-wrap items-center gap-2.5 border-b border-[var(--border)] bg-[var(--raised)]',
+                        isDinas
+                            ? 'print:hidden justify-end px-3 py-2'
+                            : 'justify-between px-4 py-3',
+                    )}
+                >
+                    {!isDinas && (
+                        <div className="min-w-0">
+                            <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                                {data.title}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                {data.subtitle}
+                                {data.level !== 'rt_cases' &&
+                                    ' · Klik baris wilayah untuk drill-down'}
+                            </p>
+                        </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {canGroupByPuskesmas && data.level !== 'rt_cases' && onGroupByChange && (
-                            <div
-                                role="group"
-                                aria-label="Pengelompokan baris golongan umur"
-                                className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-xs"
-                            >
-                                <button
-                                    type="button"
-                                    aria-pressed={groupBy === 'wilayah'}
-                                    onClick={() => onGroupByChange('wilayah')}
-                                    className={cn(
-                                        'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
-                                        groupBy === 'wilayah'
-                                            ? 'bg-[var(--surface)] text-foreground shadow-xs'
-                                            : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
-                                    )}
+                        {!isDinas &&
+                            canGroupByPuskesmas &&
+                            data.level !== 'rt_cases' &&
+                            onGroupByChange && (
+                                <div
+                                    role="group"
+                                    aria-label="Pengelompokan baris golongan umur"
+                                    className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-xs"
                                 >
-                                    Per Wilayah
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-pressed={groupBy === 'puskesmas'}
-                                    onClick={() => onGroupByChange('puskesmas')}
-                                    className={cn(
-                                        'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
-                                        groupBy === 'puskesmas'
-                                            ? 'bg-[var(--surface)] text-foreground shadow-xs'
-                                            : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
-                                    )}
-                                >
-                                    Per Puskesmas
-                                </button>
-                            </div>
-                        )}
+                                    <button
+                                        type="button"
+                                        aria-pressed={groupBy === 'wilayah'}
+                                        onClick={() =>
+                                            onGroupByChange('wilayah')
+                                        }
+                                        className={cn(
+                                            'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                            groupBy === 'wilayah'
+                                                ? 'bg-[var(--surface)] text-foreground shadow-xs'
+                                                : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
+                                        )}
+                                    >
+                                        Per Wilayah
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={groupBy === 'puskesmas'}
+                                        onClick={() =>
+                                            onGroupByChange('puskesmas')
+                                        }
+                                        className={cn(
+                                            'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
+                                            groupBy === 'puskesmas'
+                                                ? 'bg-[var(--surface)] text-foreground shadow-xs'
+                                                : 'text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground',
+                                        )}
+                                    >
+                                        Per Puskesmas
+                                    </button>
+                                </div>
+                            )}
 
-                        <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
-                            <MoveHorizontal className="size-3" aria-hidden />
-                            Geser kanan untuk detail PE &amp; ABJ
-                        </span>
+                        {!isDinas && (
+                            <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
+                                <MoveHorizontal
+                                    className="size-3"
+                                    aria-hidden
+                                />
+                                Geser kanan untuk detail PE &amp; ABJ
+                            </span>
+                        )}
 
                         <div
                             role="group"
@@ -657,8 +679,8 @@ export function AgeTable({
                 </div>
 
                 {mode === 'dinas' ? (
-                    <div className="space-y-3 p-3">
-                        <div className="text-center">
+                    <div>
+                        <div className="hidden px-3 pt-3 pb-2 text-center print:block">
                             <h3 className="text-xs font-bold tracking-wide text-foreground uppercase underline underline-offset-4">
                                 LAPORAN PENDERITA DBD MENURUT GOLONGAN UMUR{' '}
                                 {data.locationName}
@@ -668,7 +690,7 @@ export function AgeTable({
                             </p>
                         </div>
 
-                        <div className="isolate relative max-h-[68vh] w-full overflow-auto rounded border border-slate-400/70 dark:border-slate-700">
+                        <div className="isolate relative max-h-[76vh] w-full overflow-auto">
                             <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px] text-slate-900 dark:text-slate-100">
                                 <thead className="sticky top-0 z-30 font-semibold">
                                     <tr className="bg-[#D9D9D9] text-[10.5px] dark:bg-slate-800">
@@ -692,11 +714,13 @@ export function AgeTable({
                                                 onClick={nameCol?.getToggleSortingHandler()}
                                                 className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
                                             >
-                                                {data.level === 'puskesmas'
-                                                    ? 'Puskesmas'
-                                                    : locationHeaderLabel(
-                                                          data.level,
-                                                      )}
+                                                {data.level === 'kelurahan'
+                                                    ? 'Kelurahan'
+                                                    : data.level === 'puskesmas'
+                                                      ? 'Puskesmas'
+                                                      : locationHeaderLabel(
+                                                            data.level,
+                                                        )}
                                                 <SortGlyph
                                                     sorted={
                                                         nameCol?.getIsSorted() ??
@@ -817,9 +841,6 @@ export function AgeTable({
                                                 r.age15_44,
                                                 r.over44,
                                             ];
-                                            const canDrill = Boolean(
-                                                r.drillKey,
-                                            );
                                             return (
                                                 <tr key={r.id}>
                                                     <td className="sticky left-0 z-20 w-[40px] min-w-[40px] max-w-[40px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-1.5 py-1.5 font-mono text-[10.5px] tabular-nums whitespace-nowrap dark:border-slate-700">
@@ -831,29 +852,12 @@ export function AgeTable({
                                                             STICKY_RIGHT_SHADOW,
                                                         )}
                                                     >
-                                                        {canDrill ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    onDrillDown(
-                                                                        r.drillKey!,
-                                                                    )
-                                                                }
-                                                                className="group flex w-full cursor-pointer items-center justify-between gap-1.5 text-left font-medium uppercase hover:text-[var(--accent)]"
-                                                            >
-                                                                <span className="truncate">
-                                                                    {r.name}
-                                                                </span>
-                                                                <ChevronRight
-                                                                    className="size-3 shrink-0 opacity-50 group-hover:opacity-100"
-                                                                    aria-hidden
-                                                                />
-                                                            </button>
-                                                        ) : (
-                                                            <span className="block truncate font-medium uppercase">
-                                                                {r.name}
-                                                            </span>
-                                                        )}
+                                                        <span
+                                                            className="block truncate font-medium uppercase"
+                                                            title={r.name}
+                                                        >
+                                                            {r.name}
+                                                        </span>
                                                     </td>
 
                                                     {ageGroups.map((ag, bIdx) => (
@@ -1454,7 +1458,7 @@ export function AgeTable({
             </div>
 
             {/* RT Case List Validation Table (non-PII) */}
-            {data.level === 'rt_cases' && (
+            {!isDinas && data.level === 'rt_cases' && (
                 <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
                     <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--raised)] px-4 py-2.5">
                         <h3 className="text-xs font-semibold tracking-wide text-foreground uppercase">
@@ -1553,7 +1557,7 @@ export function AgeTable({
             )}
 
             {/* Faskes Penemu summary cards */}
-            {data.faskesPenemu.length > 0 && (
+            {!isDinas && data.faskesPenemu.length > 0 && (
                 <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]">
                     <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--raised)] px-4 py-2.5">
                         <div className="flex items-center gap-2">
