@@ -571,6 +571,11 @@ function buildPeLetterVars(
     const rwVal = fdRw ?? report.rw;
     const rtRw =
         rtVal || rwVal ? `RT ${rtVal ?? '-'} / RW ${rwVal ?? '-'}` : '-';
+    const foggingDateDisplay =
+        meta.srikandiFoggingDateText.trim() ||
+        (report.foggingCycles[0]?.scheduledDate
+            ? fmtDate(report.foggingCycles[0].scheduledDate)
+            : '........................................');
     return {
         nomor_laporan: report.reportNumber,
         faskes:
@@ -582,13 +587,17 @@ function buildPeLetterVars(
         nik: report.patient.nik,
         jenis_kelamin:
             report.patient.gender === 'L' ? 'Laki-laki' : 'Perempuan',
+        nama_kk: report.pe?.respondentName || '-',
         alamat: report.patient.address,
+        rt: rtVal ?? '-',
+        rw: rwVal ?? '-',
         rt_rw: rtRw,
         kelurahan: report.kelurahan ?? '-',
         kecamatan: report.kecamatan ?? '-',
         kota: report.kota ?? 'Kabupaten/Kota',
         puskesmas: report.assignedPuskesmasName ?? 'Puskesmas',
         tanggal_pe: peDateStr,
+        tanggal_fogging: foggingDateDisplay,
         abj: report.pe?.abj ?? '-',
         hi: report.pe?.houseIndex ?? '-',
         ci: report.pe?.containerIndex ?? '-',
@@ -677,6 +686,463 @@ function CheckBox({ checked }: { checked: boolean }) {
     );
 }
 
+function renderPeLampiran1Page(
+    report: ReportDetail,
+    households: PeHouseholdPdfRow[],
+    meta: ResolvedPeDocumentMeta,
+    pageKey = 'pe-lampiran-1',
+) {
+    const abj = report.pe?.abj ?? '-';
+    const hi = report.pe?.houseIndex ?? '-';
+    const ci = report.pe?.containerIndex ?? '-';
+    const bi = report.pe?.breteauIndex ?? '-';
+    const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
+    const fogging = Boolean(report.pe?.foggingRecommended);
+    const totalPositiveHouses =
+        report.pe?.housesPositive ??
+        households.filter(
+            (h) =>
+                h.larvaCount > 0 ||
+                Boolean(h.insidePositive) ||
+                Boolean(h.outsidePositive) ||
+                (h.positiveContainers ?? 0) > 0,
+        ).length;
+    const peDateStr = fmtDate(report.pe?.peDate);
+    const vars = buildPeLetterVars(report, peDateStr, meta);
+    const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
+    const pageStyle = pageStyleForMeta(meta);
+
+    return (
+        <Page key={pageKey} size="A4" style={pageStyle}>
+            <Text style={styles.lampiranTag}>{t(meta.peLampiranTag)}</Text>
+            <View style={styles.docHeadingCenter}>
+                <Text style={styles.docTitle}>
+                    {t(meta.peLampiranTitle)}
+                </Text>
+                <Text style={styles.docSubtitle}>
+                    {t(meta.peLampiranSubtitle)}
+                </Text>
+            </View>
+
+            <View style={styles.metaGrid}>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Nama Penderita / No. Kasus</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.value}>
+                        {report.patient.name} ({report.reportNumber})
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Nama KK / Responden</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        {report.pe?.respondentName ?? '-'}
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Alamat</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        {report.patient.address}
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Kelurahan/Desa · Kecamatan</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        Kel. {report.kelurahan ?? '-'} · Kec.{' '}
+                        {report.kecamatan ?? '-'}
+                    </Text>
+                </View>
+            </View>
+
+            <View style={styles.table}>
+                <View style={styles.tableRowHeader} fixed>
+                    <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
+                        No
+                    </Text>
+                    <Text style={[styles.cell, { flex: 1.9 }]}>
+                        Nama KK / Alamat Rumah
+                    </Text>
+                    <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
+                        Jiwa
+                    </Text>
+                    <Text style={[styles.cell, { flex: 1.3 }]}>
+                        Kontak / Suspek*
+                    </Text>
+                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                        TPA (P/+)
+                    </Text>
+                    <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                        Dlm / Luar
+                    </Text>
+                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                        Jentik
+                    </Text>
+                    <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                        Abate
+                    </Text>
+                    <Text style={[styles.cellLast, { flex: 1.1 }]}>
+                        Ket / TPA
+                    </Text>
+                </View>
+
+                {households.length === 0 ? (
+                    <View style={styles.tableRowLast}>
+                        <Text style={[styles.cellLast, { flex: 1, textAlign: 'center', padding: 8 }]}>
+                            Belum ada baris rumah pemeriksaan jentik tercatat.
+                        </Text>
+                    </View>
+                ) : (
+                    households.map((h, idx) => {
+                        const isLast = idx === households.length - 1;
+                        const isPos =
+                            h.larvaCount > 0 ||
+                            Boolean(h.insidePositive) ||
+                            Boolean(h.outsidePositive) ||
+                            (h.positiveContainers ?? 0) > 0;
+                        const suspects = normalizeHouseholdSuspects(h);
+                        const suspectLines = suspects.map((s, sIdx) => {
+                            const flags: string[] = [];
+                            if (s.hasFever) flags.push('Demam');
+                            if (s.hasBleedingOrTourniquet) flags.push('RL+');
+                            if (s.rdtNs1Positive) flags.push('DBD+');
+                            const who = s.name
+                                ? `${s.name}${s.age ? ` (${s.age}th)` : ''}`
+                                : `Suspek ${sIdx + 1}`;
+                            const prefix = suspects.length > 1 ? `${sIdx + 1}. ` : '';
+                            return `${prefix}${who}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`;
+                        });
+                        const tpaLabel = `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`;
+                        const locParts: string[] = [];
+                        if (h.insidePositive) locParts.push('D');
+                        if (h.outsidePositive) locParts.push('L');
+                        const locLabel =
+                            locParts.length > 0 ? locParts.join('+') : isPos ? '+' : '-';
+                        return (
+                            <View
+                                key={`${h.address}-${idx}`}
+                                wrap={false}
+                                style={isLast ? styles.tableRowLast : styles.tableRow}
+                            >
+                                <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
+                                    {idx + 1}
+                                </Text>
+                                <Text style={[styles.cell, { flex: 1.9 }]}>
+                                    {h.address}
+                                </Text>
+                                <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
+                                    {h.population}
+                                </Text>
+                                <View style={[styles.cell, { flex: 1.3 }]}>
+                                    {suspectLines.length === 0 ? (
+                                        <Text>-</Text>
+                                    ) : (
+                                        suspectLines.map((line, lIdx) => (
+                                            <Text key={lIdx}>{line}</Text>
+                                        ))
+                                    )}
+                                </View>
+                                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                                    {tpaLabel}
+                                </Text>
+                                <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                                    {locLabel}
+                                </Text>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        {
+                                            width: 42,
+                                            textAlign: 'center',
+                                            fontWeight: isPos ? 'bold' : 'normal',
+                                        },
+                                    ]}
+                                >
+                                    {isPos ? '+' : '-'}
+                                </Text>
+                                <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                                    {h.abateUsed ? 'Ya' : 'Tdk'}
+                                </Text>
+                                <Text style={[styles.cellLast, { flex: 1.1 }]}>
+                                    {h.notes?.trim() || (isPos ? (h.larvaType ?? 'Aedes') : '-')}
+                                </Text>
+                            </View>
+                        );
+                    })
+                )}
+            </View>
+
+            <Text style={styles.noteText}>
+                *) Termasuk yang menderita panas +/- 1 minggu yang lalu · Total diperiksa:{' '}
+                {report.pe?.housesInspected ?? households.length} rumah · Positif jentik:{' '}
+                {totalPositiveHouses} rumah · ABJ: {abj}% · HI: {hi}% · CI: {ci}% · BI: {bi}%
+            </Text>
+
+            <View wrap={false}>
+                <View style={[styles.row, { marginTop: 8 }]}>
+                    <Text style={{ fontWeight: 'bold', fontSize: 10 }}>
+                        Hasil PE :{' '}
+                        {isPositif ? 'POSITIF **' : 'NEGATIF'}
+                    </Text>
+                </View>
+
+                <View style={styles.box}>
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            borderBottomWidth: 0.5,
+                            borderBottomColor: '#d1d5db',
+                            paddingBottom: 4,
+                            marginBottom: 5,
+                        }}
+                    >
+                        <Text style={{ flex: 2, fontWeight: 'bold' }}>
+                            Kesimpulan Tindak Lanjut:
+                        </Text>
+                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                            Ya
+                        </Text>
+                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                            Tidak
+                        </Text>
+                    </View>
+
+                    {[
+                        { label: '- Perlu pengasapan (fogging)', yes: fogging },
+                        { label: '- Larvasidasi (abatisasi)', yes: true },
+                        { label: '- PSN 3M Plus serentak', yes: true },
+                        { label: '- Penyuluhan masyarakat', yes: true },
+                    ].map((item) => (
+                        <View
+                            key={item.label}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                marginBottom: 3,
+                            }}
+                        >
+                            <Text style={{ flex: 2 }}>{item.label}</Text>
+                            <View style={{ width: 55, alignItems: 'center' }}>
+                                <CheckBox checked={item.yes} />
+                            </View>
+                            <View style={{ width: 55, alignItems: 'center' }}>
+                                <CheckBox checked={!item.yes} />
+                            </View>
+                        </View>
+                    ))}
+                </View>
+
+                <Text style={styles.noteText}>
+                    {t(meta.peLampiranFootnote)}
+                </Text>
+
+                <View style={styles.sigContainer}>
+                    <View style={styles.sigBox} />
+                    <SignatureBlock
+                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || fmtDate(report.pe?.peDate)}`}
+                        topLine2={meta.lampiranOfficerTitle}
+                        name={meta.officerName}
+                        nip={meta.officerNip}
+                        signatureDataUrl={meta.officerSignatureDataUrl}
+                    />
+                </View>
+            </View>
+
+            {meta.showFooter ? (
+                <View style={styles.pageFooter} fixed>
+                    <Text>
+                        {meta.footerText} · Lampiran 1 ({report.reportNumber})
+                    </Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            ) : null}
+        </Page>
+    );
+}
+
+function renderBlankLampiranJentikPage(params: {
+    meta: ResolvedPeDocumentMeta;
+    puskesmasName?: string | null;
+    kota?: string | null;
+}) {
+    const { meta, puskesmasName, kota } = params;
+    const pageStyle = pageStyleForMeta(meta);
+    const unitLabel = puskesmasName ?? meta.kopLine3;
+    const vars: Record<string, string | number | null | undefined> = {
+        puskesmas: unitLabel,
+        kota: kota ?? meta.signatureCity,
+        tanggal_pe: fmtDate(new Date()),
+        petugas_pe: meta.officerName,
+        kepala_puskesmas: meta.headOfPuskesmasName || '-',
+    };
+    const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
+
+    return (
+        <Page key="srikandi-lampiran-jentik-blank" size="A4" style={pageStyle}>
+            <Text style={styles.lampiranTag}>{t(meta.peLampiranTag)}</Text>
+            <View style={styles.docHeadingCenter}>
+                <Text style={styles.docTitle}>
+                    {t(meta.peLampiranTitle)}
+                </Text>
+                <Text style={styles.docSubtitle}>
+                    {t(meta.peLampiranSubtitle)}
+                </Text>
+            </View>
+
+            <View style={styles.metaGrid}>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Nama Penderita</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        .................................................................
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Nama KK / Responden</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        .................................................................
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Alamat</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        .................................................................
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>RT / RW · Kel/Desa · Kec.</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        RT ...... / RW ...... · Kel. .................... · Kec. ....................
+                    </Text>
+                </View>
+                <View style={styles.row}>
+                    <Text style={styles.label}>Tanggal Penyelidikan (PE)</Text>
+                    <Text style={styles.colon}>:</Text>
+                    <Text style={styles.valueRegular}>
+                        ..... / ..... / 20....
+                    </Text>
+                </View>
+            </View>
+
+            <BlankHouseRows start={1} count={20} />
+
+            <View style={[styles.table, { marginTop: 2 }]}>
+                <View style={[styles.tableRowLast, { fontWeight: 'bold' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 22, textAlign: 'center' },
+                        ]}
+                    >
+                        Σ
+                    </Text>
+                    <Text style={[styles.cell, { flex: 2.1 }]}>
+                        TOTAL (20 Rumah)
+                    </Text>
+                    <Text style={[styles.cell, { width: 28 }]} />
+                    <Text style={[styles.cell, { width: 38 }]} />
+                    <Text style={[styles.cell, { width: 40 }]} />
+                    <Text style={[styles.cell, { width: 36 }]} />
+                    <Text style={[styles.cell, { width: 36 }]} />
+                    <Text style={[styles.cell, { width: 44 }]} />
+                    <Text style={[styles.cell, { width: 34 }]} />
+                    <Text style={[styles.cellLast, { flex: 1 }]} />
+                </View>
+            </View>
+
+            <View wrap={false}>
+                <View style={[styles.row, { marginTop: 8 }]}>
+                    <Text style={{ fontWeight: 'bold', fontSize: 10 }}>
+                        Hasil PE : ...................... (Positif ** / Negatif)
+                    </Text>
+                </View>
+
+                <View style={styles.box}>
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            borderBottomWidth: 0.5,
+                            borderBottomColor: '#d1d5db',
+                            paddingBottom: 4,
+                            marginBottom: 5,
+                        }}
+                    >
+                        <Text style={{ flex: 2, fontWeight: 'bold' }}>
+                            Kesimpulan Tindak Lanjut:
+                        </Text>
+                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                            Ya
+                        </Text>
+                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                            Tidak
+                        </Text>
+                    </View>
+
+                    {[
+                        '- Perlu pengasapan (fogging)',
+                        '- Larvasidasi (abatisasi)',
+                        '- PSN 3M Plus serentak',
+                        '- Penyuluhan masyarakat',
+                    ].map((label) => (
+                        <View
+                            key={label}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                marginBottom: 3,
+                            }}
+                        >
+                            <Text style={{ flex: 2 }}>{label}</Text>
+                            <View style={{ width: 55, alignItems: 'center' }}>
+                                <CheckBox checked={false} />
+                            </View>
+                            <View style={{ width: 55, alignItems: 'center' }}>
+                                <CheckBox checked={false} />
+                            </View>
+                        </View>
+                    ))}
+                </View>
+
+                <Text style={styles.noteText}>
+                    {t(meta.peLampiranFootnote)}
+                </Text>
+
+                <View style={styles.sigContainer}>
+                    <View style={styles.sigBox} />
+                    <SignatureBlock
+                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || '....................... 20....'}`}
+                        topLine2={meta.lampiranOfficerTitle}
+                        name={meta.officerName}
+                        nip={meta.officerNip}
+                        signatureDataUrl={meta.officerSignatureDataUrl}
+                    />
+                </View>
+            </View>
+
+            {meta.showFooter ? (
+                <View style={styles.pageFooter} fixed>
+                    <Text>
+                        {meta.footerText} · Lampiran 1 ({unitLabel})
+                    </Text>
+                    <Text
+                        render={({ pageNumber, totalPages }) =>
+                            `Halaman ${pageNumber} dari ${totalPages}`
+                        }
+                    />
+                </View>
+            ) : null}
+        </Page>
+    );
+}
+
 function renderPeFormulirPages(
     report: ReportDetail,
     households: PeHouseholdPdfRow[],
@@ -689,7 +1155,6 @@ function renderPeFormulirPages(
     const ci = report.pe?.containerIndex ?? '-';
     const bi = report.pe?.breteauIndex ?? '-';
     const isPositif = report.pe?.transmissionRisk === 'POSITIF_PENULARAN';
-    const fogging = Boolean(report.pe?.foggingRecommended);
     const symptoms = Array.isArray(fd.clinicalSymptoms)
         ? fd.clinicalSymptoms
         : [];
@@ -1210,257 +1675,7 @@ function renderPeFormulirPages(
     );
 
     // PAGE 3+: LAMPIRAN 1 - FORMULIR PENYELIDIKAN EPIDEMIOLOGIS (PE) TABEL 40+ RUMAH
-    pages.push(
-        <Page key="pe-lampiran-1" size="A4" style={pageStyle}>
-            <Text style={styles.lampiranTag}>{t(meta.peLampiranTag)}</Text>
-            <View style={styles.docHeadingCenter}>
-                <Text style={styles.docTitle}>
-                    {t(meta.peLampiranTitle)}
-                </Text>
-                <Text style={styles.docSubtitle}>
-                    {t(meta.peLampiranSubtitle)}
-                </Text>
-            </View>
-
-            <View style={styles.metaGrid}>
-                <View style={styles.row}>
-                    <Text style={styles.label}>Nama Penderita / No. Kasus</Text>
-                    <Text style={styles.colon}>:</Text>
-                    <Text style={styles.value}>
-                        {report.patient.name} ({report.reportNumber})
-                    </Text>
-                </View>
-                <View style={styles.row}>
-                    <Text style={styles.label}>Nama KK / Responden</Text>
-                    <Text style={styles.colon}>:</Text>
-                    <Text style={styles.valueRegular}>
-                        {report.pe?.respondentName ?? '-'}
-                    </Text>
-                </View>
-                <View style={styles.row}>
-                    <Text style={styles.label}>Alamat</Text>
-                    <Text style={styles.colon}>:</Text>
-                    <Text style={styles.valueRegular}>
-                        {report.patient.address}
-                    </Text>
-                </View>
-                <View style={styles.row}>
-                    <Text style={styles.label}>Kelurahan/Desa · Kecamatan</Text>
-                    <Text style={styles.colon}>:</Text>
-                    <Text style={styles.valueRegular}>
-                        Kel. {report.kelurahan ?? '-'} · Kec.{' '}
-                        {report.kecamatan ?? '-'}
-                    </Text>
-                </View>
-            </View>
-
-            <View style={styles.table}>
-                <View style={styles.tableRowHeader} fixed>
-                    <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
-                        No
-                    </Text>
-                    <Text style={[styles.cell, { flex: 1.9 }]}>
-                        Nama KK / Alamat Rumah
-                    </Text>
-                    <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
-                        Jiwa
-                    </Text>
-                    <Text style={[styles.cell, { flex: 1.3 }]}>
-                        Kontak / Suspek*
-                    </Text>
-                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                        TPA (P/+)
-                    </Text>
-                    <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
-                        Dlm / Luar
-                    </Text>
-                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                        Jentik
-                    </Text>
-                    <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
-                        Abate
-                    </Text>
-                    <Text style={[styles.cellLast, { flex: 1.1 }]}>
-                        Ket / TPA
-                    </Text>
-                </View>
-
-                {households.length === 0 ? (
-                    <View style={styles.tableRowLast}>
-                        <Text style={[styles.cellLast, { flex: 1, textAlign: 'center', padding: 8 }]}>
-                            Belum ada baris rumah pemeriksaan jentik tercatat.
-                        </Text>
-                    </View>
-                ) : (
-                    households.map((h, idx) => {
-                        const isLast = idx === households.length - 1;
-                        const isPos =
-                            h.larvaCount > 0 ||
-                            Boolean(h.insidePositive) ||
-                            Boolean(h.outsidePositive) ||
-                            (h.positiveContainers ?? 0) > 0;
-                        const suspects = normalizeHouseholdSuspects(h);
-                        const suspectLines = suspects.map((s, sIdx) => {
-                            const flags: string[] = [];
-                            if (s.hasFever) flags.push('Demam');
-                            if (s.hasBleedingOrTourniquet) flags.push('RL+');
-                            if (s.rdtNs1Positive) flags.push('DBD+');
-                            const who = s.name
-                                ? `${s.name}${s.age ? ` (${s.age}th)` : ''}`
-                                : `Suspek ${sIdx + 1}`;
-                            const prefix = suspects.length > 1 ? `${sIdx + 1}. ` : '';
-                            return `${prefix}${who}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`;
-                        });
-                        const tpaLabel = `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`;
-                        const locParts: string[] = [];
-                        if (h.insidePositive) locParts.push('D');
-                        if (h.outsidePositive) locParts.push('L');
-                        const locLabel =
-                            locParts.length > 0 ? locParts.join('+') : isPos ? '+' : '-';
-                        return (
-                            <View
-                                key={`${h.address}-${idx}`}
-                                wrap={false}
-                                style={isLast ? styles.tableRowLast : styles.tableRow}
-                            >
-                                <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
-                                    {idx + 1}
-                                </Text>
-                                <Text style={[styles.cell, { flex: 1.9 }]}>
-                                    {h.address}
-                                </Text>
-                                <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
-                                    {h.population}
-                                </Text>
-                                <View style={[styles.cell, { flex: 1.3 }]}>
-                                    {suspectLines.length === 0 ? (
-                                        <Text>-</Text>
-                                    ) : (
-                                        suspectLines.map((line, lIdx) => (
-                                            <Text key={lIdx}>{line}</Text>
-                                        ))
-                                    )}
-                                </View>
-                                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
-                                    {tpaLabel}
-                                </Text>
-                                <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
-                                    {locLabel}
-                                </Text>
-                                <Text
-                                    style={[
-                                        styles.cell,
-                                        {
-                                            width: 42,
-                                            textAlign: 'center',
-                                            fontWeight: isPos ? 'bold' : 'normal',
-                                        },
-                                    ]}
-                                >
-                                    {isPos ? '+' : '-'}
-                                </Text>
-                                <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
-                                    {h.abateUsed ? 'Ya' : 'Tdk'}
-                                </Text>
-                                <Text style={[styles.cellLast, { flex: 1.1 }]}>
-                                    {h.notes?.trim() || (isPos ? (h.larvaType ?? 'Aedes') : '-')}
-                                </Text>
-                            </View>
-                        );
-                    })
-                )}
-            </View>
-
-            <Text style={styles.noteText}>
-                *) Termasuk yang menderita panas +/- 1 minggu yang lalu · Total diperiksa:{' '}
-                {report.pe?.housesInspected ?? households.length} rumah · Positif jentik:{' '}
-                {totalPositiveHouses} rumah · ABJ: {abj}% · HI: {hi}% · CI: {ci}% · BI: {bi}%
-            </Text>
-
-            <View wrap={false}>
-                <View style={[styles.row, { marginTop: 8 }]}>
-                    <Text style={{ fontWeight: 'bold', fontSize: 10 }}>
-                        Hasil PE :{' '}
-                        {isPositif ? 'POSITIF **' : 'NEGATIF'}
-                    </Text>
-                </View>
-
-                <View style={styles.box}>
-                    <View
-                        style={{
-                            flexDirection: 'row',
-                            borderBottomWidth: 0.5,
-                            borderBottomColor: '#d1d5db',
-                            paddingBottom: 4,
-                            marginBottom: 5,
-                        }}
-                    >
-                        <Text style={{ flex: 2, fontWeight: 'bold' }}>
-                            Kesimpulan Tindak Lanjut:
-                        </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
-                            Ya
-                        </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
-                            Tidak
-                        </Text>
-                    </View>
-
-                    {[
-                        { label: '- Perlu pengasapan (fogging)', yes: fogging },
-                        { label: '- Larvasidasi (abatisasi)', yes: true },
-                        { label: '- PSN 3M Plus serentak', yes: true },
-                        { label: '- Penyuluhan masyarakat', yes: true },
-                    ].map((item) => (
-                        <View
-                            key={item.label}
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                marginBottom: 3,
-                            }}
-                        >
-                            <Text style={{ flex: 2 }}>{item.label}</Text>
-                            <View style={{ width: 55, alignItems: 'center' }}>
-                                <CheckBox checked={item.yes} />
-                            </View>
-                            <View style={{ width: 55, alignItems: 'center' }}>
-                                <CheckBox checked={!item.yes} />
-                            </View>
-                        </View>
-                    ))}
-                </View>
-
-                <Text style={styles.noteText}>
-                    {t(meta.peLampiranFootnote)}
-                </Text>
-
-                <View style={styles.sigContainer}>
-                    <View style={styles.sigBox} />
-                    <SignatureBlock
-                        topLine1={`${meta.signatureCity}, ${meta.letterDateText || fmtDate(report.pe?.peDate)}`}
-                        topLine2={meta.lampiranOfficerTitle}
-                        name={meta.officerName}
-                        nip={meta.officerNip}
-                        signatureDataUrl={meta.officerSignatureDataUrl}
-                    />
-                </View>
-            </View>
-
-            {meta.showFooter ? (
-                <View style={styles.pageFooter} fixed>
-                    <Text>
-                        {meta.footerText} · Lampiran 1 ({report.reportNumber})
-                    </Text>
-                    <Text
-                        render={({ pageNumber, totalPages }) =>
-                            `Halaman ${pageNumber} dari ${totalPages}`
-                        }
-                    />
-                </View>
-            ) : null}
-        </Page>,
-    );
+    pages.push(renderPeLampiran1Page(report, households, meta));
 
     return pages;
 }
@@ -1868,11 +2083,38 @@ function renderSuratSrikandiPageContent(params: {
               puskesmas: puskesmasName ?? meta.kopLine3,
               kota: kota ?? meta.signatureCity,
               tanggal_pe: peDateStr,
+              nama_kk: '-',
+              rt: '-',
+              rw: '-',
+              tanggal_fogging:
+                  meta.srikandiFoggingDateText.trim() ||
+                  '........................................',
               petugas_pe: meta.officerName,
               kepala_puskesmas: meta.headOfPuskesmasName || '-',
           };
     const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
     const pageStyle = pageStyleForMeta(meta);
+
+    const fd = report ? getFormData(report) : {};
+    const fdRt = typeof fd.rt === 'string' ? fd.rt : null;
+    const fdRw = typeof fd.rw === 'string' ? fd.rw : null;
+    const rtVal = fdRt ?? report?.rt ?? null;
+    const rwVal = fdRw ?? report?.rw ?? null;
+    const foggingDateDisplay =
+        meta.srikandiFoggingDateText.trim() ||
+        (report?.foggingCycles[0]?.scheduledDate
+            ? fmtDate(report.foggingCycles[0].scheduledDate)
+            : '........................................');
+    const hasPosLarva =
+        Boolean(report) &&
+        ((report?.pe?.housesPositive ?? 0) > 0 ||
+            isPositif ||
+            Boolean(report?.pe?.foggingRecommended));
+    const hasFoggingPlan =
+        Boolean(report) &&
+        (Boolean(report?.pe?.foggingRecommended) ||
+            isPositif ||
+            (report?.foggingCycles.length ?? 0) > 0);
 
     const tanggalText = t(meta.srikandiTanggalText);
     const nomor = t(meta.srikandiNomor);
@@ -1968,8 +2210,157 @@ function renderSuratSrikandiPageContent(params: {
             {salam ? <Text style={styles.letterBody}>{salam}</Text> : null}
             {renderMultilineParagraphs(pembuka, [
                 styles.letterBody,
-                { textIndent: 28 },
+                { textIndent: 28, marginBottom: 4 },
             ])}
+
+            {meta.srikandiShowCaseDetails ? (
+                <View style={{ marginBottom: 8 }}>
+                    <View style={{ paddingLeft: 28, marginBottom: 6 }}>
+                        <View style={styles.row}>
+                            <Text style={{ width: 92 }}>Nama Penderita</Text>
+                            <Text style={{ width: 10 }}>:</Text>
+                            <Text
+                                style={{
+                                    flex: 1,
+                                    fontWeight: report ? 'bold' : 'normal',
+                                }}
+                            >
+                                {report
+                                    ? report.patient.name
+                                    : '.................................................................'}
+                            </Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={{ width: 92 }}>Umur</Text>
+                            <Text style={{ width: 10 }}>:</Text>
+                            <Text style={{ flex: 1 }}>
+                                {report
+                                    ? report.patient.age != null
+                                        ? `${report.patient.age} tahun`
+                                        : '-'
+                                    : '.................................................................'}
+                            </Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={{ width: 92 }}>Nama KK</Text>
+                            <Text style={{ width: 10 }}>:</Text>
+                            <Text style={{ flex: 1 }}>
+                                {report
+                                    ? report.pe?.respondentName?.trim() || '-'
+                                    : '.................................................................'}
+                            </Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={{ width: 92 }}>Alamat</Text>
+                            <Text style={{ width: 10 }}>:</Text>
+                            <Text style={{ flex: 1 }}>
+                                {report
+                                    ? report.patient.address || '-'
+                                    : '.................................................................'}
+                            </Text>
+                        </View>
+                        <View style={styles.row}>
+                            <Text style={{ width: 102 }} />
+                            <Text style={{ flex: 1 }}>
+                                {report
+                                    ? `RT : ${rtVal || '.......'}   RW : ${rwVal || '.......'}   Kel/Desa : ${report.kelurahan || '..................'}`
+                                    : 'RT : ..........   RW : ..........   Kel/Desa : .............................'}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <Text style={[styles.letterBody, { marginBottom: 3 }]}>
+                        dapat disimpulkan bahwa{' '}
+                        {report ? (
+                            isPositif ? (
+                                <>
+                                    <Text style={{ fontWeight: 'bold' }}>
+                                        terdapat
+                                    </Text>
+                                    <Text> / </Text>
+                                    <Text
+                                        style={{
+                                            textDecoration: 'line-through',
+                                        }}
+                                    >
+                                        tidak terdapat
+                                    </Text>
+                                </>
+                            ) : (
+                                <>
+                                    <Text
+                                        style={{
+                                            textDecoration: 'line-through',
+                                        }}
+                                    >
+                                        terdapat
+                                    </Text>
+                                    <Text> / </Text>
+                                    <Text style={{ fontWeight: 'bold' }}>
+                                        tidak terdapat
+                                    </Text>
+                                </>
+                            )
+                        ) : (
+                            <Text style={{ fontWeight: 'bold' }}>
+                                terdapat / tidak terdapat
+                            </Text>
+                        )}
+                        *) tanda-tanda penularan demam berdarah di wilayah
+                        tersebut.
+                    </Text>
+
+                    <Text style={[styles.letterBody, { marginBottom: 5 }]}>
+                        {report
+                            ? `Oleh karena itu di wilayah RT/RW ${rtVal || '....'}/${rwVal || '....'} Kel/Desa ${report.kelurahan || '..................'} perlu dilakukan:`
+                            : 'Oleh karena itu di wilayah RT/RW ............... Kel/Desa ............................. perlu dilakukan:'}
+                    </Text>
+
+                    <View style={{ paddingLeft: 28, gap: 4 }}>
+                        {[
+                            {
+                                checked: Boolean(report),
+                                label: 'Penyuluhan kepada masyarakat.',
+                            },
+                            {
+                                checked: Boolean(report),
+                                label: 'Penggerakan masyarakat untuk melakukan Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
+                            },
+                            {
+                                checked: hasPosLarva,
+                                label: 'Larvasidasi.',
+                            },
+                            {
+                                checked: hasFoggingPlan,
+                                label: `Pengasapan (fogging), rencananya akan kami lakukan pada tanggal ${foggingDateDisplay}.`,
+                            },
+                        ].map((act, idx) => (
+                            <View
+                                key={idx}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'flex-start',
+                                    gap: 6,
+                                }}
+                            >
+                                <CheckBox checked={act.checked} />
+                                <Text style={{ flex: 1 }}>{act.label}</Text>
+                            </View>
+                        ))}
+                    </View>
+
+                    <Text
+                        style={{
+                            fontSize: 7.5,
+                            fontStyle: 'italic',
+                            color: '#4B5563',
+                            marginTop: 5,
+                        }}
+                    >
+                        *) Coret yang tidak perlu.
+                    </Text>
+                </View>
+            ) : null}
 
             {report && meta.srikandiShowTable ? (
                 <View style={styles.table}>
@@ -2095,12 +2486,9 @@ function renderSuratSrikandiPageContent(params: {
                   ])
                 : null}
 
-            {renderMultilineParagraphs(penutup, [
-                styles.letterBody,
-                { textIndent: 28 },
-            ])}
+            {renderMultilineParagraphs(penutup, styles.letterBody)}
 
-            {/* Blok TTE SRIKANDI (kanan bawah, tanpa gambar TTD manual) */}
+            {/* Blok TTE SRIKANDI (kanan bawah terpusat, tanpa gambar TTD manual) */}
             <View
                 style={{
                     marginTop: 22,
@@ -2108,21 +2496,29 @@ function renderSuratSrikandiPageContent(params: {
                 }}
             >
                 <View style={{ width: '54%' }} />
-                <View style={{ width: '46%', alignItems: 'flex-start' }}>
-                    <Text>{t(meta.srikandiJabatanPengirim)}</Text>
+                <View style={{ width: '46%', alignItems: 'center' }}>
+                    <Text style={{ textAlign: 'center' }}>
+                        {t(meta.srikandiJabatanPengirim)}
+                    </Text>
                     <View style={{ height: 24 }} />
-                    <Text style={{ paddingLeft: 22 }}>
+                    <Text style={{ textAlign: 'center' }}>
                         {t(meta.srikandiTtdPlaceholder)}
                     </Text>
                     <View style={{ height: 24 }} />
                     {meta.srikandiNamaPengirim.trim() ? (
-                        <Text>{t(meta.srikandiNamaPengirim)}</Text>
+                        <Text style={{ textAlign: 'center' }}>
+                            {t(meta.srikandiNamaPengirim)}
+                        </Text>
                     ) : null}
                     {meta.srikandiPangkatPengirim.trim() ? (
-                        <Text>{t(meta.srikandiPangkatPengirim)}</Text>
+                        <Text style={{ textAlign: 'center' }}>
+                            {t(meta.srikandiPangkatPengirim)}
+                        </Text>
                     ) : null}
                     {meta.srikandiNipPengirim.trim() ? (
-                        <Text>{t(meta.srikandiNipPengirim)}</Text>
+                        <Text style={{ textAlign: 'center' }}>
+                            {t(meta.srikandiNipPengirim)}
+                        </Text>
                     ) : null}
                 </View>
             </View>
@@ -2179,9 +2575,11 @@ function renderSuratSrikandiPageContent(params: {
 
 export function SuratSrikandiDocument({
     report,
+    households,
     documentDefaults,
 }: {
     report: ReportDetail;
+    households?: PeHouseholdPdfRow[];
     documentDefaults?: PeDocumentDefaults | null;
 }) {
     const meta = getDocMeta(report, documentDefaults);
@@ -2191,6 +2589,14 @@ export function SuratSrikandiDocument({
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderSuratSrikandiPageContent({ report, meta })}
+            {meta.srikandiIncludeLampiranJentik
+                ? renderPeLampiran1Page(
+                      report,
+                      households ?? [],
+                      meta,
+                      'srikandi-lampiran-jentik',
+                  )
+                : null}
         </Document>
     );
 }
@@ -2216,6 +2622,9 @@ export function SuratSrikandiTemplateDocument({
                 puskesmasName,
                 kota,
             })}
+            {meta.srikandiIncludeLampiranJentik
+                ? renderBlankLampiranJentikPage({ meta, puskesmasName, kota })
+                : null}
         </Document>
     );
 }
@@ -2241,17 +2650,28 @@ export function PeLampiranDocument({
 
 export function SuratHasilKadinkesDocument({
     report,
+    households,
     documentDefaults,
 }: {
     report: ReportDetail;
+    households?: PeHouseholdPdfRow[];
     documentDefaults?: PeDocumentDefaults | null;
 }) {
+    const meta = getDocMeta(report, documentDefaults);
     return (
         <Document
             title={`Surat Hasil PE Kadinkes — ${report.reportNumber}`}
             author="VEKTORIS — Vektor dan Zoonosis Reporting Information System"
         >
             {renderSuratKadinkesPage(report, documentDefaults)}
+            {households !== undefined
+                ? renderPeLampiran1Page(
+                      report,
+                      households,
+                      meta,
+                      'kadinkes-lampiran-jentik',
+                  )
+                : null}
         </Document>
     );
 }

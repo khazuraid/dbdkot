@@ -122,6 +122,9 @@ export default async function PeCustomSuratDefaultsPage({
                         nik: '3274010101120001',
                         jenis_kelamin: 'Laki-laki',
                         alamat: 'Jl. Kartini No. 18 RT 02/RW 05',
+                        nama_kk: 'H. Sulaiman',
+                        rt: '02',
+                        rw: '05',
                         rt_rw: 'RT 02 / RW 05',
                         kelurahan: 'Kejaksan',
                         kecamatan: 'Kejaksan',
@@ -129,6 +132,8 @@ export default async function PeCustomSuratDefaultsPage({
                         puskesmas:
                             activeInstitution?.name ?? 'Puskesmas Kejaksan',
                         tanggal_pe: '10 Desember 2026',
+                        tanggal_fogging: '12 Desember 2026',
+                        fogging_recommended: true,
                         abj: '92.5',
                         hi: '7.5',
                         ci: '6.2',

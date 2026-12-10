@@ -112,6 +112,7 @@ export async function GET(
     } else if (kind === 'surat-kadinkes') {
         doc = React.createElement(SuratHasilKadinkesDocument, {
             report,
+            households,
             documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Surat-Hasil-PE-Kadinkes-${safeReportNum}.pdf`;
@@ -124,6 +125,7 @@ export async function GET(
     } else if (kind === 'surat-srikandi') {
         doc = React.createElement(SuratSrikandiDocument, {
             report,
+            households,
             documentDefaults,
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         filename = `Surat-SRIKANDI-TTE-${safeReportNum}.pdf`;

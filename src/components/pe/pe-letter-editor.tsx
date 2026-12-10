@@ -176,6 +176,9 @@ export interface PeLetterEditorValues {
     srikandiTujuanKota: string;
     srikandiSalam: string;
     srikandiPembuka: string;
+    srikandiShowCaseDetails: boolean;
+    srikandiFoggingDateText: string;
+    srikandiIncludeLampiranJentik: boolean;
     srikandiShowTable: boolean;
     srikandiShowTindakLanjutBox: boolean;
     srikandiTindakLanjutTitle: string;
@@ -200,13 +203,18 @@ export interface PeLetterPreviewContext {
     umur: string | number;
     nik?: string;
     jenis_kelamin?: string;
+    nama_kk?: string;
     alamat: string;
+    rt?: string;
+    rw?: string;
     rt_rw?: string;
     kelurahan: string;
     kecamatan: string;
     kota: string;
     puskesmas: string;
     tanggal_pe: string;
+    tanggal_fogging?: string;
+    fogging_recommended?: boolean;
     abj: string;
     hi: string;
     ci: string;
@@ -215,6 +223,14 @@ export interface PeLetterPreviewContext {
     rumah_positif?: string | number;
     status_risiko: string;
     recommendation?: string;
+    lampiran_households_count?: number;
+    lampiran_sample_rows?: Array<{
+        address: string;
+        population: number;
+        positive: boolean;
+        abateUsed: boolean;
+        tpaLabel: string;
+    }>;
 }
 
 export interface PeLetterEditorProps {
@@ -397,31 +413,6 @@ export function PeLetterEditor({
             camatTembusanTitle: DEFAULT_TEMBUSAN_TITLE,
             camatTembusan: '',
             camatSignerMode: 'both',
-            srikandiTanggalText: DEFAULT_SRIKANDI_TANGGAL,
-            srikandiNomor: DEFAULT_SRIKANDI_NOMOR,
-            srikandiSifat: DEFAULT_SRIKANDI_SIFAT,
-            srikandiLampiran: DEFAULT_SRIKANDI_LAMPIRAN,
-            srikandiHal: DEFAULT_SRIKANDI_HAL,
-            srikandiKepadaPrefix: DEFAULT_SRIKANDI_KEPADA_PREFIX,
-            srikandiTujuan: DEFAULT_SRIKANDI_TUJUAN,
-            srikandiTujuanKota: '',
-            srikandiSalam: DEFAULT_SRIKANDI_SALAM,
-            srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
-            srikandiShowTable: true,
-            srikandiShowTindakLanjutBox: true,
-            srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
-            srikandiTindakLanjutBody: '',
-            srikandiIsiTambahan: '',
-            srikandiPenutup: DEFAULT_SRIKANDI_PENUTUP,
-            srikandiJabatanPengirim: DEFAULT_SRIKANDI_JABATAN_PENGIRIM,
-            srikandiTtdPlaceholder: DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
-            srikandiNamaPengirim: DEFAULT_SRIKANDI_NAMA_PENGIRIM,
-            srikandiPangkatPengirim: DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
-            srikandiNipPengirim: DEFAULT_SRIKANDI_NIP_PENGIRIM,
-            srikandiTembusanTitle: DEFAULT_SRIKANDI_TEMBUSAN_TITLE,
-            srikandiTembusan: '',
-            srikandiShowElectronicFooter: false,
-            srikandiElectronicFooterText: DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
         }));
         toast.success('Teks Surat Camat & Lurah dikembalikan ke standar.');
     }
@@ -439,8 +430,11 @@ export function PeLetterEditor({
             srikandiTujuanKota: '',
             srikandiSalam: DEFAULT_SRIKANDI_SALAM,
             srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
-            srikandiShowTable: true,
-            srikandiShowTindakLanjutBox: true,
+            srikandiShowCaseDetails: true,
+            srikandiFoggingDateText: '',
+            srikandiIncludeLampiranJentik: true,
+            srikandiShowTable: false,
+            srikandiShowTindakLanjutBox: false,
             srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
             srikandiTindakLanjutBody: '',
             srikandiIsiTambahan: '',
@@ -533,8 +527,11 @@ export function PeLetterEditor({
             srikandiTujuanKota: '',
             srikandiSalam: DEFAULT_SRIKANDI_SALAM,
             srikandiPembuka: DEFAULT_SRIKANDI_PEMBUKA,
-            srikandiShowTable: true,
-            srikandiShowTindakLanjutBox: true,
+            srikandiShowCaseDetails: true,
+            srikandiFoggingDateText: '',
+            srikandiIncludeLampiranJentik: true,
+            srikandiShowTable: false,
+            srikandiShowTindakLanjutBox: false,
             srikandiTindakLanjutTitle: DEFAULT_SRIKANDI_TL_TITLE,
             srikandiTindakLanjutBody: '',
             srikandiIsiTambahan: '',
@@ -594,13 +591,20 @@ export function PeLetterEditor({
         umur: previewContext.umur,
         nik: previewContext.nik ?? '-',
         jenis_kelamin: previewContext.jenis_kelamin ?? '-',
+        nama_kk: previewContext.nama_kk ?? '-',
         alamat: previewContext.alamat,
+        rt: previewContext.rt ?? '-',
+        rw: previewContext.rw ?? '-',
         rt_rw: previewContext.rt_rw ?? '-',
         kelurahan: previewContext.kelurahan,
         kecamatan: previewContext.kecamatan,
         kota: previewContext.kota,
         puskesmas: previewContext.puskesmas,
         tanggal_pe: previewContext.tanggal_pe,
+        tanggal_fogging:
+            values.srikandiFoggingDateText.trim() ||
+            previewContext.tanggal_fogging ||
+            '........................................',
         abj: previewContext.abj,
         hi: previewContext.hi,
         ci: previewContext.ci,
@@ -2706,7 +2710,7 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="srikandiSalam">
-                                            Salam Pembuka (opsional, kosongkan sesuai standar SRIKANDI)
+                                            Salam Pembuka (opsional)
                                         </Label>
                                         <Input
                                             id="srikandiSalam"
@@ -2719,7 +2723,7 @@ export function PeLetterEditor({
                                                     e.target.value,
                                                 )
                                             }
-                                            placeholder="Kosongkan untuk langsung masuk paragraf pembuka"
+                                            placeholder="Dengan hormat,"
                                             maxLength={120}
                                         />
                                     </div>
@@ -2746,6 +2750,46 @@ export function PeLetterEditor({
 
                                 <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
                                     <div className="flex flex-wrap items-center gap-6">
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id="srikandiIncludeLampiranJentik"
+                                                checked={
+                                                    values.srikandiIncludeLampiranJentik
+                                                }
+                                                onCheckedChange={(c) =>
+                                                    setField(
+                                                        'srikandiIncludeLampiranJentik',
+                                                        Boolean(c),
+                                                    )
+                                                }
+                                            />
+                                            <Label
+                                                htmlFor="srikandiIncludeLampiranJentik"
+                                                className="cursor-pointer text-[12.5px]"
+                                            >
+                                                Sertakan Lampiran 1: Formulir Pemeriksaan Jentik (Halaman 2)
+                                            </Label>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id="srikandiShowCaseDetails"
+                                                checked={
+                                                    values.srikandiShowCaseDetails
+                                                }
+                                                onCheckedChange={(c) =>
+                                                    setField(
+                                                        'srikandiShowCaseDetails',
+                                                        Boolean(c),
+                                                    )
+                                                }
+                                            />
+                                            <Label
+                                                htmlFor="srikandiShowCaseDetails"
+                                                className="cursor-pointer text-[12.5px]"
+                                            >
+                                                Sertakan Blok Identitas Penderita, Kesimpulan &amp; Ceklis 4 Tindakan Dinas
+                                            </Label>
+                                        </div>
                                         <div className="flex items-center gap-2">
                                             <Checkbox
                                                 id="srikandiShowTable"
@@ -2785,6 +2829,29 @@ export function PeLetterEditor({
                                             </Label>
                                         </div>
                                     </div>
+                                    {values.srikandiShowCaseDetails && (
+                                        <div className="space-y-1.5 pt-1">
+                                            <Label htmlFor="srikandiFoggingDateText">
+                                                Tanggal Rencana Fogging (opsional, kosong = otomatis dari jadwal fogging / titik-titik)
+                                            </Label>
+                                            <Input
+                                                id="srikandiFoggingDateText"
+                                                data-field-key="srikandiFoggingDateText"
+                                                value={
+                                                    values.srikandiFoggingDateText
+                                                }
+                                                onFocus={handleFieldFocus}
+                                                onChange={(e) =>
+                                                    setField(
+                                                        'srikandiFoggingDateText',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Contoh: 15 Desember 2026"
+                                                maxLength={120}
+                                            />
+                                        </div>
+                                    )}
                                     {values.srikandiShowTindakLanjutBox && (
                                         <div className="grid grid-cols-1 gap-3 pt-1">
                                             <div className="space-y-1.5">
@@ -3550,6 +3617,177 @@ export function PeLetterEditor({
                                             ))}
                                     </div>
 
+                                    {values.srikandiShowCaseDetails && (() => {
+                                        const isPrevPositif =
+                                            previewContext.status_risiko ===
+                                            'POSITIF PENULARAN';
+                                        const prevFoggingDate =
+                                            values.srikandiFoggingDateText.trim() ||
+                                            previewContext.tanggal_fogging ||
+                                            '........................................';
+                                        const prevHasPosLarva =
+                                            !isDefaultsMode &&
+                                            (Number(
+                                                previewContext.rumah_positif ??
+                                                    0,
+                                            ) > 0 ||
+                                                isPrevPositif ||
+                                                Boolean(
+                                                    previewContext.fogging_recommended,
+                                                ));
+                                        const prevHasFogging =
+                                            !isDefaultsMode &&
+                                            (isPrevPositif ||
+                                                Boolean(
+                                                    previewContext.fogging_recommended,
+                                                ));
+                                        return (
+                                            <div className="space-y-2 text-[10px]">
+                                                <div className="space-y-0.5 pl-7">
+                                                    <div className="flex">
+                                                        <span className="w-28 shrink-0">
+                                                            Nama Penderita
+                                                        </span>
+                                                        <span className="w-3 shrink-0">
+                                                            :
+                                                        </span>
+                                                        <span className="font-semibold">
+                                                            {isDefaultsMode
+                                                                ? '........................................................'
+                                                                : previewContext.nama_pasien}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex">
+                                                        <span className="w-28 shrink-0">
+                                                            Umur
+                                                        </span>
+                                                        <span className="w-3 shrink-0">
+                                                            :
+                                                        </span>
+                                                        <span>
+                                                            {isDefaultsMode
+                                                                ? '........................................................'
+                                                                : `${previewContext.umur} tahun`}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex">
+                                                        <span className="w-28 shrink-0">
+                                                            Nama KK
+                                                        </span>
+                                                        <span className="w-3 shrink-0">
+                                                            :
+                                                        </span>
+                                                        <span>
+                                                            {isDefaultsMode
+                                                                ? '........................................................'
+                                                                : previewContext.nama_kk ||
+                                                                  '-'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex">
+                                                        <span className="w-28 shrink-0">
+                                                            Alamat
+                                                        </span>
+                                                        <span className="w-3 shrink-0">
+                                                            :
+                                                        </span>
+                                                        <span>
+                                                            {isDefaultsMode
+                                                                ? '........................................................'
+                                                                : previewContext.alamat}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex">
+                                                        <span className="w-31 shrink-0" />
+                                                        <span>
+                                                            {isDefaultsMode
+                                                                ? 'RT : .......  RW : .......  Kel/Desa : ....................'
+                                                                : `RT : ${previewContext.rt || '....'}  RW : ${previewContext.rw || '....'}  Kel/Desa : ${previewContext.kelurahan}`}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <p className="text-justify">
+                                                    dapat disimpulkan bahwa{' '}
+                                                    {isDefaultsMode ? (
+                                                        <strong>
+                                                            terdapat / tidak
+                                                            terdapat
+                                                        </strong>
+                                                    ) : isPrevPositif ? (
+                                                        <>
+                                                            <strong>
+                                                                terdapat
+                                                            </strong>{' '}
+                                                            /{' '}
+                                                            <span className="line-through">
+                                                                tidak terdapat
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <span className="line-through">
+                                                                terdapat
+                                                            </span>{' '}
+                                                            /{' '}
+                                                            <strong>
+                                                                tidak terdapat
+                                                            </strong>
+                                                        </>
+                                                    )}
+                                                    *) tanda-tanda penularan
+                                                    demam berdarah di wilayah
+                                                    tersebut.
+                                                </p>
+
+                                                <p className="text-justify">
+                                                    {isDefaultsMode
+                                                        ? 'Oleh karena itu di wilayah RT/RW ............... Kel/Desa .................... perlu dilakukan:'
+                                                        : `Oleh karena itu di wilayah RT/RW ${previewContext.rt || '....'}/${previewContext.rw || '....'} Kel/Desa ${previewContext.kelurahan} perlu dilakukan:`}
+                                                </p>
+
+                                                <div className="space-y-1 pl-7">
+                                                    {[
+                                                        {
+                                                            checked: !isDefaultsMode,
+                                                            text: 'Penyuluhan kepada masyarakat.',
+                                                        },
+                                                        {
+                                                            checked: !isDefaultsMode,
+                                                            text: 'Penggerakan masyarakat untuk melakukan Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
+                                                        },
+                                                        {
+                                                            checked: prevHasPosLarva,
+                                                            text: 'Larvasidasi.',
+                                                        },
+                                                        {
+                                                            checked: prevHasFogging,
+                                                            text: `Pengasapan (fogging), rencananya akan kami lakukan pada tanggal ${prevFoggingDate}.`,
+                                                        },
+                                                    ].map((act, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            className="flex items-start gap-2"
+                                                        >
+                                                            <span className="mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center border border-slate-900 text-[9px] font-bold leading-none">
+                                                                {act.checked
+                                                                    ? '✓'
+                                                                    : ''}
+                                                            </span>
+                                                            <span>
+                                                                {act.text}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <p className="text-[8.5px] italic text-slate-600">
+                                                    *) Coret yang tidak perlu.
+                                                </p>
+                                            </div>
+                                        );
+                                    })()}
+
                                     {!isDefaultsMode && values.srikandiShowTable && (
                                         <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
                                             Tabel Indikator PE: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
@@ -3602,7 +3840,7 @@ export function PeLetterEditor({
                                             .map((para, i) => (
                                                 <p
                                                     key={i}
-                                                    className="text-justify indent-7"
+                                                    className="text-justify"
                                                 >
                                                     {para}
                                                 </p>
@@ -3612,13 +3850,13 @@ export function PeLetterEditor({
                                     {/* Preview Blok TTE SRIKANDI */}
                                     <div className="grid grid-cols-12 pt-4 text-[10px]">
                                         <div className="col-span-6" />
-                                        <div className="col-span-6 space-y-0.5 text-left">
+                                        <div className="col-span-6 space-y-0.5 text-center">
                                             <p className="font-mono text-[9.5px] text-sky-700">
                                                 {interp(
                                                     values.srikandiJabatanPengirim,
                                                 )}
                                             </p>
-                                            <p className="py-4 pl-5 font-mono text-[9.5px] text-sky-700">
+                                            <p className="py-4 font-mono text-[9.5px] text-sky-700">
                                                 {interp(
                                                     values.srikandiTtdPlaceholder,
                                                 )}
@@ -3668,6 +3906,100 @@ export function PeLetterEditor({
                                                 )}
                                             </div>
                                         )}
+
+                                    {values.srikandiIncludeLampiranJentik && (
+                                        <div className="mt-5 border-t-2 border-dashed border-slate-300 pt-4">
+                                            <div className="mb-2 flex items-center justify-between">
+                                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-slate-600">
+                                                    Halaman 2 — Lampiran 1: Formulir Pemeriksaan Jentik
+                                                </span>
+                                                <span className="text-[8.5px] italic text-slate-500">
+                                                    {interp(values.peLampiranTag)}
+                                                </span>
+                                            </div>
+                                            <div className="text-center">
+                                                <p className="text-[10.5px] font-bold uppercase">
+                                                    {interp(values.peLampiranTitle)}
+                                                </p>
+                                                <p className="text-[8.5px] text-slate-600">
+                                                    {interp(values.peLampiranSubtitle)}
+                                                </p>
+                                            </div>
+                                            <div className="mt-2 overflow-hidden rounded border border-slate-300 text-[8.5px]">
+                                                <div className="grid grid-cols-12 border-b border-slate-300 bg-slate-100 px-1.5 py-1 font-bold">
+                                                    <span className="col-span-1 text-center">No</span>
+                                                    <span className="col-span-5">Nama KK / Alamat Rumah</span>
+                                                    <span className="col-span-2 text-right">Jiwa</span>
+                                                    <span className="col-span-2 text-center">TPA (P/+)</span>
+                                                    <span className="col-span-2 text-center">Jentik / Abate</span>
+                                                </div>
+                                                {isDefaultsMode ? (
+                                                    Array.from({ length: 5 }, (_, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 text-slate-500 last:border-b-0"
+                                                        >
+                                                            <span className="col-span-1 text-center">
+                                                                {idx + 1}
+                                                            </span>
+                                                            <span className="col-span-5">
+                                                                .................................
+                                                            </span>
+                                                            <span className="col-span-2 text-right">
+                                                                ....
+                                                            </span>
+                                                            <span className="col-span-2 text-center">
+                                                                .... / ....
+                                                            </span>
+                                                            <span className="col-span-2 text-center">
+                                                                .... / ....
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : (previewContext.lampiran_sample_rows?.length ?? 0) > 0 ? (
+                                                    previewContext.lampiran_sample_rows!.map((row, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 last:border-b-0"
+                                                        >
+                                                            <span className="col-span-1 text-center">
+                                                                {idx + 1}
+                                                            </span>
+                                                            <span className="col-span-5 truncate">
+                                                                {row.address}
+                                                            </span>
+                                                            <span className="col-span-2 text-right">
+                                                                {row.population}
+                                                            </span>
+                                                            <span className="col-span-2 text-center">
+                                                                {row.tpaLabel}
+                                                            </span>
+                                                            <span className="col-span-2 text-center font-medium">
+                                                                {row.positive ? '+' : '-'} / {row.abateUsed ? 'Ya' : 'Tdk'}
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : (
+                                                    <div className="px-2 py-2 text-center italic text-slate-500">
+                                                        Belum ada baris rumah pemeriksaan jentik tercatat.
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[8.5px] text-slate-600">
+                                                <span>
+                                                    {isDefaultsMode
+                                                        ? 'Template 20 baris rumah · Hasil PE: ............ (Positif ** / Negatif)'
+                                                        : `Total tercatat: ${previewContext.lampiran_households_count ?? 0} rumah · Hasil PE: ${previewContext.status_risiko}`}
+                                                </span>
+                                                <span>
+                                                    {values.lampiranOfficerTitle}:{' '}
+                                                    <strong>
+                                                        {values.officerName || 'Petugas PE'}
+                                                    </strong>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -3680,7 +4012,10 @@ export function PeLetterEditor({
                                 <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
                                     <span className="truncate">{previewFooter}</span>
                                     <span className="shrink-0">
-                                        Halaman 1 dari 1
+                                        {previewTab === 'srikandi' &&
+                                        values.srikandiIncludeLampiranJentik
+                                            ? 'Halaman 1 dari 2'
+                                            : 'Halaman 1 dari 1'}
                                     </span>
                                 </div>
                             )}

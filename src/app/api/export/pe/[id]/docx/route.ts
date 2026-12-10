@@ -1,11 +1,17 @@
 import { NextResponse } from 'next/server';
+import { asc, eq } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { peHouseholdSurveys } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import {
     buildSuratCamatLurahDocx,
     buildSuratKadinkesDocx,
     buildSuratSrikandiDocx,
 } from '@/lib/docx/pe-letter-docx';
-import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
+import {
+    mergePeHouseholdsWithDetails,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
 import { consumeRateLimit } from '@/lib/rate-limit';
@@ -63,8 +69,34 @@ export async function GET(
     const url = new URL(req.url);
     const kind = url.searchParams.get('kind') ?? 'surat-srikandi';
 
-    const documentDefaults = await getPuskesmasPeDefaults(
-        report.pe?.institutionId ?? report.assignedPuskesmasId,
+    const [rawHouseholds, documentDefaults] = await Promise.all([
+        report.pe
+            ? getDb()
+                  .select({
+                      id: peHouseholdSurveys.id,
+                      createdAt: peHouseholdSurveys.createdAt,
+                      address: peHouseholdSurveys.address,
+                      houseCount: peHouseholdSurveys.houseCount,
+                      population: peHouseholdSurveys.population,
+                      larvaCount: peHouseholdSurveys.larvaCount,
+                      larvaType: peHouseholdSurveys.larvaType,
+                      abateUsed: peHouseholdSurveys.abateUsed,
+                      notes: peHouseholdSurveys.notes,
+                  })
+                  .from(peHouseholdSurveys)
+                  .where(eq(peHouseholdSurveys.reportPEId, report.pe.id))
+                  .orderBy(
+                      asc(peHouseholdSurveys.createdAt),
+                      asc(peHouseholdSurveys.id),
+                  )
+            : Promise.resolve([]),
+        getPuskesmasPeDefaults(
+            report.pe?.institutionId ?? report.assignedPuskesmasId,
+        ),
+    ]);
+    const households = mergePeHouseholdsWithDetails(
+        rawHouseholds,
+        report.pe?.formData,
     );
     const meta = resolvePeDocumentMeta({
         formData: report.pe?.formData,
@@ -83,10 +115,10 @@ export async function GET(
     let buffer: Buffer;
     let filename: string;
     if (kind === 'surat-srikandi') {
-        buffer = buildSuratSrikandiDocx({ report, meta });
+        buffer = buildSuratSrikandiDocx({ report, households, meta });
         filename = `Surat-SRIKANDI-TTE-${safeReportNum}.docx`;
     } else if (kind === 'surat-kadinkes') {
-        buffer = buildSuratKadinkesDocx({ report, meta });
+        buffer = buildSuratKadinkesDocx({ report, households, meta });
         filename = `Surat-Hasil-PE-Kadinkes-${safeReportNum}.docx`;
     } else if (kind === 'surat-camat-lurah') {
         buffer = buildSuratCamatLurahDocx({ report, meta });

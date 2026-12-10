@@ -833,17 +833,18 @@ export const DEFAULT_CAMAT_PENUTUP =
 export const DEFAULT_SRIKANDI_TANGGAL = '${tanggal_naskah}';
 export const DEFAULT_SRIKANDI_NOMOR = '${nomor_naskah}';
 export const DEFAULT_SRIKANDI_SIFAT = '${sifat}';
-export const DEFAULT_SRIKANDI_LAMPIRAN = '-';
+export const DEFAULT_SRIKANDI_LAMPIRAN =
+    '1 (satu) berkas (Formulir PE / Pemeriksaan Jentik)';
 export const DEFAULT_SRIKANDI_HAL = '${hal}';
 export const DEFAULT_SRIKANDI_KEPADA_PREFIX = 'Yth.';
 export const DEFAULT_SRIKANDI_TUJUAN = '${jabatan_tujuan}';
-export const DEFAULT_SRIKANDI_SALAM = '';
+export const DEFAULT_SRIKANDI_SALAM = 'Dengan hormat,';
 export const DEFAULT_SRIKANDI_PEMBUKA =
-    'Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor {{nomor_laporan}} dari {{faskes}} atas nama penderita {{nama_pasien}} ({{umur}} tahun) yang berdomisili di {{alamat}}, Kel. {{kelurahan}}, Kec. {{kecamatan}}, Tim Surveilans Epidemiologi {{puskesmas}} telah melaksanakan Penyelidikan Epidemiologi (PE) lapangan pada tanggal {{tanggal_pe}} dengan hasil sebagai berikut:';
+    'Bersama ini kami beritahukan bahwa berdasarkan hasil penyelidikan kami di lokasi penderita dan bangunan di sekitar tempat tinggal penderita DBD:';
 export const DEFAULT_SRIKANDI_TL_TITLE =
     'Kesimpulan & Rencana Tindak Lanjut:';
 export const DEFAULT_SRIKANDI_PENUTUP =
-    'Demikian surat ini kami sampaikan, atas perhatian dan kerja samanya kami ucapkan terima kasih.';
+    'Sehubungan dengan hal tersebut di atas, mohon agar Bapak/Ibu dapat berperan serta dan membantu kelancaran pelaksanaan kegiatan tersebut.\nAtas perhatian dan kerja samanya kami ucapkan terima kasih.';
 export const DEFAULT_SRIKANDI_JABATAN_PENGIRIM = '${jabatan_pengirim},';
 export const DEFAULT_SRIKANDI_TTD_PLACEHOLDER = '${ttd_pengirim}';
 export const DEFAULT_SRIKANDI_NAMA_PENGIRIM = '${nama_pengirim}';
@@ -860,13 +861,17 @@ export const PE_LETTER_VARIABLES = [
     { token: '{{umur}}', label: 'Umur' },
     { token: '{{nik}}', label: 'NIK Pasien' },
     { token: '{{jenis_kelamin}}', label: 'Jenis Kelamin' },
+    { token: '{{nama_kk}}', label: 'Nama Kepala Keluarga' },
     { token: '{{alamat}}', label: 'Alamat Pasien' },
+    { token: '{{rt}}', label: 'RT' },
+    { token: '{{rw}}', label: 'RW' },
     { token: '{{rt_rw}}', label: 'RT/RW' },
     { token: '{{kelurahan}}', label: 'Kelurahan' },
     { token: '{{kecamatan}}', label: 'Kecamatan' },
     { token: '{{kota}}', label: 'Kota/Kab' },
     { token: '{{puskesmas}}', label: 'Puskesmas' },
     { token: '{{tanggal_pe}}', label: 'Tanggal PE' },
+    { token: '{{tanggal_fogging}}', label: 'Tanggal Rencana Fogging' },
     { token: '{{abj}}', label: 'ABJ (%)' },
     { token: '{{hi}}', label: 'HI (%)' },
     { token: '{{ci}}', label: 'CI (%)' },
@@ -1048,6 +1053,9 @@ export type PeLetterhead = {
     srikandiTujuanKota?: string;
     srikandiSalam?: string;
     srikandiPembuka?: string;
+    srikandiShowCaseDetails?: boolean;
+    srikandiFoggingDateText?: string;
+    srikandiIncludeLampiranJentik?: boolean;
     srikandiShowTable?: boolean;
     srikandiShowTindakLanjutBox?: boolean;
     srikandiTindakLanjutTitle?: string;
@@ -1156,6 +1164,9 @@ export type ResolvedPeDocumentMeta = {
     srikandiTujuanKota: string;
     srikandiSalam: string;
     srikandiPembuka: string;
+    srikandiShowCaseDetails: boolean;
+    srikandiFoggingDateText: string;
+    srikandiIncludeLampiranJentik: boolean;
     srikandiShowTable: boolean;
     srikandiShowTindakLanjutBox: boolean;
     srikandiTindakLanjutTitle: string;
@@ -1271,6 +1282,9 @@ export const peLetterheadSchema = z.object({
     srikandiTujuanKota: z.string().trim().max(120, 'Kota tujuan SRIKANDI maksimal 120 karakter').optional(),
     srikandiSalam: z.string().trim().max(120, 'Salam pembuka SRIKANDI maksimal 120 karakter').optional(),
     srikandiPembuka: z.string().trim().max(2500, 'Isi pembuka SRIKANDI maksimal 2500 karakter').optional(),
+    srikandiShowCaseDetails: z.boolean().optional(),
+    srikandiFoggingDateText: z.string().trim().max(120, 'Tanggal rencana fogging SRIKANDI maksimal 120 karakter').optional(),
+    srikandiIncludeLampiranJentik: z.boolean().optional(),
     srikandiShowTable: z.boolean().optional(),
     srikandiShowTindakLanjutBox: z.boolean().optional(),
     srikandiTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut SRIKANDI maksimal 160 karakter').optional(),
@@ -1391,6 +1405,7 @@ function resolveClearableText(
         | 'srikandiSifat'
         | 'srikandiLampiran'
         | 'srikandiKepadaPrefix'
+        | 'srikandiSalam'
         | 'srikandiPangkatPengirim'
         | 'srikandiNipPengirim',
     fallback: string,
@@ -1530,8 +1545,11 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
         srikandiKepadaPrefix: pickClearable('srikandiKepadaPrefix'),
         srikandiTujuan: pickText('srikandiTujuan'),
         srikandiTujuanKota: pickText('srikandiTujuanKota'),
-        srikandiSalam: pickText('srikandiSalam'),
+        srikandiSalam: pickClearable('srikandiSalam'),
         srikandiPembuka: pickText('srikandiPembuka'),
+        srikandiShowCaseDetails: pickBool('srikandiShowCaseDetails'),
+        srikandiFoggingDateText: pickText('srikandiFoggingDateText'),
+        srikandiIncludeLampiranJentik: pickBool('srikandiIncludeLampiranJentik'),
         srikandiShowTable: pickBool('srikandiShowTable'),
         srikandiShowTindakLanjutBox: pickBool('srikandiShowTindakLanjutBox'),
         srikandiTindakLanjutTitle: pickText('srikandiTindakLanjutTitle'),
@@ -1847,18 +1865,34 @@ export function resolvePeDocumentMeta(params: {
         DEFAULT_SRIKANDI_TUJUAN;
     const srikandiTujuanKota =
         pickNonEmpty(explicit.srikandiTujuanKota, defaults?.srikandiTujuanKota) ?? '';
-    const srikandiSalam =
-        pickNonEmpty(explicit.srikandiSalam, defaults?.srikandiSalam) ??
-        DEFAULT_SRIKANDI_SALAM;
+    const srikandiSalam = resolveClearableText(
+        rawLetterhead,
+        defaults,
+        'srikandiSalam',
+        DEFAULT_SRIKANDI_SALAM,
+    );
     const srikandiPembuka =
         pickNonEmpty(explicit.srikandiPembuka, defaults?.srikandiPembuka) ??
         DEFAULT_SRIKANDI_PEMBUKA;
+    const srikandiShowCaseDetails =
+        explicit.srikandiShowCaseDetails ??
+        defaults?.srikandiShowCaseDetails ??
+        true;
+    const srikandiFoggingDateText =
+        pickNonEmpty(
+            explicit.srikandiFoggingDateText,
+            defaults?.srikandiFoggingDateText,
+        ) ?? '';
+    const srikandiIncludeLampiranJentik =
+        explicit.srikandiIncludeLampiranJentik ??
+        defaults?.srikandiIncludeLampiranJentik ??
+        true;
     const srikandiShowTable =
-        explicit.srikandiShowTable ?? defaults?.srikandiShowTable ?? true;
+        explicit.srikandiShowTable ?? defaults?.srikandiShowTable ?? false;
     const srikandiShowTindakLanjutBox =
         explicit.srikandiShowTindakLanjutBox ??
         defaults?.srikandiShowTindakLanjutBox ??
-        true;
+        false;
     const srikandiTindakLanjutTitle =
         pickNonEmpty(
             explicit.srikandiTindakLanjutTitle,
@@ -2019,6 +2053,9 @@ export function resolvePeDocumentMeta(params: {
         srikandiTujuanKota,
         srikandiSalam,
         srikandiPembuka,
+        srikandiShowCaseDetails,
+        srikandiFoggingDateText,
+        srikandiIncludeLampiranJentik,
         srikandiShowTable,
         srikandiShowTindakLanjutBox,
         srikandiTindakLanjutTitle,

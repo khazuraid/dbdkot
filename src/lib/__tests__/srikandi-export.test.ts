@@ -17,6 +17,7 @@ import {
     DEFAULT_SRIKANDI_NIP_PENGIRIM,
     DEFAULT_SRIKANDI_NOMOR,
     DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
+    DEFAULT_SRIKANDI_SALAM,
     DEFAULT_SRIKANDI_SIFAT,
     DEFAULT_SRIKANDI_TANGGAL,
     DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
@@ -26,12 +27,51 @@ import {
 } from '../domain/form-contracts';
 import type { ReportDetail } from '../domain/report-detail';
 import {
+    type PeHouseholdPdfRow,
     SuratSrikandiDocument,
     SuratSrikandiTemplateDocument,
 } from '../pdf/kemenkes-templates';
 
 const SAMPLE_PNG_DATA_URL =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+const MOCK_HOUSEHOLDS: PeHouseholdPdfRow[] = [
+    {
+        address: 'Bp. Rudi / Jl. Sudarsono No. 5',
+        houseCount: 1,
+        population: 4,
+        larvaCount: 2,
+        larvaType: 'Aedes aegypti',
+        abateUsed: true,
+        containersChecked: 4,
+        positiveContainers: 2,
+        insidePositive: true,
+        outsidePositive: false,
+        suspects: [
+            {
+                name: 'Siti Aminah',
+                age: 19,
+                hasFever: true,
+                hasBleedingOrTourniquet: false,
+                rdtNs1Positive: false,
+            },
+        ],
+        notes: 'Bak mandi positif jentik',
+    },
+    {
+        address: 'Ibu Yanti / Jl. Sudarsono No. 6',
+        houseCount: 1,
+        population: 3,
+        larvaCount: 0,
+        larvaType: null,
+        abateUsed: false,
+        containersChecked: 3,
+        positiveContainers: 0,
+        insidePositive: false,
+        outsidePositive: false,
+        notes: 'Bersih',
+    },
+];
 
 const MOCK_REPORT = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -112,16 +152,31 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
             DEFAULT_SRIKANDI_PANGKAT_PENGIRIM,
         );
         expect(meta.srikandiNipPengirim).toBe(DEFAULT_SRIKANDI_NIP_PENGIRIM);
+        expect(meta.srikandiSalam).toBe(DEFAULT_SRIKANDI_SALAM);
+        expect(meta.srikandiShowCaseDetails).toBe(true);
+        expect(meta.srikandiIncludeLampiranJentik).toBe(true);
+        expect(meta.srikandiShowTable).toBe(false);
+        expect(meta.srikandiShowTindakLanjutBox).toBe(false);
         expect(meta.srikandiElectronicFooterText).toBe(
             DEFAULT_SRIKANDI_ELECTRONIC_FOOTER,
         );
         expect(SRIKANDI_TTE_VARIABLES.length).toBeGreaterThanOrEqual(10);
+
+        const withoutLampiran = resolvePeDocumentMeta({
+            formData: {
+                letterhead: {
+                    srikandiIncludeLampiranJentik: false,
+                },
+            },
+        });
+        expect(withoutLampiran.srikandiIncludeLampiranJentik).toBe(false);
 
         const cleared = resolvePeDocumentMeta({
             formData: {
                 letterhead: {
                     srikandiSifat: '',
                     srikandiLampiran: '',
+                    srikandiSalam: '',
                     srikandiPangkatPengirim: '',
                     srikandiNipPengirim: '',
                 },
@@ -129,6 +184,7 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
         });
         expect(cleared.srikandiSifat).toBe('');
         expect(cleared.srikandiLampiran).toBe('');
+        expect(cleared.srikandiSalam).toBe('');
         expect(cleared.srikandiPangkatPengirim).toBe('');
         expect(cleared.srikandiNipPengirim).toBe('');
     });
@@ -137,6 +193,7 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
         const casePdf = await renderToBuffer(
             React.createElement(SuratSrikandiDocument, {
                 report: MOCK_REPORT,
+                households: MOCK_HOUSEHOLDS,
             }) as unknown as Parameters<typeof renderToBuffer>[0],
         );
         expect(Buffer.from(casePdf).subarray(0, 5).toString('ascii')).toBe(
@@ -179,6 +236,7 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
 
         const docxBuf = buildSuratSrikandiDocx({
             report: MOCK_REPORT,
+            households: MOCK_HOUSEHOLDS,
             meta,
         });
         expect(docxBuf.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
@@ -218,10 +276,61 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
             );
         }
 
-        // Case variables {{...}} interpolated & XML '&' escaped properly
-        expect(docXml).toContain('DBD-2026-0777');
+        // Official Dinas format: Identitas Penderita, Kesimpulan, Checklist 4 Kegiatan, XML '&' escaped
+        expect(docXml).toContain('Dengan hormat,');
         expect(docXml).toContain('Ahmad &amp; Putra');
+        expect(docXml).toContain('34 tahun');
+        expect(docXml).toContain('Karyamulya');
+        expect(docXml).toContain('<w:strike/>');
+        expect(docXml).toContain(
+            '<w:t xml:space="preserve">tidak terdapat</w:t>',
+        );
+        expect(docXml).toContain('Penyuluhan kepada masyarakat.');
+        expect(docXml).toContain(
+            'Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
+        );
+        expect(docXml).toContain('Larvasidasi.');
+        expect(docXml).toContain('Pengasapan (fogging)');
+        expect(docXml).toContain('*) Coret yang tidak perlu.');
         expect(docXml).toContain('Balai Sertifikasi Elektronik (BSrE)');
+        expect(docXml).toContain('<w:br w:type="page"/>');
+        expect(docXml).toContain('FORMULIR PENYELIDIKAN EPIDEMIOLOGIS (PE)');
+        expect(docXml).toContain('Bp. Rudi / Jl. Sudarsono No. 5');
+        expect(docXml).toContain('Kesimpulan Tindak Lanjut');
+        expect(docXml).toContain('Petugas Pelaksana PE');
+
+        const noLampiranMeta = { ...meta, srikandiIncludeLampiranJentik: false };
+        const noLampiranDocx = buildSuratSrikandiDocx({
+            report: MOCK_REPORT,
+            households: MOCK_HOUSEHOLDS,
+            meta: noLampiranMeta,
+        });
+        const noLampiranZip = await JSZip.loadAsync(noLampiranDocx);
+        const noLampiranXml =
+            (await noLampiranZip.file('word/document.xml')?.async('string')) ??
+            '';
+        expect(noLampiranXml).not.toContain('<w:br w:type="page"/>');
+        expect(noLampiranXml).not.toContain(
+            'FORMULIR PENYELIDIKAN EPIDEMIOLOGIS (PE)',
+        );
+
+        // Negative transmission case strikes through "terdapat" instead of "tidak terdapat"
+        const negReport = {
+            ...MOCK_REPORT,
+            pe: {
+                ...MOCK_REPORT.pe!,
+                transmissionRisk: 'NEGATIF_PENULARAN',
+                foggingRecommended: false,
+                housesPositive: 0,
+            },
+        } as unknown as ReportDetail;
+        const negDocx = buildSuratSrikandiDocx({ report: negReport, meta });
+        const negZip = await JSZip.loadAsync(negDocx);
+        const negXml =
+            (await negZip.file('word/document.xml')?.async('string')) ?? '';
+        expect(negXml).toContain(
+            '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:strike/><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr><w:t xml:space="preserve">terdapat</w:t>',
+        );
     });
 
     it('builds standalone SRIKANDI template, Kadinkes, and Camat/Lurah .docx files cleanly', async () => {
@@ -250,15 +359,22 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
         expect(tplZip.file('word/media/image1.png')).not.toBeNull();
         expect(tplDocXml).toContain('${nomor_naskah}');
         expect(tplDocXml).toContain('${ttd_pengirim}');
+        expect(tplDocXml).toContain('terdapat / tidak terdapat*)');
+        expect(tplDocXml).toContain('<w:br w:type="page"/>');
+        expect(tplDocXml).toContain('TOTAL (20 Rumah)');
+        expect(tplDocXml).not.toContain('>✓<');
 
         const kadinkesDocx = buildSuratKadinkesDocx({
             report: MOCK_REPORT,
+            households: MOCK_HOUSEHOLDS,
             meta: bannerMeta,
         });
         const kZip = await JSZip.loadAsync(kadinkesDocx);
         const kDocXml =
             (await kZip.file('word/document.xml')?.async('string')) ?? '';
         expect(kDocXml).toContain('DBD-2026-0777');
+        expect(kDocXml).toContain('<w:br w:type="page"/>');
+        expect(kDocXml).toContain('Bp. Rudi / Jl. Sudarsono No. 5');
         expect(kZip.file('word/media/image2.png')).not.toBeNull();
 
         const camatDocx = buildSuratCamatLurahDocx({

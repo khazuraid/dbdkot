@@ -138,6 +138,9 @@ export default async function PeCaseCustomSuratPage({
                                   ? 'Perempuan'
                                   : '-',
                         alamat: report?.patient.address ?? '-',
+                        nama_kk: detail.pe.respondentName ?? '-',
+                        rt: detail.pe.rt ?? report?.rt ?? '-',
+                        rw: detail.pe.rw ?? report?.rw ?? '-',
                         rt_rw:
                             detail.pe.rt || detail.pe.rw || report?.rt || report?.rw
                                 ? `RT ${detail.pe.rt ?? report?.rt ?? '-'} / RW ${detail.pe.rw ?? report?.rw ?? '-'}`
@@ -147,6 +150,10 @@ export default async function PeCaseCustomSuratPage({
                         kota: detail.kota ?? 'Kabupaten/Kota',
                         puskesmas: resolvedPuskesmasName ?? 'Puskesmas',
                         tanggal_pe: formatDate(detail.pe.peDate),
+                        tanggal_fogging: report?.foggingCycles?.[0]?.scheduledDate
+                            ? formatDate(report.foggingCycles[0].scheduledDate)
+                            : undefined,
+                        fogging_recommended: detail.pe.foggingRecommended,
                         abj: detail.pe.abj ?? '-',
                         hi: detail.pe.houseIndex ?? '-',
                         ci: detail.pe.containerIndex ?? '-',
@@ -157,6 +164,20 @@ export default async function PeCaseCustomSuratPage({
                             ? 'POSITIF PENULARAN'
                             : 'NEGATIF PENULARAN',
                         recommendation: detail.pe.recommendation ?? undefined,
+                        lampiran_households_count: detail.households.length,
+                        lampiran_sample_rows: detail.households
+                            .slice(0, 4)
+                            .map((h) => ({
+                                address: h.address,
+                                population: h.population,
+                                positive:
+                                    h.larvaCount > 0 ||
+                                    Boolean(h.insidePositive) ||
+                                    Boolean(h.outsidePositive) ||
+                                    (h.positiveContainers ?? 0) > 0,
+                                abateUsed: Boolean(h.abateUsed),
+                                tpaLabel: `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`,
+                            })),
                     }}
                 />
             </PageContent>
