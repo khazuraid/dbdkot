@@ -49,6 +49,7 @@ import {
     saveWhatsAppAntiBanSettingsAction,
     saveWhatsAppGatewayAction,
     saveWhatsAppWebhookSecretAction,
+    simulateWaReplyAction,
     testWhatsAppGatewayAction,
 } from './actions';
 
@@ -112,6 +113,13 @@ export function WhatsAppSettings({
     const [isRegistering, startRegister] = useTransition();
     const [isSavingAntiBan, startSaveAntiBan] = useTransition();
     const [isResetting, startReset] = useTransition();
+    const [isSimulatingReply, startSimulateReply] = useTransition();
+    const [simPhone, setSimPhone] = useState('');
+    const [simText, setSimText] = useState('TERIMA ');
+    const [simResult, setSimResult] = useState<{
+        ok: boolean;
+        message: string;
+    } | null>(null);
 
     const [showToken, setShowToken] = useState(false);
     const [showWebhookSecret, setShowWebhookSecret] = useState(false);
@@ -283,7 +291,29 @@ export function WhatsAppSettings({
                 toast.error(res.error);
                 return;
             }
+            setHasWebhookSecret(true);
+            if (!webhookSecret) {
+                setWebhookSecret(MASKED_SECRET);
+            }
             toast.success(res.detail);
+            router.refresh();
+        });
+    };
+
+    const handleSimulateReply = () => {
+        setSimResult(null);
+        startSimulateReply(async () => {
+            const res = await simulateWaReplyAction({
+                senderPhone: simPhone,
+                text: simText,
+            });
+            if (!res.ok) {
+                setSimResult({ ok: false, message: res.error });
+                toast.error(res.error);
+                return;
+            }
+            setSimResult({ ok: true, message: res.summary });
+            toast.success(res.summary);
             router.refresh();
         });
     };
@@ -337,6 +367,15 @@ export function WhatsAppSettings({
     const warmCount = webhookDashboard?.warmContactCount ?? 0;
     const suppressedContacts = webhookDashboard?.suppressedContacts ?? [];
     const recentEvents = webhookDashboard?.recentEvents ?? [];
+    const hasReceivedInboundEvent = recentEvents.some((ev) =>
+        [
+            'message.received',
+            'message',
+            'message.any',
+            'message.in',
+            'messages.upsert',
+        ].includes(ev.eventType.toLowerCase()),
+    );
 
     return (
         <div className="space-y-6">
@@ -942,9 +981,7 @@ export function WhatsAppSettings({
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    disabled={
-                                        isRegistering || !hasWebhookSecret
-                                    }
+                                    disabled={isRegistering}
                                     onClick={handleRegisterOpenWa}
                                     className="gap-1.5"
                                 >
@@ -954,6 +991,107 @@ export function WhatsAppSettings({
                                         : 'Daftarkan Otomatis ke OpenWA (1-Klik)'}
                                 </Button>
                             </div>
+                        )}
+                    </div>
+
+                    {/* 2-Way Reply Readiness & Simulator */}
+                    <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[12.5px] font-semibold text-foreground">
+                                Konfirmasi 2-Arah Petugas (Balas TERIMA / TOLAK)
+                            </p>
+                            <span
+                                className={cn(
+                                    'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                                    hasWebhookSecret && hasReceivedInboundEvent
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                        : hasWebhookSecret
+                                          ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
+                                          : 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+                                )}
+                            >
+                                {hasWebhookSecret && hasReceivedInboundEvent
+                                    ? 'Aktif (Pesan Masuk Terverifikasi)'
+                                    : hasWebhookSecret
+                                      ? 'Secret Siap · Menunggu Pesan Masuk Pertama'
+                                      : 'Perlu Daftar Webhook OpenWA'}
+                            </span>
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                            Agar balasan <code className="font-mono">TERIMA</code> /{' '}
+                            <code className="font-mono">TOLAK</code> dari HP petugas
+                            langsung memproses laporan DBD &amp; GHPR: (1) pastikan
+                            webhook OpenWA aktif pada event{' '}
+                            <code className="font-mono">message.received</code>{' '}
+                            (klik tombol 1-Klik di atas), dan (2) nomor WA petugas
+                            terdaftar di profil akun Puskesmas/Admin yang aktif.
+                        </p>
+
+                        {canManage && (
+                            <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--border)] pt-3 sm:grid-cols-12 sm:items-end">
+                                <div className="space-y-1 sm:col-span-4">
+                                    <Label
+                                        htmlFor="wa-sim-phone"
+                                        className="text-[11px]"
+                                    >
+                                        No. WA Pengirim (Akun Petugas)
+                                    </Label>
+                                    <Input
+                                        id="wa-sim-phone"
+                                        value={simPhone}
+                                        onChange={(e) =>
+                                            setSimPhone(e.target.value)
+                                        }
+                                        placeholder="0812xxxx"
+                                        className="font-mono text-[12.5px]"
+                                    />
+                                </div>
+                                <div className="space-y-1 sm:col-span-5">
+                                    <Label
+                                        htmlFor="wa-sim-text"
+                                        className="text-[11px]"
+                                    >
+                                        Simulasi Teks Balasan WA
+                                    </Label>
+                                    <Input
+                                        id="wa-sim-text"
+                                        value={simText}
+                                        onChange={(e) =>
+                                            setSimText(e.target.value)
+                                        }
+                                        placeholder="TERIMA RS-20261214-0001"
+                                        className="font-mono text-[12.5px]"
+                                    />
+                                </div>
+                                <div className="sm:col-span-3">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isSimulatingReply}
+                                        onClick={handleSimulateReply}
+                                        className="w-full gap-1.5"
+                                    >
+                                        <Send className="size-3.5" />
+                                        {isSimulatingReply
+                                            ? 'Memproses…'
+                                            : 'Simulasi Balasan'}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+
+                        {simResult && (
+                            <p
+                                className={cn(
+                                    'text-[11.5px] font-medium',
+                                    simResult.ok
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-rose-600 dark:text-rose-400',
+                                )}
+                            >
+                                {simResult.message}
+                            </p>
                         )}
                     </div>
 

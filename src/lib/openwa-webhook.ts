@@ -168,6 +168,92 @@ export function normalizeWaJidOrPhone(raw: string | null | undefined): string {
     return digits;
 }
 
+export type InboundWaSenderInfo = {
+    senderPhone: string;
+    fromMe: boolean;
+    isGroup: boolean;
+    isLidOnly: boolean;
+};
+
+/**
+ * Extracts and normalizes the sender phone from OpenWA / Baileys inbound
+ * message payloads, prioritizing PN fields over WhatsApp `@lid` JIDs.
+ */
+export function extractInboundWaSender(
+    data: Record<string, unknown>,
+): InboundWaSenderInfo {
+    const key =
+        data.key && typeof data.key === 'object'
+            ? (data.key as Record<string, unknown>)
+            : null;
+    const contact =
+        data.contact && typeof data.contact === 'object'
+            ? (data.contact as Record<string, unknown>)
+            : null;
+    const fromMe = Boolean(data.fromMe ?? key?.fromMe);
+
+    const rawContextIds = [
+        data.from,
+        data.chatId,
+        key?.remoteJid,
+        data.participant,
+        key?.participant,
+    ]
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim().toLowerCase());
+
+    const isGroup = rawContextIds.some(
+        (id) => id.endsWith('@g.us') || id.endsWith('@broadcast'),
+    );
+
+    const candidateFields = [
+        data.senderPn,
+        data.participantPn,
+        data.fromPn,
+        data.phone,
+        data.sender,
+        data.author,
+        key?.remoteJidAlt,
+        key?.participantAlt,
+        contact?.number,
+        contact?.id,
+        data.from,
+        data.chatId,
+        key?.remoteJid,
+    ];
+
+    let lidPresent = false;
+    for (const rawCandidate of candidateFields) {
+        if (typeof rawCandidate !== 'string') continue;
+        const trimmed = rawCandidate.trim();
+        if (!trimmed) continue;
+        const lower = trimmed.toLowerCase();
+        if (lower.endsWith('@g.us') || lower.endsWith('@broadcast')) {
+            continue;
+        }
+        if (lower.endsWith('@lid')) {
+            lidPresent = true;
+            continue;
+        }
+        const normalized = normalizeWaJidOrPhone(trimmed);
+        if (normalized && normalized.length >= 8 && normalized.length <= 15) {
+            return {
+                senderPhone: normalized,
+                fromMe,
+                isGroup,
+                isLidOnly: false,
+            };
+        }
+    }
+
+    return {
+        senderPhone: '',
+        fromMe,
+        isGroup,
+        isLidOnly: lidPresent,
+    };
+}
+
 /**
  * Timing-safe HMAC-SHA256 verification for OpenWA `X-OpenWA-Signature` header.
  * Accepts `sha256=<hex>` or raw `<hex>`. Always fail-closed when secret or header is empty.
@@ -1193,21 +1279,62 @@ export async function processOpenWaWebhookEvent(
         } else {
             statusSummary = `Event ${event} tanpa messageId/status valid`;
         }
-    } else if (event === 'message.received') {
-        const fromMe = Boolean(data.fromMe);
-        const senderRaw = String(data.from ?? data.chatId ?? '');
-        const isGroup = senderRaw.includes('@g.us');
-        if (!fromMe && !isGroup) {
-            const senderPhone = normalizeWaJidOrPhone(senderRaw);
+    } else if (
+        event === 'message.received' ||
+        event === 'message' ||
+        event === 'message.any' ||
+        event === 'message.in' ||
+        event === 'messages.upsert'
+    ) {
+        const eventData =
+            Array.isArray(data.messages) &&
+            data.messages[0] &&
+            typeof data.messages[0] === 'object'
+                ? (data.messages[0] as Record<string, unknown>)
+                : data;
+        const senderInfo = extractInboundWaSender(eventData);
+        if (!senderInfo.fromMe && !senderInfo.isGroup) {
+            const { extractInboundWaMessage, handleInboundWaReplyCommand } =
+                await import('./domain/wa-reply-handler');
+            const inbound = extractInboundWaMessage(eventData);
+
+            let senderPhone = senderInfo.senderPhone;
+            if (!senderPhone && senderInfo.isLidOnly && inbound.quotedMessageId) {
+                const [quoted] = await db
+                    .select({ recipientPhone: waDispatches.recipientPhone })
+                    .from(waDispatches)
+                    .where(
+                        eq(
+                            waDispatches.externalMessageId,
+                            inbound.quotedMessageId,
+                        ),
+                    )
+                    .orderBy(desc(waDispatches.createdAt))
+                    .limit(1);
+                if (quoted?.recipientPhone) {
+                    senderPhone = normalizeWaJidOrPhone(
+                        quoted.recipientPhone,
+                    );
+                }
+            }
+
             if (senderPhone) {
+                const prevSession = await readSessionState();
+                if (isSessionDisconnectedStatus(prevSession?.status)) {
+                    await writeSessionState({
+                        status: 'connected',
+                        sessionId: sessionId ?? prevSession?.sessionId ?? null,
+                        engine: prevSession?.engine ?? null,
+                        lastDisconnectAlertAt:
+                            prevSession?.lastDisconnectAlertAt ?? null,
+                        cooldownUntil: null,
+                        cooldownReason: null,
+                    });
+                }
+
                 await recordContactInbound(senderPhone);
                 const maskedPhone = `${senderPhone.slice(0, 4)}••••${senderPhone.slice(-3)}`;
                 try {
-                    const {
-                        extractInboundWaMessage,
-                        handleInboundWaReplyCommand,
-                    } = await import('./domain/wa-reply-handler');
-                    const inbound = extractInboundWaMessage(data);
                     const replyRes = inbound.text
                         ? await handleInboundWaReplyCommand({
                               senderPhone,
@@ -1224,10 +1351,12 @@ export async function processOpenWaWebhookEvent(
                     statusSummary = `Kontak 2-arah terverifikasi (${maskedPhone})`;
                 }
             } else {
-                statusSummary = 'Pesan masuk (nomor tidak terbaca)';
+                statusSummary = senderInfo.isLidOnly
+                    ? 'Pesan masuk (@lid tanpa nomor HP — balas dengan kutip pesan tugas)'
+                    : 'Pesan masuk (nomor tidak terbaca)';
             }
         } else {
-            statusSummary = fromMe
+            statusSummary = senderInfo.fromMe
                 ? 'Pesan keluar sendiri dilewati'
                 : 'Pesan grup dilewati';
         }

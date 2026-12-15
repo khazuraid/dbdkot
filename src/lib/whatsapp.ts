@@ -295,7 +295,7 @@ export function matchOpenWaSessionId(
     return byPrefix.length === 1 ? byPrefix[0].id : undefined;
 }
 
-async function resolveOpenWaSessionId(
+export async function resolveOpenWaSessionId(
     gateway: GatewayConfig,
 ): Promise<GatewayConfig> {
     const raw = gateway.sessionId?.trim() ?? '';

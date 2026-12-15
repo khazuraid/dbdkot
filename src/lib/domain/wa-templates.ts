@@ -531,6 +531,7 @@ export type WaGhprTemplateInput = {
     sourceFacilityName?: string | null;
     statusOrSla?: string | null;
     note?: string | null;
+    includeReplyInstructions?: boolean;
     origin?: string;
 };
 
@@ -632,6 +633,20 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
 
     lines.push('');
     lines.push(`Tautan Detail & Tindak Lanjut: ${url}`);
+
+    const showReplyInstructions =
+        input.includeReplyInstructions ?? input.eventKind === 'GHPR_ASSIGNMENT';
+    if (showReplyInstructions) {
+        lines.push('');
+        lines.push('*Konfirmasi Balasan via WhatsApp:*');
+        lines.push(
+            `• Balas *TERIMA ${input.reportNumber}* (atau cukup balas *TERIMA*) untuk menerima penugasan kasus GHPR.`,
+        );
+        lines.push(
+            `• Balas *TOLAK ${input.reportNumber} <alasan>* apabila bukan wilayah kerja Puskesmas Anda.`,
+        );
+    }
+
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
     lines.push('_Tim Surveilans Zoonosis (GHPR) — Dinas Kesehatan (VEKTORIS)_');

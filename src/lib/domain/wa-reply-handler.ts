@@ -1,11 +1,12 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getDb } from '../../db';
-import { reportsRS, users, waDispatches } from '../../db/schema';
+import { ghprReports, reportsRS, users, waDispatches } from '../../db/schema';
 import type { Actor } from '../session';
 import { normalizeWaJidOrPhone } from '../openwa-webhook';
+import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
 import { STATUS_LABEL } from './report-labels';
 import { buildAppUrl } from './wa-templates';
-import { canAccessDbd, effectiveProgramScope } from '../roles';
+import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
@@ -23,31 +24,45 @@ export type WaReplyCommandResult = {
     reportNumber?: string;
 };
 
-const REPORT_NUMBER_TOKEN = /^#?([A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6})$/i;
+const REPORT_NUMBER_TOKEN =
+    /^#?((?:GHPR-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6})$/i;
+
+function getRecord(val: unknown): Record<string, unknown> | null {
+    return val && typeof val === 'object' ? (val as Record<string, unknown>) : null;
+}
 
 /**
  * Extracts text body and optional quoted message ID across OpenWA / Baileys
- * `message.received` payload shapes.
+ * `message.received` payload shapes (including ephemeral & viewOnce wrappers).
  */
 export function extractInboundWaMessage(
     data: Record<string, unknown>,
 ): ExtractedInboundWaMessage {
-    const msgObj =
-        data.message && typeof data.message === 'object'
-            ? (data.message as Record<string, unknown>)
-            : null;
-    const extText =
-        msgObj?.extendedTextMessage &&
-        typeof msgObj.extendedTextMessage === 'object'
-            ? (msgObj.extendedTextMessage as Record<string, unknown>)
-            : null;
+    const msgObj = getRecord(data.message);
+    const dataMsgNested = getRecord(data.msg);
+    const extText = getRecord(msgObj?.extendedTextMessage);
+    const ephemeralInner = getRecord(getRecord(msgObj?.ephemeralMessage)?.message);
+    const ephemeralExt = getRecord(ephemeralInner?.extendedTextMessage);
+    const viewOnceInner = getRecord(getRecord(msgObj?.viewOnceMessage)?.message);
+    const viewOnceExt = getRecord(viewOnceInner?.extendedTextMessage);
+    const buttonsResp = getRecord(msgObj?.buttonsResponseMessage);
 
     const textCandidates = [
         data.body,
         data.text,
         data.caption,
+        data.content,
+        typeof data.message === 'string' ? data.message : null,
+        dataMsgNested?.body,
+        dataMsgNested?.text,
         msgObj?.conversation,
         extText?.text,
+        ephemeralInner?.conversation,
+        ephemeralExt?.text,
+        viewOnceInner?.conversation,
+        viewOnceExt?.text,
+        buttonsResp?.selectedDisplayText,
+        buttonsResp?.selectedButtonId,
     ];
     let text = '';
     for (const candidate of textCandidates) {
@@ -57,22 +72,19 @@ export function extractInboundWaMessage(
         }
     }
 
-    const quotedMsg =
-        data.quotedMsg && typeof data.quotedMsg === 'object'
-            ? (data.quotedMsg as Record<string, unknown>)
-            : null;
-    const ctxInfo =
-        data.contextInfo && typeof data.contextInfo === 'object'
-            ? (data.contextInfo as Record<string, unknown>)
-            : extText?.contextInfo && typeof extText.contextInfo === 'object'
-              ? (extText.contextInfo as Record<string, unknown>)
-              : null;
+    const quotedMsg = getRecord(data.quotedMsg);
+    const quotedMessage = getRecord(data.quotedMessage);
+    const ctxInfo = getRecord(data.contextInfo) ?? getRecord(extText?.contextInfo);
+    const ephemeralCtx = getRecord(ephemeralExt?.contextInfo);
 
     const quotedCandidates = [
         data.quotedMessageId,
         data.quotedStanzaId,
+        data.quotedMsgId,
         quotedMsg?.id,
+        quotedMessage?.id,
         ctxInfo?.stanzaId,
+        ephemeralCtx?.stanzaId,
     ];
     let quotedMessageId: string | null = null;
     for (const candidate of quotedCandidates) {
@@ -85,13 +97,17 @@ export function extractInboundWaMessage(
     return { text, quotedMessageId };
 }
 
+function stripWaFormatting(raw: string): string {
+    return raw.replace(/[*_`~]/g, '').trim();
+}
+
 /**
  * Strictly parses officer confirmation commands sent via WhatsApp reply.
  *
- * Supported formats (case-insensitive):
+ * Supported formats (case-insensitive, with or without WhatsApp bold/italic markers):
  * - `TERIMA` / `SIAP` / `DITERIMA`
- * - `TERIMA RS-2026-0042` / `SIAP RS-2026-0042` / `DITERIMA RS-2026-0042`
- * - `TOLAK RS-2026-0042 Alamat di luar wilayah kerja`
+ * - `TERIMA RS-20261214-0001` / `TERIMA GHPR-RS-20261214-0001`
+ * - `TOLAK RS-20261214-0001 Alamat di luar wilayah kerja`
  * - `TOLAK Alamat di luar wilayah kerja` (when replying directly / latest case)
  * - `KEMBALIKAN ...` (alias of `TOLAK`)
  *
@@ -105,13 +121,12 @@ export function parseWaReplyCommand(
     const normalized = rawText.replace(/\r\n/g, '\n').trim();
     if (!normalized) return null;
 
-    // Normalize punctuation directly attached to the leading command word
-    const firstLine = normalized.split('\n')[0]?.trim() ?? '';
-    const fullCollapsed = normalized.replace(/\s+/g, ' ').trim();
+    const firstLine = stripWaFormatting(normalized.split('\n')[0] ?? '');
+    const fullCollapsed = stripWaFormatting(normalized.replace(/\s+/g, ' '));
 
     // ACCEPT: strictly keyword + optional report number ONLY (prevents "Terima kasih")
     const acceptMatch = firstLine.match(
-        /^(TERIMA|SIAP|DITERIMA)(?:[\s:]+#?([A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6}))?\s*[.!]?\s*$/i,
+        /^(TERIMA|SIAP|DITERIMA)(?:[\s:]+#?((?:GHPR-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6}))?\s*[.!]?\s*$/i,
     );
     if (acceptMatch && !normalized.includes('\n')) {
         return {
@@ -130,20 +145,26 @@ export function parseWaReplyCommand(
             return { action: 'REJECT', reportNumber: null, reason: '' };
         }
         const parts = rest.split(/\s+/);
-        const firstTokenMatch = parts[0]?.match(REPORT_NUMBER_TOKEN);
+        const cleanedFirstToken = stripWaFormatting(parts[0] ?? '');
+        const firstTokenMatch = cleanedFirstToken.match(REPORT_NUMBER_TOKEN);
         if (firstTokenMatch) {
             const reportNumber = firstTokenMatch[1].toUpperCase();
-            const reason = parts
+            const rawReason = parts
                 .slice(1)
                 .join(' ')
                 .replace(/^[-–—:]\s*/, '')
                 .trim();
+            const reason = rawReason.replace(/^<+|>+$/g, '').trim();
             return { action: 'REJECT', reportNumber, reason };
         }
+        const reason = rest
+            .replace(/^[-–—:]\s*/, '')
+            .replace(/^<+|>+$/g, '')
+            .trim();
         return {
             action: 'REJECT',
             reportNumber: null,
-            reason: rest.replace(/^[-–—:]\s*/, '').trim(),
+            reason,
         };
     }
 
@@ -222,82 +243,73 @@ export async function handleInboundWaReplyCommand(params: {
         };
     }
 
-    // Prefer a PUSKESMAS or ADMIN user if multiple accounts share a number
-    const officer =
-        matchedUsers.find((u) => u.role === 'PUSKESMAS') ??
-        matchedUsers.find((u) => u.role === 'ADMIN') ??
-        matchedUsers[0];
-
-    const [{ dispatchWhatsApp }, { transitionReport }] = await Promise.all([
-        import('../whatsapp'),
-        import('./report-detail'),
-    ]);
-
-    const sendReply = async (
-        message: string,
-        reportRSId?: string | null,
-    ): Promise<void> => {
-        try {
-            await dispatchWhatsApp({
-                recipientPhone: cleanSender,
-                recipientRole: officer.role,
-                institutionId: officer.institutionId ?? null,
-                reportRSId: reportRSId ?? undefined,
-                eventKind: 'MANUAL_ALERT',
-                message,
-                bypassCooldown: true,
-            });
-        } catch (err) {
-            console.error('[wa-reply] gagal mengirim balasan konfirmasi:', err);
-        }
-    };
-
-    if (
-        (officer.role !== 'PUSKESMAS' && officer.role !== 'ADMIN') ||
-        !canAccessDbd(officer.role, officer.programScope)
-    ) {
-        await sendReply(
-            buildConfirmationMessage({
-                title: '[VEKTORIS] Akses Konfirmasi Tidak Tersedia',
-                recipientName: officer.name,
-                bodyLines: [
-                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas DBD Puskesmas atau Administrator.',
-                ],
-            }),
-        );
-        return {
-            handled: true,
-            action: cmd.action,
-            summary: `Perintah ${cmd.action} ditolak — peran ${officer.role} (${officer.programScope}) tidak berwenang`,
-        };
-    }
-
-    // Resolve target report: 1) explicit reportNumber, 2) quoted WA message, 3) latest ASSIGNED report
-    type TargetReport = {
+    // Resolve target case (DBD or GHPR) BEFORE choosing the best matching officer account
+    type TargetCase = {
+        module: 'DBD' | 'GHPR';
         id: string;
         reportNumber: string;
         status: string;
         assignedPuskesmasId: string | null;
+        sortAtMs: number;
     };
 
-    let target: TargetReport | undefined;
+    let target: TargetCase | undefined;
 
     if (cmd.reportNumber) {
-        const [found] = await db
-            .select({
-                id: reportsRS.id,
-                reportNumber: reportsRS.reportNumber,
-                status: reportsRS.status,
-                assignedPuskesmasId: reportsRS.assignedPuskesmasId,
-            })
-            .from(reportsRS)
-            .where(sql`upper(${reportsRS.reportNumber}) = ${cmd.reportNumber}`)
-            .limit(1);
-        target = found;
+        if (cmd.reportNumber.startsWith('GHPR-')) {
+            const [found] = await db
+                .select({
+                    id: ghprReports.id,
+                    reportNumber: ghprReports.reportNumber,
+                    status: ghprReports.status,
+                    assignedPuskesmasId: ghprReports.assignedPuskesmasId,
+                    assignedAt: ghprReports.assignedAt,
+                    createdAt: ghprReports.createdAt,
+                })
+                .from(ghprReports)
+                .where(sql`upper(${ghprReports.reportNumber}) = ${cmd.reportNumber}`)
+                .limit(1);
+            if (found) {
+                target = {
+                    module: 'GHPR',
+                    id: found.id,
+                    reportNumber: found.reportNumber,
+                    status: found.status,
+                    assignedPuskesmasId: found.assignedPuskesmasId,
+                    sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                };
+            }
+        } else {
+            const [found] = await db
+                .select({
+                    id: reportsRS.id,
+                    reportNumber: reportsRS.reportNumber,
+                    status: reportsRS.status,
+                    assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+                    assignedAt: reportsRS.assignedAt,
+                    createdAt: reportsRS.createdAt,
+                })
+                .from(reportsRS)
+                .where(sql`upper(${reportsRS.reportNumber}) = ${cmd.reportNumber}`)
+                .limit(1);
+            if (found) {
+                target = {
+                    module: 'DBD',
+                    id: found.id,
+                    reportNumber: found.reportNumber,
+                    status: found.status,
+                    assignedPuskesmasId: found.assignedPuskesmasId,
+                    sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                };
+            }
+        }
     } else {
         if (params.quotedMessageId) {
             const [quotedDispatch] = await db
-                .select({ reportRSId: waDispatches.reportRSId })
+                .select({
+                    reportRSId: waDispatches.reportRSId,
+                    ghprReportId: waDispatches.ghprReportId,
+                })
                 .from(waDispatches)
                 .where(
                     eq(
@@ -308,45 +320,244 @@ export async function handleInboundWaReplyCommand(params: {
                 .orderBy(desc(waDispatches.createdAt))
                 .limit(1);
 
-            if (quotedDispatch?.reportRSId) {
+            if (quotedDispatch?.ghprReportId) {
+                const [found] = await db
+                    .select({
+                        id: ghprReports.id,
+                        reportNumber: ghprReports.reportNumber,
+                        status: ghprReports.status,
+                        assignedPuskesmasId: ghprReports.assignedPuskesmasId,
+                        assignedAt: ghprReports.assignedAt,
+                        createdAt: ghprReports.createdAt,
+                    })
+                    .from(ghprReports)
+                    .where(eq(ghprReports.id, quotedDispatch.ghprReportId))
+                    .limit(1);
+                if (found) {
+                    target = {
+                        module: 'GHPR',
+                        id: found.id,
+                        reportNumber: found.reportNumber,
+                        status: found.status,
+                        assignedPuskesmasId: found.assignedPuskesmasId,
+                        sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                    };
+                }
+            } else if (quotedDispatch?.reportRSId) {
                 const [found] = await db
                     .select({
                         id: reportsRS.id,
                         reportNumber: reportsRS.reportNumber,
                         status: reportsRS.status,
                         assignedPuskesmasId: reportsRS.assignedPuskesmasId,
+                        assignedAt: reportsRS.assignedAt,
+                        createdAt: reportsRS.createdAt,
                     })
                     .from(reportsRS)
                     .where(eq(reportsRS.id, quotedDispatch.reportRSId))
                     .limit(1);
-                target = found;
+                if (found) {
+                    target = {
+                        module: 'DBD',
+                        id: found.id,
+                        reportNumber: found.reportNumber,
+                        status: found.status,
+                        assignedPuskesmasId: found.assignedPuskesmasId,
+                        sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                    };
+                }
             }
         }
 
         if (!target) {
-            const [latest] = await db
-                .select({
-                    id: reportsRS.id,
-                    reportNumber: reportsRS.reportNumber,
-                    status: reportsRS.status,
-                    assignedPuskesmasId: reportsRS.assignedPuskesmasId,
-                })
-                .from(reportsRS)
-                .where(
-                    officer.role === 'PUSKESMAS' && officer.institutionId
-                        ? and(
-                              eq(reportsRS.status, 'ASSIGNED'),
-                              eq(
+            const hasAdmin = matchedUsers.some((u) => u.role === 'ADMIN');
+            const instIds = Array.from(
+                new Set(
+                    matchedUsers
+                        .map((u) => u.institutionId)
+                        .filter((x): x is string => Boolean(x)),
+                ),
+            );
+            const canAnyDbd = matchedUsers.some(
+                (u) =>
+                    (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
+                    canAccessDbd(u.role, u.programScope),
+            );
+            const canAnyGhpr = matchedUsers.some(
+                (u) =>
+                    (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
+                    canAccessGhpr(u.role, u.programScope),
+            );
+
+            const [latestDbd, latestGhpr] = await Promise.all([
+                canAnyDbd && (hasAdmin || instIds.length > 0)
+                    ? db
+                          .select({
+                              id: reportsRS.id,
+                              reportNumber: reportsRS.reportNumber,
+                              status: reportsRS.status,
+                              assignedPuskesmasId:
                                   reportsRS.assignedPuskesmasId,
-                                  officer.institutionId,
-                              ),
+                              assignedAt: reportsRS.assignedAt,
+                              createdAt: reportsRS.createdAt,
+                          })
+                          .from(reportsRS)
+                          .where(
+                              hasAdmin
+                                  ? eq(reportsRS.status, 'ASSIGNED')
+                                  : and(
+                                        eq(reportsRS.status, 'ASSIGNED'),
+                                        inArray(
+                                            reportsRS.assignedPuskesmasId,
+                                            instIds,
+                                        ),
+                                    ),
                           )
-                        : eq(reportsRS.status, 'ASSIGNED'),
-                )
-                .orderBy(desc(reportsRS.assignedAt), desc(reportsRS.createdAt))
-                .limit(1);
-            target = latest;
+                          .orderBy(
+                              desc(reportsRS.assignedAt),
+                              desc(reportsRS.createdAt),
+                          )
+                          .limit(1)
+                          .then((r) => r[0])
+                    : Promise.resolve(undefined),
+                canAnyGhpr && (hasAdmin || instIds.length > 0)
+                    ? db
+                          .select({
+                              id: ghprReports.id,
+                              reportNumber: ghprReports.reportNumber,
+                              status: ghprReports.status,
+                              assignedPuskesmasId:
+                                  ghprReports.assignedPuskesmasId,
+                              assignedAt: ghprReports.assignedAt,
+                              createdAt: ghprReports.createdAt,
+                          })
+                          .from(ghprReports)
+                          .where(
+                              hasAdmin
+                                  ? eq(ghprReports.status, 'ASSIGNED')
+                                  : and(
+                                        eq(ghprReports.status, 'ASSIGNED'),
+                                        inArray(
+                                            ghprReports.assignedPuskesmasId,
+                                            instIds,
+                                        ),
+                                    ),
+                          )
+                          .orderBy(
+                              desc(ghprReports.assignedAt),
+                              desc(ghprReports.createdAt),
+                          )
+                          .limit(1)
+                          .then((r) => r[0])
+                    : Promise.resolve(undefined),
+            ]);
+
+            const candidates: TargetCase[] = [];
+            if (latestDbd) {
+                candidates.push({
+                    module: 'DBD',
+                    id: latestDbd.id,
+                    reportNumber: latestDbd.reportNumber,
+                    status: latestDbd.status,
+                    assignedPuskesmasId: latestDbd.assignedPuskesmasId,
+                    sortAtMs: (
+                        latestDbd.assignedAt ?? latestDbd.createdAt
+                    ).getTime(),
+                });
+            }
+            if (latestGhpr) {
+                candidates.push({
+                    module: 'GHPR',
+                    id: latestGhpr.id,
+                    reportNumber: latestGhpr.reportNumber,
+                    status: latestGhpr.status,
+                    assignedPuskesmasId: latestGhpr.assignedPuskesmasId,
+                    sortAtMs: (
+                        latestGhpr.assignedAt ?? latestGhpr.createdAt
+                    ).getTime(),
+                });
+            }
+            candidates.sort((a, b) => b.sortAtMs - a.sortAtMs);
+            target = candidates[0];
         }
+    }
+
+    const canOfficerHandle = (
+        u: (typeof matchedUsers)[number],
+        mod: 'DBD' | 'GHPR',
+    ) =>
+        (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
+        (mod === 'GHPR'
+            ? canAccessGhpr(u.role, u.programScope)
+            : canAccessDbd(u.role, u.programScope));
+
+    const officer = target
+        ? (matchedUsers.find(
+              (u) =>
+                  u.role === 'PUSKESMAS' &&
+                  canOfficerHandle(u, target.module) &&
+                  u.institutionId === target.assignedPuskesmasId,
+          ) ??
+          matchedUsers.find(
+              (u) => u.role === 'ADMIN' && canOfficerHandle(u, target.module),
+          ) ??
+          matchedUsers.find((u) => canOfficerHandle(u, target.module)) ??
+          matchedUsers.find((u) => u.role === 'PUSKESMAS') ??
+          matchedUsers.find((u) => u.role === 'ADMIN') ??
+          matchedUsers[0])
+        : (matchedUsers.find(
+              (u) =>
+                  u.role === 'PUSKESMAS' &&
+                  (canAccessDbd(u.role, u.programScope) ||
+                      canAccessGhpr(u.role, u.programScope)),
+          ) ??
+          matchedUsers.find((u) => u.role === 'ADMIN') ??
+          matchedUsers[0]);
+
+    const { dispatchWhatsApp } = await import('../whatsapp');
+
+    const sendReply = async (
+        message: string,
+        reportRSId?: string | null,
+        ghprReportId?: string | null,
+    ): Promise<void> => {
+        try {
+            await dispatchWhatsApp({
+                recipientPhone: cleanSender,
+                recipientRole: officer.role,
+                institutionId: officer.institutionId ?? null,
+                reportRSId: reportRSId ?? undefined,
+                ghprReportId: ghprReportId ?? undefined,
+                eventKind: 'MANUAL_ALERT',
+                message,
+                bypassCooldown: true,
+            });
+        } catch (err) {
+            console.error('[wa-reply] gagal mengirim balasan konfirmasi:', err);
+        }
+    };
+
+    const allowedForTarget = target
+        ? canOfficerHandle(officer, target.module)
+        : (officer.role === 'PUSKESMAS' || officer.role === 'ADMIN') &&
+          (canAccessDbd(officer.role, officer.programScope) ||
+              canAccessGhpr(officer.role, officer.programScope));
+
+    if (!allowedForTarget) {
+        await sendReply(
+            buildConfirmationMessage({
+                title: '[VEKTORIS] Akses Konfirmasi Tidak Tersedia',
+                recipientName: officer.name,
+                bodyLines: [
+                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas Puskesmas (sesuai program DBD/GHPR) atau Administrator.',
+                ],
+            }),
+        );
+        return {
+            handled: true,
+            action: cmd.action,
+            summary: `Perintah ${cmd.action} ditolak — peran ${officer.role} (${officer.programScope}) tidak berwenang`,
+        };
     }
 
     if (!target) {
@@ -359,7 +570,7 @@ export async function handleInboundWaReplyCommand(params: {
                 recipientName: officer.name,
                 bodyLines: [
                     refHint,
-                    'Silakan sertakan nomor laporan secara lengkap, contoh: *TERIMA RS-2026-0042* atau cek langsung di aplikasi VEKTORIS.',
+                    'Silakan sertakan nomor laporan secara lengkap, contoh: *TERIMA RS-20261214-0001* atau cek langsung di aplikasi VEKTORIS.',
                 ],
             }),
         );
@@ -381,7 +592,8 @@ export async function handleInboundWaReplyCommand(params: {
                     `Contoh format balasan: *TOLAK ${target.reportNumber} Alamat bukan wilayah kerja Puskesmas kami*`,
                 ],
             }),
-            target.id,
+            target.module === 'DBD' ? target.id : undefined,
+            target.module === 'GHPR' ? target.id : undefined,
         );
         return {
             handled: true,
@@ -399,6 +611,90 @@ export async function handleInboundWaReplyCommand(params: {
         institutionId: officer.institutionId ?? null,
     };
 
+    if (target.module === 'GHPR') {
+        const { acceptGhprReport, rejectGhprReport } = await import('./ghpr');
+        const ghprUrl = buildAppUrl(`/ghpr/${target.id}`);
+        const ghprRes =
+            cmd.action === 'ACCEPT'
+                ? await acceptGhprReport(actor, target.id)
+                : await rejectGhprReport(
+                      actor,
+                      target.id,
+                      cmd.reason.trim(),
+                      'OUT_OF_AREA',
+                  );
+
+        if (!ghprRes.ok) {
+            const statusText =
+                GHPR_STATUS_LABEL[target.status as GhprReportStatus] ??
+                target.status;
+            await sendReply(
+                buildConfirmationMessage({
+                    title: '[VEKTORIS · GHPR] Informasi Status Laporan',
+                    recipientName: officer.name,
+                    bodyLines: [
+                        ghprRes.error ||
+                            `Kasus *${target.reportNumber}* berstatus *${statusText}* dan belum dapat diproses lewat balasan ini.`,
+                        `• Tautan: ${ghprUrl}`,
+                    ],
+                }),
+                undefined,
+                target.id,
+            );
+            return {
+                handled: true,
+                action: cmd.action,
+                reportNumber: target.reportNumber,
+                summary: `Balasan ${cmd.action} GHPR ${target.reportNumber} oleh ${officer.name}: ${ghprRes.error}`,
+            };
+        }
+
+        if (cmd.action === 'ACCEPT') {
+            await sendReply(
+                buildConfirmationMessage({
+                    title: '[VEKTORIS · GHPR] Konfirmasi Penerimaan Kasus Berhasil',
+                    recipientName: officer.name,
+                    bodyLines: [
+                        `Dengan hormat, penerimaan kasus GHPR *${target.reportNumber}* telah berhasil dicatat di sistem.`,
+                        '',
+                        '• Status Terbaru: Diterima Puskesmas',
+                        `• Tautan Detail & Tatalaksana VAR/Observasi: ${ghprUrl}`,
+                    ],
+                }),
+                undefined,
+                target.id,
+            );
+            return {
+                handled: true,
+                action: 'ACCEPT',
+                reportNumber: target.reportNumber,
+                summary: `Konfirmasi WA TERIMA GHPR ${target.reportNumber} berhasil (${officer.name})`,
+            };
+        }
+
+        await sendReply(
+            buildConfirmationMessage({
+                title: '[VEKTORIS · GHPR] Konfirmasi Pengembalian Kasus Tercatat',
+                recipientName: officer.name,
+                bodyLines: [
+                    `Dengan hormat, kasus GHPR *${target.reportNumber}* telah dikembalikan ke Dinas Kesehatan untuk disposisi ulang wilayah.`,
+                    '',
+                    `• Alasan: ${cmd.reason.trim()}`,
+                    `• Tautan Detail: ${ghprUrl}`,
+                ],
+            }),
+            undefined,
+            target.id,
+        );
+        return {
+            handled: true,
+            action: 'REJECT',
+            reportNumber: target.reportNumber,
+            summary: `Konfirmasi WA TOLAK GHPR ${target.reportNumber} berhasil (${officer.name})`,
+        };
+    }
+
+    const { transitionReport } = await import('./report-detail');
     const result = await transitionReport(
         actor,
         target.id,

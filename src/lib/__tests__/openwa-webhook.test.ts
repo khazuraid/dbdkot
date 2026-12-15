@@ -4,6 +4,7 @@ import {
     buildRecipientMessageVariant,
     DEFAULT_WA_ANTIBAN_CONFIG,
     evaluateAntiBanGuard,
+    extractInboundWaSender,
     extractOpenWaMessageId,
     isWithinQuietHoursWib,
     mapOpenWaAckToDeliveryStatus,
@@ -269,6 +270,14 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
             action: 'ACCEPT',
             reportNumber: 'PKM-2026-0009',
         });
+        expect(parseWaReplyCommand('*TERIMA RS-20261214-0001*')).toEqual({
+            action: 'ACCEPT',
+            reportNumber: 'RS-20261214-0001',
+        });
+        expect(parseWaReplyCommand('TERIMA GHPR-RS-20261215-0001')).toEqual({
+            action: 'ACCEPT',
+            reportNumber: 'GHPR-RS-20261215-0001',
+        });
     });
 
     it('parses TOLAK / KEMBALIKAN commands with optional report number and reason', () => {
@@ -280,6 +289,16 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
             action: 'REJECT',
             reportNumber: 'RS-20261203-0042',
             reason: 'Alamat masuk wilayah Puskesmas Kesambi',
+        });
+
+        expect(
+            parseWaReplyCommand(
+                'TOLAK GHPR-RS-20261215-0001 <Bukan wilayah kerja kami>',
+            ),
+        ).toEqual({
+            action: 'REJECT',
+            reportNumber: 'GHPR-RS-20261215-0001',
+            reason: 'Bukan wilayah kerja kami',
         });
 
         expect(
@@ -325,5 +344,56 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
             text: 'TOLAK Bukan wilayah kami',
             quotedMessageId: 'baileys-999',
         });
+
+        expect(
+            extractInboundWaMessage({
+                message: {
+                    ephemeralMessage: {
+                        message: {
+                            extendedTextMessage: {
+                                text: 'TERIMA RS-20261214-0001',
+                                contextInfo: { stanzaId: 'eph-555' },
+                            },
+                        },
+                    },
+                },
+            }),
+        ).toEqual({
+            text: 'TERIMA RS-20261214-0001',
+            quotedMessageId: 'eph-555',
+        });
+    });
+
+    it('extracts sender phone across @lid, PN alternatives, and group JIDs', () => {
+        expect(
+            extractInboundWaSender({
+                from: '123456789012345@lid',
+                senderPn: '6281234567890@s.whatsapp.net',
+            }),
+        ).toEqual({
+            senderPhone: '6281234567890',
+            fromMe: false,
+            isGroup: false,
+            isLidOnly: false,
+        });
+
+        expect(
+            extractInboundWaSender({
+                from: '123456789012345@lid',
+                key: { remoteJid: '123456789012345@lid', fromMe: false },
+            }),
+        ).toEqual({
+            senderPhone: '',
+            fromMe: false,
+            isGroup: false,
+            isLidOnly: true,
+        });
+
+        expect(
+            extractInboundWaSender({
+                from: '120363012345678901@g.us',
+                senderPn: '6281234567890',
+            }).isGroup,
+        ).toBe(true);
     });
 });

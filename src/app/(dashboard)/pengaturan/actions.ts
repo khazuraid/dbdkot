@@ -1,5 +1,6 @@
 'use server';
 
+import crypto from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { headers } from 'next/headers';
@@ -28,7 +29,9 @@ import {
     dispatchWhatsApp,
     normalizeIndonesianPhone,
     resolveConfiguredGatewayForAdmin,
+    resolveOpenWaSessionId,
 } from '@/lib/whatsapp';
+import { handleInboundWaReplyCommand } from '@/lib/domain/wa-reply-handler';
 import {
     clearGatewayCooldown,
     OPENWA_RECOMMENDED_EVENTS,
@@ -1196,7 +1199,8 @@ export async function registerOpenWaWebhookAction(input: {
         };
     }
 
-    const gateway = await resolveConfiguredGatewayForAdmin();
+    const rawGateway = await resolveConfiguredGatewayForAdmin();
+    const gateway = await resolveOpenWaSessionId(rawGateway);
     if (gateway.provider !== 'openwa' || !gateway.url || !gateway.sessionId) {
         return {
             ok: false as const,
@@ -1204,7 +1208,15 @@ export async function registerOpenWaWebhookAction(input: {
         };
     }
 
-    const { secret } = await readWebhookSecret();
+    const secretState = await readWebhookSecret();
+    let secret = secretState.secret;
+    let secretAutoCreated = false;
+    if ((!secret || secret.length < 16) && !secretState.envManaged) {
+        secret = crypto.randomBytes(32).toString('hex');
+        await saveWebhookSecret(secret);
+        secretAutoCreated = true;
+    }
+
     if (!secret || secret.length < 16) {
         return {
             ok: false as const,
@@ -1235,9 +1247,68 @@ export async function registerOpenWaWebhookAction(input: {
             },
         });
         revalidatePath('/pengaturan');
+        return {
+            ok: true as const,
+            detail: secretAutoCreated
+                ? `${res.detail} Secret HMAC otomatis dibuat & disimpan.`
+                : res.detail,
+        };
     }
 
     return res;
+}
+
+export async function simulateWaReplyAction(input: {
+    senderPhone: string;
+    text: string;
+}) {
+    const actor = await requireRole('ADMIN');
+    const senderPhone = normalizeIndonesianPhone(input.senderPhone ?? '');
+    const text = (input.text ?? '').trim();
+
+    if (!senderPhone || senderPhone.length < 9) {
+        return {
+            ok: false as const,
+            error: 'Masukkan nomor WA petugas yang valid (contoh: 0812xxxx atau 62812xxxx).',
+        };
+    }
+    if (!text) {
+        return {
+            ok: false as const,
+            error: 'Masukkan teks balasan WA (contoh: TERIMA RS-20261214-0001).',
+        };
+    }
+
+    const res = await handleInboundWaReplyCommand({ senderPhone, text });
+    if (!res.handled) {
+        return {
+            ok: false as const,
+            error:
+                res.summary ||
+                'Pesan tidak dikenali sebagai perintah TERIMA/TOLAK atau nomor belum terdaftar pada akun petugas aktif.',
+        };
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: {
+            waReplySimulated: {
+                from: senderPhone,
+                to: res.summary ?? text,
+            },
+        },
+    });
+
+    revalidatePath('/laporan');
+    revalidatePath('/ghpr');
+    revalidatePath('/pengaturan');
+    return {
+        ok: true as const,
+        summary: res.summary ?? 'Perintah balasan WA berhasil diproses.',
+    };
 }
 
 export async function resetSuppressedWaContactAction(phone: string) {

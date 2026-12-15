@@ -43,6 +43,13 @@ export async function POST(request: NextRequest) {
 
         const { secret } = await readWebhookSecret();
         if (!secret) {
+            console.warn(
+                JSON.stringify({
+                    level: 'warn',
+                    event: 'openwa_webhook_unconfigured',
+                    message: 'WHATSAPP_WEBHOOK_SECRET belum diatur',
+                }),
+            );
             return NextResponse.json(
                 {
                     ok: false,
@@ -54,8 +61,16 @@ export async function POST(request: NextRequest) {
 
         const signature =
             request.headers.get('x-openwa-signature') ??
-            request.headers.get('x-hub-signature-256');
+            request.headers.get('x-hub-signature-256') ??
+            request.headers.get('x-webhook-signature');
         if (!verifyOpenWaSignature(rawBody, signature, secret)) {
+            console.warn(
+                JSON.stringify({
+                    level: 'warn',
+                    event: 'openwa_webhook_invalid_signature',
+                    hasSignatureHeader: Boolean(signature),
+                }),
+            );
             return NextResponse.json(
                 { ok: false, error: 'Tanda tangan webhook tidak valid.' },
                 { status: 401 },
