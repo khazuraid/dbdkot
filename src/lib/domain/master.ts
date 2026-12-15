@@ -138,6 +138,7 @@ export async function listInstitutionsPaged(
                     latitude: institutions.latitude,
                     longitude: institutions.longitude,
                     kelurahanList: institutions.kelurahanList,
+                    isRabiesCenter: institutions.isRabiesCenter,
                     isActive: institutions.isActive,
                 })
                 .from(institutions)
@@ -237,6 +238,28 @@ export async function institutionChoices() {
         .orderBy(institutions.name);
 }
 
+export async function listActiveRabiesCenters() {
+    const db = getDb();
+    const rows = await db
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            type: institutions.type,
+            city: institutions.city,
+            isRabiesCenter: institutions.isRabiesCenter,
+        })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.isActive, true),
+                inArray(institutions.type, ['PUSKESMAS', 'RUMAH_SAKIT']),
+            ),
+        )
+        .orderBy(institutions.name);
+
+    return rows;
+}
+
 export async function getInstitutionRowById(id: string) {
     if (!isValidUuid(id)) return null;
     const db = getDb();
@@ -252,6 +275,7 @@ export async function getInstitutionRowById(id: string) {
             latitude: institutions.latitude,
             longitude: institutions.longitude,
             kelurahanList: institutions.kelurahanList,
+            isRabiesCenter: institutions.isRabiesCenter,
             isActive: institutions.isActive,
         })
         .from(institutions)
@@ -285,6 +309,7 @@ function institutionValues(input: InstitutionInput) {
         longitude: input.longitude ?? null,
         kelurahanList:
             input.type === 'PUSKESMAS' ? (input.kelurahanList ?? []) : [],
+        isRabiesCenter: Boolean(input.isRabiesCenter),
         isActive: input.isActive ?? true,
     };
 }

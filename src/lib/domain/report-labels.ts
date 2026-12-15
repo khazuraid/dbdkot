@@ -247,7 +247,13 @@ export type ReportListRow = {
 
 export type ReportPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export type ReportAgeGroup = 'under_5' | '5_14' | '15_44' | '45_plus';
-export type ReportStageKey = 'all' | 'kdrs' | 'pe' | 'fogging' | 'closed';
+export type ReportStageKey =
+    | 'all'
+    | 'action'
+    | 'kdrs'
+    | 'pe'
+    | 'fogging'
+    | 'closed';
 
 export type ActiveReportFilters = {
     search?: string;
@@ -285,6 +291,7 @@ export const REPORT_STAGE_TABS: ReadonlyArray<{
     statuses: readonly ReportStatus[] | null;
 }> = [
     { key: 'all', label: 'Semua', statuses: null },
+    { key: 'action', label: 'Perlu Tindakan', statuses: null },
     {
         key: 'kdrs',
         label: 'KDRS',
@@ -324,6 +331,7 @@ export const REPORT_STAGE_TABS: ReadonlyArray<{
 export function isReportStageKey(v: string | undefined): v is ReportStageKey {
     return (
         v === 'all' ||
+        v === 'action' ||
         v === 'kdrs' ||
         v === 'pe' ||
         v === 'fogging' ||
@@ -333,8 +341,12 @@ export function isReportStageKey(v: string | undefined): v is ReportStageKey {
 
 export function statusesForStage(
     stage: ReportStageKey | undefined,
+    role?: string,
 ): readonly ReportStatus[] | null {
     if (!stage || stage === 'all') return null;
+    if (stage === 'action') {
+        return needActionStatusesFor(role ?? 'PUSKESMAS');
+    }
     return REPORT_STAGE_TABS.find((t) => t.key === stage)?.statuses ?? null;
 }
 

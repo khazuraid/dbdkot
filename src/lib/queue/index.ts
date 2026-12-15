@@ -111,17 +111,24 @@ export type AssignJob = { reportId: string };
 /** Report id is absent on the nightly sweep, present on the per-report reminder. */
 export type SlaJob = {
     reportId?: string;
+    ghprReportId?: string;
+    doseId?: string;
     phase?:
         | 'ASSIGN_WARNING_6H'
         | 'ASSIGN_BREACH_24H'
         | 'PE_WARNING_48H'
-        | 'PE_BREACH_72H';
+        | 'PE_BREACH_72H'
+        | 'GHPR_SLA_24H'
+        | 'GHPR_VAR_H1'
+        | 'GHPR_VAR_DAY0'
+        | 'GHPR_OBS_14D';
 };
 export type WhatsAppDispatchJob = {
     recipientPhone: string;
     recipientRole?: string | null;
     institutionId?: string | null;
     reportRSId?: string | null;
+    ghprReportId?: string | null;
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;
@@ -230,4 +237,50 @@ export async function enqueueNotification(job: NotifyJob) {
 
 export async function enqueueExport(job: ExportJob) {
     return getQueue(QUEUE_NAMES.export).add('export', job);
+}
+
+export async function enqueueGhprSla(ghprReportId: string) {
+    return getQueue(QUEUE_NAMES.sla).add(
+        'ghpr-sla-24h',
+        { ghprReportId, phase: 'GHPR_SLA_24H' } satisfies SlaJob,
+        { delay: 24 * 3600 * 1000, jobId: `ghpr-sla-${ghprReportId}` },
+    );
+}
+
+export async function enqueueGhprVarReminder(
+    ghprReportId: string,
+    doseId: string,
+    scheduledDate: Date,
+) {
+    const now = Date.now();
+    const day0Delay = Math.max(0, scheduledDate.getTime() - now);
+    const h1Delay = Math.max(
+        0,
+        scheduledDate.getTime() - 24 * 3600 * 1000 - now,
+    );
+
+    if (scheduledDate.getTime() > now) {
+        await getQueue(QUEUE_NAMES.sla).add(
+            'ghpr-var-h1',
+            { ghprReportId, doseId, phase: 'GHPR_VAR_H1' } satisfies SlaJob,
+            { delay: h1Delay, jobId: `ghpr-var-h1-${doseId}` },
+        );
+        await getQueue(QUEUE_NAMES.sla).add(
+            'ghpr-var-d0',
+            { ghprReportId, doseId, phase: 'GHPR_VAR_DAY0' } satisfies SlaJob,
+            { delay: day0Delay, jobId: `ghpr-var-d0-${doseId}` },
+        );
+    }
+}
+
+export async function enqueueGhprObservationReminder(
+    ghprReportId: string,
+    targetEndDate: Date,
+) {
+    const delay = Math.max(0, targetEndDate.getTime() - Date.now());
+    return getQueue(QUEUE_NAMES.sla).add(
+        'ghpr-obs-14d',
+        { ghprReportId, phase: 'GHPR_OBS_14D' } satisfies SlaJob,
+        { delay, jobId: `ghpr-obs-14d-${ghprReportId}` },
+    );
 }

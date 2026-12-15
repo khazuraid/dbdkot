@@ -15,7 +15,13 @@ import { AbjWorkspace } from './abj-workspace';
 
 export const instant = false;
 
-const VALID_TABS = new Set(['daftar', 'peta', 'analitik', 'komparasi']);
+const VALID_TABS = new Set([
+    'daftar',
+    'peta',
+    'analitik',
+    'komparasi',
+    'verifikasi',
+]);
 const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
     'PJB_RUTIN',
     'G1R1J',
@@ -66,9 +72,17 @@ export default async function AbjPage({
     const kecamatan = (sp.kec ?? '').trim();
     const puskesmasId = (sp.pk ?? '').trim();
     const q = (sp.q ?? '').trim();
+    const isCityVerifier = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const initialTab =
-        sp.tab && VALID_TABS.has(sp.tab)
-            ? (sp.tab as 'daftar' | 'peta' | 'analitik' | 'komparasi')
+        sp.tab &&
+        VALID_TABS.has(sp.tab) &&
+        (sp.tab !== 'verifikasi' || isCityVerifier)
+            ? (sp.tab as
+                  | 'daftar'
+                  | 'peta'
+                  | 'analitik'
+                  | 'komparasi'
+                  | 'verifikasi')
             : 'daftar';
 
     const commonFilters = {
@@ -78,19 +92,27 @@ export default async function AbjPage({
         verifiedOnly,
     };
 
-    const [filterOptions, surveys, analytics, mapZones] = await Promise.all([
-        getAbjFormOptions(actor),
-        listAbjSurveys(actor, {
-            ...commonFilters,
-            period,
-            status,
-            q: q || undefined,
-            page,
-            perPage: 25,
-        }),
-        getAbjAnalytics(actor, period, commonFilters),
-        getAbjMapZones(actor, period, commonFilters),
-    ]);
+    const [filterOptions, surveys, analytics, mapZones, pendingVerify] =
+        await Promise.all([
+            getAbjFormOptions(actor),
+            listAbjSurveys(actor, {
+                ...commonFilters,
+                period,
+                status,
+                q: q || undefined,
+                page,
+                perPage: 25,
+            }),
+            getAbjAnalytics(actor, period, commonFilters),
+            getAbjMapZones(actor, period, commonFilters),
+            isCityVerifier
+                ? listAbjSurveys(actor, {
+                      status: 'SUBMITTED',
+                      page: 1,
+                      perPage: 100,
+                  })
+                : Promise.resolve(null),
+        ]);
 
     return (
         <AbjWorkspace
@@ -110,6 +132,7 @@ export default async function AbjPage({
             surveys={surveys}
             analytics={analytics}
             mapZones={mapZones}
+            pendingVerificationRows={pendingVerify?.rows ?? []}
         />
     );
 }

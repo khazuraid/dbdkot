@@ -24,7 +24,12 @@ import {
     notInArray,
 } from 'drizzle-orm';
 import { closeDb, getDb } from '@/db';
-import { foggingCycles, reportsRS } from '@/db/schema';
+import {
+    foggingCycles,
+    ghprReports,
+    ghprVarDoses,
+    reportsRS,
+} from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
 import {
     assignReportByKelurahan,
@@ -36,7 +41,10 @@ import {
     insertNotifications,
 } from '@/lib/domain/notify';
 import { buildReportExport, type ExportRow } from '@/lib/domain/export';
-import { buildWaReportMessage } from '@/lib/domain/wa-templates';
+import {
+    buildWaGhprMessage,
+    buildWaReportMessage,
+} from '@/lib/domain/wa-templates';
 import { findSpatialClusterMatches } from '@/lib/spatial-cluster';
 import {
     clearWaWorkerHeartbeat,
@@ -130,6 +138,163 @@ async function handleAssign(job: Job<AssignJob>) {
 
 async function handleSla(job: Job<SlaJob>) {
     const phase = job.data.phase ?? 'ASSIGN_BREACH_24H';
+
+    if (
+        (phase === 'GHPR_SLA_24H' ||
+            phase === 'GHPR_VAR_H1' ||
+            phase === 'GHPR_VAR_DAY0' ||
+            phase === 'GHPR_OBS_14D') &&
+        job.data.ghprReportId
+    ) {
+        const db = getDb();
+        const [ghpr] = await db
+            .select()
+            .from(ghprReports)
+            .where(eq(ghprReports.id, job.data.ghprReportId))
+            .limit(1);
+
+        if (!ghpr) return { checked: 1, reminded: 0 };
+
+        const targetInstitutionId =
+            phase === 'GHPR_VAR_H1' || phase === 'GHPR_VAR_DAY0'
+                ? (ghpr.rabiesCenterInstitutionId ?? ghpr.assignedPuskesmasId)
+                : ghpr.assignedPuskesmasId;
+
+        const identity = {
+            ghprReportId: ghpr.id,
+            reportNumber: ghpr.reportNumber,
+            patientNik: decryptPiiSafe(ghpr.patientNikEncrypted),
+            patientName: decryptPiiSafe(ghpr.patientNameEncrypted),
+            patientAddress: decryptPiiSafe(ghpr.patientAddressEncrypted),
+            patientPhonePrimary: decryptPiiSafe(ghpr.phonePrimaryEncrypted),
+            patientPhoneSecondary: decryptPiiSafe(ghpr.phoneSecondaryEncrypted),
+            kelurahan: ghpr.kelurahan,
+            kecamatan: ghpr.kecamatan,
+            rt: ghpr.rt,
+            rw: ghpr.rw,
+            kota: ghpr.kota,
+            animalInfo: `${ghpr.animalType} (${ghpr.animalOwnership})`,
+            exposureCategoryLabel: ghpr.exposureCategory.replace('_', ' '),
+            sourceFacilityName: ghpr.sourceFacilityName,
+        };
+
+        if (phase === 'GHPR_SLA_24H') {
+            if (ghpr.status !== 'ASSIGNED' || ghpr.puskesmasReviewedAt) {
+                return { checked: 1, reminded: 0 };
+            }
+            if (ghpr.assignedPuskesmasId) {
+                await insertNotifications(
+                    { kind: 'INSTITUTION', institutionId: ghpr.assignedPuskesmasId },
+                    {
+                        title: 'GHPR melewati SLA 24 jam',
+                        message: `Laporan GHPR ${ghpr.reportNumber} belum ditinjau Puskesmas dalam 24 jam.`,
+                        type: 'GHPR_SLA_BREACH',
+                        entityType: 'GHPR_REPORT',
+                        entityId: ghpr.id,
+                    },
+                );
+                await enqueueWhatsAppDispatch({
+                    recipientPhone: '',
+                    recipientRole: 'PUSKESMAS',
+                    institutionId: ghpr.assignedPuskesmasId,
+                    ghprReportId: ghpr.id,
+                    eventKind: 'GHPR_ASSIGNMENT',
+                    message: buildWaGhprMessage({
+                        eventKind: 'GHPR_ASSIGNMENT',
+                        ...identity,
+                        statusOrSla:
+                            'Melewati SLA 24 jam — mohon segera terima atau kembalikan dengan catatan',
+                    }),
+                }).catch(() => undefined);
+            }
+            await insertNotifications(
+                { kind: 'ROLE', role: 'DINKES' },
+                {
+                    title: 'Eskalasi GHPR SLA 24 jam',
+                    message: `Kasus GHPR ${ghpr.reportNumber} melewati SLA respon Puskesmas 24 jam.`,
+                    type: 'GHPR_SLA_BREACH',
+                    entityType: 'GHPR_REPORT',
+                    entityId: ghpr.id,
+                },
+            );
+            return { checked: 1, reminded: 1 };
+        }
+
+        if (phase === 'GHPR_VAR_H1' || phase === 'GHPR_VAR_DAY0') {
+            if (!job.data.doseId || !targetInstitutionId) {
+                return { checked: 1, reminded: 0 };
+            }
+            const [dose] = await db
+                .select()
+                .from(ghprVarDoses)
+                .where(eq(ghprVarDoses.id, job.data.doseId))
+                .limit(1);
+            if (!dose || dose.status !== 'SCHEDULED') {
+                return { checked: 1, reminded: 0 };
+            }
+            const eventKind =
+                phase === 'GHPR_VAR_H1' ? 'GHPR_VAR_REMINDER_H1' : 'GHPR_VAR_DAY0';
+            await insertNotifications(
+                { kind: 'INSTITUTION', institutionId: targetInstitutionId },
+                {
+                    title:
+                        phase === 'GHPR_VAR_H1'
+                            ? `Pengingat H-1 VAR (${dose.dayLabel})`
+                            : `Jadwal VAR Hari Ini (${dose.dayLabel})`,
+                    message: `Pasien GHPR ${ghpr.reportNumber} terjadwal ${dose.doseType} dosis ${dose.dayLabel}.`,
+                    type: eventKind,
+                    entityType: 'GHPR_REPORT',
+                    entityId: ghpr.id,
+                },
+            );
+            await enqueueWhatsAppDispatch({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: targetInstitutionId,
+                ghprReportId: ghpr.id,
+                eventKind,
+                message: buildWaGhprMessage({
+                    eventKind,
+                    ...identity,
+                    varSummary: `${dose.doseType} · ${dose.dayLabel} (${dose.doseCount} dosis)`,
+                }),
+            }).catch(() => undefined);
+            return { checked: 1, reminded: 1 };
+        }
+
+        if (phase === 'GHPR_OBS_14D') {
+            if (
+                ghpr.observationResult !== 'NOT_STARTED' &&
+                ghpr.observationResult !== 'OBSERVING'
+            ) {
+                return { checked: 1, reminded: 0 };
+            }
+            if (ghpr.assignedPuskesmasId) {
+                await insertNotifications(
+                    { kind: 'INSTITUTION', institutionId: ghpr.assignedPuskesmasId },
+                    {
+                        title: 'Evaluasi Observasi HPR H-14',
+                        message: `Masa observasi 14 hari HPR untuk kasus ${ghpr.reportNumber} telah tercapai. Perbarui hasil observasi.`,
+                        type: 'GHPR_OBS_14D',
+                        entityType: 'GHPR_REPORT',
+                        entityId: ghpr.id,
+                    },
+                );
+                await enqueueWhatsAppDispatch({
+                    recipientPhone: '',
+                    recipientRole: 'PUSKESMAS',
+                    institutionId: ghpr.assignedPuskesmasId,
+                    ghprReportId: ghpr.id,
+                    eventKind: 'GHPR_OBS_14D_REMINDER',
+                    message: buildWaGhprMessage({
+                        eventKind: 'GHPR_OBS_14D_REMINDER',
+                        ...identity,
+                    }),
+                }).catch(() => undefined);
+            }
+            return { checked: 1, reminded: 1 };
+        }
+    }
 
     if (phase === 'PE_BREACH_72H' && job.data.reportId) {
         const [row] = await getDb()

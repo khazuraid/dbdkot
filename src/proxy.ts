@@ -8,6 +8,14 @@ import { NextRequest, NextResponse } from 'next/server';
 export function proxy(request: NextRequest) {
     const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
     const isDev = process.env.NODE_ENV === 'development';
+    const forwardedProto = request.headers
+        .get('x-forwarded-proto')
+        ?.split(',')[0]
+        ?.trim()
+        .toLowerCase();
+    const isHttps =
+        forwardedProto === 'https' ||
+        (!forwardedProto && request.nextUrl.protocol === 'https:');
 
     const cspHeader = [
         "default-src 'self'",
@@ -22,7 +30,7 @@ export function proxy(request: NextRequest) {
         "base-uri 'self'",
         "form-action 'self'",
         "frame-ancestors 'self'",
-        ...(isDev ? [] : ['upgrade-insecure-requests']),
+        ...(!isDev && isHttps ? ['upgrade-insecure-requests'] : []),
     ].join('; ');
 
     const requestHeaders = new Headers(request.headers);
@@ -35,6 +43,12 @@ export function proxy(request: NextRequest) {
         },
     });
     response.headers.set('Content-Security-Policy', cspHeader);
+    if (!isDev && isHttps) {
+        response.headers.set(
+            'Strict-Transport-Security',
+            'max-age=63072000; includeSubDomains; preload',
+        );
+    }
 
     return response;
 }

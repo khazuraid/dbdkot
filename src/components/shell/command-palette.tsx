@@ -206,6 +206,48 @@ export function CommandPalette({
                         </CommandGroup>
                     </div>
                 ))}
+
+                <CommandSeparator />
+                <CommandGroup heading="Utilitas Cepat">
+                    <CommandItem
+                        value="Notifikasi /notifikasi"
+                        onSelect={() => go('/notifikasi')}
+                    >
+                        {(() => {
+                            const Icon = NAV_ICON['/notifikasi'] ?? Search;
+                            return <Icon aria-hidden />;
+                        })()}
+                        <span>Notifikasi</span>
+                    </CommandItem>
+                    <CommandItem
+                        value="Pengaturan /pengaturan"
+                        onSelect={() => go('/pengaturan')}
+                    >
+                        {(() => {
+                            const Icon = NAV_ICON['/pengaturan'] ?? Search;
+                            return <Icon aria-hidden />;
+                        })()}
+                        <span>Pengaturan</span>
+                    </CommandItem>
+                    {role !== 'RUMAH_SAKIT' && (
+                        <>
+                            <CommandItem
+                                value="Formulir PE Baru /pe/baru"
+                                onSelect={() => go('/pe/baru')}
+                            >
+                                <Search aria-hidden />
+                                <span>Formulir PE Baru</span>
+                            </CommandItem>
+                            <CommandItem
+                                value="Input Survei ABJ /abj/baru"
+                                onSelect={() => go('/abj/baru')}
+                            >
+                                <Search aria-hidden />
+                                <span>Input Survei ABJ</span>
+                            </CommandItem>
+                        </>
+                    )}
+                </CommandGroup>
             </CommandList>
         </CommandDialog>
     );

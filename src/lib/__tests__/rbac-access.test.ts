@@ -140,24 +140,37 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         ).toBe(false);
     });
 
-    it('exposes full operational navigation for ADMIN and isolates non-admin menus', () => {
+    it('exposes deduplicated operational navigation for all roles including GHPR', () => {
+        for (const role of ['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'] as const) {
+            const hrefs = NAV[role].flatMap((g) => g.items.map((i) => i.href));
+            expect(new Set(hrefs).size).toBe(hrefs.length);
+            expect(hrefs).toContain('/ghpr');
+            expect(hrefs).toContain('/ghpr/rekap');
+            expect(hrefs).not.toContain('/ghpr/baru');
+            expect(hrefs).not.toContain('/logistik');
+            expect(hrefs).not.toContain('/laporan/perlu-action');
+            expect(hrefs).not.toContain('/laporan/lintas-wilayah');
+            expect(hrefs).not.toContain('/pe/tugas');
+            expect(hrefs).not.toContain('/pe/verifikasi');
+            expect(hrefs).not.toContain('/pe/analitik');
+            expect(hrefs).not.toContain('/abj/verifikasi');
+        }
+
         const adminHrefs = NAV.ADMIN.flatMap((g) => g.items.map((i) => i.href));
         for (const requiredHref of [
             '/laporan/baru',
-            '/laporan/perlu-action',
             '/laporan/analitik',
-            '/pe/analitik',
-            '/notifikasi',
+            '/pe',
+            '/abj',
+            '/aset',
+            '/ghpr',
+            '/ghpr/rekap',
             '/pesan',
             '/admin/koreksi-wilayah',
         ]) {
             expect(adminHrefs).toContain(requiredHref);
         }
-        // Unified menu: Lintas Wilayah and Koreksi Wilayah are merged into a single nav entry
-        expect(
-            adminHrefs.filter((h) => h === '/admin/koreksi-wilayah'),
-        ).toHaveLength(1);
-        expect(adminHrefs).not.toContain('/laporan/lintas-wilayah');
+        expect(adminHrefs).not.toContain('/admin');
 
         const rsHrefs = NAV.RUMAH_SAKIT.flatMap((g) =>
             g.items.map((i) => i.href),
@@ -169,6 +182,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(rsHrefs.some((h) => h === '/abj' || h.startsWith('/abj/'))).toBe(
             false,
         );
+        expect(rsHrefs).toContain('/ghpr');
+        expect(rsHrefs).toContain('/ghpr/rekap');
+        expect(rsHrefs).not.toContain('/ghpr/baru');
     });
 
     it('enforces ABJ SILANTOR RBAC isolation and verification locks', () => {
@@ -239,18 +255,24 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
         const pkmHrefs = NAV.PUSKESMAS.flatMap((g) => g.items.map((i) => i.href));
         expect(pkmHrefs).toContain('/abj');
-        expect(pkmHrefs).toContain('/abj/baru');
+        expect(pkmHrefs).toContain('/aset');
         expect(pkmHrefs).not.toContain('/abj/verifikasi');
 
         const dinkesHrefs = NAV.DINKES.flatMap((g) => g.items.map((i) => i.href));
         expect(dinkesHrefs).toContain('/abj');
-        expect(dinkesHrefs).toContain('/abj/verifikasi');
         expect(dinkesHrefs).not.toContain('/abj/baru');
+        expect(dinkesHrefs).not.toContain('/ghpr/baru');
 
         const adminAbjHrefs = NAV.ADMIN.flatMap((g) => g.items.map((i) => i.href));
         expect(adminAbjHrefs).toContain('/abj');
-        expect(adminAbjHrefs).toContain('/abj/baru');
-        expect(adminAbjHrefs).toContain('/abj/verifikasi');
+        expect(adminAbjHrefs).not.toContain('/abj/verifikasi');
+        expect(adminAbjHrefs).toContain('/ghpr/stok');
+        expect(dinkesHrefs).toContain('/ghpr/stok');
+        expect(pkmHrefs).not.toContain('/ghpr/stok');
+        const rsAllHrefs = NAV.RUMAH_SAKIT.flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
+        expect(rsAllHrefs).not.toContain('/ghpr/stok');
     });
 
     it('restricts facility report edit/delete UI visibility to mutable pre-PE statuses', () => {

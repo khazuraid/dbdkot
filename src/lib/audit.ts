@@ -23,7 +23,9 @@ export type AuditEntity =
     | 'ATTACHMENT'
     | 'KOREKSI_WILAYAH'
     | 'WA_DISPATCH'
-    | 'ABJ_SURVEY';
+    | 'ABJ_SURVEY'
+    | 'GHPR_REPORT'
+    | 'GHPR_SERUM_STOCK';
 
 type AuditInput = {
     actor: Actor;

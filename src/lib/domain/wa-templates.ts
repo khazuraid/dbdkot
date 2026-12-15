@@ -20,6 +20,15 @@ export type WaTemplateEventKind =
     | 'MANUAL_ALERT'
     | 'TEST';
 
+export type WaGhprEventKind =
+    | 'GHPR_ASSIGNMENT'
+    | 'GHPR_CROSS_BORDER'
+    | 'GHPR_REJECTED'
+    | 'GHPR_VAR_REMINDER_H1'
+    | 'GHPR_VAR_DAY0'
+    | 'GHPR_OBS_14D_REMINDER'
+    | 'GHPR_LYSSA_KLB_ALERT';
+
 export const WA_EVENT_LABELS: Record<string, string> = {
     ASSIGNMENT: 'Penugasan Puskesmas',
     NEW_REPORT: 'Laporan Kasus Baru',
@@ -39,6 +48,13 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     PE_SLA_WARNING: 'Eskalasi SLA PE 72 Jam',
     MANUAL_ALERT: 'Pesan Manual Petugas',
     TEST: 'Uji Koneksi Gateway',
+    GHPR_ASSIGNMENT: 'Penugasan Kasus GHPR (Rabies)',
+    GHPR_CROSS_BORDER: 'GHPR Lintas Wilayah',
+    GHPR_REJECTED: 'GHPR Ditolak Puskesmas',
+    GHPR_VAR_REMINDER_H1: 'Pengingat H-1 Jadwal VAR',
+    GHPR_VAR_DAY0: 'Jadwal VAR Hari Ini',
+    GHPR_OBS_14D_REMINDER: 'Evaluasi Observasi HPR H-14',
+    GHPR_LYSSA_KLB_ALERT: 'ALERT KLB Suspek Lyssa/Rabies',
 };
 
 export function getWaEventLabel(eventKind: string): string {
@@ -341,7 +357,7 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
     const targetPath =
         input.pathOverride ??
         (input.eventKind === 'CROSS_BORDER'
-            ? '/laporan/lintas-wilayah'
+            ? '/admin/koreksi-wilayah?tab=cross_border'
             : input.eventKind === 'FOGGING_H_MINUS_1' ||
                 input.eventKind === 'FOGGING_DAY_0'
               ? '/tindak-lanjut'
@@ -493,4 +509,132 @@ export function buildManualWaTemplate(params: {
         includeReplyInstructions: params.includeReplyInstructions,
         origin: params.origin,
     });
+}
+
+export type WaGhprTemplateInput = {
+    eventKind: WaGhprEventKind;
+    ghprReportId: string;
+    reportNumber: string;
+    patientNik?: string | null;
+    patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhonePrimary?: string | null;
+    patientPhoneSecondary?: string | null;
+    kelurahan?: string | null;
+    kecamatan?: string | null;
+    rt?: string | null;
+    rw?: string | null;
+    kota?: string | null;
+    animalInfo?: string | null;
+    exposureCategoryLabel?: string | null;
+    varSummary?: string | null;
+    sourceFacilityName?: string | null;
+    statusOrSla?: string | null;
+    note?: string | null;
+    origin?: string;
+};
+
+const GHPR_EVENT_HEADERS: Record<
+    WaGhprTemplateInput['eventKind'],
+    { title: string; salutation: string; intro: string; defaultStatus: string }
+> = {
+    GHPR_ASSIGNMENT: {
+        title: '[VEKTORIS · GHPR] Penugasan Kasus Gigitan Rabies Baru',
+        salutation: 'Yth. Petugas Surveilans / Rabies Center Puskesmas,',
+        intro: 'Dengan hormat, kami sampaikan laporan kasus Gigitan Hewan Penular Rabies (GHPR) baru untuk segera diverifikasi dan ditindaklanjuti:',
+        defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
+    },
+    GHPR_CROSS_BORDER: {
+        title: '[VEKTORIS · GHPR] Kasus GHPR Lintas Wilayah Domisili',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, terdeteksi laporan kasus GHPR dengan domisili luar wilayah kota yang memerlukan disposisi:',
+        defaultStatus: 'Menunggu disposisi Dinas Kesehatan',
+    },
+    GHPR_REJECTED: {
+        title: '[VEKTORIS · GHPR] Laporan GHPR Dikembalikan Puskesmas',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan & RS Pelapor,',
+        intro: 'Dengan hormat, laporan kasus GHPR berikut dikembalikan oleh Puskesmas:',
+        defaultStatus: 'Perlu pemeriksaan / disposisi ulang',
+    },
+    GHPR_VAR_REMINDER_H1: {
+        title: '[VEKTORIS · GHPR] Pengingat H-1 Dosis VAR Lanjutan',
+        salutation: 'Yth. Petugas Rabies Center / Surveilans Puskesmas,',
+        intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
+        defaultStatus: 'Jadwal dosis VAR besok — mohon koordinasi kedatangan pasien',
+    },
+    GHPR_VAR_DAY0: {
+        title: '[VEKTORIS · GHPR] Jadwal Dosis VAR Hari Ini',
+        salutation: 'Yth. Petugas Rabies Center / Surveilans Puskesmas,',
+        intro: 'Dengan hormat, hari ini merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
+        defaultStatus: 'Jatuh tempo dosis VAR hari ini — catat realisasi di aplikasi',
+    },
+    GHPR_OBS_14D_REMINDER: {
+        title: '[VEKTORIS · GHPR] Evaluasi Akhir Observasi HPR Hari ke-14',
+        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        intro: 'Dengan hormat, masa observasi Hewan Penular Rabies (HPR) selama 14 hari telah tercapai. Mohon koordinasi dengan Dinas Peternakan/Puskeswan untuk memperbarui hasil observasi:',
+        defaultStatus: 'Evaluasi H-14 observasi HPR (sehat/bergejala/mati)',
+    },
+    GHPR_LYSSA_KLB_ALERT: {
+        title: '[VEKTORIS · DARURAT 24 JAM] Alert Suspek Lyssa / Kematian Rabies',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'SEGERA TINDAKLANJUTI (Alert W1/SKDR 24 Jam): Tercatat perkembangan gejala klinis suspek Lyssa / kematian terkait rabies pada kasus berikut:',
+        defaultStatus: 'ALERT KLB 24 JAM — Suspek Lyssa / Kematian Rabies',
+    },
+};
+
+export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
+    const meta = GHPR_EVENT_HEADERS[input.eventKind];
+    const patientNik = sanitizePiiField(input.patientNik);
+    const patientName = sanitizePiiField(input.patientName);
+    const phone1 = sanitizePiiField(input.patientPhonePrimary);
+    const phone2 = sanitizePiiField(input.patientPhoneSecondary);
+    const phones = [phone1, phone2].filter(Boolean).join(' / ');
+    const fullAddress = formatWaFullAddress({
+        patientAddress: input.patientAddress,
+        rt: input.rt,
+        rw: input.rw,
+        kelurahan: input.kelurahan,
+        kecamatan: input.kecamatan,
+        kota: input.kota,
+    });
+    const url = buildAppUrl(`/ghpr/${input.ghprReportId}`, input.origin);
+
+    const lines: string[] = [
+        `*${meta.title}*`,
+        '',
+        meta.salutation,
+        meta.intro,
+        '',
+        '*Ringkasan Kasus GHPR*',
+        `• No. Laporan: ${input.reportNumber}`,
+        `• NIK: ${patientNik ?? '-'}`,
+    ];
+
+    if (patientName) lines.push(`• Nama Pasien: ${patientName}`);
+    if (phones) lines.push(`• No. HP Kontak: ${phones}`);
+    lines.push(`• Alamat Domisili: ${fullAddress}`);
+    if (input.animalInfo?.trim()) {
+        lines.push(`• Hewan Penggigit: ${input.animalInfo.trim()}`);
+    }
+    if (input.exposureCategoryLabel?.trim()) {
+        lines.push(`• Kategori Pajanan: ${input.exposureCategoryLabel.trim()}`);
+    }
+    if (input.varSummary?.trim()) {
+        lines.push(`• Tatalaksana VAR/SAR: ${input.varSummary.trim()}`);
+    }
+    if (input.sourceFacilityName?.trim()) {
+        lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    lines.push(`• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`);
+    if (input.note?.trim()) {
+        lines.push(`• Catatan: ${input.note.trim()}`);
+    }
+
+    lines.push('');
+    lines.push(`Tautan Detail & Tindak Lanjut: ${url}`);
+    lines.push('');
+    lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
+    lines.push('_Tim Surveilans Zoonosis (GHPR) — Dinas Kesehatan (VEKTORIS)_');
+
+    return lines.join('\n');
 }

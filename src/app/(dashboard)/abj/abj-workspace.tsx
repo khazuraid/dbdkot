@@ -63,6 +63,7 @@ import {
     AbjPeComparisonChart,
 } from '@/components/abj/abj-analytics-charts';
 import { AbjChoroplethMapPanel } from '@/components/abj/abj-choropleth-map-panel';
+import { AbjVerifyQueue } from './verifikasi/abj-verify-queue';
 import {
     PageBody,
     PageContent,
@@ -85,7 +86,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-type WorkspaceTab = 'daftar' | 'peta' | 'analitik' | 'komparasi';
+type WorkspaceTab =
+    | 'daftar'
+    | 'peta'
+    | 'analitik'
+    | 'komparasi'
+    | 'verifikasi';
 
 const SELECT_CLS =
     'h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
@@ -100,6 +106,7 @@ export function AbjWorkspace({
     surveys,
     analytics,
     mapZones,
+    pendingVerificationRows = [],
 }: {
     role: Role;
     institutionId: string | null;
@@ -122,6 +129,7 @@ export function AbjWorkspace({
     };
     analytics: AbjAnalyticsData;
     mapZones: AbjMapZone[];
+    pendingVerificationRows?: AbjSurveyListRow[];
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -399,11 +407,14 @@ export function AbjWorkspace({
                             </a>
                         </Button>
                         {isCityRole && s.submittedCount > 0 ? (
-                            <Button asChild variant="secondary" size="sm">
-                                <Link href="/abj/verifikasi">
-                                    <ClipboardCheck className="size-3.5" />
-                                    Verifikasi ({s.submittedCount})
-                                </Link>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setActiveTab('verifikasi')}
+                            >
+                                <ClipboardCheck className="size-3.5" />
+                                Verifikasi ({s.submittedCount})
                             </Button>
                         ) : null}
                         {canCreate ? (
@@ -441,7 +452,20 @@ export function AbjWorkspace({
                                 label: 'Komparasi ABJ vs PE',
                                 icon: GitCompareArrows,
                             },
-                        ] as const
+                            ...(isCityRole
+                                ? [
+                                      {
+                                          id: 'verifikasi' as const,
+                                          label: `Antrean Verifikasi (${pendingVerificationRows.length})`,
+                                          icon: ClipboardCheck,
+                                      },
+                                  ]
+                                : []),
+                        ] satisfies Array<{
+                            id: WorkspaceTab;
+                            label: string;
+                            icon: typeof ListChecks;
+                        }>
                     ).map((t) => {
                         const Icon = t.icon;
                         const active = activeTab === t.id;
@@ -1425,6 +1449,16 @@ export function AbjWorkspace({
                             />
                         </Panel>
                     </div>
+                ) : null}
+
+                {/* TAB 5: ANTREAN VERIFIKASI (DINKES & ADMIN) */}
+                {activeTab === 'verifikasi' && isCityRole ? (
+                    <Panel
+                        title="Antrean Verifikasi ABJ (SILANTOR)"
+                        subtitle="Setujui agar data masuk ke capaian terverifikasi publik & rekap resmi, atau kembalikan dengan catatan revisi"
+                    >
+                        <AbjVerifyQueue rows={pendingVerificationRows} />
+                    </Panel>
                 ) : null}
             </PageContent>
 

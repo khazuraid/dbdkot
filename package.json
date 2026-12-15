@@ -21,6 +21,7 @@
         "worker:dev": "tsx watch --tsconfig tsconfig.worker.json src/worker/index.ts",
         "db:seed-admin": "tsx --env-file-if-exists=.env --tsconfig tsconfig.worker.json src/scripts/seed-admin.ts",
         "db:seed-admin:prod": "node dist-runtime/seed-admin.cjs",
+        "db:seed-demo": "tsx --env-file-if-exists=.env --tsconfig tsconfig.worker.json src/scripts/seed-demo-accounts.ts",
         "docker:up": "docker compose up -d --build --remove-orphans && docker image prune -f",
         "docker:up:lb": "docker compose -f compose.yaml -f compose.lb.yaml up -d --build --remove-orphans && docker image prune -f"
     },

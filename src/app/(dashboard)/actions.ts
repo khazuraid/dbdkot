@@ -106,12 +106,9 @@ export async function reassignReportAction(
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/admin/koreksi-wilayah');
-    revalidatePath('/admin');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${reportId}`);
-    revalidatePath('/laporan/perlu-action');
-    revalidatePath('/laporan/lintas-wilayah');
     revalidatePath('/dasbor');
     return { ok: true };
 }
@@ -147,12 +144,9 @@ export async function disposeCrossBorderQueueAction(
     }
 
     revalidatePath('/admin/koreksi-wilayah');
-    revalidatePath('/admin');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${reportId}`);
-    revalidatePath('/laporan/perlu-action');
-    revalidatePath('/laporan/lintas-wilayah');
     revalidatePath('/dasbor');
     return { ok: true };
 }
@@ -178,12 +172,9 @@ export async function decideVerificationAction(input: {
 
     // Every screen that lists the report by state: the queue it left, the PE
     // list it now shows in, and the dashboards that count it.
-    revalidatePath('/pe/verifikasi');
+    revalidatePath('/pe');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
-    revalidatePath('/laporan/perlu-action');
-    revalidatePath('/pe');
-    revalidatePath('/pe/tugas');
     revalidatePath('/dasbor');
     return { ok: true };
 }

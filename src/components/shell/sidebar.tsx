@@ -8,13 +8,11 @@ import {
     Building2,
     PanelLeftClose,
     PanelLeftOpen,
-    Search,
 } from 'lucide-react';
 import { NAV, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
-import { UserMenu } from './user-menu';
 
 type ShellBranding = {
     title: string;
@@ -64,14 +62,12 @@ function subscribeCollapse(onChange: () => void) {
 
 /**
  * Desktop navigation rail. Uses a quiet clinical surface and a single crisp
- * pine-teal active indicator so operators can scan up to a dozen routes without
- * chrome noise.
+ * pine-teal active indicator so operators can scan routes without chrome noise.
+ * Search (⌘K) and UserMenu live once in TopBar.
  */
 export function Sidebar({
     role,
     actAsDinkes = false,
-    name,
-    email,
     institution,
     branding,
 }: Props) {
@@ -220,34 +216,6 @@ export function Sidebar({
                 </div>
             )}
 
-            <div className="px-3 pt-3">
-                <button
-                    type="button"
-                    onClick={() =>
-                        window.dispatchEvent(new Event('wali-epi:open-command'))
-                    }
-                    className={cn(
-                        'flex h-9 w-full items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)]/65 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-[var(--raised)] hover:text-foreground',
-                        collapsed ? 'justify-center' : 'justify-between px-3',
-                    )}
-                    title="Pencarian cepat (Ctrl+K)"
-                >
-                    <span className="flex items-center gap-2">
-                        <Search
-                            className="size-4 shrink-0"
-                            strokeWidth={1.5}
-                            aria-hidden
-                        />
-                        {!collapsed && <span>Cari</span>}
-                    </span>
-                    {!collapsed && (
-                        <kbd className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                            ⌘K
-                        </kbd>
-                    )}
-                </button>
-            </div>
-
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
                 {groups.map((group) => (
                     <div key={group.label} className="mt-6 first:mt-0">
@@ -321,16 +289,6 @@ export function Sidebar({
                         </ul>
                     </div>
                 ))}
-            </div>
-
-            <div className="shrink-0 border-t border-[var(--rule)] p-3">
-                <UserMenu
-                    name={name}
-                    email={email}
-                    roleLabel={roleLabel}
-                    institution={institution}
-                    compact={collapsed}
-                />
             </div>
         </nav>
     );

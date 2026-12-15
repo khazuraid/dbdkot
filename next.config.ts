@@ -2,7 +2,8 @@ import type { NextConfig } from 'next';
 
 /**
  * Static baseline security headers. Per-request Content-Security-Policy with
- * cryptographic nonces is applied in `src/proxy.ts`.
+ * cryptographic nonces, conditional `upgrade-insecure-requests`, and HTTPS-only
+ * `Strict-Transport-Security` are applied in `src/proxy.ts`.
  */
 const securityHeaders = [
     { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -11,10 +12,6 @@ const securityHeaders = [
     {
         key: 'Permissions-Policy',
         value: 'camera=(), microphone=(), geolocation=(self)',
-    },
-    {
-        key: 'Strict-Transport-Security',
-        value: 'max-age=63072000; includeSubDomains; preload',
     },
 ];
 

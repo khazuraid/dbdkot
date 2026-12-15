@@ -107,8 +107,8 @@ export const ROLE_QUICK_START: GuideQuickStart[] = [
             {
                 step: '3',
                 title: 'Pantau Perlu Kelengkapan',
-                detail: 'Cek bila ada kasus yang dikembalikan Puskesmas dan perbarui data kepulangan pasien.',
-                href: '/laporan/perlu-action',
+                detail: 'Cek tab Perlu Tindakan di Daftar Kasus bila ada laporan yang dikembalikan Puskesmas dan perbarui data kepulangan pasien.',
+                href: '/laporan?stage=action',
                 cta: 'Cek Antrean Revisi',
             },
         ],
@@ -130,15 +130,15 @@ export const ROLE_QUICK_START: GuideQuickStart[] = [
             {
                 step: '2',
                 title: 'Terima Tugas Sebelum 24 Jam',
-                detail: 'Buka menu Perlu Tindakan (atau balas WhatsApp bot resmi) dan klik Terima Tugas.',
-                href: '/laporan/perlu-action',
+                detail: 'Buka tab Perlu Tindakan di Daftar Kasus (atau balas WhatsApp bot resmi) dan klik Terima Tugas.',
+                href: '/laporan?stage=action',
                 cta: 'Buka Perlu Tindakan',
             },
             {
                 step: '3',
                 title: 'Isi Formulir PE Sebelum 72 Jam',
-                detail: 'Buka Tugas PE Aktif → Isi Form PE, catat jentik 40+ rumah & cetak surat SRIKANDI TTE.',
-                href: '/pe/tugas',
+                detail: 'Buka Penyelidikan Epidemiologi → tab Tugas PE Aktif → Isi Form PE, catat jentik 40+ rumah & cetak surat SRIKANDI TTE.',
+                href: '/pe?tab=tugas',
                 cta: 'Buka Tugas PE',
             },
         ],
@@ -153,8 +153,8 @@ export const ROLE_QUICK_START: GuideQuickStart[] = [
             {
                 step: '1',
                 title: 'Verifikasi Laporan PE & ABJ',
-                detail: 'Tinjau hasil PE Puskesmas di Verifikasi PE dan survei jentik di Verifikasi ABJ.',
-                href: '/pe/verifikasi',
+                detail: 'Tinjau hasil PE Puskesmas di tab Verifikasi PE dan survei jentik di tab Verifikasi ABJ.',
+                href: '/pe?tab=verifikasi',
                 cta: 'Buka Verifikasi PE',
             },
             {
@@ -461,7 +461,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         ],
         cta: {
             label: 'Buka Antrean Perlu Tindakan',
-            href: '/laporan/perlu-action',
+            href: '/laporan?stage=action',
         },
     },
     {
@@ -567,7 +567,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         ],
         cta: {
             label: 'Buka Tugas PE Aktif',
-            href: '/pe/tugas',
+            href: '/pe?tab=tugas',
         },
     },
     {

@@ -11,9 +11,13 @@ export type NavGroup = {
 };
 
 /**
- * Navigation per role. Mirrors the legacy 41-page tree but flattened into
- * groups; routes that only existed to duplicate another tree (dinkes/reports/*
- * and dinkes/penyelidikan-epidemiologi/* were near-clones) are folded into one.
+ * Navigation per role — deduplicated and consolidated.
+ * - `/logistik` merged into `/aset` ("Logistik & Aset Vektor").
+ * - `/laporan/perlu-action` merged into `/laporan?stage=action` (and PE Verifikasi for Dinkes).
+ * - `/pe` consolidates Riwayat, Tugas PE, Verifikasi PE, Analitik, plus CTA Form PE & Custom Surat.
+ * - `/abj` consolidates Monitoring & Peta ABJ, Verifikasi ABJ, plus CTA Input Survei ABJ.
+ * - Desktop utilities (`/notifikasi`, `/pengaturan`) live in TopBar / UserMenu (and MobileNav quick links).
+ * - Includes the GHPR (Rabies) surveillance module per role.
  */
 export const NAV: Record<Role, NavGroup[]> = {
     RUMAH_SAKIT: [
@@ -22,67 +26,63 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [{ href: '/dasbor', label: 'Dasbor' }],
         },
         {
-            label: 'Pelaporan Kasus',
+            label: 'Pelaporan DBD',
             items: [
-                { href: '/laporan', label: 'Semua Laporan' },
-                { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
-                { href: '/laporan/perlu-action', label: 'Perlu Kelengkapan' },
-                { href: '/laporan/analitik', label: 'Peta & Tren Kasus' },
-                { href: '/laporan/rekap', label: 'Rekap Laporan RS' },
+                { href: '/laporan', label: 'Daftar Kasus DBD' },
+                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
+                { href: '/laporan/analitik', label: 'Peta & Tren DBD' },
+                { href: '/laporan/rekap', label: 'Rekap DBD RS' },
             ],
         },
         {
-            label: 'Akun & Komunikasi',
+            label: 'Surveilans Rabies (GHPR)',
             items: [
-                { href: '/notifikasi', label: 'Notifikasi' },
+                { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+            ],
+        },
+        {
+            label: 'Komunikasi & Panduan',
+            items: [
                 { href: '/pesan', label: 'Pesan' },
-                { href: '/pengaturan', label: 'Pengaturan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
         },
     ],
     PUSKESMAS: [
         {
-            label: 'Surveilans Kasus',
+            label: 'Ringkasan',
+            items: [{ href: '/dasbor', label: 'Dasbor' }],
+        },
+        {
+            label: 'Surveilans DBD',
             items: [
-                { href: '/dasbor', label: 'Dasbor' },
-                { href: '/laporan', label: 'Daftar Laporan' },
-                { href: '/laporan/perlu-action', label: 'Perlu Tindakan' },
-                { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
+                { href: '/laporan', label: 'Daftar Kasus DBD' },
+                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
                 { href: '/laporan/analitik', label: 'Peta & Klaster' },
-                { href: '/laporan/rekap', label: 'Rekap Laporan' },
+                { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
-            label: 'Penyelidikan Lapangan (PE)',
+            label: 'PE, ABJ & Vektor',
             items: [
-                { href: '/pe/tugas', label: 'Tugas PE Aktif' },
-                { href: '/pe/baru', label: 'Formulir PE' },
-                { href: '/pe', label: 'Riwayat PE' },
-                { href: '/pe/surat', label: 'Custom Surat & Kop' },
-            ],
-        },
-        {
-            label: 'Surveilans ABJ (SILANTOR)',
-            items: [
-                { href: '/abj', label: 'Monitoring & Peta ABJ' },
-                { href: '/abj/baru', label: 'Input Survei ABJ' },
-            ],
-        },
-        {
-            label: 'Pengendalian & Logistik',
-            items: [
+                { href: '/pe', label: 'Penyelidikan Epidemiologi' },
+                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
                 { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
-                { href: '/logistik', label: 'Logistik Vektor' },
-                { href: '/aset', label: 'Aset & Alat' },
+                { href: '/aset', label: 'Logistik & Aset Vektor' },
             ],
         },
         {
-            label: 'Akun & Komunikasi',
+            label: 'Surveilans Rabies (GHPR)',
             items: [
-                { href: '/notifikasi', label: 'Notifikasi' },
+                { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+            ],
+        },
+        {
+            label: 'Komunikasi & Panduan',
+            items: [
                 { href: '/pesan', label: 'Pesan' },
-                { href: '/pengaturan', label: 'Pengaturan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
         },
@@ -90,50 +90,51 @@ export const NAV: Record<Role, NavGroup[]> = {
     DINKES: [
         {
             label: 'Ringkasan',
-            items: [
-                { href: '/dasbor', label: 'Dasbor' },
-            ],
+            items: [{ href: '/dasbor', label: 'Dasbor' }],
         },
         {
-            label: 'Pengawasan Surveilans',
+            label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Semua Laporan' },
-                { href: '/laporan/perlu-action', label: 'Perlu Verifikasi' },
+                { href: '/laporan', label: 'Semua Kasus DBD' },
                 {
                     href: '/admin/koreksi-wilayah',
                     label: 'Koreksi & Lintas Wilayah',
                 },
                 { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
-                { href: '/laporan/rekap', label: 'Rekap Laporan Kemenkes' },
+                { href: '/laporan/rekap', label: 'Rekap DBD Kemenkes' },
             ],
         },
         {
-            label: 'Penyelidikan & Vektor',
+            label: 'PE, ABJ & Vektor',
             items: [
-                { href: '/pe', label: 'Monitoring PE' },
-                { href: '/pe/verifikasi', label: 'Verifikasi PE' },
-                { href: '/pe/analitik', label: 'Analitik Entomologi' },
-                { href: '/pe/surat', label: 'Custom Surat & Kop' },
-                { href: '/abj', label: 'Monitoring & Peta ABJ' },
-                { href: '/abj/verifikasi', label: 'Verifikasi ABJ' },
+                { href: '/pe', label: 'PE & Verifikasi' },
+                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
                 { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
-                { href: '/logistik', label: 'Logistik Vektor' },
-                { href: '/aset', label: 'Aset & Alat' },
+                { href: '/aset', label: 'Logistik & Aset Vektor' },
+            ],
+        },
+        {
+            label: 'Surveilans Rabies (GHPR)',
+            items: [
+                { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+                { href: '/ghpr/stok', label: 'Stok SAR & VAR' },
             ],
         },
         {
             label: 'Master Wilayah & Faskes',
             items: [
-                { href: '/admin/institusi', label: 'Institusi (RS & Puskesmas)' },
+                {
+                    href: '/admin/institusi',
+                    label: 'Institusi & Rabies Center',
+                },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Zonasi' },
             ],
         },
         {
-            label: 'Akun & Komunikasi',
+            label: 'Komunikasi & Panduan',
             items: [
-                { href: '/notifikasi', label: 'Notifikasi' },
                 { href: '/pesan', label: 'Pesan' },
-                { href: '/pengaturan', label: 'Pengaturan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
         },
@@ -141,56 +142,55 @@ export const NAV: Record<Role, NavGroup[]> = {
     ADMIN: [
         {
             label: 'Ringkasan',
-            items: [
-                { href: '/dasbor', label: 'Dasbor' },
-                { href: '/admin', label: 'Pusat Admin' },
-            ],
+            items: [{ href: '/dasbor', label: 'Dasbor' }],
         },
         {
-            label: 'Pengawasan Surveilans',
+            label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Semua Laporan' },
-                { href: '/laporan/baru', label: 'Lapor Kasus Baru' },
-                { href: '/laporan/perlu-action', label: 'Perlu Tindakan' },
+                { href: '/laporan', label: 'Semua Kasus DBD' },
+                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
                 {
                     href: '/admin/koreksi-wilayah',
                     label: 'Koreksi & Lintas Wilayah',
                 },
                 { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
-                { href: '/laporan/rekap', label: 'Rekap Laporan' },
+                { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
-            label: 'Penyelidikan & Vektor',
+            label: 'PE, ABJ & Vektor',
             items: [
-                { href: '/pe', label: 'Laporan PE' },
-                { href: '/pe/verifikasi', label: 'Verifikasi PE' },
-                { href: '/pe/analitik', label: 'Analitik Entomologi' },
-                { href: '/pe/surat', label: 'Custom Surat & Kop' },
-                { href: '/abj', label: 'Monitoring & Peta ABJ' },
-                { href: '/abj/verifikasi', label: 'Verifikasi ABJ' },
-                { href: '/abj/baru', label: 'Input Survei ABJ' },
+                { href: '/pe', label: 'PE & Verifikasi' },
+                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
                 { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
-                { href: '/logistik', label: 'Logistik Vektor' },
-                { href: '/aset', label: 'Aset & Alat' },
+                { href: '/aset', label: 'Logistik & Aset Vektor' },
+            ],
+        },
+        {
+            label: 'Surveilans Rabies (GHPR)',
+            items: [
+                { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+                { href: '/ghpr/stok', label: 'Stok SAR & VAR' },
             ],
         },
         {
             label: 'Master Data & Keamanan',
             items: [
                 { href: '/admin/pengguna', label: 'Pengguna & Hak Akses' },
-                { href: '/admin/institusi', label: 'Institusi Faskes' },
+                {
+                    href: '/admin/institusi',
+                    label: 'Institusi & Rabies Center',
+                },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Batas' },
                 { href: '/admin/audit-log', label: 'Audit Log Keamanan' },
                 { href: '/admin/berkas', label: 'Berkas Unggahan' },
             ],
         },
         {
-            label: 'Akun & Komunikasi',
+            label: 'Komunikasi & Panduan',
             items: [
-                { href: '/notifikasi', label: 'Notifikasi' },
                 { href: '/pesan', label: 'Pesan' },
-                { href: '/pengaturan', label: 'Pengaturan & API Wilayah' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
         },

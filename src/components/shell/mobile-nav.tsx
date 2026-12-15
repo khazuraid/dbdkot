@@ -12,9 +12,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
     Activity,
+    Bell,
     Building2,
     Menu,
     Search,
+    Settings,
     Wifi,
     WifiOff,
     X,
@@ -309,6 +311,44 @@ export function MobileNav({
                                     </ul>
                                 </div>
                             ))}
+
+                            <div>
+                                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.02em] text-faint">
+                                    Akun &amp; Utilitas
+                                </p>
+                                <ul className="space-y-1">
+                                    <li>
+                                        <Link
+                                            href="/notifikasi"
+                                            onClick={() => setOpen(false)}
+                                            className={cn(
+                                                'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                pathname === '/notifikasi'
+                                                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                    : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                            )}
+                                        >
+                                            <Bell className="size-4 shrink-0" aria-hidden />
+                                            <span>Notifikasi</span>
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/pengaturan"
+                                            onClick={() => setOpen(false)}
+                                            className={cn(
+                                                'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                pathname === '/pengaturan'
+                                                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                    : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                            )}
+                                        >
+                                            <Settings className="size-4 shrink-0" aria-hidden />
+                                            <span>Pengaturan</span>
+                                        </Link>
+                                    </li>
+                                </ul>
+                            </div>
                         </div>
 
                         <div className="border-t border-[var(--rule)] p-2.5">

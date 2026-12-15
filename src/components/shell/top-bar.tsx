@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useTheme } from 'next-themes';
-import { Bell, Moon, Search, Sun } from 'lucide-react';
+import { Bell, Search } from 'lucide-react';
 import type { Role } from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
 import { Button } from '@/components/ui/button';
@@ -13,19 +12,17 @@ const ROUTE_TITLES: Record<string, string> = {
     dasbor: 'Dasbor',
     laporan: 'Kasus DBD',
     'perlu-action': 'Perlu Tindakan',
-    monitoring: 'Monitoring SLA',
     analitik: 'Analitik Epidemiologi',
-    'lintas-wilayah': 'Lintas Wilayah',
     rekap: 'Rekap Surveilans',
     baru: 'Formulir Baru',
     edit: 'Ubah Data',
+    ghpr: 'Surveilans GHPR (Rabies)',
     pe: 'Penyelidikan Epidemiologi',
     abj: 'Surveilans ABJ',
     tugas: 'Daftar Tugas',
     verifikasi: 'Verifikasi',
     'tindak-lanjut': 'Tindak Lanjut & Fogging',
-    logistik: 'Logistik',
-    aset: 'Manajemen Aset',
+    aset: 'Logistik & Aset',
     notifikasi: 'Notifikasi',
     pesan: 'Pesan Lapangan',
     pengaturan: 'Pengaturan',
@@ -44,6 +41,7 @@ const UUID_LIKE =
 
 const DETAIL_PARENT_LABEL: Record<string, string> = {
     laporan: 'Detail Laporan',
+    ghpr: 'Detail Kasus GHPR',
     pe: 'Detail PE',
     abj: 'Detail Survei ABJ',
     pesan: 'Percakapan',
@@ -69,7 +67,6 @@ export function TopBar({
             ? 'Administrator · Dinkes'
             : (ROLE_LABEL[role] ?? role);
     const pathname = usePathname();
-    const { resolvedTheme, setTheme } = useTheme();
 
     const segments = pathname.split('/').filter(Boolean);
     const breadcrumbItems = segments.map((seg, idx) => {
@@ -85,10 +82,6 @@ export function TopBar({
 
     function openCommandPalette() {
         window.dispatchEvent(new CustomEvent('wali-epi:open-command'));
-    }
-
-    function toggleTheme() {
-        setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
     }
 
     return (
@@ -155,27 +148,6 @@ export function TopBar({
                             aria-hidden
                         />
                     </Link>
-                </Button>
-
-                {/* Theme Toggle Button */}
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={toggleTheme}
-                    className="relative text-muted-foreground hover:text-foreground"
-                    aria-label="Ganti mode tampilan"
-                >
-                    <Sun
-                        className="size-4 scale-100 rotate-0 transition-transform duration-150 dark:scale-0 dark:-rotate-90"
-                        strokeWidth={1.5}
-                        aria-hidden
-                    />
-                    <Moon
-                        className="absolute size-4 scale-0 rotate-90 transition-transform duration-150 dark:scale-100 dark:rotate-0"
-                        strokeWidth={1.5}
-                        aria-hidden
-                    />
                 </Button>
 
                 <div className="h-4 w-px bg-[var(--border)]" aria-hidden />

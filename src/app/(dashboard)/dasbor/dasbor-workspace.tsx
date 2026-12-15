@@ -141,9 +141,9 @@ const QUEUE_LABEL: Record<DasborQueue, string> = {
 function primaryCtaForRole(role: Role): { href: string; label: string } {
     if (role === 'RUMAH_SAKIT')
         return { href: '/laporan/baru', label: 'Input KDRS' };
-    if (role === 'PUSKESMAS') return { href: '/pe/tugas', label: 'Antrean PE' };
+    if (role === 'PUSKESMAS') return { href: '/pe?tab=tugas', label: 'Antrean PE' };
     if (role === 'DINKES')
-        return { href: '/pe/verifikasi', label: 'Verifikasi PE' };
+        return { href: '/pe?tab=verifikasi', label: 'Verifikasi PE' };
     return { href: '/admin/pengguna', label: 'Kelola Pengguna' };
 }
 
@@ -712,7 +712,7 @@ export function DasborWorkspace({
                             {(role === 'DINKES' || role === 'ADMIN') &&
                             abjSummary.pendingVerification > 0 ? (
                                 <Button asChild variant="outline" size="xs">
-                                    <Link href="/abj/verifikasi">
+                                    <Link href="/abj?tab=verifikasi">
                                         Verifikasi ABJ (
                                         {abjSummary.pendingVerification})
                                     </Link>

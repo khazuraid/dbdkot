@@ -1,0 +1,2030 @@
+'use client';
+
+import { useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { PatternFormat } from 'react-number-format';
+import {
+    AlertTriangle,
+    ChevronDown,
+    Loader2,
+    MapPin,
+    Save,
+    Send,
+    Stethoscope,
+    Syringe,
+    User,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
+import { Panel } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { calculateAgeFromBirthDate } from '@/lib/domain/form-contracts';
+import { createGhprReportSchema } from '@/lib/domain/ghpr-contracts';
+import {
+    evaluateGhprClinicalGuidance,
+    generateVarScheduleSlots,
+    GHPR_ANATOMY_TAGS,
+    GHPR_ANIMAL_CONDITIONS,
+    GHPR_ANIMAL_CONDITION_LABEL,
+    GHPR_ANIMAL_LABEL,
+    GHPR_ANIMAL_OWNERSHIP_LABEL,
+    GHPR_ANIMAL_OWNERSHIPS,
+    GHPR_ANIMAL_TYPES,
+    GHPR_EXPOSURE_CATEGORIES,
+    GHPR_EXPOSURE_DESC,
+    GHPR_EXPOSURE_LABEL,
+    GHPR_VAR_REGIMENS,
+    GHPR_VAR_REGIMEN_LABEL,
+    isAnatomyHighRisk,
+    type GhprAnimalCondition,
+    type GhprAnimalOwnership,
+    type GhprAnimalType,
+    type GhprExposureCategory,
+    type GhprVarRegimen,
+} from '@/lib/domain/ghpr-labels';
+import type { KelurahanOptionWithRtRw } from '@/lib/domain/master';
+import { cn } from '@/lib/utils';
+import { createGhprReportAction } from '../actions';
+import {
+    FormField,
+    SectionHeading,
+    SELECT_CLS,
+    TogglePill,
+} from './ghpr-form-fields';
+import { GhprFormSummary } from './ghpr-form-summary';
+
+type RabiesCenterOption = {
+    id: string;
+    name: string;
+    type: string;
+    city: string | null;
+    isRabiesCenter: boolean;
+};
+
+function scrollToSection(id: string) {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function GhprForm({
+    kelurahanOptions,
+    rabiesCenters,
+    actorInstitutionName,
+    actorInstitutionCity,
+}: {
+    kelurahanOptions: KelurahanOptionWithRtRw[];
+    rabiesCenters: RabiesCenterOption[];
+    actorInstitutionName: string;
+    actorInstitutionCity: string;
+}) {
+    const router = useRouter();
+    const [pending, startTransition] = useTransition();
+
+    const nowLocal = useMemo(() => {
+        const d = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }, []);
+    const todayDateStr = nowLocal.slice(0, 10);
+
+    // 1. Identitas & Kontak
+    const [patientName, setPatientName] = useState('');
+    const [patientNik, setPatientNik] = useState('');
+    const [patientBirthPlace, setPatientBirthPlace] = useState('');
+    const [patientBirthDate, setPatientBirthDate] = useState('');
+    const [patientGender, setPatientGender] = useState<'L' | 'P'>('L');
+    const [patientOccupation, setPatientOccupation] = useState('');
+    const [phonePrimary, setPhonePrimary] = useState('');
+    const [phoneSecondary, setPhoneSecondary] = useState('');
+
+    // 2. Kejadian & Alamat
+    const [incidentAt, setIncidentAt] = useState(nowLocal);
+    const [isOutsideCity, setIsOutsideCity] = useState(false);
+    const [patientAddress, setPatientAddress] = useState('');
+    const [rt, setRt] = useState('');
+    const [rw, setRw] = useState('');
+    const [selectedKelId, setSelectedKelId] = useState('');
+    const [provinsi, setProvinsi] = useState('Jawa Barat');
+    const [kota, setKota] = useState(actorInstitutionCity || 'Kota Cirebon');
+    const [kecamatan, setKecamatan] = useState('');
+    const [kelurahan, setKelurahan] = useState('');
+    const [incidentSameAsDomicile, setIncidentSameAsDomicile] = useState(true);
+    const [incidentAddress, setIncidentAddress] = useState('');
+    const [chronology, setChronology] = useState('');
+
+    // 3. Hewan Penular & Pajanan
+    const [hasProvocation, setHasProvocation] = useState(false);
+    const [animalType, setAnimalType] = useState<GhprAnimalType>('ANJING');
+    const [animalTypeOther, setAnimalTypeOther] = useState('');
+    const [animalOwnership, setAnimalOwnership] =
+        useState<GhprAnimalOwnership>('PELIHARAAN');
+    const [animalConditionAtIncident, setAnimalConditionAtIncident] =
+        useState<GhprAnimalCondition>('HIDUP_SEHAT');
+    const [exposureCategory, setExposureCategory] =
+        useState<GhprExposureCategory>('KATEGORI_2');
+    const [isHighRiskWound, setIsHighRiskWound] = useState(false);
+    const [woundBodyAreas, setWoundBodyAreas] = useState<string[]>([]);
+    const [woundAreaSpecific, setWoundAreaSpecific] = useState('');
+    const [woundType, setWoundType] = useState('');
+    const [animalVaccinatedLastYear, setAnimalVaccinatedLastYear] = useState<
+        'YA' | 'TIDAK' | 'TIDAK_DIKETAHUI'
+    >('TIDAK');
+    const [deferralAnimalHealthyOwned, setDeferralAnimalHealthyOwned] =
+        useState(false);
+    const [deferralObservable14d, setDeferralObservable14d] = useState(false);
+
+    // 4. Riwayat Imunisasi, Cuci Luka, VAR, SAR & Rujukan
+    const [prepStatus, setPrepStatus] = useState<'BELUM_PERNAH' | 'PERNAH'>(
+        'BELUM_PERNAH',
+    );
+    const [pepStatus, setPepStatus] = useState<
+        'BELUM_PERNAH' | 'PERNAH_LENGKAP' | 'PERNAH_2_DOSIS'
+    >('BELUM_PERNAH');
+    const [previousExposureInterval, setPreviousExposureInterval] = useState<
+        'LESS_THAN_3M' | 'BETWEEN_3M_12M' | 'MORE_THAN_12M' | ''
+    >('');
+    const [woundWashTiming, setWoundWashTiming] = useState<
+        'LE_12H' | 'GT_12H' | 'NOT_WASHED'
+    >('LE_12H');
+    const [woundWashWithSoap15m, setWoundWashWithSoap15m] = useState(true);
+    const [woundAntisepticGiven, setWoundAntisepticGiven] = useState(true);
+    const [varGiven, setVarGiven] = useState(true);
+    const [varActionType, setVarActionType] = useState<'VAR' | 'BOOSTER'>('VAR');
+    const [varInitialDay, setVarInitialDay] = useState('0');
+    const [varRegimen, setVarRegimen] = useState<GhprVarRegimen>('ZAGREB_211');
+    const [varRoute, setVarRoute] = useState<'IM' | 'ID'>('IM');
+    const [varDay0Date, setVarDay0Date] = useState(todayDateStr);
+    const [varDay0Brand, setVarDay0Brand] = useState('');
+    const [varDay0Batch, setVarDay0Batch] = useState('');
+    const [sarGiven, setSarGiven] = useState(false);
+    const [sarType, setSarType] = useState<'HETEROLOG_KUDA' | 'HOMOLOG_HRIG'>(
+        'HETEROLOG_KUDA',
+    );
+    const [sarDose, setSarDose] = useState('');
+    const [sarSkinTestResult, setSarSkinTestResult] = useState<
+        'NEGATIF' | 'POSITIF' | 'TIDAK_DILAKUKAN'
+    >('NEGATIF');
+    const [rabiesCenterInstitutionId, setRabiesCenterInstitutionId] =
+        useState('');
+
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+    const calculatedAge = useMemo(() => {
+        if (!patientBirthDate || patientBirthDate > todayDateStr) return null;
+        const parsed = new Date(patientBirthDate);
+        if (Number.isNaN(parsed.getTime())) return null;
+        return calculateAgeFromBirthDate(patientBirthDate);
+    }, [patientBirthDate, todayDateStr]);
+    const computedAge = calculatedAge?.years ?? null;
+
+    const guidance = useMemo(
+        () =>
+            evaluateGhprClinicalGuidance({
+                exposureCategory,
+                isHighRiskWound,
+                woundBodyAreas,
+                deferralAnimalHealthyOwned,
+                deferralObservable14d,
+                prepStatus,
+                pepStatus,
+                previousExposureInterval: previousExposureInterval || null,
+            }),
+        [
+            exposureCategory,
+            isHighRiskWound,
+            woundBodyAreas,
+            deferralAnimalHealthyOwned,
+            deferralObservable14d,
+            prepStatus,
+            pepStatus,
+            previousExposureInterval,
+        ],
+    );
+
+    const previewSlots = useMemo(() => {
+        const base = varDay0Date ? new Date(`${varDay0Date}T08:00:00`) : new Date();
+        return generateVarScheduleSlots(
+            Number.isNaN(base.getTime()) ? new Date() : base,
+            varRegimen,
+            varGiven,
+            varActionType,
+        );
+    }, [varDay0Date, varRegimen, varGiven, varActionType]);
+
+    const checklist = useMemo(() => {
+        const hasPrimaryPhone = phonePrimary.replace(/\D/g, '').length >= 9;
+        const items = [
+            {
+                key: 'nama',
+                label: 'Nama pasien lengkap',
+                done: patientName.trim().length >= 2,
+                sectionId: 'sec-identitas',
+            },
+            {
+                key: 'ttl',
+                label: 'Tanggal lahir & umur otomatis',
+                done: Boolean(calculatedAge),
+                sectionId: 'sec-identitas',
+            },
+            {
+                key: 'hp',
+                label: 'No. HP utama aktif',
+                done: hasPrimaryPhone,
+                sectionId: 'sec-identitas',
+            },
+            {
+                key: 'kejadian',
+                label: 'Waktu kejadian gigitan',
+                done: Boolean(incidentAt),
+                sectionId: 'sec-kejadian',
+            },
+            {
+                key: 'domisili',
+                label: 'Alamat & kelurahan domisili',
+                done:
+                    patientAddress.trim().length >= 3 &&
+                    kelurahan.trim().length > 0,
+                sectionId: 'sec-kejadian',
+            },
+        ];
+        const completed = items.filter((i) => i.done).length;
+        return {
+            items,
+            pct: Math.round((completed / items.length) * 100),
+        };
+    }, [
+        patientName,
+        calculatedAge,
+        phonePrimary,
+        incidentAt,
+        patientAddress,
+        kelurahan,
+    ]);
+
+    const steps = useMemo(
+        () => [
+            {
+                id: 'sec-identitas',
+                num: 1,
+                label: 'Identitas & Kontak',
+                done:
+                    patientName.trim().length >= 2 &&
+                    Boolean(calculatedAge) &&
+                    phonePrimary.replace(/\D/g, '').length >= 9,
+            },
+            {
+                id: 'sec-kejadian',
+                num: 2,
+                label: 'Kejadian & Alamat',
+                done:
+                    Boolean(incidentAt) &&
+                    patientAddress.trim().length >= 3 &&
+                    kelurahan.trim().length > 0,
+            },
+            {
+                id: 'sec-hewan',
+                num: 3,
+                label: 'Hewan & Pajanan',
+                done: Boolean(animalType && exposureCategory),
+            },
+            {
+                id: 'sec-tatalaksana',
+                num: 4,
+                label: 'Tatalaksana VAR & SAR',
+                done: !varGiven || Boolean(varDay0Date),
+            },
+        ],
+        [
+            patientName,
+            calculatedAge,
+            phonePrimary,
+            incidentAt,
+            patientAddress,
+            kelurahan,
+            animalType,
+            exposureCategory,
+            varGiven,
+            varDay0Date,
+        ],
+    );
+
+    function toggleAnatomyTag(tag: string) {
+        const next = woundBodyAreas.includes(tag)
+            ? woundBodyAreas.filter((t) => t !== tag)
+            : [...woundBodyAreas, tag];
+        setWoundBodyAreas(next);
+        if (isAnatomyHighRisk(next)) {
+            setIsHighRiskWound(true);
+            if (exposureCategory === 'KATEGORI_1') {
+                setExposureCategory('KATEGORI_3');
+            }
+        }
+    }
+
+    function handleLocalKelurahanChange(id: string) {
+        setSelectedKelId(id);
+        const found = kelurahanOptions.find((k) => k.id === id);
+        if (found) {
+            setKelurahan(found.name);
+            setKecamatan(found.kecamatan);
+            setKota(found.kota);
+            setProvinsi(found.provinsi);
+            validateSingleField('kelurahan', { kelurahan: found.name });
+        } else {
+            setKelurahan('');
+            validateSingleField('kelurahan', { kelurahan: '' });
+        }
+    }
+
+    type FormOverrides = Partial<{
+        patientName: string;
+        patientNik: string;
+        patientBirthDate: string;
+        patientAge: number | undefined;
+        phonePrimary: string;
+        phoneSecondary: string;
+        patientAddress: string;
+        kelurahan: string;
+        incidentSameAsDomicile: boolean;
+        incidentAddress: string;
+        incidentAt: string;
+        animalType: GhprAnimalType;
+        animalTypeOther: string;
+    }>;
+
+    function buildPayload(mode: 'DRAFT' | 'SUBMIT', overrides?: FormOverrides) {
+        const dob = overrides?.patientBirthDate ?? patientBirthDate;
+        const dobAge =
+            dob && dob <= todayDateStr && !Number.isNaN(new Date(dob).getTime())
+                ? calculateAgeFromBirthDate(dob).years
+                : undefined;
+        const sameAsDom =
+            overrides?.incidentSameAsDomicile ?? incidentSameAsDomicile;
+        const domAddr = overrides?.patientAddress ?? patientAddress;
+        const incAddr = overrides?.incidentAddress ?? incidentAddress;
+
+        return {
+            submitMode: mode,
+            patientName: overrides?.patientName ?? patientName,
+            patientNik: overrides?.patientNik ?? patientNik,
+            patientBirthPlace,
+            patientBirthDate: dob,
+            patientAge:
+                overrides && 'patientAge' in overrides
+                    ? overrides.patientAge
+                    : dobAge,
+            patientGender,
+            patientOccupation,
+            phonePrimary: overrides?.phonePrimary ?? phonePrimary,
+            phoneSecondary: overrides?.phoneSecondary ?? phoneSecondary,
+            patientAddress: domAddr,
+            provinsi,
+            kota,
+            kecamatan,
+            kelurahan: overrides?.kelurahan ?? kelurahan,
+            rt,
+            rw,
+            incidentSameAsDomicile: sameAsDom,
+            incidentAddress: sameAsDom ? domAddr : incAddr,
+            incidentAt: overrides?.incidentAt ?? incidentAt,
+            chronology,
+            hasProvocation,
+            animalType: overrides?.animalType ?? animalType,
+            animalTypeOther: overrides?.animalTypeOther ?? animalTypeOther,
+            animalOwnership,
+            animalConditionAtIncident,
+            animalVaccinatedLastYear,
+            exposureCategory,
+            isHighRiskWound,
+            woundBodyAreas,
+            woundAreaSpecific,
+            woundType,
+            deferralAnimalHealthyOwned,
+            deferralObservable14d,
+            prepStatus,
+            pepStatus,
+            previousExposureInterval: previousExposureInterval || undefined,
+            woundWashTiming,
+            woundWashWithSoap15m,
+            woundAntisepticGiven,
+            varGiven,
+            varActionType: varGiven ? varActionType : undefined,
+            varInitialDay: varGiven ? Number(varInitialDay || 0) : undefined,
+            varRegimen: varGiven ? varRegimen : 'NONE',
+            varRoute: varGiven ? varRoute : undefined,
+            varDay0Date: varGiven ? varDay0Date : undefined,
+            varDay0Brand: varGiven ? varDay0Brand : undefined,
+            varDay0Batch: varGiven ? varDay0Batch : undefined,
+            sarGiven,
+            sarType: sarGiven ? sarType : undefined,
+            sarDose: sarGiven ? sarDose : undefined,
+            sarSkinTestResult: sarGiven ? sarSkinTestResult : undefined,
+            rabiesCenterInstitutionId: rabiesCenterInstitutionId || undefined,
+        };
+    }
+
+    function extractZodErrors(
+        issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
+    ): Record<string, string> {
+        const errors: Record<string, string> = {};
+        for (const issue of issues) {
+            const key = String(issue.path[0] ?? 'form');
+            if (!errors[key]) {
+                errors[key] = issue.message;
+            }
+        }
+        return errors;
+    }
+
+    function validateSingleField(fieldName: string, overrides?: FormOverrides) {
+        const res = createGhprReportSchema.safeParse(
+            buildPayload('SUBMIT', overrides),
+        );
+        if (res.success) {
+            setFieldErrors((prev) => {
+                if (!(fieldName in prev)) return prev;
+                const next = { ...prev };
+                delete next[fieldName];
+                return next;
+            });
+            return;
+        }
+        const fieldIssue = res.error.issues.find(
+            (issue) => String(issue.path[0] ?? '') === fieldName,
+        );
+        setFieldErrors((prev) => {
+            if (!fieldIssue) {
+                if (!(fieldName in prev)) return prev;
+                const next = { ...prev };
+                delete next[fieldName];
+                return next;
+            }
+            if (prev[fieldName] === fieldIssue.message) return prev;
+            return { ...prev, [fieldName]: fieldIssue.message };
+        });
+    }
+
+    const FIELD_SECTION_MAP: Record<string, string> = {
+        patientName: 'sec-identitas',
+        patientNik: 'sec-identitas',
+        patientBirthDate: 'sec-identitas',
+        patientAge: 'sec-identitas',
+        patientGender: 'sec-identitas',
+        phonePrimary: 'sec-identitas',
+        phoneSecondary: 'sec-identitas',
+        incidentAt: 'sec-kejadian',
+        kelurahan: 'sec-kejadian',
+        patientAddress: 'sec-kejadian',
+        incidentAddress: 'sec-kejadian',
+        animalType: 'sec-hewan',
+        animalTypeOther: 'sec-hewan',
+        exposureCategory: 'sec-hewan',
+    };
+
+    function submit(mode: 'DRAFT' | 'SUBMIT') {
+        const payload = buildPayload(mode);
+        const parsed = createGhprReportSchema.safeParse(payload);
+        if (!parsed.success) {
+            const errors = extractZodErrors(parsed.error.issues);
+            setFieldErrors(errors);
+            toast.error(
+                `Ada ${Object.keys(errors).length} kolom yang belum valid. Mohon periksa isian bertanda merah.`,
+            );
+            const firstKey = Object.keys(errors)[0];
+            const sectionId = firstKey ? FIELD_SECTION_MAP[firstKey] : undefined;
+            if (sectionId) {
+                scrollToSection(sectionId);
+            }
+            return;
+        }
+
+        setFieldErrors({});
+        startTransition(async () => {
+            const res = await createGhprReportAction(parsed.data);
+            if (!res.ok) {
+                if ('fieldErrors' in res && res.fieldErrors) {
+                    setFieldErrors(res.fieldErrors);
+                }
+                toast.error(res.error);
+                return;
+            }
+            toast.success(
+                mode === 'DRAFT'
+                    ? `Draf ${res.reportNumber} disimpan.`
+                    : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`,
+            );
+            router.push(`/ghpr/${res.id}`);
+            router.refresh();
+        });
+    }
+
+    const scheduledSlots = previewSlots.filter(
+        (s) => s.status === 'SCHEDULED' && s.scheduledDate,
+    );
+
+    const advancedSummary = [
+        prepStatus === 'PERNAH' ? 'PrEP: Pernah' : 'PrEP: Belum',
+        pepStatus === 'BELUM_PERNAH'
+            ? 'PEP: Belum'
+            : pepStatus === 'PERNAH_LENGKAP'
+              ? 'PEP: Lengkap'
+              : 'PEP: 2 dosis',
+        deferralAnimalHealthyOwned || deferralObservable14d
+            ? 'Penundaan VAR dicentang'
+            : 'Tanpa penundaan VAR',
+    ].join(' · ');
+
+    return (
+        <div className="space-y-5 pb-16 sm:pb-6">
+            {/* Step Navigator */}
+            <nav
+                aria-label="Navigasi bagian formulir GHPR"
+                className="grid grid-cols-2 gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-2xs sm:grid-cols-4"
+            >
+                {steps.map((s) => (
+                    <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => scrollToSection(s.id)}
+                        className={cn(
+                            'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors',
+                            s.done
+                                ? 'bg-[var(--pill-positive-bg)]/55 text-foreground hover:bg-[var(--pill-positive-bg)]'
+                                : 'bg-[var(--ground)]/60 text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                        )}
+                    >
+                        <span
+                            className={cn(
+                                'grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums',
+                                s.done
+                                    ? 'bg-[var(--positive)] text-white'
+                                    : 'border border-[var(--border)] bg-[var(--surface)] text-foreground',
+                            )}
+                        >
+                            {s.done ? '✓' : s.num}
+                        </span>
+                        <span className="truncate text-[12px] font-medium">
+                            {s.label}
+                        </span>
+                    </button>
+                ))}
+            </nav>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+                {/* Kolom Kiri: 4 Panel Terstruktur */}
+                <div className="min-w-0 space-y-5">
+                    {/* Panel 1: Identitas & Kontak */}
+                    <Panel
+                        id="sec-identitas"
+                        padded
+                        title={
+                            <SectionHeading
+                                icon={<User className="size-4" aria-hidden />}
+                                title="1. Identitas & Kontak Pasien"
+                            />
+                        }
+                        subtitle="Identitas pasien sesuai KTP/KIA dan kontak aktif."
+                    >
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField
+                                    label="Nama Lengkap Pasien"
+                                    htmlFor="ghpr-name"
+                                    required
+                                    error={fieldErrors.patientName}
+                                >
+                                    <Input
+                                        id="ghpr-name"
+                                        value={patientName}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setPatientName(val);
+                                            if (fieldErrors.patientName) {
+                                                validateSingleField(
+                                                    'patientName',
+                                                    { patientName: val },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField('patientName')
+                                        }
+                                        aria-invalid={
+                                            Boolean(fieldErrors.patientName) ||
+                                            undefined
+                                        }
+                                        placeholder="Nama lengkap sesuai KTP/KIA"
+                                    />
+                                </FormField>
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label
+                                            htmlFor="ghpr-nik"
+                                            className="text-[12.5px] font-medium"
+                                        >
+                                            NIK (Opsional)
+                                        </Label>
+                                        <span
+                                            className={cn(
+                                                'font-mono text-[11.5px] tabular-nums',
+                                                patientNik.replace(/\D/g, '')
+                                                    .length === 16
+                                                    ? 'font-semibold text-[var(--positive)]'
+                                                    : 'text-muted-foreground',
+                                            )}
+                                        >
+                                            {patientNik.replace(/\D/g, '')
+                                                .length > 0
+                                                ? `${patientNik.replace(/\D/g, '').length}/16 digit`
+                                                : 'Boleh dikosongkan'}
+                                        </span>
+                                    </div>
+                                    <PatternFormat
+                                        id="ghpr-nik"
+                                        value={patientNik}
+                                        onValueChange={(val) => {
+                                            const clean = val.value;
+                                            setPatientNik(clean);
+                                            if (fieldErrors.patientNik) {
+                                                validateSingleField(
+                                                    'patientNik',
+                                                    { patientNik: clean },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField('patientNik')
+                                        }
+                                        format="#### #### #### ####"
+                                        inputMode="numeric"
+                                        aria-invalid={
+                                            Boolean(fieldErrors.patientNik) ||
+                                            undefined
+                                        }
+                                        placeholder="3274 0123 4567 8901 (opsional)"
+                                        className={cn(
+                                            'h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 font-mono text-[13.5px] text-foreground transition-colors outline-none placeholder:text-faint focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
+                                            fieldErrors.patientNik &&
+                                                'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                        )}
+                                    />
+                                    {fieldErrors.patientNik && (
+                                        <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                                            {fieldErrors.patientNik}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField label="Jenis Kelamin" required>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <TogglePill
+                                            active={patientGender === 'L'}
+                                            onClick={() =>
+                                                setPatientGender('L')
+                                            }
+                                            className="w-full"
+                                        >
+                                            Laki-laki (L)
+                                        </TogglePill>
+                                        <TogglePill
+                                            active={patientGender === 'P'}
+                                            onClick={() =>
+                                                setPatientGender('P')
+                                            }
+                                            className="w-full"
+                                        >
+                                            Perempuan (P)
+                                        </TogglePill>
+                                    </div>
+                                </FormField>
+                                <FormField
+                                    label="Pekerjaan (Opsional)"
+                                    htmlFor="ghpr-job"
+                                >
+                                    <Input
+                                        id="ghpr-job"
+                                        value={patientOccupation}
+                                        onChange={(e) =>
+                                            setPatientOccupation(e.target.value)
+                                        }
+                                        placeholder="Pelajar / Wiraswasta / dll"
+                                    />
+                                </FormField>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <FormField
+                                    label="Tempat Lahir"
+                                    htmlFor="ghpr-bplace"
+                                >
+                                    <Input
+                                        id="ghpr-bplace"
+                                        value={patientBirthPlace}
+                                        onChange={(e) =>
+                                            setPatientBirthPlace(e.target.value)
+                                        }
+                                        placeholder="Kota/Kabupaten lahir"
+                                    />
+                                </FormField>
+                                <FormField
+                                    label="Tanggal Lahir"
+                                    htmlFor="ghpr-bdate"
+                                    required
+                                    error={fieldErrors.patientBirthDate}
+                                >
+                                    <Input
+                                        id="ghpr-bdate"
+                                        type="date"
+                                        max={todayDateStr}
+                                        value={patientBirthDate}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setPatientBirthDate(val);
+                                            validateSingleField(
+                                                'patientBirthDate',
+                                                { patientBirthDate: val },
+                                            );
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'patientBirthDate',
+                                            )
+                                        }
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.patientBirthDate,
+                                            ) || undefined
+                                        }
+                                    />
+                                </FormField>
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label
+                                            htmlFor="ghpr-age"
+                                            className="text-[12.5px] font-medium"
+                                        >
+                                            Umur (Otomatis)
+                                        </Label>
+                                        {calculatedAge !== null &&
+                                            calculatedAge.years === 0 && (
+                                                <span className="rounded bg-[var(--pill-info-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                                    Bayi ({calculatedAge.months}{' '}
+                                                    bln)
+                                                </span>
+                                            )}
+                                    </div>
+                                    <div className="relative">
+                                        <Input
+                                            id="ghpr-age"
+                                            disabled
+                                            value={
+                                                calculatedAge !== null
+                                                    ? String(
+                                                          calculatedAge.years,
+                                                      )
+                                                    : ''
+                                            }
+                                            placeholder="Otomatis"
+                                            className="cursor-not-allowed bg-[var(--raised)]/65 pr-16 font-mono tabular-nums"
+                                        />
+                                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11.5px] font-medium text-muted-foreground">
+                                            Tahun
+                                        </span>
+                                    </div>
+                                    {calculatedAge !== null && (
+                                        <p className="text-[11.5px] text-muted-foreground">
+                                            Kelompok Kemenkes:{' '}
+                                            <strong className="text-foreground">
+                                                {calculatedAge.years < 15
+                                                    ? '< 15 Tahun'
+                                                    : '≥ 15 Tahun'}
+                                            </strong>
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField
+                                    label="No. HP 1 (Pasien / Utama)"
+                                    htmlFor="ghpr-hp1"
+                                    required
+                                    error={fieldErrors.phonePrimary}
+                                >
+                                    <Input
+                                        id="ghpr-hp1"
+                                        value={phonePrimary}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setPhonePrimary(val);
+                                            if (fieldErrors.phonePrimary) {
+                                                validateSingleField(
+                                                    'phonePrimary',
+                                                    { phonePrimary: val },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField('phonePrimary')
+                                        }
+                                        aria-invalid={
+                                            Boolean(fieldErrors.phonePrimary) ||
+                                            undefined
+                                        }
+                                        inputMode="tel"
+                                        placeholder="08xxxxxxxxxx"
+                                    />
+                                </FormField>
+                                <FormField
+                                    label="No. HP 2 (Keluarga / Cadangan, Opsional)"
+                                    htmlFor="ghpr-hp2"
+                                    error={fieldErrors.phoneSecondary}
+                                >
+                                    <Input
+                                        id="ghpr-hp2"
+                                        value={phoneSecondary}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setPhoneSecondary(val);
+                                            if (fieldErrors.phoneSecondary) {
+                                                validateSingleField(
+                                                    'phoneSecondary',
+                                                    { phoneSecondary: val },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'phoneSecondary',
+                                            )
+                                        }
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.phoneSecondary,
+                                            ) || undefined
+                                        }
+                                        inputMode="tel"
+                                        placeholder="08xxxxxxxxxx"
+                                    />
+                                </FormField>
+                            </div>
+                        </div>
+                    </Panel>
+
+                    {/* Panel 2: Kejadian & Alamat Domisili */}
+                    <Panel
+                        id="sec-kejadian"
+                        padded
+                        title={
+                            <SectionHeading
+                                icon={<MapPin className="size-4" aria-hidden />}
+                                title="2. Kejadian & Alamat Domisili"
+                            />
+                        }
+                        subtitle="Kelurahan domisili menentukan auto-assign ke Puskesmas setempat."
+                    >
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField
+                                    label="Tanggal & Jam Kejadian"
+                                    htmlFor="ghpr-incident-at"
+                                    required
+                                >
+                                    <Input
+                                        id="ghpr-incident-at"
+                                        type="datetime-local"
+                                        value={incidentAt}
+                                        onChange={(e) =>
+                                            setIncidentAt(e.target.value)
+                                        }
+                                    />
+                                </FormField>
+                                <FormField label="Cakupan Wilayah Domisili">
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <TogglePill
+                                            active={!isOutsideCity}
+                                            onClick={() =>
+                                                setIsOutsideCity(false)
+                                            }
+                                            className="w-full truncate"
+                                        >
+                                            Dalam {actorInstitutionCity}
+                                        </TogglePill>
+                                        <TogglePill
+                                            active={isOutsideCity}
+                                            onClick={() =>
+                                                setIsOutsideCity(true)
+                                            }
+                                            className="w-full truncate"
+                                        >
+                                            Luar Wilayah
+                                        </TogglePill>
+                                    </div>
+                                </FormField>
+                            </div>
+
+                            {!isOutsideCity ? (
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <FormField
+                                        label="Kelurahan / Desa Domisili"
+                                        htmlFor="ghpr-kel"
+                                        required
+                                        error={fieldErrors.kelurahan}
+                                    >
+                                        <select
+                                            id="ghpr-kel"
+                                            value={selectedKelId}
+                                            onChange={(e) =>
+                                                handleLocalKelurahanChange(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            onBlur={() =>
+                                                validateSingleField('kelurahan')
+                                            }
+                                            aria-invalid={
+                                                Boolean(
+                                                    fieldErrors.kelurahan,
+                                                ) || undefined
+                                            }
+                                            className={SELECT_CLS}
+                                        >
+                                            <option value="">
+                                                Pilih Kelurahan / Desa Domisili…
+                                            </option>
+                                            {kelurahanOptions.map((k) => (
+                                                <option key={k.id} value={k.id}>
+                                                    {k.name} — Kec.{' '}
+                                                    {k.kecamatan}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </FormField>
+                                    <FormField
+                                        label="Kecamatan"
+                                        htmlFor="ghpr-kec"
+                                    >
+                                        <Input
+                                            id="ghpr-kec"
+                                            value={kecamatan}
+                                            onChange={(e) =>
+                                                setKecamatan(e.target.value)
+                                            }
+                                            placeholder="Terisi otomatis saat pilih kelurahan"
+                                        />
+                                    </FormField>
+                                </div>
+                            ) : (
+                                <div className="rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3">
+                                    <WilayahCascadingSelect
+                                        onSelect={(sel) => {
+                                            if (sel.provinsi)
+                                                setProvinsi(sel.provinsi);
+                                            if (sel.kota) setKota(sel.kota);
+                                            if (sel.kecamatan)
+                                                setKecamatan(sel.kecamatan);
+                                            if (sel.kelurahan)
+                                                setKelurahan(sel.kelurahan);
+                                        }}
+                                    />
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_96px_96px]">
+                                <FormField
+                                    label="Alamat Jalan / Gang / No. Rumah Domisili"
+                                    htmlFor="ghpr-addr"
+                                    required
+                                    error={fieldErrors.patientAddress}
+                                >
+                                    <Input
+                                        id="ghpr-addr"
+                                        value={patientAddress}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setPatientAddress(val);
+                                            if (fieldErrors.patientAddress) {
+                                                validateSingleField(
+                                                    'patientAddress',
+                                                    { patientAddress: val },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'patientAddress',
+                                            )
+                                        }
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.patientAddress,
+                                            ) || undefined
+                                        }
+                                        placeholder="Jl. / Blok / Nomor rumah domisili"
+                                    />
+                                </FormField>
+                                <FormField label="RT" htmlFor="ghpr-rt">
+                                    <Input
+                                        id="ghpr-rt"
+                                        value={rt}
+                                        onChange={(e) => setRt(e.target.value)}
+                                        placeholder="001"
+                                    />
+                                </FormField>
+                                <FormField label="RW" htmlFor="ghpr-rw">
+                                    <Input
+                                        id="ghpr-rw"
+                                        value={rw}
+                                        onChange={(e) => setRw(e.target.value)}
+                                        placeholder="002"
+                                    />
+                                </FormField>
+                            </div>
+
+                            <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3">
+                                <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-foreground">
+                                    <input
+                                        type="checkbox"
+                                        checked={incidentSameAsDomicile}
+                                        onChange={(e) =>
+                                            setIncidentSameAsDomicile(
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="size-4 accent-[var(--accent)]"
+                                    />
+                                    <span>
+                                        Alamat lokasi kejadian sama dengan
+                                        alamat domisili
+                                    </span>
+                                </label>
+                                {!incidentSameAsDomicile && (
+                                    <FormField
+                                        label="Alamat Lengkap Lokasi Kejadian"
+                                        htmlFor="ghpr-incident-addr"
+                                        error={fieldErrors.incidentAddress}
+                                    >
+                                        <Input
+                                            id="ghpr-incident-addr"
+                                            value={incidentAddress}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setIncidentAddress(val);
+                                                if (
+                                                    fieldErrors.incidentAddress
+                                                ) {
+                                                    validateSingleField(
+                                                        'incidentAddress',
+                                                        {
+                                                            incidentAddress:
+                                                                val,
+                                                        },
+                                                    );
+                                                }
+                                            }}
+                                            onBlur={() =>
+                                                validateSingleField(
+                                                    'incidentAddress',
+                                                )
+                                            }
+                                            aria-invalid={
+                                                Boolean(
+                                                    fieldErrors.incidentAddress,
+                                                ) || undefined
+                                            }
+                                            placeholder="Masukkan alamat lengkap tempat kejadian gigitan"
+                                        />
+                                    </FormField>
+                                )}
+                            </div>
+
+                            <FormField
+                                label="Kronologi Kejadian"
+                                htmlFor="ghpr-chronology"
+                            >
+                                <Textarea
+                                    id="ghpr-chronology"
+                                    rows={2}
+                                    value={chronology}
+                                    onChange={(e) =>
+                                        setChronology(e.target.value)
+                                    }
+                                    placeholder="Ceritakan kronologi singkat kejadian gigitan atau cakaran…"
+                                />
+                            </FormField>
+                        </div>
+                    </Panel>
+
+                    {/* Panel 3: Hewan Penular & Pajanan Luka */}
+                    <Panel
+                        id="sec-hewan"
+                        padded
+                        title={
+                            <SectionHeading
+                                icon={
+                                    <Stethoscope
+                                        className="size-4"
+                                        aria-hidden
+                                    />
+                                }
+                                title="3. Hewan Penular (HPR) & Pajanan Luka"
+                            />
+                        }
+                        subtitle="Karakteristik hewan penular dan klasifikasi kategori pajanan Kemenkes RI."
+                    >
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField
+                                    label="Jenis Hewan Penular (HPR)"
+                                    htmlFor="ghpr-animal-type"
+                                >
+                                    <select
+                                        id="ghpr-animal-type"
+                                        value={animalType}
+                                        onChange={(e) =>
+                                            setAnimalType(
+                                                e.target.value as GhprAnimalType,
+                                            )
+                                        }
+                                        className={SELECT_CLS}
+                                    >
+                                        {GHPR_ANIMAL_TYPES.map((t) => (
+                                            <option key={t} value={t}>
+                                                {GHPR_ANIMAL_LABEL[t]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </FormField>
+
+                                <FormField
+                                    label="Kondisi Hewan Saat Kejadian"
+                                    htmlFor="ghpr-animal-cond"
+                                >
+                                    <select
+                                        id="ghpr-animal-cond"
+                                        value={animalConditionAtIncident}
+                                        onChange={(e) =>
+                                            setAnimalConditionAtIncident(
+                                                e.target
+                                                    .value as GhprAnimalCondition,
+                                            )
+                                        }
+                                        className={SELECT_CLS}
+                                    >
+                                        {GHPR_ANIMAL_CONDITIONS.map((c) => (
+                                            <option key={c} value={c}>
+                                                {GHPR_ANIMAL_CONDITION_LABEL[c]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </FormField>
+                            </div>
+
+                            {animalType === 'LAINNYA' && (
+                                <FormField
+                                    label="Sebutkan Jenis Hewan Lainnya"
+                                    htmlFor="ghpr-animal-other"
+                                    required
+                                    error={fieldErrors.animalTypeOther}
+                                    className="max-w-sm"
+                                >
+                                    <Input
+                                        id="ghpr-animal-other"
+                                        value={animalTypeOther}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setAnimalTypeOther(val);
+                                            if (fieldErrors.animalTypeOther) {
+                                                validateSingleField(
+                                                    'animalTypeOther',
+                                                    { animalTypeOther: val },
+                                                );
+                                            }
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'animalTypeOther',
+                                            )
+                                        }
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.animalTypeOther,
+                                            ) || undefined
+                                        }
+                                        placeholder="Sebutkan jenis hewan penular…"
+                                    />
+                                </FormField>
+                            )}
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <FormField label="Status Kepemilikan">
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                        {GHPR_ANIMAL_OWNERSHIPS.map((o) => (
+                                            <TogglePill
+                                                key={o}
+                                                active={animalOwnership === o}
+                                                onClick={() =>
+                                                    setAnimalOwnership(o)
+                                                }
+                                                className="w-full px-2"
+                                            >
+                                                {GHPR_ANIMAL_OWNERSHIP_LABEL[o]}
+                                            </TogglePill>
+                                        ))}
+                                    </div>
+                                </FormField>
+
+                                <FormField label="Ada Provokasi?">
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                        <TogglePill
+                                            active={!hasProvocation}
+                                            onClick={() =>
+                                                setHasProvocation(false)
+                                            }
+                                            className="w-full"
+                                        >
+                                            Tidak
+                                        </TogglePill>
+                                        <TogglePill
+                                            active={hasProvocation}
+                                            onClick={() =>
+                                                setHasProvocation(true)
+                                            }
+                                            className="w-full"
+                                        >
+                                            Ya
+                                        </TogglePill>
+                                    </div>
+                                </FormField>
+
+                                <FormField
+                                    label="Vaksin Rabies HPR (1 Th)"
+                                    htmlFor="ghpr-animal-vax"
+                                >
+                                    <select
+                                        id="ghpr-animal-vax"
+                                        value={animalVaccinatedLastYear}
+                                        onChange={(e) =>
+                                            setAnimalVaccinatedLastYear(
+                                                e.target.value as
+                                                    | 'YA'
+                                                    | 'TIDAK'
+                                                    | 'TIDAK_DIKETAHUI',
+                                            )
+                                        }
+                                        className={SELECT_CLS}
+                                    >
+                                        <option value="TIDAK">Tidak</option>
+                                        <option value="YA">Ya</option>
+                                        <option value="TIDAK_DIKETAHUI">
+                                            Tidak Diketahui
+                                        </option>
+                                    </select>
+                                </FormField>
+                            </div>
+
+                            {/* Kategori Pajanan */}
+                            <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label className="text-[13px] font-semibold">
+                                        Kategori Pajanan &amp; Risiko Luka
+                                    </Label>
+                                    <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium">
+                                        <input
+                                            type="checkbox"
+                                            checked={isHighRiskWound}
+                                            onChange={(e) =>
+                                                setIsHighRiskWound(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-4 accent-rose-600"
+                                        />
+                                        <span
+                                            className={
+                                                isHighRiskWound
+                                                    ? 'font-semibold text-rose-700 dark:text-rose-300'
+                                                    : 'text-muted-foreground'
+                                            }
+                                        >
+                                            Luka Risiko Tinggi (Kepala/Leher/Jari)
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    {GHPR_EXPOSURE_CATEGORIES.map((cat) => (
+                                        <button
+                                            key={cat}
+                                            type="button"
+                                            aria-pressed={
+                                                exposureCategory === cat
+                                            }
+                                            onClick={() => {
+                                                setExposureCategory(cat);
+                                                if (cat === 'KATEGORI_3') {
+                                                    setSarGiven(true);
+                                                }
+                                            }}
+                                            className={cn(
+                                                'cursor-pointer rounded-lg border p-2.5 text-left transition-colors',
+                                                exposureCategory === cat
+                                                    ? cat === 'KATEGORI_3'
+                                                        ? 'border-rose-600 bg-rose-50 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200'
+                                                        : 'border-[var(--accent)] bg-[var(--active)] text-[var(--accent)]'
+                                                    : 'border-[var(--border)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
+                                            )}
+                                        >
+                                            <div className="text-[12.5px] font-semibold">
+                                                {GHPR_EXPOSURE_LABEL[cat]}
+                                            </div>
+                                            <div className="mt-0.5 line-clamp-2 text-[11px] opacity-80">
+                                                {GHPR_EXPOSURE_DESC[cat]}
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <FormField label="Area Tubuh Terluka (Pilih yang sesuai)">
+                                <div className="flex flex-wrap gap-1.5">
+                                    {GHPR_ANATOMY_TAGS.map((tag) => (
+                                        <TogglePill
+                                            key={tag.key}
+                                            active={woundBodyAreas.includes(
+                                                tag.key,
+                                            )}
+                                            danger={tag.highRisk}
+                                            onClick={() =>
+                                                toggleAnatomyTag(tag.key)
+                                            }
+                                            className="h-8"
+                                        >
+                                            {tag.label}
+                                            {tag.highRisk ? ' *' : ''}
+                                        </TogglePill>
+                                    ))}
+                                </div>
+                            </FormField>
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <FormField
+                                    label="Area Tubuh Spesifik"
+                                    htmlFor="ghpr-wound-area"
+                                >
+                                    <Input
+                                        id="ghpr-wound-area"
+                                        value={woundAreaSpecific}
+                                        onChange={(e) =>
+                                            setWoundAreaSpecific(e.target.value)
+                                        }
+                                        placeholder="Mis. tangan kanan antara ibu jari & telunjuk"
+                                    />
+                                </FormField>
+                                <FormField
+                                    label="Jenis / Karakteristik Luka"
+                                    htmlFor="ghpr-wound-type"
+                                >
+                                    <Input
+                                        id="ghpr-wound-type"
+                                        value={woundType}
+                                        onChange={(e) =>
+                                            setWoundType(e.target.value)
+                                        }
+                                        placeholder="Mis. cakaran / gigitan dalam / multipel"
+                                    />
+                                </FormField>
+                            </div>
+                        </div>
+                    </Panel>
+
+                    {/* Panel 4: Cuci Luka, VAR, SAR & Rujukan */}
+                    <Panel
+                        id="sec-tatalaksana"
+                        padded
+                        title={
+                            <SectionHeading
+                                icon={
+                                    <Syringe className="size-4" aria-hidden />
+                                }
+                                title="4. Tatalaksana Cuci Luka, VAR, SAR & Rujukan"
+                            />
+                        }
+                        subtitle="Pencucian luka awal, pemberian VAR/SAR, serta rujukan Rabies Center."
+                    >
+                        <div className="space-y-4">
+                            {/* Cuci Luka */}
+                            <div className="grid grid-cols-1 gap-4 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3.5 sm:grid-cols-2">
+                                <FormField
+                                    label="Waktu Cuci Luka Awal"
+                                    htmlFor="ghpr-wash-timing"
+                                >
+                                    <select
+                                        id="ghpr-wash-timing"
+                                        value={woundWashTiming}
+                                        onChange={(e) =>
+                                            setWoundWashTiming(
+                                                e.target.value as
+                                                    | 'LE_12H'
+                                                    | 'GT_12H'
+                                                    | 'NOT_WASHED',
+                                            )
+                                        }
+                                        className={SELECT_CLS}
+                                    >
+                                        <option value="LE_12H">
+                                            ≤ 12 jam sejak kejadian
+                                        </option>
+                                        <option value="GT_12H">
+                                            &gt; 12 jam sejak kejadian
+                                        </option>
+                                        <option value="NOT_WASHED">
+                                            Belum / Tidak dicuci
+                                        </option>
+                                    </select>
+                                </FormField>
+                                <div className="flex flex-col justify-end gap-2 pb-1 text-[12.5px]">
+                                    <label className="inline-flex cursor-pointer items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={woundWashWithSoap15m}
+                                            onChange={(e) =>
+                                                setWoundWashWithSoap15m(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-4 accent-[var(--accent)]"
+                                        />
+                                        <span>
+                                            Sabun &amp; air mengalir 15 menit
+                                        </span>
+                                    </label>
+                                    <label className="inline-flex cursor-pointer items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={woundAntisepticGiven}
+                                            onChange={(e) =>
+                                                setWoundAntisepticGiven(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-4 accent-[var(--accent)]"
+                                        />
+                                        <span>
+                                            Diberi antiseptik (povidon iodin)
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {/* Pemberian VAR */}
+                            <div className="space-y-3 rounded-lg border border-[var(--border)] p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label className="text-[13px] font-semibold">
+                                        Pemberian Vaksin Anti Rabies (VAR)
+                                    </Label>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <TogglePill
+                                            active={varGiven}
+                                            onClick={() => setVarGiven(true)}
+                                            className="h-8"
+                                        >
+                                            Ya
+                                        </TogglePill>
+                                        <TogglePill
+                                            active={!varGiven}
+                                            onClick={() => setVarGiven(false)}
+                                            className="h-8"
+                                        >
+                                            Tidak
+                                        </TogglePill>
+                                        {varGiven && (
+                                            <select
+                                                aria-label="Jenis tindakan VAR"
+                                                value={varActionType}
+                                                onChange={(e) => {
+                                                    const next = e.target
+                                                        .value as
+                                                        | 'VAR'
+                                                        | 'BOOSTER';
+                                                    setVarActionType(next);
+                                                    if (next === 'BOOSTER') {
+                                                        setVarRegimen(
+                                                            'BOOSTER',
+                                                        );
+                                                    } else if (
+                                                        varRegimen === 'BOOSTER'
+                                                    ) {
+                                                        setVarRegimen(
+                                                            'ZAGREB_211',
+                                                        );
+                                                    }
+                                                }}
+                                                className="h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px]"
+                                            >
+                                                <option value="VAR">
+                                                    Regimen VAR
+                                                </option>
+                                                <option value="BOOSTER">
+                                                    BOOSTER
+                                                </option>
+                                            </select>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {varGiven && (
+                                    <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3 sm:grid-cols-2">
+                                        <FormField
+                                            label="Regimen Jadwal"
+                                            htmlFor="ghpr-var-regimen"
+                                        >
+                                            <select
+                                                id="ghpr-var-regimen"
+                                                value={varRegimen}
+                                                onChange={(e) =>
+                                                    setVarRegimen(
+                                                        e.target
+                                                            .value as GhprVarRegimen,
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                {GHPR_VAR_REGIMENS.filter(
+                                                    (r) => r !== 'NONE',
+                                                ).map((reg) => (
+                                                    <option
+                                                        key={reg}
+                                                        value={reg}
+                                                    >
+                                                        {
+                                                            GHPR_VAR_REGIMEN_LABEL[
+                                                                reg
+                                                            ]
+                                                        }
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </FormField>
+                                        <FormField
+                                            label="Tanggal Pemberian H-0"
+                                            htmlFor="ghpr-var-h0"
+                                        >
+                                            <Input
+                                                id="ghpr-var-h0"
+                                                type="date"
+                                                value={varDay0Date}
+                                                onChange={(e) =>
+                                                    setVarDay0Date(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </FormField>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <FormField
+                                                label="Hari ke-"
+                                                htmlFor="ghpr-var-day"
+                                            >
+                                                <Input
+                                                    id="ghpr-var-day"
+                                                    type="number"
+                                                    min={0}
+                                                    max={28}
+                                                    value={varInitialDay}
+                                                    onChange={(e) =>
+                                                        setVarInitialDay(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </FormField>
+                                            <FormField
+                                                label="Rute"
+                                                htmlFor="ghpr-var-route"
+                                            >
+                                                <select
+                                                    id="ghpr-var-route"
+                                                    value={varRoute}
+                                                    onChange={(e) =>
+                                                        setVarRoute(
+                                                            e.target.value as
+                                                                | 'IM'
+                                                                | 'ID',
+                                                        )
+                                                    }
+                                                    className={SELECT_CLS}
+                                                >
+                                                    <option value="IM">
+                                                        IM
+                                                    </option>
+                                                    <option value="ID">
+                                                        ID
+                                                    </option>
+                                                </select>
+                                            </FormField>
+                                            <FormField
+                                                label="No. Batch"
+                                                htmlFor="ghpr-var-batch"
+                                            >
+                                                <Input
+                                                    id="ghpr-var-batch"
+                                                    value={varDay0Batch}
+                                                    onChange={(e) =>
+                                                        setVarDay0Batch(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Batch"
+                                                />
+                                            </FormField>
+                                        </div>
+                                        <FormField
+                                            label="Merek Vaksin VAR"
+                                            htmlFor="ghpr-var-brand"
+                                        >
+                                            <Input
+                                                id="ghpr-var-brand"
+                                                value={varDay0Brand}
+                                                onChange={(e) =>
+                                                    setVarDay0Brand(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Contoh: Verorab / Chirorab"
+                                            />
+                                        </FormField>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Pemberian SAR */}
+                            <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label className="text-[13px] font-semibold">
+                                        Serum Anti Rabies (SAR) — Indikasi Kat.
+                                        3
+                                    </Label>
+                                    <div className="flex gap-1.5">
+                                        <TogglePill
+                                            active={sarGiven}
+                                            danger
+                                            onClick={() => setSarGiven(true)}
+                                            className="h-8"
+                                        >
+                                            Diberikan
+                                        </TogglePill>
+                                        <TogglePill
+                                            active={!sarGiven}
+                                            onClick={() => setSarGiven(false)}
+                                            className="h-8"
+                                        >
+                                            Tidak
+                                        </TogglePill>
+                                    </div>
+                                </div>
+                                {sarGiven && (
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                        <FormField
+                                            label="Jenis SAR"
+                                            htmlFor="ghpr-sar-type"
+                                        >
+                                            <select
+                                                id="ghpr-sar-type"
+                                                value={sarType}
+                                                onChange={(e) =>
+                                                    setSarType(
+                                                        e.target.value as
+                                                            | 'HETEROLOG_KUDA'
+                                                            | 'HOMOLOG_HRIG',
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                <option value="HETEROLOG_KUDA">
+                                                    Heterolog (Kuda)
+                                                </option>
+                                                <option value="HOMOLOG_HRIG">
+                                                    Homolog (HRIG)
+                                                </option>
+                                            </select>
+                                        </FormField>
+                                        <FormField
+                                            label="Dosis SAR (IU/ml)"
+                                            htmlFor="ghpr-sar-dose"
+                                        >
+                                            <Input
+                                                id="ghpr-sar-dose"
+                                                value={sarDose}
+                                                onChange={(e) =>
+                                                    setSarDose(e.target.value)
+                                                }
+                                                placeholder="Dosis SAR"
+                                            />
+                                        </FormField>
+                                        <FormField
+                                            label="Hasil Skin Test"
+                                            htmlFor="ghpr-sar-skin"
+                                        >
+                                            <select
+                                                id="ghpr-sar-skin"
+                                                value={sarSkinTestResult}
+                                                onChange={(e) =>
+                                                    setSarSkinTestResult(
+                                                        e.target.value as
+                                                            | 'NEGATIF'
+                                                            | 'POSITIF'
+                                                            | 'TIDAK_DILAKUKAN',
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                <option value="NEGATIF">
+                                                    Skin Test: Negatif
+                                                </option>
+                                                <option value="POSITIF">
+                                                    Skin Test: Positif
+                                                </option>
+                                                <option value="TIDAK_DILAKUKAN">
+                                                    Tidak Dilakukan (HRIG)
+                                                </option>
+                                            </select>
+                                        </FormField>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Rujukan Rabies Center */}
+                            <FormField
+                                label="Rujukan Rabies Center untuk Dosis Lanjutan"
+                                htmlFor="ghpr-rc"
+                                hint="Opsional — default ikut Puskesmas domisili. Dapat diubah oleh Dinas Kesehatan atau Admin."
+                            >
+                                <select
+                                    id="ghpr-rc"
+                                    value={rabiesCenterInstitutionId}
+                                    onChange={(e) =>
+                                        setRabiesCenterInstitutionId(
+                                            e.target.value,
+                                        )
+                                    }
+                                    className={SELECT_CLS}
+                                >
+                                    <option value="">
+                                        Otomatis Puskesmas Domisili Pasien
+                                    </option>
+                                    {rabiesCenters.map((rc) => (
+                                        <option key={rc.id} value={rc.id}>
+                                            {rc.name}
+                                            {rc.isRabiesCenter
+                                                ? ' ★ (Rabies Center)'
+                                                : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </FormField>
+
+                            {/* Opsi Lanjutan: Riwayat PrEP/PEP & Pertimbangan Penundaan VAR */}
+                            <details className="group rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2.5 text-[12.5px]">
+                                    <div className="min-w-0">
+                                        <span className="font-semibold text-foreground">
+                                            Opsi Lanjutan: Riwayat PrEP/PEP
+                                            &amp; Penundaan VAR
+                                        </span>
+                                        <span className="ml-2 text-muted-foreground">
+                                            ({advancedSummary})
+                                        </span>
+                                    </div>
+                                    <ChevronDown
+                                        className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                                        aria-hidden
+                                    />
+                                </summary>
+                                <div className="space-y-4 border-t border-[var(--rule)] p-3.5">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                        <FormField
+                                            label="Riwayat PrEP"
+                                            htmlFor="ghpr-prep"
+                                        >
+                                            <select
+                                                id="ghpr-prep"
+                                                value={prepStatus}
+                                                onChange={(e) =>
+                                                    setPrepStatus(
+                                                        e.target.value as
+                                                            | 'BELUM_PERNAH'
+                                                            | 'PERNAH',
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                <option value="BELUM_PERNAH">
+                                                    Belum pernah
+                                                </option>
+                                                <option value="PERNAH">
+                                                    Pernah
+                                                </option>
+                                            </select>
+                                        </FormField>
+                                        <FormField
+                                            label="Riwayat PEP"
+                                            htmlFor="ghpr-pep"
+                                        >
+                                            <select
+                                                id="ghpr-pep"
+                                                value={pepStatus}
+                                                onChange={(e) =>
+                                                    setPepStatus(
+                                                        e.target.value as
+                                                            | 'BELUM_PERNAH'
+                                                            | 'PERNAH_LENGKAP'
+                                                            | 'PERNAH_2_DOSIS',
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                <option value="BELUM_PERNAH">
+                                                    Belum pernah
+                                                </option>
+                                                <option value="PERNAH_LENGKAP">
+                                                    Pernah (Lengkap)
+                                                </option>
+                                                <option value="PERNAH_2_DOSIS">
+                                                    Pernah (2 dosis)
+                                                </option>
+                                            </select>
+                                        </FormField>
+                                        {(prepStatus === 'PERNAH' ||
+                                            pepStatus !== 'BELUM_PERNAH') && (
+                                            <FormField
+                                                label="Kurun Waktu Terdahulu"
+                                                htmlFor="ghpr-prev-interval"
+                                            >
+                                                <select
+                                                    id="ghpr-prev-interval"
+                                                    value={
+                                                        previousExposureInterval
+                                                    }
+                                                    onChange={(e) =>
+                                                        setPreviousExposureInterval(
+                                                            e.target.value as
+                                                                | 'LESS_THAN_3M'
+                                                                | 'BETWEEN_3M_12M'
+                                                                | 'MORE_THAN_12M'
+                                                                | '',
+                                                        )
+                                                    }
+                                                    className={SELECT_CLS}
+                                                >
+                                                    <option value="">
+                                                        Pilih rentang waktu…
+                                                    </option>
+                                                    <option value="LESS_THAN_3M">
+                                                        &lt; 3 bulan
+                                                    </option>
+                                                    <option value="BETWEEN_3M_12M">
+                                                        3–12 bulan
+                                                    </option>
+                                                    <option value="MORE_THAN_12M">
+                                                        &gt; 12 bulan
+                                                    </option>
+                                                </select>
+                                            </FormField>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-2 border-t border-[var(--rule)] pt-3 text-[12.5px]">
+                                        <p className="font-semibold text-foreground">
+                                            Pertimbangan Penundaan VAR (Memenuhi
+                                            Semua Syarat)
+                                        </p>
+                                        <label className="flex cursor-pointer items-start gap-2">
+                                            <input
+                                                type="checkbox"
+                                                checked={
+                                                    deferralAnimalHealthyOwned
+                                                }
+                                                onChange={(e) =>
+                                                    setDeferralAnimalHealthyOwned(
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                                className="mt-0.5 size-4 accent-[var(--accent)]"
+                                            />
+                                            <span>
+                                                1. HPR tampak sehat dan
+                                                berpemilik.
+                                            </span>
+                                        </label>
+                                        <label className="flex cursor-pointer items-start gap-2">
+                                            <input
+                                                type="checkbox"
+                                                checked={deferralObservable14d}
+                                                onChange={(e) =>
+                                                    setDeferralObservable14d(
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                                className="mt-0.5 size-4 accent-[var(--accent)]"
+                                            />
+                                            <span>
+                                                2. HPR dapat diobservasi selama
+                                                14 hari oleh Dinas Peternakan.
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                    </Panel>
+
+                    {Object.keys(fieldErrors).length > 0 && (
+                        <div
+                            role="alert"
+                            className="flex items-start gap-2.5 rounded-[var(--radius-card)] border border-rose-500/40 bg-rose-50 p-3.5 text-[12.5px] text-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+                        >
+                            <AlertTriangle
+                                className="mt-0.5 size-4 shrink-0"
+                                aria-hidden
+                            />
+                            <div>
+                                <p className="font-semibold">
+                                    Mohon lengkapi data yang masih kurang:
+                                </p>
+                                <ul className="mt-1 list-disc pl-4">
+                                    {Object.values(fieldErrors).map(
+                                        (msg, i) => (
+                                            <li key={i}>{msg}</li>
+                                        ),
+                                    )}
+                                </ul>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Action Bar Bawah */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-2xs">
+                        <p className="text-[12px] text-muted-foreground">
+                            Simpan draf untuk melengkapi nanti, atau kirim ke
+                            Puskesmas &amp; Dinkes.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => submit('DRAFT')}
+                            >
+                                {pending ? (
+                                    <Loader2
+                                        className="size-4 animate-spin"
+                                        aria-hidden
+                                    />
+                                ) : (
+                                    <Save className="size-4" aria-hidden />
+                                )}
+                                Simpan Draf
+                            </Button>
+                            <Button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => submit('SUBMIT')}
+                            >
+                                {pending ? (
+                                    <Loader2
+                                        className="size-4 animate-spin"
+                                        aria-hidden
+                                    />
+                                ) : (
+                                    <Send className="size-4" aria-hidden />
+                                )}
+                                Kirim Laporan GHPR
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Kolom Kanan Sticky: Unified Summary Panel */}
+                <GhprFormSummary
+                    actorInstitutionName={actorInstitutionName}
+                    exposureCategory={exposureCategory}
+                    patientName={patientName}
+                    patientGender={patientGender}
+                    computedAge={computedAge}
+                    kelurahan={kelurahan}
+                    checklist={checklist}
+                    guidance={guidance}
+                    varRegimen={varRegimen}
+                    scheduledSlots={scheduledSlots}
+                    onJumpSection={scrollToSection}
+                />
+            </div>
+        </div>
+    );
+}

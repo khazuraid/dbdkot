@@ -139,6 +139,7 @@ export default async function LaporanPage({
 
     const stageHrefMap: Record<ReportStageKey, string> = {
         all: buildStageHref('all'),
+        action: buildStageHref('action'),
         kdrs: buildStageHref('kdrs'),
         pe: buildStageHref('pe'),
         fogging: buildStageHref('fogging'),
@@ -201,10 +202,16 @@ export default async function LaporanPage({
                                 </Link>
                             )}
                             <Link
-                                href="/laporan/perlu-action"
+                                href={
+                                    actor.role === 'DINKES'
+                                        ? '/pe?tab=verifikasi'
+                                        : buildStageHref('action')
+                                }
                                 className="text-[12.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
                             >
-                                Perlu tindakan
+                                {actor.role === 'DINKES'
+                                    ? 'Verifikasi PE'
+                                    : 'Perlu tindakan'}
                             </Link>
                         </div>
                     }

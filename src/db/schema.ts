@@ -136,6 +136,79 @@ export const entityType = pgEnum('EntityType', [
     'USER',
     'INSTITUTION',
     'ABJ_SURVEY',
+    'GHPR_REPORT',
+    'GHPR_SERUM_STOCK',
+]);
+
+export const ghprReportStatus = pgEnum('GhprReportStatus', [
+    'DRAFT',
+    'SUBMITTED',
+    'CROSS_BORDER_PENDING',
+    'ARCHIVED_CROSS_BORDER',
+    'ASSIGNED',
+    'ACCEPTED',
+    'PUSKESMAS_REJECTED',
+    'IN_FOLLOW_UP',
+    'FOLLOW_UP_COMPLETED',
+    'VERIFIED',
+    'CLOSED',
+    'REJECTED',
+]);
+
+export const ghprAnimalType = pgEnum('GhprAnimalType', [
+    'ANJING',
+    'KUCING',
+    'MONYET',
+    'KELELAWAR',
+    'MUSANG',
+    'RUBAH',
+    'LAINNYA',
+]);
+
+export const ghprAnimalOwnership = pgEnum('GhprAnimalOwnership', [
+    'PELIHARAAN',
+    'LIAR',
+]);
+
+export const ghprExposureCategory = pgEnum('GhprExposureCategory', [
+    'KATEGORI_1',
+    'KATEGORI_2',
+    'KATEGORI_3',
+]);
+
+export const ghprVarRegimen = pgEnum('GhprVarRegimen', [
+    'ZAGREB_211',
+    'ESSEN_5',
+    'ESSEN_4',
+    'INTRADERMAL_222',
+    'BOOSTER',
+    'NONE',
+    'CUSTOM',
+]);
+
+export const ghprDoseStatus = pgEnum('GhprDoseStatus', [
+    'SCHEDULED',
+    'COMPLETED',
+    'STOPPED_HEALTHY_HPR',
+    'MISSED',
+    'NOT_REQUIRED',
+]);
+
+export const ghprObservationResult = pgEnum('GhprObservationResult', [
+    'NOT_STARTED',
+    'OBSERVING',
+    'HEALTHY_14D',
+    'RABIES_SYMPTOMS',
+    'DIED',
+    'ESCAPED_LOST',
+]);
+
+export const ghprPatientOutcome = pgEnum('GhprPatientOutcome', [
+    'MONITORING',
+    'RECOVERED_COMPLETED',
+    'SUSPECT_LYSSA',
+    'DIED_RABIES',
+    'LOST_TO_FOLLOW_UP',
 ]);
 export const abjSurveyCategory = pgEnum('AbjSurveyCategory', [
     'PJB_RUTIN',
@@ -219,6 +292,7 @@ export const institutions = pgTable(
             .array()
             .notNull()
             .default(sql`'{}'::text[]`),
+        isRabiesCenter: boolean('is_rabies_center').notNull().default(false),
         isActive: boolean('is_active').notNull().default(true),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
@@ -960,6 +1034,9 @@ export const waDispatches = pgTable(
         reportRSId: uuid('report_rs_id').references(() => reportsRS.id, {
             onDelete: 'set null',
         }),
+        ghprReportId: uuid('ghpr_report_id').references(() => ghprReports.id, {
+            onDelete: 'set null',
+        }),
         eventKind: text('event_kind').notNull(),
         message: text('message').notNull(),
         providerMode: text('provider_mode').notNull().default('LOCAL_FALLBACK'),
@@ -970,6 +1047,7 @@ export const waDispatches = pgTable(
     },
     (t) => [
         index('wa_dispatches_report_idx').on(t.reportRSId),
+        index('wa_dispatches_ghpr_idx').on(t.ghprReportId),
         index('wa_dispatches_institution_idx').on(t.institutionId),
         index('wa_dispatches_created_idx').on(t.createdAt),
         index('wa_dispatches_external_msg_idx').on(t.externalMessageId),
@@ -1167,6 +1245,192 @@ export const abjSurveyPremises = pgTable(
     (t) => [index('abj_survey_premises_survey_idx').on(t.surveyId)],
 );
 
+export const ghprReports = pgTable(
+    'ghpr_reports',
+    {
+        id: id(),
+        reportNumber: text('report_number').notNull().unique(),
+        medicalRecordNumber: text('medical_record_number'),
+        patientNameEncrypted: text('patient_name_encrypted').notNull(),
+        patientNikEncrypted: text('patient_nik_encrypted'),
+        patientNikHash: text('patient_nik_hash'),
+        patientBirthPlace: text('patient_birth_place'),
+        patientBirthDate: timestamp('patient_birth_date', {
+            withTimezone: true,
+        }),
+        patientAge: integer('patient_age').notNull(),
+        patientGender: gender('patient_gender').notNull(),
+        patientOccupation: text('patient_occupation'),
+        phonePrimaryEncrypted: text('phone_primary_encrypted'),
+        phoneSecondaryEncrypted: text('phone_secondary_encrypted'),
+        patientAddressEncrypted: text('patient_address_encrypted').notNull(),
+        incidentAddressEncrypted: text('incident_address_encrypted'),
+        incidentSameAsDomicile: boolean('incident_same_as_domicile')
+            .notNull()
+            .default(false),
+        provinsi: text('provinsi'),
+        kota: text('kota'),
+        kecamatan: text('kecamatan'),
+        kelurahan: text('kelurahan'),
+        rt: text('rt'),
+        rw: text('rw'),
+        latitude: doublePrecision('latitude'),
+        longitude: doublePrecision('longitude'),
+        incidentKelurahan: text('incident_kelurahan'),
+        incidentKecamatan: text('incident_kecamatan'),
+        incidentKota: text('incident_kota'),
+        incidentLatitude: doublePrecision('incident_latitude'),
+        incidentLongitude: doublePrecision('incident_longitude'),
+        incidentAt: timestamp('incident_at', { withTimezone: true }).notNull(),
+        chronology: text('chronology'),
+        hasProvocation: boolean('has_provocation').notNull().default(false),
+        animalType: ghprAnimalType('animal_type').notNull(),
+        animalTypeOther: text('animal_type_other'),
+        animalOwnership: ghprAnimalOwnership('animal_ownership').notNull(),
+        animalConditionAtIncident: text('animal_condition_at_incident'),
+        animalVaccinatedLastYear: text('animal_vaccinated_last_year')
+            .notNull()
+            .default('TIDAK'),
+        exposureCategory: ghprExposureCategory('exposure_category').notNull(),
+        isHighRiskWound: boolean('is_high_risk_wound').notNull().default(false),
+        woundBodyAreas: text('wound_body_areas')
+            .array()
+            .notNull()
+            .default(sql`'{}'::text[]`),
+        woundAreaSpecific: text('wound_area_specific'),
+        woundType: text('wound_type'),
+        deferralAnimalHealthyOwned: boolean('deferral_animal_healthy_owned')
+            .notNull()
+            .default(false),
+        deferralObservable14d: boolean('deferral_observable_14d')
+            .notNull()
+            .default(false),
+        prepStatus: text('prep_status').notNull().default('BELUM_PERNAH'),
+        pepStatus: text('pep_status').notNull().default('BELUM_PERNAH'),
+        previousExposureInterval: text('previous_exposure_interval'),
+        woundWashTiming: text('wound_wash_timing').notNull().default('LE_12H'),
+        woundWashWithSoap15m: boolean('wound_wash_with_soap_15m')
+            .notNull()
+            .default(true),
+        woundAntisepticGiven: boolean('wound_antiseptic_given')
+            .notNull()
+            .default(true),
+        varGiven: boolean('var_given').notNull().default(false),
+        varActionType: text('var_action_type'),
+        varInitialDay: integer('var_initial_day'),
+        varRegimen: ghprVarRegimen('var_regimen')
+            .notNull()
+            .default('ZAGREB_211'),
+        varRoute: text('var_route'),
+        sarGiven: boolean('sar_given').notNull().default(false),
+        sarType: text('sar_type'),
+        sarDate: timestamp('sar_date', { withTimezone: true }),
+        sarDose: text('sar_dose'),
+        sarSkinTestResult: text('sar_skin_test_result'),
+        observationStartDate: timestamp('observation_start_date', {
+            withTimezone: true,
+        }),
+        observationTargetEndDate: timestamp('observation_target_end_date', {
+            withTimezone: true,
+        }),
+        observationResult: ghprObservationResult('observation_result')
+            .notNull()
+            .default('NOT_STARTED'),
+        observationNotes: text('observation_notes'),
+        disnakOfficerName: text('disnak_officer_name'),
+        labSpecimenTested: boolean('lab_specimen_tested')
+            .notNull()
+            .default(false),
+        labSpecimenResult: text('lab_specimen_result'),
+        patientOutcome: ghprPatientOutcome('patient_outcome')
+            .notNull()
+            .default('MONITORING'),
+        outcomeNotes: text('outcome_notes'),
+        isKlbAlert: boolean('is_klb_alert').notNull().default(false),
+        sourceType: text('source_type').notNull().default('RS'),
+        sourceInstitutionId: uuid('source_institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        sourceFacilityName: text('source_facility_name'),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        assignedPuskesmasId: uuid('assigned_puskesmas_id').references(
+            () => institutions.id,
+        ),
+        assignedToId: uuid('assigned_to_id').references(() => users.id),
+        rabiesCenterInstitutionId: uuid(
+            'rabies_center_institution_id',
+        ).references(() => institutions.id, { onDelete: 'set null' }),
+        crossBorderTargetCity: text('cross_border_target_city'),
+        crossBorderNotes: text('cross_border_notes'),
+        status: ghprReportStatus('status').notNull().default('DRAFT'),
+        assignedAt: timestamp('assigned_at', { withTimezone: true }),
+        acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+        puskesmasReviewedAt: timestamp('puskesmas_reviewed_at', {
+            withTimezone: true,
+        }),
+        rejectionReason: text('rejection_reason'),
+        rejectionCategory: text('rejection_category'),
+        rejectedBy: uuid('rejected_by'),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('ghpr_reports_institution_idx').on(t.institutionId),
+        index('ghpr_reports_assigned_idx').on(t.assignedPuskesmasId),
+        index('ghpr_reports_rabies_center_idx').on(t.rabiesCenterInstitutionId),
+        index('ghpr_reports_status_idx').on(t.status),
+        index('ghpr_reports_nik_hash_idx').on(t.patientNikHash),
+        index('ghpr_reports_incident_at_idx').on(t.incidentAt),
+    ],
+);
+
+export const ghprVarDoses = pgTable(
+    'ghpr_var_doses',
+    {
+        id: id(),
+        ghprReportId: uuid('ghpr_report_id')
+            .notNull()
+            .references(() => ghprReports.id, { onDelete: 'cascade' }),
+        dayLabel: text('day_label').notNull(),
+        dayNumber: integer('day_number').notNull(),
+        doseType: text('dose_type').notNull().default('VAR'),
+        doseCount: integer('dose_count').notNull().default(1),
+        scheduledDate: timestamp('scheduled_date', { withTimezone: true }),
+        administeredAt: timestamp('administered_at', { withTimezone: true }),
+        status: ghprDoseStatus('status').notNull().default('SCHEDULED'),
+        administeredInstitutionId: uuid(
+            'administered_institution_id',
+        ).references(() => institutions.id, { onDelete: 'set null' }),
+        administeredFacilityName: text('administered_facility_name'),
+        administeredByName: text('administered_by_name'),
+        vaccineBrand: text('vaccine_brand'),
+        batchNumber: text('batch_number'),
+        route: text('route'),
+        notes: text('notes'),
+        recordedById: uuid('recorded_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        unique('ghpr_var_doses_report_day_key').on(t.ghprReportId, t.dayLabel),
+        index('ghpr_var_doses_report_idx').on(t.ghprReportId),
+        index('ghpr_var_doses_scheduled_idx').on(t.scheduledDate, t.status),
+    ],
+);
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -1212,6 +1476,8 @@ export const schema = {
     waContactTrust,
     abjSurveys,
     abjSurveyPremises,
+    ghprReports,
+    ghprVarDoses,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({
@@ -1273,6 +1539,135 @@ export const abjSurveyPremisesRelations = relations(
         survey: one(abjSurveys, {
             fields: [abjSurveyPremises.surveyId],
             references: [abjSurveys.id],
+        }),
+    }),
+);
+
+export const ghprReportsRelations = relations(ghprReports, ({ one, many }) => ({
+    institution: one(institutions, {
+        fields: [ghprReports.institutionId],
+        references: [institutions.id],
+    }),
+    assignedPuskesmas: one(institutions, {
+        fields: [ghprReports.assignedPuskesmasId],
+        references: [institutions.id],
+    }),
+    rabiesCenter: one(institutions, {
+        fields: [ghprReports.rabiesCenterInstitutionId],
+        references: [institutions.id],
+    }),
+    createdBy: one(users, {
+        fields: [ghprReports.createdById],
+        references: [users.id],
+    }),
+    doses: many(ghprVarDoses),
+}));
+
+export const ghprSerumProductType = pgEnum('GhprSerumProductType', [
+    'SAR',
+    'VAR',
+]);
+
+export const ghprSerumMovementType = pgEnum('GhprSerumMovementType', [
+    'IN',
+    'OUT',
+    'ADJUSTMENT',
+]);
+
+export const ghprSerumStocks = pgTable(
+    'ghpr_serum_stocks',
+    {
+        id: id(),
+        code: text('code').notNull().unique(),
+        name: text('name').notNull(),
+        productType: ghprSerumProductType('product_type')
+            .notNull()
+            .default('SAR'),
+        sarSubtype: text('sar_subtype'),
+        brand: text('brand'),
+        batchNumber: text('batch_number').notNull(),
+        expiryDate: timestamp('expiry_date', { withTimezone: true }).notNull(),
+        unit: text('unit').notNull().default('vial'),
+        currentStock: integer('current_stock').notNull().default(0),
+        minimumStock: integer('minimum_stock').notNull().default(5),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        notes: text('notes'),
+        isActive: boolean('is_active').notNull().default(true),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('ghpr_serum_stocks_inst_idx').on(t.institutionId),
+        index('ghpr_serum_stocks_type_idx').on(t.productType),
+        index('ghpr_serum_stocks_expiry_idx').on(t.expiryDate),
+    ],
+);
+
+export const ghprSerumMovements = pgTable(
+    'ghpr_serum_movements',
+    {
+        id: id(),
+        stockId: uuid('stock_id')
+            .notNull()
+            .references(() => ghprSerumStocks.id, { onDelete: 'cascade' }),
+        movementType: ghprSerumMovementType('movement_type').notNull(),
+        quantity: integer('quantity').notNull(),
+        stockBefore: integer('stock_before').notNull(),
+        stockAfter: integer('stock_after').notNull(),
+        reason: text('reason').notNull(),
+        performedById: uuid('performed_by_id')
+            .notNull()
+            .references(() => users.id),
+        createdAt: createdAt(),
+    },
+    (t) => [
+        index('ghpr_serum_movements_stock_idx').on(t.stockId),
+        index('ghpr_serum_movements_created_idx').on(t.createdAt),
+    ],
+);
+
+export const ghprVarDosesRelations = relations(ghprVarDoses, ({ one }) => ({
+    report: one(ghprReports, {
+        fields: [ghprVarDoses.ghprReportId],
+        references: [ghprReports.id],
+    }),
+    administeredInstitution: one(institutions, {
+        fields: [ghprVarDoses.administeredInstitutionId],
+        references: [institutions.id],
+    }),
+}));
+
+export const ghprSerumStocksRelations = relations(
+    ghprSerumStocks,
+    ({ one, many }) => ({
+        institution: one(institutions, {
+            fields: [ghprSerumStocks.institutionId],
+            references: [institutions.id],
+        }),
+        createdBy: one(users, {
+            fields: [ghprSerumStocks.createdById],
+            references: [users.id],
+        }),
+        movements: many(ghprSerumMovements),
+    }),
+);
+
+export const ghprSerumMovementsRelations = relations(
+    ghprSerumMovements,
+    ({ one }) => ({
+        stock: one(ghprSerumStocks, {
+            fields: [ghprSerumMovements.stockId],
+            references: [ghprSerumStocks.id],
+        }),
+        performedBy: one(users, {
+            fields: [ghprSerumMovements.performedById],
+            references: [users.id],
         }),
     }),
 );

@@ -149,9 +149,19 @@ export default async function InstitusiPage({
             key: 'type',
             header: 'Jenis',
             cell: (i) => (
-                <Badge variant="outline" className={typeBadgeClass(i.type)}>
-                    {TYPE_LABEL[i.type] ?? i.type}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" className={typeBadgeClass(i.type)}>
+                        {TYPE_LABEL[i.type] ?? i.type}
+                    </Badge>
+                    {i.isRabiesCenter && (
+                        <Badge
+                            variant="outline"
+                            className="border-amber-600/30 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                        >
+                            Rabies Center
+                        </Badge>
+                    )}
+                </div>
             ),
         },
         {
@@ -437,6 +447,13 @@ export default async function InstitusiPage({
                                 })),
                                 hint: 'Pilih dari kelurahan terdaftar. Kelurahan yang sudah menjadi wilayah kerja puskesmas lain tidak dapat dipilih kembali.',
                                 placeholder: 'Cari kelurahan atau kecamatan…',
+                            },
+                            {
+                                name: 'isRabiesCenter',
+                                label: 'Rabies Center',
+                                kind: 'checkbox',
+                                placeholder:
+                                    'Faskes penyedia dosis VAR/SAR (tujuan rujukan lanjutan GHPR)',
                             },
                             {
                                 name: 'isActive',

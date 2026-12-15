@@ -44,7 +44,7 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
         { href: '/laporan', label: 'Kasus', icon: FileText },
         {
-            href: '/pe/verifikasi',
+            href: '/pe?tab=verifikasi',
             label: 'Verifikasi',
             icon: Search,
             primary: true,
@@ -56,8 +56,8 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
         { href: '/laporan', label: 'Kasus', icon: FileText },
         {
-            href: '/admin',
-            label: 'Admin',
+            href: '/admin/pengguna',
+            label: 'Pengguna',
             icon: ShieldCheck,
             primary: true,
         },

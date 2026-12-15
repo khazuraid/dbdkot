@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+    createGhprReportSchema,
+    recordGhprDoseSchema,
+    rejectGhprSchema,
+    updateGhprObservationSchema,
+    updateGhprRabiesCenterSchema,
+} from '../domain/ghpr-contracts';
+
+const BASE_VALID = {
+    submitMode: 'SUBMIT' as const,
+    medicalRecordNumber: 'RM-00123',
+    patientName: 'Ausha Alia',
+    patientNik: '3274012345678901',
+    patientBirthDate: '2018-05-12',
+    patientGender: 'P' as const,
+    phonePrimary: '081234567890',
+    phoneSecondary: '081398765432',
+    patientAddress: 'Jl. Wahidin Sudirohusodo No. 24',
+    kota: 'Kota Cirebon',
+    kecamatan: 'Kejaksan',
+    kelurahan: 'Kebonbaru',
+    incidentSameAsDomicile: true,
+    incidentAt: '2026-12-14T09:30',
+    hasProvocation: true,
+    animalType: 'KUCING' as const,
+    animalOwnership: 'LIAR' as const,
+    exposureCategory: 'KATEGORI_2' as const,
+    isHighRiskWound: false,
+    woundBodyAreas: ['TANGAN_JARI'],
+    woundAreaSpecific: 'tangan kanan antara ibu jari dan telunjuk',
+    varGiven: true,
+    varRegimen: 'ZAGREB_211' as const,
+};
+
+describe('GHPR Zod form contracts', () => {
+    it('accepts valid complete GHPR submission with 2 distinct phone numbers', () => {
+        const res = createGhprReportSchema.safeParse(BASE_VALID);
+        expect(res.success).toBe(true);
+    });
+
+    it('requires phonePrimary on SUBMIT, treats phoneSecondary as optional, and rejects identical or invalid numbers', () => {
+        const onlyPrimary = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            phoneSecondary: '',
+        });
+        expect(onlyPrimary.success).toBe(true);
+
+        const missingPrimary = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            phonePrimary: '',
+        });
+        expect(missingPrimary.success).toBe(false);
+
+        const sameNumber = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            phonePrimary: '081234567890',
+            phoneSecondary: '6281234567890',
+        });
+        expect(sameNumber.success).toBe(false);
+    });
+
+    it('allows DRAFT without 2 phone numbers or kelurahan', () => {
+        const draft = createGhprReportSchema.safeParse({
+            submitMode: 'DRAFT',
+            patientName: 'Budi Santoso',
+            patientGender: 'L',
+            incidentAt: '2026-12-14T10:00',
+            animalType: 'ANJING',
+            animalOwnership: 'PELIHARAAN',
+            exposureCategory: 'KATEGORI_2',
+            incidentSameAsDomicile: true,
+        });
+        expect(draft.success).toBe(true);
+    });
+
+    it('rejects invalid 16-digit NIK, future birth date, and short rejection notes', () => {
+        const badNik = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            patientNik: '12345',
+        });
+        expect(badNik.success).toBe(false);
+
+        const futureDob = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            patientBirthDate: '2099-01-01',
+        });
+        expect(futureDob.success).toBe(false);
+        if (!futureDob.success) {
+            expect(
+                futureDob.error.issues.some((i) =>
+                    i.path.includes('patientBirthDate'),
+                ),
+            ).toBe(true);
+        }
+
+        const badReject = rejectGhprSchema.safeParse({
+            id: '11111111-1111-4111-8111-111111111111',
+            reason: 'no',
+            category: 'OUT_OF_AREA',
+        });
+        expect(badReject.success).toBe(false);
+    });
+
+    it('validates VAR dose recording and 14-day observation payloads', () => {
+        expect(
+            recordGhprDoseSchema.safeParse({
+                reportId: '11111111-1111-4111-8111-111111111111',
+                doseId: '22222222-2222-4222-8222-222222222222',
+                administeredAt: '2026-12-21',
+                administeredByName: 'Ns. Siti Aminah',
+                route: 'IM',
+            }).success,
+        ).toBe(true);
+
+        expect(
+            updateGhprObservationSchema.safeParse({
+                reportId: '11111111-1111-4111-8111-111111111111',
+                observationResult: 'HEALTHY_14D',
+                labSpecimenTested: false,
+                patientOutcome: 'RECOVERED_COMPLETED',
+            }).success,
+        ).toBe(true);
+
+        expect(
+            updateGhprRabiesCenterSchema.safeParse({
+                id: '11111111-1111-4111-8111-111111111111',
+                rabiesCenterInstitutionId: '22222222-2222-4222-8222-222222222222',
+            }).success,
+        ).toBe(true);
+        expect(
+            updateGhprRabiesCenterSchema.safeParse({
+                id: '11111111-1111-4111-8111-111111111111',
+                rabiesCenterInstitutionId: null,
+            }).success,
+        ).toBe(true);
+        expect(
+            updateGhprRabiesCenterSchema.safeParse({
+                id: '11111111-1111-4111-8111-111111111111',
+                rabiesCenterInstitutionId: 'bukan-uuid',
+            }).success,
+        ).toBe(false);
+    });
+});

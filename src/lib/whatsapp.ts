@@ -43,13 +43,21 @@ export type WaEventKind =
     | 'FOGGING_COMPLETED'
     | 'CROSS_BORDER'
     | 'MANUAL_ALERT'
-    | 'TEST';
+    | 'TEST'
+    | 'GHPR_ASSIGNMENT'
+    | 'GHPR_CROSS_BORDER'
+    | 'GHPR_REJECTED'
+    | 'GHPR_VAR_REMINDER_H1'
+    | 'GHPR_VAR_DAY0'
+    | 'GHPR_OBS_14D_REMINDER'
+    | 'GHPR_LYSSA_KLB_ALERT';
 
 export type DispatchWhatsAppInput = {
     recipientPhone: string;
     recipientRole?: string | null;
     institutionId?: string | null;
     reportRSId?: string | null;
+    ghprReportId?: string | null;
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;
@@ -101,7 +109,13 @@ export function normalizeIndonesianPhone(raw: string): string {
 }
 
 export function getCooldownMs(eventKind: WaEventKind): number {
-    if (eventKind === 'TEST' || eventKind === 'MANUAL_ALERT') return 0;
+    if (
+        eventKind === 'TEST' ||
+        eventKind === 'MANUAL_ALERT' ||
+        eventKind === 'GHPR_LYSSA_KLB_ALERT'
+    ) {
+        return 0;
+    }
     if (eventKind === 'CLUSTER_ALERT') {
         return 60 * 60 * 1000;
     }
@@ -467,6 +481,7 @@ export async function dispatchWhatsApp(
                 recipientRole: input.recipientRole ?? null,
                 institutionId: input.institutionId ?? null,
                 reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -493,6 +508,7 @@ export async function dispatchWhatsApp(
                 recipientRole: input.recipientRole ?? null,
                 institutionId: input.institutionId ?? null,
                 reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -532,7 +548,12 @@ export async function dispatchWhatsApp(
                     gte(waDispatches.createdAt, since),
                     input.reportRSId
                         ? eq(waDispatches.reportRSId, input.reportRSId)
-                        : isNull(waDispatches.reportRSId),
+                        : input.ghprReportId
+                          ? eq(waDispatches.ghprReportId, input.ghprReportId)
+                          : and(
+                                isNull(waDispatches.reportRSId),
+                                isNull(waDispatches.ghprReportId),
+                            ),
                 ),
             )
             .limit(1);
@@ -594,6 +615,7 @@ export async function dispatchWhatsApp(
                 recipientRole: input.recipientRole ?? null,
                 institutionId: input.institutionId ?? null,
                 reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -653,6 +675,7 @@ export async function dispatchWhatsApp(
                 recipientRole: input.recipientRole ?? null,
                 institutionId: input.institutionId ?? null,
                 reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'WEBHOOK',
@@ -743,6 +766,7 @@ export async function dispatchWhatsApp(
                 recipientRole: input.recipientRole ?? null,
                 institutionId: input.institutionId ?? null,
                 reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'WEBHOOK',

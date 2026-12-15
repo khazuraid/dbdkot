@@ -26,6 +26,7 @@ describe('Report stage mapping', () => {
 
     it('validates stage keys and resolves statuses cleanly', () => {
         expect(isReportStageKey('all')).toBe(true);
+        expect(isReportStageKey('action')).toBe(true);
         expect(isReportStageKey('kdrs')).toBe(true);
         expect(isReportStageKey('pe')).toBe(true);
         expect(isReportStageKey('fogging')).toBe(true);
@@ -34,6 +35,7 @@ describe('Report stage mapping', () => {
         expect(isReportStageKey(undefined)).toBe(false);
 
         expect(statusesForStage('all')).toBeNull();
+        expect(statusesForStage('action', 'PUSKESMAS')).toContain('ASSIGNED');
         expect(statusesForStage('closed')).toEqual(['CLOSED']);
         expect(statusesForStage('pe')).toContain('PE_IN_PROGRESS');
     });

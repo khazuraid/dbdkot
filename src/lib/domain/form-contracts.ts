@@ -2290,6 +2290,7 @@ export const institutionSchema = z.object({
             ];
         })
         .refine((v) => v.length <= 200, 'Maksimal 200 kelurahan'),
+    isRabiesCenter: checkbox,
     isActive: checkbox,
 });
 

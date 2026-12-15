@@ -29,7 +29,6 @@ export async function executeFoggingAction(raw: {
     if (!res.ok) return res;
 
     revalidatePath('/tindak-lanjut');
-    revalidatePath('/logistik');
     revalidatePath('/aset');
     revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     revalidatePath('/laporan');

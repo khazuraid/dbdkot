@@ -165,14 +165,14 @@ export default async function AsetPage({
     return (
         <PageBody>
             <PageHeader
-                title="Aset"
+                title="Logistik & Aset Vektor"
                 context={
                     <>
-                        Stok insektisida, larvasida, dan alat pemeriksaan.
+                        Pantauan stok Abate, Insektisida, dan Mesin Fogger (berkurang otomatis saat Siklus Fogging dicatat).
                         {low > 0 && (
                             <span className="text-[var(--warning)]">
                                 {' '}
-                                {low} di bawah minimum di halaman ini.
+                                {low} item di bawah minimum di halaman ini.
                             </span>
                         )}
                     </>
@@ -203,6 +203,15 @@ export default async function AsetPage({
             </PageHeader>
 
             <PageContent>
+                {low > 0 && (
+                    <Panel padded title="Peringatan stok minimum">
+                        <p className="text-[13px] text-[var(--warning)] tabular-nums">
+                            {low} item pada halaman ini berada di bawah batas stok
+                            minimum. Segera lakukan pengadaan.
+                        </p>
+                    </Panel>
+                )}
+
                 <Panel
                     title={`${formatNumber(total)} jenis aset${q ? ` · “${q}”` : ''}`}
                     aside={

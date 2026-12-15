@@ -104,7 +104,7 @@ function baseConditions(actor: Actor, filters: ReportListFilters): SQL[] {
         conditions.push(inArray(reportsRS.status, filters.statuses));
     }
 
-    const stageStatuses = statusesForStage(filters.stage);
+    const stageStatuses = statusesForStage(filters.stage, actor.role);
     if (stageStatuses && stageStatuses.length > 0) {
         conditions.push(inArray(reportsRS.status, [...stageStatuses]));
     }
@@ -307,15 +307,21 @@ export async function listReportStageCounts(
 
     const counts: Record<ReportStageKey, number> = {
         all: 0,
+        action: 0,
         kdrs: 0,
         pe: 0,
         fogging: 0,
         closed: 0,
     };
 
+    const actionStatuses = needActionStatusesFor(actor.role);
+
     for (const row of grouped) {
         const n = Number(row.n ?? 0);
         counts.all += n;
+        if (actionStatuses.includes(row.status)) {
+            counts.action += n;
+        }
         for (const tab of REPORT_STAGE_TABS) {
             if (tab.statuses && tab.statuses.includes(row.status)) {
                 counts[tab.key] += n;

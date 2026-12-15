@@ -62,6 +62,7 @@ import {
     CASE_TYPE_BADGE_CLASS,
     CASE_TYPE_LABEL,
     isReportSlaOverdue,
+    needActionStatusesFor,
     REPORT_STAGE_TABS,
     STATUS_LABEL,
     STATUS_TONE,
@@ -255,12 +256,17 @@ export function ReportTable({
         if (externalStageCounts) return externalStageCounts;
         const counts: Record<ReportStageKey, number> = {
             all: rows.length,
+            action: 0,
             kdrs: 0,
             pe: 0,
             fogging: 0,
             closed: 0,
         };
+        const actionSet = userRole ? needActionStatusesFor(userRole) : [];
         for (const row of rows) {
+            if (actionSet.includes(row.status)) {
+                counts.action += 1;
+            }
             for (const tab of REPORT_STAGE_TABS) {
                 if (tab.statuses && tab.statuses.includes(row.status)) {
                     counts[tab.key] += 1;
@@ -269,14 +275,18 @@ export function ReportTable({
             }
         }
         return counts;
-    }, [externalStageCounts, rows]);
+    }, [externalStageCounts, rows, userRole]);
 
     const filteredRows = useMemo(() => {
         if (isServerStaged || !showStatusTabs || stage === 'all') return rows;
+        if (stage === 'action') {
+            const actionSet = needActionStatusesFor(userRole ?? 'PUSKESMAS');
+            return rows.filter((row) => actionSet.includes(row.status));
+        }
         const activeTab = REPORT_STAGE_TABS.find((t) => t.key === stage);
         if (!activeTab?.statuses) return rows;
         return rows.filter((row) => activeTab.statuses!.includes(row.status));
-    }, [isServerStaged, rows, showStatusTabs, stage]);
+    }, [isServerStaged, rows, showStatusTabs, stage, userRole]);
 
     function selectClientStage(next: ReportStageKey, instant = false) {
         if (next === stage) return;
