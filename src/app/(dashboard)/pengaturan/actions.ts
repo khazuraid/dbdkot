@@ -386,21 +386,43 @@ export async function testRegionalApiConnectionAction(url: string) {
             return { ok: false as const, error: 'Format URL API tidak valid' };
         }
 
+        const cleanUrl = parsed.data.replace(/\/+$/, '');
+        const isWilayahId =
+            cleanUrl.toLowerCase().includes('wilayah.id') &&
+            !cleanUrl.endsWith('.json');
+        const probeUrl = isWilayahId ? `${cleanUrl}/provinces.json` : cleanUrl;
+
         const start = Date.now();
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-        const res = await safeFetch(parsed.data, {
+        const res = await safeFetch(probeUrl, {
             method: 'GET',
             signal: controller.signal,
             headers: {
                 Accept: 'application/json',
-                'User-Agent': 'WALI-EPI-Surveillance/1.0',
+                'User-Agent': 'VEKTORIS-Surveillance/1.0',
             },
         });
         clearTimeout(timeoutId);
 
         const latency = Date.now() - start;
+
+        if (isWilayahId && res.ok) {
+            const json: unknown = await res.json().catch(() => null);
+            const list =
+                json && typeof json === 'object' && 'data' in json
+                    ? (json as { data?: unknown }).data
+                    : json;
+            if (Array.isArray(list) && list.length > 0) {
+                return {
+                    ok: true as const,
+                    latency,
+                    status: res.status,
+                    message: `Terhubung ke wilayah.id (${list.length} provinsi terdeteksi) dalam ${latency}ms`,
+                };
+            }
+        }
 
         if (
             res.ok ||

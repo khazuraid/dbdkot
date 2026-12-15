@@ -1,4 +1,4 @@
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { caseCounts, dailySeries, reportCounts } from '@/lib/domain/reports';
 import { CASE_TYPE_LABEL } from '@/lib/domain/report-labels';
 import { formatNumber } from '@/lib/format';
@@ -97,7 +97,7 @@ export default async function AnalitikPage({
         v?: string;
     }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const sp = await searchParams;
     const mapFilters = parseMapFilters(sp);
 

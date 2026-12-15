@@ -14,7 +14,7 @@ import {
     recordOtpVerifyAttempt,
 } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
-import { type Role } from '@/lib/roles';
+import { effectiveProgramScope, type Role } from '@/lib/roles';
 
 /**
  * Step 1: Validate registration details and send a 6-digit OTP code to applicant email.
@@ -145,7 +145,15 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
         return { ok: false as const, error: 'Kode OTP harus berupa 6 digit angka' };
     }
 
-    const { name, username, email, password, role, institutionId } = parsed.data;
+    const {
+        name,
+        username,
+        email,
+        password,
+        role,
+        programScope,
+        institutionId,
+    } = parsed.data;
     const db = getDb();
     const normalizedEmail = email.toLowerCase().trim();
     const normalizedUsername = username?.trim().toLowerCase() || null;
@@ -264,6 +272,10 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
                     username: normalizedUsername,
                     displayUsername: normalizedUsername,
                     role: role as Role,
+                    programScope: effectiveProgramScope(
+                        role as Role,
+                        programScope,
+                    ),
                     institutionId: role === 'DINKES' ? null : institutionId,
                     status: 'PENDING',
                     isActive: false,

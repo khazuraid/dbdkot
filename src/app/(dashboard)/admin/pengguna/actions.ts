@@ -12,7 +12,11 @@ import {
     updateAccount,
     updateAccountSchema,
 } from '@/lib/domain/accounts';
-import type { Role } from '@/lib/roles';
+import {
+    PROGRAM_SCOPES,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 
 export type ActionState = { ok: boolean; error?: string; message?: string };
 
@@ -27,6 +31,16 @@ async function actorOrError() {
     } catch {
         return { error: 'Sesi berakhir. Masuk ulang.' };
     }
+}
+
+function parseProgramScope(
+    value: FormDataEntryValue | null,
+): ProgramScope | undefined {
+    if (value === null) return undefined;
+    const raw = String(value).trim().toUpperCase();
+    return (PROGRAM_SCOPES as readonly string[]).includes(raw)
+        ? (raw as ProgramScope)
+        : undefined;
 }
 
 export async function approveAccountAction(
@@ -44,8 +58,15 @@ export async function approveAccountAction(
         institutionIdInput !== null
             ? String(institutionIdInput) || null
             : undefined;
+    const programScope = parseProgramScope(formData.get('programScope'));
 
-    const result = await approveAccount(actor, userId, role, institutionId);
+    const result = await approveAccount(
+        actor,
+        userId,
+        role,
+        institutionId,
+        programScope,
+    );
     if (!result.ok) return { ok: false, error: result.error };
 
     revalidatePath('/admin/pengguna');
@@ -108,6 +129,7 @@ export async function createAccountAction(
         email: formData.get('email'),
         password: formData.get('password'),
         role: formData.get('role'),
+        programScope: parseProgramScope(formData.get('programScope')),
         institutionId: formData.get('institutionId') || undefined,
         actAsDinkes: parseFormBoolean(formData.get('actAsDinkes')),
     });
@@ -142,6 +164,7 @@ export async function updateAccountAction(
         email: formData.get('email'),
         password: formData.get('password') || undefined,
         role: formData.get('role') || undefined,
+        programScope: parseProgramScope(formData.get('programScope')),
         institutionId: formData.get('institutionId') || undefined,
         actAsDinkes: parseFormBoolean(formData.get('actAsDinkes')),
     });

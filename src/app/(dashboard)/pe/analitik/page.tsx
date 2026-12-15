@@ -1,9 +1,9 @@
 import { redirect } from 'next/navigation';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 
 export const instant = false;
 
 export default async function AnalitikPeRedirectPage() {
-    await requireRole('DINKES', 'ADMIN');
+    await requireProgram('DBD', 'DINKES', 'ADMIN');
     redirect('/pe?tab=analitik');
 }

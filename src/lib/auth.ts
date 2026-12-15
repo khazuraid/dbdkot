@@ -12,7 +12,7 @@ import {
     isLoginLocked,
     recordLoginFailure,
 } from './rate-limit';
-import { ROLES } from './roles';
+import { PROGRAM_SCOPES, ROLES } from './roles';
 
 export const auth = betterAuth({
     // Without this, better-auth falls back to an internal default: sessions
@@ -64,6 +64,12 @@ export const auth = betterAuth({
                 required: false,
                 defaultValue: 'PUSKESMAS',
                 // Server-owned: registration must never pick its own role (C1).
+                input: false,
+            },
+            programScope: {
+                type: [...PROGRAM_SCOPES],
+                required: false,
+                defaultValue: 'ALL',
                 input: false,
             },
             institutionId: {

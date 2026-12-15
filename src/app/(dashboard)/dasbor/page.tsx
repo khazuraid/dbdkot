@@ -1,4 +1,6 @@
+import { redirect } from 'next/navigation';
 import { requireActor } from '@/lib/session';
+import { canAccessDbd } from '@/lib/roles';
 import {
     dailySeries,
     listReports,
@@ -78,6 +80,9 @@ export default async function DasborPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
+    if (!canAccessDbd(actor.role, actor.programScope)) {
+        redirect('/ghpr');
+    }
     const page = readPage(sp.page);
     const queue = parseQueue(sp.queue);
     const searchQuery = (sp.q ?? '').trim();

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { getReport } from '@/lib/domain/report-detail';
 import { canManageFacilityReport } from '@/lib/domain/report-labels';
 import { listHospitalOptions, listKelurahanOptions } from '@/lib/domain/master';
@@ -17,7 +17,7 @@ export default async function EditLaporanPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const [report, kelurahanOptions, hospitalOptions] = await Promise.all([
         getReport(actor, id),
         listKelurahanOptions(),

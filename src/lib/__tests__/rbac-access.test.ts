@@ -14,7 +14,14 @@ import {
     canManageAbjSurveyRow,
     canVerifyAbjSurvey,
 } from '../domain/abj-labels';
-import { NAV } from '../nav';
+import { getNavForActor, NAV } from '../nav';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    defaultHomeFor,
+    effectiveProgramScope,
+    needsProgramScope,
+} from '../roles';
 
 const ALL_TRANSITIONS: Transition[] = [
     'ACCEPT',
@@ -324,5 +331,65 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
                 reportStatus: 'CLOSED',
             }),
         ).toBe(true);
+    });
+
+    it('enforces programScope isolation for PUSKESMAS/RUMAH_SAKIT while keeping ADMIN/DINKES ALL and keeping /pesan accessible', () => {
+        expect(needsProgramScope('PUSKESMAS')).toBe(true);
+        expect(needsProgramScope('RUMAH_SAKIT')).toBe(true);
+        expect(needsProgramScope('DINKES')).toBe(false);
+        expect(needsProgramScope('ADMIN')).toBe(false);
+
+        // DINKES & ADMIN always resolve to ALL regardless of stored value
+        expect(effectiveProgramScope('ADMIN', 'GHPR')).toBe('ALL');
+        expect(effectiveProgramScope('DINKES', 'GHPR')).toBe('ALL');
+        expect(effectiveProgramScope('DINKES', 'DBD')).toBe('ALL');
+        expect(effectiveProgramScope('PUSKESMAS', 'GHPR')).toBe('GHPR');
+        expect(effectiveProgramScope('RUMAH_SAKIT', 'DBD')).toBe('DBD');
+
+        // Access checks & default home
+        expect(canAccessDbd('PUSKESMAS', 'GHPR')).toBe(false);
+        expect(canAccessGhpr('PUSKESMAS', 'GHPR')).toBe(true);
+        expect(defaultHomeFor('PUSKESMAS', 'GHPR')).toBe('/ghpr');
+
+        expect(canAccessDbd('RUMAH_SAKIT', 'DBD')).toBe(true);
+        expect(canAccessGhpr('RUMAH_SAKIT', 'DBD')).toBe(false);
+        expect(defaultHomeFor('RUMAH_SAKIT', 'DBD')).toBe('/dasbor');
+
+        expect(canAccessDbd('DINKES', 'GHPR')).toBe(true);
+        expect(canAccessGhpr('DINKES', 'DBD')).toBe(true);
+        expect(defaultHomeFor('DINKES', 'GHPR')).toBe('/dasbor');
+
+        // Nav isolation for GHPR officer (keeps /pesan & /panduan, hides /dasbor & DBD)
+        const pkmGhprHrefs = getNavForActor('PUSKESMAS', 'GHPR').flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
+        expect(pkmGhprHrefs).toContain('/ghpr');
+        expect(pkmGhprHrefs).toContain('/ghpr/rekap');
+        expect(pkmGhprHrefs).toContain('/pesan');
+        expect(pkmGhprHrefs).toContain('/panduan');
+        expect(pkmGhprHrefs).not.toContain('/dasbor');
+        expect(pkmGhprHrefs).not.toContain('/laporan');
+        expect(pkmGhprHrefs).not.toContain('/pe');
+        expect(pkmGhprHrefs).not.toContain('/abj');
+
+        const rsGhprHrefs = getNavForActor('RUMAH_SAKIT', 'GHPR').flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
+        expect(rsGhprHrefs).toContain('/ghpr');
+        expect(rsGhprHrefs).toContain('/pesan');
+        expect(rsGhprHrefs).not.toContain('/dasbor');
+        expect(rsGhprHrefs).not.toContain('/laporan/baru');
+
+        // Nav isolation for DBD officer (hides GHPR)
+        const pkmDbdHrefs = getNavForActor('PUSKESMAS', 'DBD').flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
+        expect(pkmDbdHrefs).toContain('/dasbor');
+        expect(pkmDbdHrefs).toContain('/laporan');
+        expect(pkmDbdHrefs).toContain('/pe');
+        expect(pkmDbdHrefs).toContain('/pesan');
+        expect(pkmDbdHrefs).not.toContain('/ghpr');
+        expect(pkmDbdHrefs).not.toContain('/ghpr/baru');
+        expect(pkmDbdHrefs).not.toContain('/ghpr/rekap');
     });
 });

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     listPendingVerifications,
     listPeTasks,
@@ -101,7 +101,7 @@ export default async function PePage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const canCreatePe = actor.role === 'PUSKESMAS' || actor.role === 'ADMIN';
 

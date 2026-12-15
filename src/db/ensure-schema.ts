@@ -633,6 +633,14 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         label: 'ghpr_serum_movements_created_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "ghpr_serum_movements_created_idx" ON "ghpr_serum_movements" ("created_at")`,
     },
+    {
+        label: 'program_scope_enum',
+        sqlText: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ProgramScope') THEN CREATE TYPE "public"."ProgramScope" AS ENUM ('ALL', 'DBD', 'GHPR'); END IF; END $$`,
+    },
+    {
+        label: 'users_program_scope_col',
+        sqlText: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "program_scope" "public"."ProgramScope" NOT NULL DEFAULT 'ALL'`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

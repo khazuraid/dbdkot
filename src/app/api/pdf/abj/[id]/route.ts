@@ -8,6 +8,7 @@ import { canAccessAbjModule } from '@/lib/domain/abj-labels';
 import { AbjSurveyDetailPdfDocument } from '@/lib/pdf/abj-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
+import { canAccessDbd } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 
 export async function GET(
@@ -21,9 +22,9 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessAbjModule(actor.role)) {
+    if (!canAccessAbjModule(actor.role) || !canAccessDbd(actor.role, actor.programScope)) {
         return NextResponse.json(
-            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { error: 'Akses khusus petugas DBD.' },
             { status: 403 },
         );
     }

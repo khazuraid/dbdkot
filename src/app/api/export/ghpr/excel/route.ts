@@ -14,6 +14,7 @@ import type {
 } from '@/lib/domain/ghpr-rekap-types';
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { canAccessGhpr } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 
 const VALID_TABS = new Set<GhprRekapTab>([
@@ -31,6 +32,13 @@ export async function GET(req: Request) {
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!canAccessGhpr(actor.role, actor.programScope)) {
+        return NextResponse.json(
+            { error: 'Akses khusus petugas GHPR.' },
+            { status: 403 },
+        );
     }
 
     const rate = await consumeRateLimit(`export:ghpr:excel:${actor.userId}`, 60, 15);
@@ -86,8 +94,6 @@ export async function GET(req: Request) {
                   : undefined,
               kecamatan: searchParams.get('kec')?.trim() || undefined,
               kelurahanId: searchParams.get('kel')?.trim() || undefined,
-              rw: searchParams.get('rw')?.trim() || undefined,
-              rt: searchParams.get('rt')?.trim() || undefined,
           };
 
     const rawCat = searchParams.get('cat')?.trim().toUpperCase();

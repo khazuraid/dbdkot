@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -15,7 +15,7 @@ export default async function PerluActionRedirectPage({
         slaOverdueOnly?: string;
     }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const sp = await searchParams;
 
     if (actor.role === 'DINKES') {

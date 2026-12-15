@@ -42,7 +42,7 @@ import {
     type GhprReportStatus,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -64,7 +64,7 @@ export default async function GhprWorkspacePage({
         page?: string;
     }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('GHPR');
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
 

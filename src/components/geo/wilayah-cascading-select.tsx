@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import type {
     SumopodProvince,
     SumopodRegencyCity,
@@ -32,106 +33,186 @@ export function WilayahCascadingSelect({
     const [cities, setCities] = useState<SumopodRegencyCity[]>([]);
     const [districts, setDistricts] = useState<SumopodDistrict[]>([]);
     const [villages, setVillages] = useState<SumopodVillage[]>([]);
+    const districtsRef = useRef<SumopodDistrict[]>([]);
 
-    const [selectedProv, setSelectedProv] = useState<string>(initialSelection?.provinsiKode || '32');
-    const [selectedKota, setSelectedKota] = useState<string>(initialSelection?.kotaKode || '3273');
-    const [selectedKec, setSelectedKec] = useState<string>(initialSelection?.kecamatanKode || '');
-    const [selectedKel, setSelectedKel] = useState<string>(initialSelection?.kelurahanKode || '');
+    const [selectedProv, setSelectedProv] = useState<string>(
+        initialSelection?.provinsiKode || '',
+    );
+    const [selectedKota, setSelectedKota] = useState<string>(
+        initialSelection?.kotaKode || '',
+    );
+    const [selectedKec, setSelectedKec] = useState<string>(
+        initialSelection?.kecamatanKode || '',
+    );
+    const [selectedKel, setSelectedKel] = useState<string>(
+        initialSelection?.kelurahanKode || '',
+    );
 
     const [loadingProv, setLoadingProv] = useState(true);
     const [loadingKota, setLoadingKota] = useState(false);
     const [loadingKec, setLoadingKec] = useState(false);
     const [loadingKel, setLoadingKel] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [reloadTick, setReloadTick] = useState(0);
+
+    useEffect(() => {
+        districtsRef.current = districts;
+    }, [districts]);
 
     // 1. Load Provinces
     useEffect(() => {
         let ignore = false;
-        fetch('/api/wilayah?level=provinsi')
-            .then((r) => r.json())
-            .then((res) => {
-                if (!ignore && res?.data) setProvinces(res.data);
+        Promise.resolve()
+            .then(() => {
+                if (ignore) return;
+                setLoadingProv(true);
+                setError(null);
+                return fetch('/api/wilayah?level=provinsi');
             })
-            .catch(() => {})
+            .then(async (r) => {
+                if (!r) return null;
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+            })
+            .then((res) => {
+                if (!ignore && Array.isArray(res?.data)) {
+                    setProvinces(res.data);
+                }
+            })
+            .catch(() => {
+                if (!ignore) {
+                    setError(
+                        'Gagal memuat daftar provinsi dari server wilayah.',
+                    );
+                }
+            })
             .finally(() => {
                 if (!ignore) setLoadingProv(false);
             });
         return () => {
             ignore = true;
         };
-    }, []);
+    }, [reloadTick]);
 
     // 2. Load Cities when Province changes
     useEffect(() => {
         if (!selectedProv) return;
         let ignore = false;
-        Promise.resolve().then(() => {
-            if (!ignore) setLoadingKota(true);
-        });
-        fetch(`/api/wilayah?level=kota&provinsi=${selectedProv}`)
-            .then((r) => r.json())
+        Promise.resolve()
+            .then(() => {
+                if (ignore) return;
+                setLoadingKota(true);
+                setError(null);
+                return fetch(
+                    `/api/wilayah?level=kota&provinsi=${encodeURIComponent(selectedProv)}`,
+                );
+            })
+            .then(async (r) => {
+                if (!r) return null;
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+            })
             .then((res) => {
-                if (!ignore && res?.data) {
+                if (!ignore && Array.isArray(res?.data)) {
                     setCities(res.data);
-                    if (selectedProv === '32' && !selectedKota) {
-                        setSelectedKota('3273');
-                    }
                 }
             })
-            .catch(() => {})
+            .catch(() => {
+                if (!ignore) {
+                    setError('Gagal memuat daftar kabupaten/kota.');
+                }
+            })
             .finally(() => {
                 if (!ignore) setLoadingKota(false);
             });
         return () => {
             ignore = true;
         };
-    }, [selectedProv, selectedKota]);
+    }, [selectedProv, reloadTick]);
 
     // 3. Load Districts when City changes
     useEffect(() => {
         if (!selectedKota) return;
         let ignore = false;
-        Promise.resolve().then(() => {
-            if (!ignore) setLoadingKec(true);
-        });
-        fetch(`/api/wilayah?level=kecamatan&kota=${selectedKota}`)
-            .then((r) => r.json())
-            .then((res) => {
-                if (!ignore && res?.data) setDistricts(res.data);
+        Promise.resolve()
+            .then(() => {
+                if (ignore) return;
+                setLoadingKec(true);
+                setError(null);
+                return fetch(
+                    `/api/wilayah?level=kecamatan&kota=${encodeURIComponent(selectedKota)}`,
+                );
             })
-            .catch(() => {})
+            .then(async (r) => {
+                if (!r) return null;
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+            })
+            .then((res) => {
+                if (!ignore && Array.isArray(res?.data)) {
+                    setDistricts(res.data);
+                }
+            })
+            .catch(() => {
+                if (!ignore) {
+                    setError('Gagal memuat daftar kecamatan.');
+                }
+            })
             .finally(() => {
                 if (!ignore) setLoadingKec(false);
             });
         return () => {
             ignore = true;
         };
-    }, [selectedKota]);
+    }, [selectedKota, reloadTick]);
 
     // 4. Load Villages when District changes
     useEffect(() => {
         if (!selectedKec) return;
         let ignore = false;
-        const kecObj = districts.find((d) => d.kode === selectedKec);
-        const nameParam = kecObj ? `&kecamatanName=${encodeURIComponent(kecObj.nama)}` : '';
+        const kecObj = districtsRef.current.find((d) => d.kode === selectedKec);
+        const nameParam = kecObj
+            ? `&kecamatanName=${encodeURIComponent(kecObj.nama)}`
+            : '';
 
-        Promise.resolve().then(() => {
-            if (!ignore) setLoadingKel(true);
-        });
-        fetch(`/api/wilayah?level=kelurahan&kecamatan=${selectedKec}${nameParam}`)
-            .then((r) => r.json())
-            .then((res) => {
-                if (!ignore && res?.data) setVillages(res.data);
+        Promise.resolve()
+            .then(() => {
+                if (ignore) return;
+                setLoadingKel(true);
+                setError(null);
+                return fetch(
+                    `/api/wilayah?level=kelurahan&kecamatan=${encodeURIComponent(selectedKec)}${nameParam}`,
+                );
             })
-            .catch(() => {})
+            .then(async (r) => {
+                if (!r) return null;
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+            })
+            .then((res) => {
+                if (!ignore && Array.isArray(res?.data)) {
+                    setVillages(res.data);
+                }
+            })
+            .catch(() => {
+                if (!ignore) {
+                    setError('Gagal memuat daftar kelurahan/desa.');
+                }
+            })
             .finally(() => {
                 if (!ignore) setLoadingKel(false);
             });
         return () => {
             ignore = true;
         };
-    }, [selectedKec, districts]);
+    }, [selectedKec, reloadTick]);
 
-    function notifyChange(provKode: string, kotaKode: string, kecKode: string, kelKode: string) {
+    function notifyChange(
+        provKode: string,
+        kotaKode: string,
+        kecKode: string,
+        kelKode: string,
+    ) {
         if (!onSelect) return;
         const pObj = provinces.find((p) => p.kode === provKode);
         const cObj = cities.find((c) => c.kode === kotaKode);
@@ -140,116 +221,187 @@ export function WilayahCascadingSelect({
 
         onSelect({
             provinsi: pObj?.nama,
-            provinsiKode: provKode,
+            provinsiKode: provKode || undefined,
             kota: cObj?.nama,
-            kotaKode: kotaKode,
+            kotaKode: kotaKode || undefined,
             kecamatan: dObj?.nama,
-            kecamatanKode: kecKode,
+            kecamatanKode: kecKode || undefined,
             kelurahan: vObj?.nama,
-            kelurahanKode: kelKode,
+            kelurahanKode: kelKode || undefined,
         });
     }
 
+    const selectCls =
+        'block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50';
+
     return (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Provinsi */}
-            <div className="space-y-1">
-                <label className="text-[11.5px] font-medium text-muted-foreground">Provinsi</label>
-                <select
-                    value={selectedProv}
-                    disabled={disabled || loadingProv}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        setSelectedProv(val);
-                        setSelectedKota('');
-                        setSelectedKec('');
-                        setSelectedKel('');
-                        setCities([]);
-                        setDistricts([]);
-                        setVillages([]);
-                        notifyChange(val, '', '', '');
-                    }}
-                    className="block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50"
+        <div className="space-y-2.5">
+            {error && (
+                <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--negative)]/35 bg-[var(--negative-soft)] px-3 py-2 text-[12px] text-[var(--negative)]"
                 >
-                    <option value="">Pilih Provinsi...</option>
-                    {provinces.map((p) => (
-                        <option key={p.kode} value={p.kode}>
-                            {p.nama}
-                        </option>
-                    ))}
-                </select>
-            </div>
+                    <span>{error}</span>
+                    <button
+                        type="button"
+                        onClick={() => setReloadTick((t) => t + 1)}
+                        className="inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+                    >
+                        <RefreshCw className="size-3" aria-hidden />
+                        Coba lagi
+                    </button>
+                </div>
+            )}
 
-            {/* Kota / Kabupaten */}
-            <div className="space-y-1">
-                <label className="text-[11.5px] font-medium text-muted-foreground">Kota / Kabupaten</label>
-                <select
-                    value={selectedKota}
-                    disabled={disabled || loadingKota || !selectedProv}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        setSelectedKota(val);
-                        setSelectedKec('');
-                        setSelectedKel('');
-                        setDistricts([]);
-                        setVillages([]);
-                        notifyChange(selectedProv, val, '', '');
-                    }}
-                    className="block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50"
-                >
-                    <option value="">Pilih Kota/Kab...</option>
-                    {cities.map((c) => (
-                        <option key={c.kode} value={c.kode}>
-                            {c.nama}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {/* Provinsi */}
+                <div className="space-y-1">
+                    <label
+                        htmlFor="wilayah-provinsi"
+                        className="text-[11.5px] font-medium text-muted-foreground"
+                    >
+                        Provinsi
+                    </label>
+                    <select
+                        id="wilayah-provinsi"
+                        aria-label="Provinsi"
+                        value={selectedProv}
+                        disabled={disabled || loadingProv}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedProv(val);
+                            setSelectedKota('');
+                            setSelectedKec('');
+                            setSelectedKel('');
+                            setCities([]);
+                            setDistricts([]);
+                            setVillages([]);
+                            notifyChange(val, '', '', '');
+                        }}
+                        className={selectCls}
+                    >
+                        <option value="">
+                            {loadingProv
+                                ? 'Memuat provinsi…'
+                                : 'Pilih Provinsi…'}
                         </option>
-                    ))}
-                </select>
-            </div>
+                        {provinces.map((p) => (
+                            <option key={p.kode} value={p.kode}>
+                                {p.nama}
+                            </option>
+                        ))}
+                    </select>
+                </div>
 
-            {/* Kecamatan */}
-            <div className="space-y-1">
-                <label className="text-[11.5px] font-medium text-muted-foreground">Kecamatan</label>
-                <select
-                    value={selectedKec}
-                    disabled={disabled || loadingKec || !selectedKota}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        setSelectedKec(val);
-                        setSelectedKel('');
-                        setVillages([]);
-                        notifyChange(selectedProv, selectedKota, val, '');
-                    }}
-                    className="block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50"
-                >
-                    <option value="">Pilih Kecamatan...</option>
-                    {districts.map((d) => (
-                        <option key={d.kode} value={d.kode}>
-                            {d.nama}
+                {/* Kota / Kabupaten */}
+                <div className="space-y-1">
+                    <label
+                        htmlFor="wilayah-kota"
+                        className="text-[11.5px] font-medium text-muted-foreground"
+                    >
+                        Kota / Kabupaten
+                    </label>
+                    <select
+                        id="wilayah-kota"
+                        aria-label="Kota atau Kabupaten"
+                        value={selectedKota}
+                        disabled={disabled || loadingKota || !selectedProv}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedKota(val);
+                            setSelectedKec('');
+                            setSelectedKel('');
+                            setDistricts([]);
+                            setVillages([]);
+                            notifyChange(selectedProv, val, '', '');
+                        }}
+                        className={selectCls}
+                    >
+                        <option value="">
+                            {loadingKota
+                                ? 'Memuat kota/kab…'
+                                : 'Pilih Kota/Kab…'}
                         </option>
-                    ))}
-                </select>
-            </div>
+                        {cities.map((c) => (
+                            <option key={c.kode} value={c.kode}>
+                                {c.nama}
+                            </option>
+                        ))}
+                    </select>
+                </div>
 
-            {/* Kelurahan / Desa */}
-            <div className="space-y-1">
-                <label className="text-[11.5px] font-medium text-muted-foreground">Kelurahan / Desa</label>
-                <select
-                    value={selectedKel}
-                    disabled={disabled || loadingKel || !selectedKec}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        setSelectedKel(val);
-                        notifyChange(selectedProv, selectedKota, selectedKec, val);
-                    }}
-                    className="block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50"
-                >
-                    <option value="">Pilih Kelurahan...</option>
-                    {villages.map((v) => (
-                        <option key={v.kode} value={v.kode}>
-                            {v.nama}
+                {/* Kecamatan */}
+                <div className="space-y-1">
+                    <label
+                        htmlFor="wilayah-kecamatan"
+                        className="text-[11.5px] font-medium text-muted-foreground"
+                    >
+                        Kecamatan
+                    </label>
+                    <select
+                        id="wilayah-kecamatan"
+                        aria-label="Kecamatan"
+                        value={selectedKec}
+                        disabled={disabled || loadingKec || !selectedKota}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedKec(val);
+                            setSelectedKel('');
+                            setVillages([]);
+                            notifyChange(selectedProv, selectedKota, val, '');
+                        }}
+                        className={selectCls}
+                    >
+                        <option value="">
+                            {loadingKec
+                                ? 'Memuat kecamatan…'
+                                : 'Pilih Kecamatan…'}
                         </option>
-                    ))}
-                </select>
+                        {districts.map((d) => (
+                            <option key={d.kode} value={d.kode}>
+                                {d.nama}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Kelurahan / Desa */}
+                <div className="space-y-1">
+                    <label
+                        htmlFor="wilayah-kelurahan"
+                        className="text-[11.5px] font-medium text-muted-foreground"
+                    >
+                        Kelurahan / Desa
+                    </label>
+                    <select
+                        id="wilayah-kelurahan"
+                        aria-label="Kelurahan atau Desa"
+                        value={selectedKel}
+                        disabled={disabled || loadingKel || !selectedKec}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedKel(val);
+                            notifyChange(
+                                selectedProv,
+                                selectedKota,
+                                selectedKec,
+                                val,
+                            );
+                        }}
+                        className={selectCls}
+                    >
+                        <option value="">
+                            {loadingKel
+                                ? 'Memuat kelurahan…'
+                                : 'Pilih Kelurahan…'}
+                        </option>
+                        {villages.map((v) => (
+                            <option key={v.kode} value={v.kode}>
+                                {v.nama}
+                            </option>
+                        ))}
+                    </select>
+                </div>
             </div>
         </div>
     );

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     getPuskesmasPeDefaults,
     peDetail,
@@ -33,7 +33,7 @@ export default async function PeCaseCustomSuratPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();

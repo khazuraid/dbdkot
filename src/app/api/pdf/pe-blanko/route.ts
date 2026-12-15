@@ -9,6 +9,7 @@ import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { PeBlankoDocument } from '@/lib/pdf/kemenkes-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
+import { canAccessDbd } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 
 export async function GET(req: Request) {
@@ -19,9 +20,9 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (actor.role === 'RUMAH_SAKIT') {
+    if (actor.role === 'RUMAH_SAKIT' || !canAccessDbd(actor.role, actor.programScope)) {
         return NextResponse.json(
-            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { error: 'Akses ditolak.' },
             { status: 403 },
         );
     }

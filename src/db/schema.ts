@@ -59,6 +59,7 @@ export const userRole = pgEnum('UserRole', [
     'PUSKESMAS',
     'RUMAH_SAKIT',
 ]);
+export const programScope = pgEnum('ProgramScope', ['ALL', 'DBD', 'GHPR']);
 /**
  * Account lifecycle, separate from `isActive`. `isActive` already means
  * "disabled by an administrator"; folding "waiting for approval" into it would
@@ -311,6 +312,7 @@ export const users = pgTable(
         name: text('name').notNull(),
         image: text('image'),
         role: userRole('role').notNull().default('PUSKESMAS'),
+        programScope: programScope('program_scope').notNull().default('ALL'),
         institutionId: uuid('institution_id').references(
             () => institutions.id,
             {

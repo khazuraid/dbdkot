@@ -22,7 +22,15 @@ import {
     X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ROLES, type Role } from '@/lib/roles';
+import {
+    needsProgramScope,
+    PROGRAM_SCOPE_LABEL,
+    PROGRAM_SCOPE_SHORT_LABEL,
+    PROGRAM_SCOPES,
+    ROLES,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
 import { Button } from '@/components/ui/button';
 import {
@@ -83,6 +91,7 @@ export function ApprovalRow({
     name,
     email,
     role,
+    programScope = 'ALL',
     emailVerified,
     institutionId,
     institutionName,
@@ -93,6 +102,7 @@ export function ApprovalRow({
     name: string;
     email: string;
     role: Role;
+    programScope?: ProgramScope;
     emailVerified?: boolean;
     institutionId?: string | null;
     institutionName?: string | null;
@@ -102,6 +112,8 @@ export function ApprovalRow({
     const router = useRouter();
     const [editRole, setEditRole] = useState(false);
     const [selectedRole, setSelectedRole] = useState<Role>(role || 'PUSKESMAS');
+    const [selectedScope, setSelectedScope] =
+        useState<ProgramScope>(programScope);
     const [selectedInstitutionId, setSelectedInstitutionId] = useState(
         institutionId ?? '',
     );
@@ -167,6 +179,12 @@ export function ApprovalRow({
                             <span className="inline-flex items-center rounded-md border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]">
                                 {ROLE_LABEL[role] ?? role}
                             </span>
+                            {needsProgramScope(role) && (
+                                <span className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-medium text-foreground">
+                                    {PROGRAM_SCOPE_SHORT_LABEL[programScope] ??
+                                        programScope}
+                                </span>
+                            )}
                             {institutionName && (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 text-muted-foreground">
                                     <Building2 className="size-3 shrink-0" aria-hidden />
@@ -220,6 +238,13 @@ export function ApprovalRow({
                         {editRole && (
                             <>
                                 <input type="hidden" name="role" value={selectedRole} />
+                                {needsProgramScope(selectedRole) && (
+                                    <input
+                                        type="hidden"
+                                        name="programScope"
+                                        value={selectedScope}
+                                    />
+                                )}
                                 {kind && (
                                     <input
                                         type="hidden"
@@ -262,6 +287,9 @@ export function ApprovalRow({
                                 onChange={(e) => {
                                     const next = e.target.value as Role;
                                     setSelectedRole(next);
+                                    if (!needsProgramScope(next)) {
+                                        setSelectedScope('ALL');
+                                    }
                                     const nextKind = institutionKind(next);
                                     const first = nextKind
                                         ? institutions.find((i) => i.type === nextKind)
@@ -306,6 +334,39 @@ export function ApprovalRow({
                                     {options.map((i) => (
                                         <option key={i.id} value={i.id}>
                                             {i.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ChevronDown
+                                    aria-hidden
+                                    className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {needsProgramScope(selectedRole) && (
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label
+                                htmlFor={`scope-${userId}`}
+                                className="text-[12px] font-medium text-muted-foreground"
+                            >
+                                Kategori Petugas
+                            </Label>
+                            <div className="relative">
+                                <select
+                                    id={`scope-${userId}`}
+                                    value={selectedScope}
+                                    onChange={(e) =>
+                                        setSelectedScope(
+                                            e.target.value as ProgramScope,
+                                        )
+                                    }
+                                    className={SELECT_CONTROL}
+                                >
+                                    {PROGRAM_SCOPES.map((s) => (
+                                        <option key={s} value={s}>
+                                            {PROGRAM_SCOPE_LABEL[s]}
                                         </option>
                                     ))}
                                 </select>
@@ -583,6 +644,7 @@ export type EditableAccount = {
     username?: string | null;
     email: string;
     role: Role;
+    programScope?: ProgramScope;
     status: string;
     institutionId: string | null;
     institutionName?: string | null;
@@ -624,7 +686,7 @@ export function EditAccountButton({
             <Dialog open={open} onOpenChange={setOpen}>
                 {open && (
                     <EditAccountDialogBody
-                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.institutionId ?? ''}-${account.actAsDinkes ? '1' : '0'}`}
+                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.programScope ?? 'ALL'}-${account.institutionId ?? ''}-${account.actAsDinkes ? '1' : '0'}`}
                         account={account}
                         institutions={institutions}
                         self={self}
@@ -654,6 +716,9 @@ function EditAccountDialogBody({
     const [username, setUsername] = useState(account.username ?? '');
     const [email, setEmail] = useState(account.email);
     const [role, setRole] = useState<Role>(account.role);
+    const [programScope, setProgramScope] = useState<ProgramScope>(
+        account.programScope ?? 'ALL',
+    );
     const [institutionId, setInstitutionId] = useState(
         account.institutionId ?? '',
     );
@@ -819,6 +884,9 @@ function EditAccountDialogBody({
                                             const next = e.target.value as Role;
                                             setRole(next);
                                             setInstitutionId('');
+                                            if (!needsProgramScope(next)) {
+                                                setProgramScope('ALL');
+                                            }
                                             if (next !== 'ADMIN') {
                                                 setActAsDinkes(false);
                                             }
@@ -900,6 +968,40 @@ function EditAccountDialogBody({
                                     ? `Peran (${ROLE_LABEL[account.role]}) tidak dapat diubah dari akun sendiri.`
                                     : 'Peran dan institusi ditetapkan saat pendaftaran disetujui.'}
                             </span>
+                        </div>
+                    )}
+
+                    {canEditRole && needsProgramScope(role) && (
+                        <div className="space-y-1.5">
+                            <Label
+                                htmlFor={fieldId('programScope')}
+                                className="text-[12.5px] font-medium text-foreground"
+                            >
+                                Kategori Petugas
+                            </Label>
+                            <div className="relative">
+                                <select
+                                    id={fieldId('programScope')}
+                                    name="programScope"
+                                    value={programScope}
+                                    onChange={(e) =>
+                                        setProgramScope(
+                                            e.target.value as ProgramScope,
+                                        )
+                                    }
+                                    className={SELECT_CONTROL}
+                                >
+                                    {PROGRAM_SCOPES.map((s) => (
+                                        <option key={s} value={s}>
+                                            {PROGRAM_SCOPE_LABEL[s]}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ChevronDown
+                                    aria-hidden
+                                    className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
+                            </div>
                         </div>
                     )}
 

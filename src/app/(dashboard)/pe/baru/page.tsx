@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults, peCandidates } from '@/lib/domain/pe';
 import { isValidUuid } from '@/lib/security';
@@ -24,7 +24,7 @@ export default async function PeBaruPage({
     searchParams: Promise<{ reportId?: string }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'PUSKESMAS');
     const { rows, total } = await peCandidates(actor, sp.reportId);
     const leftOut = Math.max(0, total - rows.length);
 

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { assetSchema, idSchema } from '@/lib/domain/form-contracts';
 import { createAsset, deleteAsset, updateAsset } from '@/lib/domain/master';
 
@@ -13,7 +13,7 @@ export type FormState = {
 
 async function guard(): Promise<string | null> {
     try {
-        await requireActor();
+        await requireProgram('DBD');
         return null;
     } catch {
         return 'Sesi berakhir. Masuk ulang.';
@@ -39,7 +39,7 @@ export async function saveAssetAction(
         return { ok: false, fields, error: 'Periksa isian yang ditandai.' };
     }
 
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const { id, ...input } = parsed.data;
     const result = id
         ? await updateAsset(actor, id, input)
@@ -57,7 +57,7 @@ export async function deleteAssetAction(id: string): Promise<FormState> {
     const parsed = idSchema.safeParse(id);
     if (!parsed.success) return { ok: false, error: 'ID tidak valid.' };
 
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const result = await deleteAsset(actor, parsed.data);
     if (!result.ok) return { ok: false, error: result.message };
 

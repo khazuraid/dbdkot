@@ -1,5 +1,5 @@
 import { eq, and, asc } from 'drizzle-orm';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions } from '@/db/schema';
@@ -212,7 +212,7 @@ export default async function RekapLaporanPage({
         puskesmasId?: string;
     }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const sp = await searchParams;
     await ensureDatabaseSchema();
 

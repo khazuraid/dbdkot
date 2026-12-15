@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { hashPii } from '@/lib/crypto';
@@ -39,7 +39,7 @@ export async function submitReport(
     }
 
     try {
-        const actor = await requireActor();
+        const actor = await requireProgram('DBD');
         const result = await createReport(actor, parsed.data);
 
         if (!result.ok) {
@@ -99,7 +99,7 @@ export async function checkDuplicateNikAction(
     rawNik: string,
     excludeReportId?: string,
 ): Promise<DuplicateNikCheckResult> {
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const rate = await consumeRateLimit(`check-nik:${actor.userId}`, 60, 60);
     if (!rate.allowed) {
         return { duplicate: false };
@@ -145,7 +145,7 @@ export async function geocodePatientAddress(params: {
     kecamatan?: string;
     kota?: string;
 }): Promise<GeocodeResult> {
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
 
     const rate = await consumeRateLimit(`geocode:${actor.userId}`, 60, 20);
     if (!rate.allowed) {

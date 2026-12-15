@@ -210,8 +210,6 @@ export function GhprRekapView({
                 }
                 if (scope.kecamatan) params.set('kec', scope.kecamatan);
                 if (scope.kelurahanId) params.set('kel', scope.kelurahanId);
-                if (scope.rw) params.set('rw', scope.rw);
-                if (scope.rt) params.set('rt', scope.rt);
             }
             if (dm && period.type !== 'bulanan') {
                 params.set('dm', String(dm));
@@ -256,8 +254,6 @@ export function GhprRekapView({
                     puskesmasId: key.pk ?? data.scope.puskesmasId,
                     kecamatan: key.kec,
                     kelurahanId: key.kel,
-                    rw: key.rw,
-                    rt: key.rt,
                 },
             });
         },
@@ -1043,8 +1039,6 @@ export function GhprRekapView({
                                 puskesmasId: sc.pk,
                                 kecamatan: sc.kec,
                                 kelurahanId: sc.kel,
-                                rw: sc.rw,
-                                rt: sc.rt,
                             },
                         })
                     }

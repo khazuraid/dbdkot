@@ -132,9 +132,6 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                     </DetailField>
                     <DetailField label="Alamat Domisili" fullWidth>
                         {detail.patientAddress}
-                        {detail.rt || detail.rw
-                            ? ` (RT ${detail.rt ?? '-'}/RW ${detail.rw ?? '-'})`
-                            : ''}
                         {detail.kelurahan ? `, Kel. ${detail.kelurahan}` : ''}
                         {detail.kecamatan ? `, Kec. ${detail.kecamatan}` : ''}
                         {detail.kota ? `, ${detail.kota}` : ''}

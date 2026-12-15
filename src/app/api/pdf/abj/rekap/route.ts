@@ -11,6 +11,7 @@ import {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { AbjRekapPdfDocument } from '@/lib/pdf/abj-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { canAccessDbd } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 
 const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
@@ -30,9 +31,9 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessAbjModule(actor.role)) {
+    if (!canAccessAbjModule(actor.role) || !canAccessDbd(actor.role, actor.programScope)) {
         return NextResponse.json(
-            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { error: 'Akses khusus petugas DBD.' },
             { status: 403 },
         );
     }

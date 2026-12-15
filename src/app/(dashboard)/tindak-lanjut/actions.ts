@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { executeFoggingCycle } from '@/lib/domain/fogging';
 import { foggingCycleSchema } from '@/lib/domain/form-contracts';
 
@@ -24,7 +24,7 @@ export async function executeFoggingAction(raw: {
         };
     }
 
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const res = await executeFoggingCycle(actor, parsed.data);
     if (!res.ok) return res;
 

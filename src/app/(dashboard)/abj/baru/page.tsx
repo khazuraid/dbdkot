@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { getAbjFormOptions } from '@/lib/domain/abj';
 import { AbjSurveyForm } from '@/components/abj/abj-survey-form';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 export const instant = false;
 
 export default async function NewAbjSurveyPage() {
-    const actor = await requireRole('PUSKESMAS', 'ADMIN');
+    const actor = await requireProgram('DBD', 'PUSKESMAS', 'ADMIN');
     const options = await getAbjFormOptions(actor);
 
     return (

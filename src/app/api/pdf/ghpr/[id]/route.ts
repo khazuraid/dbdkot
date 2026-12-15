@@ -8,6 +8,7 @@ import { getPortalBranding } from '@/lib/branding';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
 import { GhprFormPdfDocument } from '@/lib/pdf/ghpr-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { canAccessGhpr } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
 import { requireActor } from '@/lib/session';
 
@@ -41,6 +42,13 @@ export async function GET(
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!canAccessGhpr(actor.role, actor.programScope)) {
+        return NextResponse.json(
+            { error: 'Akses khusus petugas GHPR.' },
+            { status: 403 },
+        );
     }
 
     const rate = await consumeRateLimit(`export:ghpr:pdf:${actor.userId}`, 60, 20);

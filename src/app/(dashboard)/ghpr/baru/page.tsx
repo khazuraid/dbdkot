@@ -8,7 +8,7 @@ import {
     listActiveRabiesCenters,
     listKelurahanOptions,
 } from '@/lib/domain/master';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { GhprForm } from './ghpr-form';
@@ -16,7 +16,13 @@ import { GhprForm } from './ghpr-form';
 export const instant = false;
 
 export default async function GhprBaruPage() {
-    const actor = await requireRole('RUMAH_SAKIT', 'PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requireProgram(
+        'GHPR',
+        'RUMAH_SAKIT',
+        'PUSKESMAS',
+        'DINKES',
+        'ADMIN',
+    );
 
     const [kelurahanOptions, rabiesCenters, branding, instRows] =
         await Promise.all([

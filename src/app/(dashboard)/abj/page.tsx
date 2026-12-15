@@ -1,4 +1,4 @@
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     getAbjAnalytics,
     getAbjFormOptions,
@@ -55,7 +55,7 @@ export default async function AbjPage({
         page?: string;
     }>;
 }) {
-    const actor = await requireRole('PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requireProgram('DBD', 'PUSKESMAS', 'DINKES', 'ADMIN');
     const sp = await searchParams;
     const period = parsePeriodParams(sp);
     const page = readPage(sp.page);

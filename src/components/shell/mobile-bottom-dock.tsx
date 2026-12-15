@@ -7,11 +7,18 @@ import {
     FilePlus2,
     FileText,
     LayoutDashboard,
+    MessageSquare,
     PlusCircle,
+    ScrollText,
     Search,
+    ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
-import type { Role } from '@/lib/roles';
+import {
+    effectiveProgramScope,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
 type DockItem = {
@@ -20,6 +27,18 @@ type DockItem = {
     icon: typeof LayoutDashboard;
     primary?: boolean;
 };
+
+const GHPR_DOCK: DockItem[] = [
+    { href: '/ghpr', label: 'Kasus GHPR', icon: ShieldAlert },
+    {
+        href: '/ghpr/baru',
+        label: 'Lapor GHPR',
+        icon: FilePlus2,
+        primary: true,
+    },
+    { href: '/ghpr/rekap', label: 'Rekap', icon: ScrollText },
+    { href: '/pesan', label: 'Pesan', icon: MessageSquare },
+];
 
 const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
     RUMAH_SAKIT: [
@@ -65,9 +84,19 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
     ],
 };
 
-export function MobileBottomDock({ role }: { role: Role }) {
+export function MobileBottomDock({
+    role,
+    programScope = 'ALL',
+}: {
+    role: Role;
+    programScope?: ProgramScope;
+}) {
     const pathname = usePathname();
-    const items = DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS;
+    const effScope = effectiveProgramScope(role, programScope);
+    const items =
+        effScope === 'GHPR'
+            ? GHPR_DOCK
+            : (DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS);
 
     return (
         <nav

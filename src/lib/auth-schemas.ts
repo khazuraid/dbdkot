@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROGRAM_SCOPES } from './roles';
 
 export const USERNAME_REGEX = /^[a-z0-9._-]{3,30}$/;
 
@@ -55,6 +56,7 @@ export const registerSchema = z
         role: z.enum(['PUSKESMAS', 'RUMAH_SAKIT', 'DINKES'], {
             message: 'Pilih peran instansi yang sesuai',
         }),
+        programScope: z.enum(PROGRAM_SCOPES).optional(),
         institutionId: z.string().optional().nullable(),
         password: z
             .string()

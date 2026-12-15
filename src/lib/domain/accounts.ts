@@ -25,7 +25,12 @@ import {
 } from '@/db/schema';
 import { auth } from '@/lib/auth';
 import { audit } from '@/lib/audit';
-import type { Role } from '@/lib/roles';
+import {
+    effectiveProgramScope,
+    PROGRAM_SCOPES,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import type { Actor } from '@/lib/session';
 
 // Field contract lives in form-contracts.ts (zod only) so the client can import
@@ -159,6 +164,10 @@ export async function createAccount(
 
         const actAsDinkes =
             input.role === 'ADMIN' ? Boolean(input.actAsDinkes) : false;
+        const resolvedScope = effectiveProgramScope(
+            input.role,
+            input.programScope,
+        );
 
         await db
             .update(users)
@@ -166,6 +175,7 @@ export async function createAccount(
                 username: input.username ?? null,
                 displayUsername: input.username ?? null,
                 role: input.role,
+                programScope: resolvedScope,
                 institutionId:
                     needsInstitution(input.role) && input.institutionId
                         ? input.institutionId
@@ -222,6 +232,7 @@ export async function approveAccount(
     userId: string,
     role?: Role | null,
     institutionId?: string | null,
+    programScope?: ProgramScope | null,
 ): Promise<AccountResult> {
     if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
 
@@ -230,6 +241,7 @@ export async function approveAccount(
         .select({
             status: users.status,
             role: users.role,
+            programScope: users.programScope,
             institutionId: users.institutionId,
         })
         .from(users)
@@ -250,6 +262,10 @@ export async function approveAccount(
     const resolvedRole = role || before.role;
     const resolvedInstitutionId =
         institutionId !== undefined ? institutionId : before.institutionId;
+    const resolvedScope = effectiveProgramScope(
+        resolvedRole,
+        programScope ?? before.programScope,
+    );
 
     if (needsInstitution(resolvedRole) && !resolvedInstitutionId) {
         return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
@@ -261,6 +277,7 @@ export async function approveAccount(
             status: 'APPROVED',
             isActive: true,
             role: resolvedRole,
+            programScope: resolvedScope,
             institutionId: needsInstitution(resolvedRole) ? resolvedInstitutionId : null,
         })
         .where(eq(users.id, userId));
@@ -273,6 +290,7 @@ export async function approveAccount(
         changes: {
             status: { from: before.status, to: 'APPROVED' },
             role: { from: before.role, to: resolvedRole },
+            programScope: { from: before.programScope, to: resolvedScope },
         },
     });
 
@@ -391,6 +409,7 @@ export async function updateAccount(
             name: users.name,
             email: users.email,
             role: users.role,
+            programScope: users.programScope,
             institutionId: users.institutionId,
             actAsDinkes: users.actAsDinkes,
             status: users.status,
@@ -482,6 +501,12 @@ export async function updateAccount(
         nextRole === 'ADMIN'
             ? (input.actAsDinkes ?? before.actAsDinkes)
             : false;
+    const nextProgramScope = effectiveProgramScope(
+        nextRole,
+        before.status === 'APPROVED' && !isSelf
+            ? (input.programScope ?? before.programScope)
+            : before.programScope,
+    );
 
     try {
         await db
@@ -492,6 +517,7 @@ export async function updateAccount(
                 displayUsername: input.username ?? null,
                 email: input.email,
                 role: nextRole,
+                programScope: nextProgramScope,
                 institutionId: nextInstitutionId,
                 actAsDinkes: nextActAsDinkes,
             })
@@ -522,6 +548,7 @@ export async function updateAccount(
 
         const privilegeChanged =
             nextRole !== before.role ||
+            nextProgramScope !== before.programScope ||
             nextInstitutionId !== before.institutionId;
 
         if (!isSelf && (input.password || privilegeChanged)) {
@@ -537,6 +564,12 @@ export async function updateAccount(
         }
         if (nextRole !== before.role) {
             changes.role = { from: before.role, to: nextRole };
+        }
+        if (nextProgramScope !== before.programScope) {
+            changes.programScope = {
+                from: before.programScope,
+                to: nextProgramScope,
+            };
         }
         if (nextInstitutionId !== before.institutionId) {
             changes.institutionId = {
@@ -759,6 +792,7 @@ export async function listManagedAccounts(
               q?: string;
               filter?: AccountListFilter;
               institutionId?: string;
+              programScope?: ProgramScope;
           } = 1,
     perPage = 25,
 ) {
@@ -786,6 +820,9 @@ export async function listManagedAccounts(
     if (opts.institutionId && isValidUuid(opts.institutionId)) {
         conditions.push(eq(users.institutionId, opts.institutionId));
     }
+    if (opts.programScope && PROGRAM_SCOPES.includes(opts.programScope)) {
+        conditions.push(eq(users.programScope, opts.programScope));
+    }
     if (opts.filter === 'ACTIVE') {
         conditions.push(and(eq(users.status, 'APPROVED'), eq(users.isActive, true))!);
     } else if (opts.filter === 'INACTIVE') {
@@ -808,6 +845,7 @@ export async function listManagedAccounts(
                 username: users.username,
                 email: users.email,
                 role: users.role,
+                programScope: users.programScope,
                 actAsDinkes: users.actAsDinkes,
                 status: users.status,
                 isActive: users.isActive,
@@ -849,6 +887,7 @@ export async function listManagedAccounts(
                 name: users.name,
                 email: users.email,
                 role: users.role,
+                programScope: users.programScope,
                 emailVerified: users.emailVerified,
                 institutionId: users.institutionId,
                 institutionName: institutions.name,

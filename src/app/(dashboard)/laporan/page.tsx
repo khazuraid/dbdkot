@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     buildLaporanQuery,
@@ -49,7 +49,7 @@ export default async function LaporanPage({
     searchParams: Promise<SearchParams>;
 }) {
     const sp = await searchParams;
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     await ensureDatabaseSchema();
 
     const status = STATUSES.includes(sp.status as ReportStatus)

@@ -18,7 +18,7 @@ import {
     TestTube,
     User,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
     canEditPeDocumentMeta,
@@ -81,7 +81,7 @@ export default async function PeDetailPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();

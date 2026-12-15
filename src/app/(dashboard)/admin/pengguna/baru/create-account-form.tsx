@@ -5,7 +5,14 @@ import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
-import { ROLES, type Role } from '@/lib/roles';
+import {
+    needsProgramScope,
+    PROGRAM_SCOPE_LABEL,
+    PROGRAM_SCOPES,
+    ROLES,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -47,6 +54,7 @@ function useCreateAccountForm(onSuccess: () => void) {
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<Role>('PUSKESMAS');
+    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
     const [institutionId, setInstitutionId] = useState('');
     const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
@@ -74,10 +82,15 @@ function useCreateAccountForm(onSuccess: () => void) {
         setRole: (next: Role) => {
             setRole(next);
             setInstitutionId('');
+            if (!needsProgramScope(next)) {
+                setProgramScope('ALL');
+            }
             if (next !== 'ADMIN') {
                 setActAsDinkes(false);
             }
         },
+        programScope,
+        setProgramScope,
         institutionId,
         setInstitutionId,
         actAsDinkes,
@@ -206,6 +219,36 @@ function CreateAccountFields({
                     </div>
                 )}
             </div>
+
+            {needsProgramScope(form.role) && (
+                <div className="space-y-1.5">
+                    <Label
+                        htmlFor={fieldId('programScope')}
+                        className="text-[13px] font-medium"
+                    >
+                        Kategori Petugas
+                    </Label>
+                    <select
+                        id={fieldId('programScope')}
+                        name="programScope"
+                        value={form.programScope}
+                        onChange={(e) =>
+                            form.setProgramScope(e.target.value as ProgramScope)
+                        }
+                        className={SELECT_CONTROL}
+                    >
+                        {PROGRAM_SCOPES.map((s) => (
+                            <option key={s} value={s}>
+                                {PROGRAM_SCOPE_LABEL[s]}
+                            </option>
+                        ))}
+                    </select>
+                    <p className="text-[12px] text-faint">
+                        Menentukan menu dan halaman yang dapat diakses petugas
+                        di fasilitas kesehatan.
+                    </p>
+                </div>
+            )}
 
             {form.role === 'ADMIN' && (
                 <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 px-3.5 py-3">

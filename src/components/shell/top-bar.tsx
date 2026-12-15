@@ -3,7 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, Search } from 'lucide-react';
-import type { Role } from '@/lib/roles';
+import {
+    defaultHomeFor,
+    effectiveProgramScope,
+    needsProgramScope,
+    PROGRAM_SCOPE_SHORT_LABEL,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
 import { Button } from '@/components/ui/button';
 import { UserMenu } from './user-menu';
@@ -17,6 +24,7 @@ const ROUTE_TITLES: Record<string, string> = {
     baru: 'Formulir Baru',
     edit: 'Ubah Data',
     ghpr: 'Surveilans GHPR (Rabies)',
+    stok: 'Stok SAR & VAR',
     pe: 'Penyelidikan Epidemiologi',
     abj: 'Surveilans ABJ',
     tugas: 'Daftar Tugas',
@@ -49,6 +57,7 @@ const DETAIL_PARENT_LABEL: Record<string, string> = {
 
 export function TopBar({
     role,
+    programScope = 'ALL',
     actAsDinkes = false,
     name,
     email,
@@ -56,16 +65,23 @@ export function TopBar({
     brandTitle,
 }: {
     role: Role;
+    programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     brandTitle?: string;
 }) {
-    const roleLabel =
+    const effScope = effectiveProgramScope(role, programScope);
+    const baseRoleLabel =
         role === 'ADMIN' && actAsDinkes
             ? 'Administrator · Dinkes'
             : (ROLE_LABEL[role] ?? role);
+    const roleLabel =
+        needsProgramScope(role) && effScope !== 'ALL'
+            ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
+            : baseRoleLabel;
+    const homeHref = defaultHomeFor(role, effScope);
     const pathname = usePathname();
 
     const segments = pathname.split('/').filter(Boolean);
@@ -92,7 +108,7 @@ export function TopBar({
                 className="flex items-center gap-2 text-[13px]"
             >
                 <Link
-                    href="/dasbor"
+                    href={homeHref}
                     className="font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
                 >
                     {brandTitle || 'VEKTORIS'}

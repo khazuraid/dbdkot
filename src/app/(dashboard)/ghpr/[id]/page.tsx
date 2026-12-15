@@ -12,7 +12,7 @@ import {
     GHPR_STATUS_TONE,
 } from '@/lib/domain/ghpr-labels';
 import { listActiveRabiesCenters } from '@/lib/domain/master';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ export default async function GhprDetailPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('GHPR');
     const { id } = await params;
 
     const [detail, actorRows, puskesmasOptions, rabiesCenters] =

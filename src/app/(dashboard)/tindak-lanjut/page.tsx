@@ -1,4 +1,4 @@
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { listFoggingQueue } from '@/lib/domain/fogging';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import {
@@ -15,7 +15,7 @@ import { FoggingCard } from './fogging-card';
 export const instant = false;
 
 export default async function TindakLanjutPage() {
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const items = await listFoggingQueue(actor);
     const officersByPkm = await listPuskesmasWaOfficers(
         items

@@ -5,7 +5,11 @@ import { auth } from '@/lib/auth';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions, users } from '@/db/schema';
-import type { Role } from '@/lib/roles';
+import {
+    effectiveProgramScope,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { getPortalBranding } from '@/lib/branding';
 import { Sidebar } from '@/components/shell/sidebar';
 import { MobileNav } from '@/components/shell/mobile-nav';
@@ -34,6 +38,7 @@ export default async function DashboardLayout({
 
     const user = session.user as typeof session.user & {
         role?: Role;
+        programScope?: ProgramScope;
         institutionId?: string | null;
         isActive?: boolean;
         status?: 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -48,6 +53,7 @@ export default async function DashboardLayout({
     }
 
     const role = (user.role ?? 'PUSKESMAS') as Role;
+    const programScope = effectiveProgramScope(role, user.programScope);
     if (role === 'ADMIN') {
         await ensureDatabaseSchema();
     }
@@ -88,6 +94,7 @@ export default async function DashboardLayout({
 
             <MobileNav
                 role={role}
+                programScope={programScope}
                 actAsDinkes={actAsDinkes}
                 name={name}
                 email={email}
@@ -98,6 +105,7 @@ export default async function DashboardLayout({
             <aside className="hidden shrink-0 md:flex md:h-full md:flex-col md:overflow-hidden">
                 <Sidebar
                     role={role}
+                    programScope={programScope}
                     actAsDinkes={actAsDinkes}
                     name={name}
                     email={email}
@@ -110,6 +118,7 @@ export default async function DashboardLayout({
             <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface)] md:h-full md:overflow-hidden md:rounded-[var(--radius-card)] md:border md:border-[var(--border)] md:shadow-[var(--elev-soft)]">
                 <TopBar
                     role={role}
+                    programScope={programScope}
                     actAsDinkes={actAsDinkes}
                     name={name}
                     email={email}
@@ -125,8 +134,12 @@ export default async function DashboardLayout({
                 </main>
             </div>
 
-            <MobileBottomDock role={role} />
-            <CommandPalette role={role} brandTitle={branding.title} />
+            <MobileBottomDock role={role} programScope={programScope} />
+            <CommandPalette
+                role={role}
+                programScope={programScope}
+                brandTitle={branding.title}
+            />
         </div>
     );
 }

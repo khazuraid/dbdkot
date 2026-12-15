@@ -1,6 +1,6 @@
 import { Search, PlusIcon } from 'lucide-react';
 import Link from 'next/link';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     getAssetRowById,
     institutionChoices,
@@ -47,7 +47,7 @@ export default async function AsetPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const q = sp.q?.trim() ?? '';
     const [{ rows, page, perPage, total }, allInstitutions] = await Promise.all(
         [

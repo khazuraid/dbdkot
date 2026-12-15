@@ -21,7 +21,7 @@ import {
     isNonResidentialCategory,
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
@@ -41,7 +41,7 @@ export default async function AbjSurveyDetailPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireRole('PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requireProgram('DBD', 'PUSKESMAS', 'DINKES', 'ADMIN');
     const { id } = await params;
 
     const survey = await getAbjSurveyDetail(actor, id);

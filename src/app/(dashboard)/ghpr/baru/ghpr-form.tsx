@@ -104,8 +104,6 @@ export function GhprForm({
     const [incidentAt, setIncidentAt] = useState(nowLocal);
     const [isOutsideCity, setIsOutsideCity] = useState(false);
     const [patientAddress, setPatientAddress] = useState('');
-    const [rt, setRt] = useState('');
-    const [rw, setRw] = useState('');
     const [selectedKelId, setSelectedKelId] = useState('');
     const [provinsi, setProvinsi] = useState('Jawa Barat');
     const [kota, setKota] = useState(actorInstitutionCity || 'Kota Cirebon');
@@ -385,8 +383,8 @@ export function GhprForm({
             kota,
             kecamatan,
             kelurahan: overrides?.kelurahan ?? kelurahan,
-            rt,
-            rw,
+            rt: undefined,
+            rw: undefined,
             incidentSameAsDomicile: sameAsDom,
             incidentAddress: sameAsDom ? domAddr : incAddr,
             incidentAt: overrides?.incidentAt ?? incidentAt,
@@ -908,18 +906,31 @@ export function GhprForm({
                                     <div className="grid grid-cols-2 gap-2">
                                         <TogglePill
                                             active={!isOutsideCity}
-                                            onClick={() =>
-                                                setIsOutsideCity(false)
-                                            }
+                                            onClick={() => {
+                                                setIsOutsideCity(false);
+                                                setSelectedKelId('');
+                                                setKelurahan('');
+                                                setKecamatan('');
+                                                setKota(
+                                                    actorInstitutionCity ||
+                                                        'Kota Cirebon',
+                                                );
+                                                setProvinsi('Jawa Barat');
+                                            }}
                                             className="w-full truncate"
                                         >
                                             Dalam {actorInstitutionCity}
                                         </TogglePill>
                                         <TogglePill
                                             active={isOutsideCity}
-                                            onClick={() =>
-                                                setIsOutsideCity(true)
-                                            }
+                                            onClick={() => {
+                                                setIsOutsideCity(true);
+                                                setSelectedKelId('');
+                                                setKelurahan('');
+                                                setKecamatan('');
+                                                setKota('');
+                                                setProvinsi('');
+                                            }}
                                             className="w-full truncate"
                                         >
                                             Luar Wilayah
@@ -983,19 +994,23 @@ export function GhprForm({
                                 <div className="rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3">
                                     <WilayahCascadingSelect
                                         onSelect={(sel) => {
-                                            if (sel.provinsi)
-                                                setProvinsi(sel.provinsi);
-                                            if (sel.kota) setKota(sel.kota);
-                                            if (sel.kecamatan)
-                                                setKecamatan(sel.kecamatan);
-                                            if (sel.kelurahan)
-                                                setKelurahan(sel.kelurahan);
+                                            setProvinsi(sel.provinsi ?? '');
+                                            setKota(sel.kota ?? '');
+                                            setKecamatan(sel.kecamatan ?? '');
+                                            const nextKel = sel.kelurahan ?? '';
+                                            setKelurahan(nextKel);
+                                            if (nextKel) {
+                                                validateSingleField(
+                                                    'kelurahan',
+                                                    { kelurahan: nextKel },
+                                                );
+                                            }
                                         }}
                                     />
                                 </div>
                             )}
 
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_96px_96px]">
+                            <div>
                                 <FormField
                                     label="Alamat Jalan / Gang / No. Rumah Domisili"
                                     htmlFor="ghpr-addr"
@@ -1026,22 +1041,6 @@ export function GhprForm({
                                             ) || undefined
                                         }
                                         placeholder="Jl. / Blok / Nomor rumah domisili"
-                                    />
-                                </FormField>
-                                <FormField label="RT" htmlFor="ghpr-rt">
-                                    <Input
-                                        id="ghpr-rt"
-                                        value={rt}
-                                        onChange={(e) => setRt(e.target.value)}
-                                        placeholder="001"
-                                    />
-                                </FormField>
-                                <FormField label="RW" htmlFor="ghpr-rw">
-                                    <Input
-                                        id="ghpr-rw"
-                                        value={rw}
-                                        onChange={(e) => setRw(e.target.value)}
-                                        placeholder="002"
                                     />
                                 </FormField>
                             </div>

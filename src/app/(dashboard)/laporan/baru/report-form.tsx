@@ -52,6 +52,7 @@ import {
     geocodePatientAddress,
     submitReport,
 } from './actions';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import {
     CASE_TYPES,
     ControllerField,
@@ -125,6 +126,7 @@ export function ReportForm({
         hospitalOptions.length === 0 ? 'MANUAL' : '',
     );
     const [manualRtRwOverride, setManualRtRwOverride] = useState(false);
+    const [isOutsideCity, setIsOutsideCity] = useState(false);
 
     const birthEndMonth = useMemo(() => new Date(), []);
 
@@ -1333,47 +1335,130 @@ export function ReportForm({
                         }
                     >
                         <div className="space-y-5">
-                            {kelurahanOptions.length > 0 && (
-                                <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
-                                    <Label
-                                        htmlFor="kelurahan-preset"
-                                        className="text-[12.5px] font-semibold"
+                            <div className="space-y-1.5">
+                                <Label className="text-[12.5px] font-semibold">
+                                    Cakupan Wilayah Domisili
+                                </Label>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsOutsideCity(false);
+                                            setManualRtRwOverride(false);
+                                            setSelectedPreset('');
+                                            setValue('kota', 'Kota Cirebon', {
+                                                shouldValidate: true,
+                                            });
+                                            setValue('provinsi', 'Jawa Barat', {
+                                                shouldValidate: true,
+                                            });
+                                        }}
+                                        className={cn(
+                                            'h-9 cursor-pointer rounded-[var(--radius-control)] border px-3 text-[12.5px] font-medium transition-colors',
+                                            !isOutsideCity
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                                : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
+                                        )}
                                     >
-                                        Isi Cepat dari Daftar Kelurahan
-                                        Terdaftar
-                                    </Label>
-                                    <div className="relative">
-                                        <select
-                                            id="kelurahan-preset"
-                                            value={selectedPreset}
-                                            onChange={(e) =>
-                                                applyKelurahanPreset(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
-                                        >
-                                            <option value="">
-                                                — Pilih kelurahan untuk
-                                                melengkapi kecamatan/kota &amp;
-                                                opsi RT/RW otomatis —
-                                            </option>
-                                            {kelurahanOptions.map(
-                                                (opt, idx) => (
-                                                    <option
-                                                        key={`${opt.name}-${opt.kecamatan}`}
-                                                        value={idx}
-                                                    >
-                                                        {opt.name} · Kec.{' '}
-                                                        {opt.kecamatan} (
-                                                        {opt.kota})
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                        <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                                    </div>
+                                        Dalam Wilayah (Kota Cirebon)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsOutsideCity(true);
+                                            setManualRtRwOverride(true);
+                                            setSelectedPreset('');
+                                            setValue('kelurahan', '');
+                                            setValue('kecamatan', '');
+                                            setValue('kota', '');
+                                            setValue('provinsi', '');
+                                            setValue('rw', '');
+                                            setValue('rt', '');
+                                        }}
+                                        className={cn(
+                                            'h-9 cursor-pointer rounded-[var(--radius-control)] border px-3 text-[12.5px] font-medium transition-colors',
+                                            isOutsideCity
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                                : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        Luar Wilayah / Lintas Kota
+                                    </button>
                                 </div>
+                            </div>
+
+                            {isOutsideCity ? (
+                                <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                    <Label className="text-[12.5px] font-semibold">
+                                        Pilih Wilayah Administratif Indonesia
+                                        (Luar Wilayah)
+                                    </Label>
+                                    <WilayahCascadingSelect
+                                        onSelect={(sel) => {
+                                            setValue(
+                                                'provinsi',
+                                                sel.provinsi ?? '',
+                                                { shouldValidate: true },
+                                            );
+                                            setValue('kota', sel.kota ?? '', {
+                                                shouldValidate: true,
+                                            });
+                                            setValue(
+                                                'kecamatan',
+                                                sel.kecamatan ?? '',
+                                                { shouldValidate: true },
+                                            );
+                                            setValue(
+                                                'kelurahan',
+                                                sel.kelurahan ?? '',
+                                                { shouldValidate: true },
+                                            );
+                                        }}
+                                    />
+                                </div>
+                            ) : (
+                                kelurahanOptions.length > 0 && (
+                                    <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                        <Label
+                                            htmlFor="kelurahan-preset"
+                                            className="text-[12.5px] font-semibold"
+                                        >
+                                            Isi Cepat dari Daftar Kelurahan
+                                            Terdaftar
+                                        </Label>
+                                        <div className="relative">
+                                            <select
+                                                id="kelurahan-preset"
+                                                value={selectedPreset}
+                                                onChange={(e) =>
+                                                    applyKelurahanPreset(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
+                                            >
+                                                <option value="">
+                                                    — Pilih kelurahan untuk
+                                                    melengkapi kecamatan/kota &amp;
+                                                    opsi RT/RW otomatis —
+                                                </option>
+                                                {kelurahanOptions.map(
+                                                    (opt, idx) => (
+                                                        <option
+                                                            key={`${opt.name}-${opt.kecamatan}`}
+                                                            value={idx}
+                                                        >
+                                                            {opt.name} · Kec.{' '}
+                                                            {opt.kecamatan} (
+                                                            {opt.kota})
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                            <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                        </div>
+                                    </div>
+                                )
                             )}
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -7,6 +7,7 @@ import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
+import { canAccessDbd } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 
 const DOCX_CONTENT_TYPE =
@@ -20,9 +21,9 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (actor.role === 'RUMAH_SAKIT') {
+    if (actor.role === 'RUMAH_SAKIT' || !canAccessDbd(actor.role, actor.programScope)) {
         return NextResponse.json(
-            { error: 'Akses ditolak untuk peran Rumah Sakit.' },
+            { error: 'Akses ditolak.' },
             { status: 403 },
         );
     }

@@ -42,10 +42,10 @@ export async function GET(req: Request) {
         }
 
         if (level === 'kota') {
-            const provinsiCode = (searchParams.get('provinsi') || '32').trim();
-            if (!isValidWilayahCode(provinsiCode)) {
+            const provinsiCode = (searchParams.get('provinsi') || '').trim();
+            if (!provinsiCode || !isValidWilayahCode(provinsiCode)) {
                 return NextResponse.json(
-                    { error: 'Kode provinsi tidak valid' },
+                    { error: 'Parameter kode provinsi wajib diisi dan harus valid' },
                     { status: 400 },
                 );
             }
@@ -54,10 +54,10 @@ export async function GET(req: Request) {
         }
 
         if (level === 'kecamatan') {
-            const kotaCode = (searchParams.get('kota') || '3274').trim();
-            if (!isValidWilayahCode(kotaCode)) {
+            const kotaCode = (searchParams.get('kota') || '').trim();
+            if (!kotaCode || !isValidWilayahCode(kotaCode)) {
                 return NextResponse.json(
-                    { error: 'Kode kota tidak valid' },
+                    { error: 'Parameter kode kota wajib diisi dan harus valid' },
                     { status: 400 },
                 );
             }
@@ -67,14 +67,20 @@ export async function GET(req: Request) {
 
         if (level === 'kelurahan') {
             const kecamatanCode = (searchParams.get('kecamatan') || '').trim();
+            const kecamatanName =
+                searchParams.get('kecamatanName')?.trim().slice(0, 100) || undefined;
+            if (!kecamatanCode && !kecamatanName) {
+                return NextResponse.json(
+                    { error: 'Parameter kode atau nama kecamatan wajib diisi' },
+                    { status: 400 },
+                );
+            }
             if (kecamatanCode && !isValidWilayahCode(kecamatanCode)) {
                 return NextResponse.json(
                     { error: 'Kode kecamatan tidak valid' },
                     { status: 400 },
                 );
             }
-            const kecamatanName =
-                searchParams.get('kecamatanName')?.trim().slice(0, 100) || undefined;
             const villages = await getVillages(kecamatanCode, kecamatanName, q);
             return NextResponse.json({ data: villages });
         }

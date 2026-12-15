@@ -3,7 +3,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { isValidUuid } from '@/lib/security';
 import {
     getPuskesmasPeDefaults,
@@ -30,7 +30,7 @@ export default async function PeCustomSuratDefaultsPage({
     searchParams: Promise<{ puskesmasId?: string }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
 
     const requestedPuskesmasId =

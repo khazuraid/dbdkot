@@ -1,4 +1,9 @@
-import type { Role } from '@/lib/roles';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    type ProgramScope,
+    type Role,
+} from './roles';
 
 export type NavItem = {
     href: string;
@@ -203,3 +208,33 @@ export const ROLE_LABEL: Record<Role, string> = {
     PUSKESMAS: 'Puskesmas',
     RUMAH_SAKIT: 'Rumah Sakit',
 };
+
+const DBD_GROUP_LABELS = new Set([
+    'Ringkasan',
+    'Pelaporan DBD',
+    'Surveilans DBD',
+    'PE, ABJ & Vektor',
+]);
+
+const GHPR_GROUP_LABELS = new Set(['Surveilans Rabies (GHPR)']);
+
+/**
+ * Returns role navigation filtered by the user's `programScope`.
+ * - `ADMIN` and `DINKES` always have `ALL` access.
+ * - `PUSKESMAS` / `RUMAH_SAKIT` with `DBD` only see DBD groups + shared tools.
+ * - `PUSKESMAS` / `RUMAH_SAKIT` with `GHPR` only see GHPR + Komunikasi (`/pesan`, `/panduan`).
+ */
+export function getNavForActor(
+    role: Role,
+    programScope: ProgramScope = 'ALL',
+): NavGroup[] {
+    const groups = NAV[role] ?? [];
+    const allowDbd = canAccessDbd(role, programScope);
+    const allowGhpr = canAccessGhpr(role, programScope);
+
+    return groups.filter((group) => {
+        if (DBD_GROUP_LABELS.has(group.label)) return allowDbd;
+        if (GHPR_GROUP_LABELS.has(group.label)) return allowGhpr;
+        return true;
+    });
+}

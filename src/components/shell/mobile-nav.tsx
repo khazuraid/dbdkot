@@ -21,9 +21,16 @@ import {
     WifiOff,
     X,
 } from 'lucide-react';
-import { NAV, ROLE_LABEL } from '@/lib/nav';
+import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
-import type { Role } from '@/lib/roles';
+import {
+    defaultHomeFor,
+    effectiveProgramScope,
+    needsProgramScope,
+    PROGRAM_SCOPE_SHORT_LABEL,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { isNavActive } from './sidebar';
@@ -43,6 +50,7 @@ function subscribeOnline(cb: () => void) {
  */
 export function MobileNav({
     role,
+    programScope = 'ALL',
     actAsDinkes = false,
     name,
     email,
@@ -50,16 +58,23 @@ export function MobileNav({
     branding,
 }: {
     role: Role;
+    programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     branding?: { title: string; tagline: string; logoUrl: string | null };
 }) {
-    const roleLabel =
+    const effScope = effectiveProgramScope(role, programScope);
+    const baseRoleLabel =
         role === 'ADMIN' && actAsDinkes
             ? 'Administrator · Dinkes'
             : (ROLE_LABEL[role] ?? role);
+    const roleLabel =
+        needsProgramScope(role) && effScope !== 'ALL'
+            ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
+            : baseRoleLabel;
+    const homeHref = defaultHomeFor(role, effScope);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
@@ -70,7 +85,10 @@ export function MobileNav({
         () => true,
     );
     const closeRef = useRef<HTMLButtonElement>(null);
-    const groups = useMemo(() => NAV[role] ?? [], [role]);
+    const groups = useMemo(
+        () => getNavForActor(role, effScope),
+        [role, effScope],
+    );
     const allHrefs = useMemo(
         () => groups.flatMap((g) => g.items.map((i) => i.href)),
         [groups],
@@ -102,7 +120,7 @@ export function MobileNav({
                         <Menu className="size-5" aria-hidden />
                     </Button>
                     <Link
-                        href="/dasbor"
+                        href={homeHref}
                         className="flex min-w-0 items-center gap-2"
                     >
                         <span

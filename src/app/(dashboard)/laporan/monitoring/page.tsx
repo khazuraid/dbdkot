@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -8,7 +8,7 @@ export default async function MonitoringRedirectPage({
 }: {
     searchParams: Promise<{ page?: string }>;
 }) {
-    await requireActor();
+    await requireProgram('DBD');
     const sp = await searchParams;
     const page = sp.page;
     if (page && page !== '1') {

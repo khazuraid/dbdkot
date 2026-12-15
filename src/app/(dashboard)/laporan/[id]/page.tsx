@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     Activity,
     AlertCircle,
@@ -67,7 +67,7 @@ export default async function LaporanDetailPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const report = await getReport(actor, id);
 
     if (!report) notFound();

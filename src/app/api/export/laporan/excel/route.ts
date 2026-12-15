@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
+import { canAccessDbd } from '@/lib/roles';
 import { requireActor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
@@ -20,6 +21,13 @@ export async function GET(req: Request) {
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!canAccessDbd(actor.role, actor.programScope)) {
+        return NextResponse.json(
+            { error: 'Akses khusus petugas DBD.' },
+            { status: 403 },
+        );
     }
 
     const rate = await consumeRateLimit(

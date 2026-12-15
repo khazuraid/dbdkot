@@ -876,7 +876,13 @@ async function handleExport(job: Job<ExportJob>) {
         throw new Error('export job missing actor');
     }
 
-    const actor = { userId: requestedBy, role, institutionId, email: '' };
+    const actor = {
+        userId: requestedBy,
+        role,
+        institutionId,
+        email: '',
+        programScope: 'ALL' as const,
+    };
     const { columns, rows, total } = await buildReportExport(
         actor,
         job.data.kind,

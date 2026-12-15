@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { createPe, createPeSchema } from '@/lib/domain/pe';
 
 export type PeFormState = {
@@ -47,7 +47,7 @@ export async function submitPe(
         return { fieldErrors };
     }
 
-    const actor = await requireActor();
+    const actor = await requireProgram('DBD');
     const result = await createPe(actor, parsed.data);
 
     if (!result.ok) return { error: result.error };

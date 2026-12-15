@@ -8,7 +8,7 @@ import {
     Search,
     Stethoscope,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     getReassignQueueStats,
     listReassignQueue,
@@ -69,7 +69,7 @@ export default async function KoreksiWilayahPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES');
+    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES');
     const requestedPage = readPage(sp.page);
     const tab = parseTab(sp.tab);
     const q = sp.q?.trim() ?? '';

@@ -52,8 +52,6 @@ import {
     type ResolvedPeriod,
 } from './report-period';
 import {
-    formatRtRwLabel,
-    parseRtRwNumber,
     type BreadcrumbItem,
     type DrillLevel,
     type FaskesCategory,
@@ -146,8 +144,6 @@ type RawReportRow = {
     incidentAt: Date;
     kelurahan: string | null;
     kecamatan: string | null;
-    rt: string | null;
-    rw: string | null;
     sourceType: string;
     sourceFacilityName: string | null;
     assignedPuskesmasId: string | null;
@@ -333,8 +329,6 @@ async function queryRawGhprReports(
             incidentAt: ghprReports.incidentAt,
             kelurahan: ghprReports.kelurahan,
             kecamatan: ghprReports.kecamatan,
-            rt: ghprReports.rt,
-            rw: ghprReports.rw,
             sourceType: ghprReports.sourceType,
             sourceFacilityName: ghprReports.sourceFacilityName,
             assignedPuskesmasId: ghprReports.assignedPuskesmasId,
@@ -364,8 +358,6 @@ function filterReportsByScope(
           ? normText(scope.kelurahanId)
           : '';
     const targetKec = normText(scope.kecamatan);
-    const targetRw = parseRtRwNumber(scope.rw);
-    const targetRt = parseRtRwNumber(scope.rt);
 
     return rows.filter((r) => {
         if (scope.puskesmasId && r.assignedPuskesmasId !== scope.puskesmasId) {
@@ -375,12 +367,6 @@ function filterReportsByScope(
             return false;
         }
         if (targetKelName && normText(r.kelurahan) !== targetKelName) {
-            return false;
-        }
-        if (targetRw !== null && parseRtRwNumber(r.rw) !== targetRw) {
-            return false;
-        }
-        if (targetRt !== null && parseRtRwNumber(r.rt) !== targetRt) {
             return false;
         }
         return true;
@@ -536,40 +522,11 @@ export async function getGhprSurveillanceRekap(
             },
         });
     }
-    if (scope.rw) {
-        breadcrumbs.push({
-            label: formatRtRwLabel('RW', parseRtRwNumber(scope.rw)),
-            scope: {
-                pk: scope.puskesmasId,
-                kec: scope.kecamatan,
-                kel: scope.kelurahanId,
-                rw: scope.rw,
-            },
-        });
-    }
-    if (scope.rt) {
-        breadcrumbs.push({
-            label: formatRtRwLabel('RT', parseRtRwNumber(scope.rt)),
-            scope: {
-                pk: scope.puskesmasId,
-                kec: scope.kecamatan,
-                kel: scope.kelurahanId,
-                rw: scope.rw,
-                rt: scope.rt,
-            },
-        });
-    }
 
     let level: DrillLevel = 'kecamatan';
     if (isRs) {
         level = 'rs_daily';
-    } else if (scope.rt) {
-        level = 'rt';
-    } else if (scope.rw) {
-        level = 'rt';
-    } else if (scope.kelurahanId) {
-        level = 'rw';
-    } else if (scope.kecamatan) {
+    } else if (scope.kelurahanId || scope.kecamatan) {
         level = 'kelurahan';
     } else if (groupBy === 'puskesmas' && isDinkesOrAdmin) {
         level = 'puskesmas';
@@ -594,8 +551,6 @@ export async function getGhprSurveillanceRekap(
         let kecamatan: string | undefined;
         let kelurahanName: string | undefined;
         let kelurahanId: string | undefined;
-        let rwLabel: string | undefined;
-        let rtLabel: string | undefined;
 
         if (isRs) {
             const parts = toWibParts(r.incidentAt);
@@ -615,7 +570,7 @@ export async function getGhprSurveillanceRekap(
             name = `Kec. ${kec}`;
             kecamatan = kec;
             drillKey = { pk: scope.puskesmasId, kec };
-        } else if (level === 'kelurahan') {
+        } else {
             const kelName = r.kelurahan?.trim() || 'Tidak Diketahui';
             const kelRec = kelNameToRow.get(normText(kelName));
             key = kelRec?.id ?? kelName.toLowerCase();
@@ -623,29 +578,6 @@ export async function getGhprSurveillanceRekap(
             kelurahanName = name;
             kelurahanId = kelRec?.id ?? kelName;
             kecamatan = kelRec?.kecamatan ?? r.kecamatan ?? undefined;
-            drillKey = {
-                pk: scope.puskesmasId,
-                kec: scope.kecamatan ?? kecamatan,
-                kel: kelRec?.id ?? kelName,
-            };
-        } else if (level === 'rw') {
-            const rwNum = parseRtRwNumber(r.rw);
-            key = rwNum ? `RW-${rwNum}` : 'RW-UNKNOWN';
-            name = rwNum ? formatRtRwLabel('RW', rwNum) : 'RW Tidak Diisi';
-            rwLabel = rwNum ? formatRtRwLabel('RW', rwNum) : undefined;
-            if (rwNum) {
-                drillKey = {
-                    pk: scope.puskesmasId,
-                    kec: scope.kecamatan,
-                    kel: scope.kelurahanId,
-                    rw: String(rwNum),
-                };
-            }
-        } else {
-            const rtNum = parseRtRwNumber(r.rt);
-            key = rtNum ? `RT-${rtNum}` : 'RT-UNKNOWN';
-            name = rtNum ? formatRtRwLabel('RT', rtNum) : 'RT Tidak Diisi';
-            rtLabel = rtNum ? formatRtRwLabel('RT', rtNum) : undefined;
         }
 
         const existing = rekapMap.get(key) ?? {
@@ -656,8 +588,6 @@ export async function getGhprSurveillanceRekap(
             kecamatan,
             kelurahan: kelurahanName,
             kelurahanId,
-            rw: rwLabel,
-            rt: rtLabel,
             drillKey,
             ...createEmptyGhprMetrics(),
         };
@@ -833,13 +763,11 @@ export async function getGhprSurveillanceRekap(
 
         const rowKey = isRs
             ? r.kelurahan?.trim() || 'Semua Domisili'
-            : scope.kelurahanId
-              ? formatRtRwLabel('RW', parseRtRwNumber(r.rw)) || 'RW Tidak Diisi'
-              : scope.kecamatan
-                ? r.kelurahan?.trim() || 'Tidak Diketahui'
-                : r.kecamatan?.trim()
-                  ? `Kec. ${r.kecamatan.trim()}`
-                  : 'Tidak Diketahui';
+            : scope.kecamatan || scope.kelurahanId
+              ? r.kelurahan?.trim() || 'Tidak Diketahui'
+              : r.kecamatan?.trim()
+                ? `Kec. ${r.kecamatan.trim()}`
+                : 'Tidak Diketahui';
 
         const existing = dailyRowMap.get(rowKey.toLowerCase()) ?? {
             id: rowKey.toLowerCase(),
@@ -1335,8 +1263,6 @@ export async function getGhprRegisterByPeriod(
         ? normText(kelIdMap.get(scope.kelurahanId) ?? scope.kelurahanId)
         : '';
     const targetKec = normText(scope.kecamatan);
-    const targetRw = parseRtRwNumber(scope.rw);
-    const targetRt = parseRtRwNumber(scope.rt);
 
     return rows
         .filter(({ r }) => {
@@ -1348,12 +1274,6 @@ export async function getGhprRegisterByPeriod(
             }
             if (targetKec && normText(r.kecamatan) !== targetKec) return false;
             if (targetKelName && normText(r.kelurahan) !== targetKelName) {
-                return false;
-            }
-            if (targetRw !== null && parseRtRwNumber(r.rw) !== targetRw) {
-                return false;
-            }
-            if (targetRt !== null && parseRtRwNumber(r.rt) !== targetRt) {
                 return false;
             }
             return true;

@@ -5,6 +5,7 @@ import type { Actor } from '../session';
 import { normalizeWaJidOrPhone } from '../openwa-webhook';
 import { STATUS_LABEL } from './report-labels';
 import { buildAppUrl } from './wa-templates';
+import { canAccessDbd, effectiveProgramScope } from '../roles';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
@@ -196,6 +197,7 @@ export async function handleInboundWaReplyCommand(params: {
             name: users.name,
             email: users.email,
             role: users.role,
+            programScope: users.programScope,
             institutionId: users.institutionId,
             whatsappPhone: users.whatsappPhone,
         })
@@ -250,20 +252,23 @@ export async function handleInboundWaReplyCommand(params: {
         }
     };
 
-    if (officer.role !== 'PUSKESMAS' && officer.role !== 'ADMIN') {
+    if (
+        (officer.role !== 'PUSKESMAS' && officer.role !== 'ADMIN') ||
+        !canAccessDbd(officer.role, officer.programScope)
+    ) {
         await sendReply(
             buildConfirmationMessage({
                 title: '[VEKTORIS] Akses Konfirmasi Tidak Tersedia',
                 recipientName: officer.name,
                 bodyLines: [
-                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas Puskesmas atau Administrator.',
+                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas DBD Puskesmas atau Administrator.',
                 ],
             }),
         );
         return {
             handled: true,
             action: cmd.action,
-            summary: `Perintah ${cmd.action} ditolak — peran ${officer.role} tidak berwenang`,
+            summary: `Perintah ${cmd.action} ditolak — peran ${officer.role} (${officer.programScope}) tidak berwenang`,
         };
     }
 
@@ -390,6 +395,7 @@ export async function handleInboundWaReplyCommand(params: {
         userId: officer.id,
         email: officer.email,
         role: officer.role,
+        programScope: effectiveProgramScope(officer.role, officer.programScope),
         institutionId: officer.institutionId ?? null,
     };
 

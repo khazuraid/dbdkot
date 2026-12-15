@@ -26,7 +26,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import type { WilayahScope } from '@/lib/domain/surveillance-types';
-import { requireActor } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -67,8 +67,6 @@ export default async function GhprRekapPage({
         pk?: string;
         kec?: string;
         kel?: string;
-        rw?: string;
-        rt?: string;
         cat?: string;
         animal?: string;
         jk?: string;
@@ -80,7 +78,7 @@ export default async function GhprRekapPage({
         puskesmasId?: string;
     }>;
 }) {
-    const actor = await requireActor();
+    const actor = await requireProgram('GHPR');
     const sp = await searchParams;
     await ensureDatabaseSchema();
 
@@ -118,8 +116,6 @@ export default async function GhprRekapPage({
                   : undefined,
               kecamatan: sp.kec?.trim() || undefined,
               kelurahanId: sp.kel?.trim() || undefined,
-              rw: sp.rw?.trim() || undefined,
-              rt: sp.rt?.trim() || undefined,
           };
 
     const rawCat = sp.cat?.trim().toUpperCase();

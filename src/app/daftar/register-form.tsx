@@ -28,6 +28,11 @@ import {
 import { cn } from '@/lib/utils';
 import { registerSchema, type RegisterInput } from '@/lib/auth-schemas';
 import {
+    PROGRAM_SCOPE_LABEL,
+    PROGRAM_SCOPES,
+    type ProgramScope,
+} from '@/lib/roles';
+import {
     sendRegisterOtpAction,
     verifyAndRegisterAction,
 } from './actions';
@@ -82,6 +87,7 @@ export function RegisterForm({
 
     const [step, setStep] = useState<'FORM' | 'OTP' | 'SUCCESS'>('FORM');
     const [role, setRole] = useState<'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES'>('PUSKESMAS');
+    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
     const [institutionId, setInstitutionId] = useState<string>(
         () => institutions.find((i) => i.type === 'PUSKESMAS')?.id || '',
     );
@@ -117,6 +123,7 @@ export function RegisterForm({
         setRole(newRole);
         if (newRole === 'DINKES') {
             setInstitutionId('');
+            setProgramScope('ALL');
         } else {
             const first = institutions.find((i) => i.type === newRole);
             setInstitutionId(first ? first.id : '');
@@ -142,6 +149,7 @@ export function RegisterForm({
             password,
             confirm,
             role,
+            programScope: role === 'DINKES' ? 'ALL' : programScope,
             institutionId: role === 'DINKES' ? undefined : institutionId,
         };
 
@@ -190,6 +198,7 @@ export function RegisterForm({
             password,
             confirm,
             role,
+            programScope: role === 'DINKES' ? 'ALL' : programScope,
             institutionId: role === 'DINKES' ? undefined : institutionId,
         };
 
@@ -227,6 +236,7 @@ export function RegisterForm({
                 password,
                 confirm,
                 role,
+                programScope: role === 'DINKES' ? 'ALL' : programScope,
                 institutionId: role === 'DINKES' ? undefined : institutionId,
                 otp: otp.trim(),
             };
@@ -443,6 +453,30 @@ export function RegisterForm({
                     {fieldErrors.institutionId && (
                         <FieldError className="text-[11.5px]">{fieldErrors.institutionId}</FieldError>
                     )}
+                </Field>
+            )}
+
+            {/* Kategori Petugas (Khusus Puskesmas / RS) */}
+            {role !== 'DINKES' && (
+                <Field className="space-y-1.5">
+                    <FieldLabel htmlFor="program-scope-select" className="text-[12.5px] font-medium text-foreground">
+                        Kategori Petugas
+                    </FieldLabel>
+                    <select
+                        id="program-scope-select"
+                        value={programScope}
+                        onChange={(e) =>
+                            setProgramScope(e.target.value as ProgramScope)
+                        }
+                        disabled={pending}
+                        className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--ground)] px-3 text-[13px] text-foreground transition-colors focus:border-[var(--accent)] focus:outline-hidden"
+                    >
+                        {PROGRAM_SCOPES.map((s) => (
+                            <option key={s} value={s}>
+                                {PROGRAM_SCOPE_LABEL[s]}
+                            </option>
+                        ))}
+                    </select>
                 </Field>
             )}
 

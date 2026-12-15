@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROGRAM_SCOPES } from '../roles';
 import {
     boundaryGeoJsonSchema,
     MAX_BOUNDARY_JSON_BYTES,
@@ -2176,6 +2177,7 @@ export const createAccountSchema = z
         role: z.enum(['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'], {
             error: 'Peran wajib dipilih',
         }),
+        programScope: z.enum(PROGRAM_SCOPES).optional(),
         // FormData omits the field for ADMIN/DINKES (`null`), so null and ''
         // both mean "no institution".
         institutionId: z.preprocess(
@@ -2211,6 +2213,7 @@ export const updateAccountSchema = z
                 error: 'Peran wajib dipilih',
             })
             .optional(),
+        programScope: z.enum(PROGRAM_SCOPES).optional(),
         institutionId: z.preprocess(
             (v) => (v === '' || v === null || v === undefined ? undefined : v),
             z.uuid({ error: 'Institusi tidak valid' }).optional(),

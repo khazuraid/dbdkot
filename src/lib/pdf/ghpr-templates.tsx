@@ -249,7 +249,6 @@ export function GhprFormPdfDocument({
     const birthStr = fmtDate(detail.patientBirthDate);
     const fullAddress = [
         detail.patientAddress,
-        detail.rt || detail.rw ? `RT ${detail.rt ?? '-'}/RW ${detail.rw ?? '-'}` : null,
         detail.kelurahan ? `Kel. ${detail.kelurahan}` : null,
         detail.kecamatan ? `Kec. ${detail.kecamatan}` : null,
         detail.kota,

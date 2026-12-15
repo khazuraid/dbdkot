@@ -12,13 +12,18 @@ import {
     CommandList,
     CommandSeparator,
 } from '@/components/ui/command';
-import { NAV } from '@/lib/nav';
+import { getNavForActor } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
     STATUS_LABEL,
     type ReportStatus,
 } from '@/lib/domain/report-labels';
-import type { Role } from '@/lib/roles';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 
 type QuickReportHit = {
     id: string;
@@ -31,9 +36,11 @@ type QuickReportHit = {
 
 export function CommandPalette({
     role,
+    programScope = 'ALL',
     brandTitle,
 }: {
     role: Role;
+    programScope?: ProgramScope;
     brandTitle?: string;
 }) {
     const [open, setOpen] = useState(false);
@@ -42,7 +49,12 @@ export function CommandPalette({
     const [searching, setSearching] = useState(false);
     const [searchError, setSearchError] = useState<string | null>(null);
     const router = useRouter();
-    const groups = useMemo(() => NAV[role] ?? [], [role]);
+    const allowDbd = canAccessDbd(role, programScope);
+    const allowGhpr = canAccessGhpr(role, programScope);
+    const groups = useMemo(
+        () => getNavForActor(role, programScope),
+        [role, programScope],
+    );
 
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
@@ -64,7 +76,7 @@ export function CommandPalette({
 
     useEffect(() => {
         const q = query.trim();
-        if (!open || q.length < 2) {
+        if (!open || !allowDbd || q.length < 2) {
             return;
         }
 
@@ -100,7 +112,7 @@ export function CommandPalette({
             clearTimeout(timer);
             ctrl.abort();
         };
-    }, [open, query]);
+    }, [open, query, allowDbd]);
 
     const visibleHits = query.trim().length >= 2 ? hits : [];
 
@@ -229,7 +241,7 @@ export function CommandPalette({
                         })()}
                         <span>Pengaturan</span>
                     </CommandItem>
-                    {role !== 'RUMAH_SAKIT' && (
+                    {allowDbd && role !== 'RUMAH_SAKIT' && (
                         <>
                             <CommandItem
                                 value="Formulir PE Baru /pe/baru"
@@ -246,6 +258,15 @@ export function CommandPalette({
                                 <span>Input Survei ABJ</span>
                             </CommandItem>
                         </>
+                    )}
+                    {allowGhpr && role !== 'DINKES' && (
+                        <CommandItem
+                            value="Lapor Kasus GHPR /ghpr/baru"
+                            onSelect={() => go('/ghpr/baru')}
+                        >
+                            <Search aria-hidden />
+                            <span>Lapor Kasus GHPR</span>
+                        </CommandItem>
                     )}
                 </CommandGroup>
             </CommandList>

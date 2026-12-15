@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { requireRole } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import {
     getPuskesmasRtRwStatus,
     listHospitalOptions,
@@ -18,7 +18,8 @@ import { ReportForm } from './report-form';
 export const instant = false;
 
 export default async function LaporanBaruPage() {
-    const actor = await requireRole(
+    const actor = await requireProgram(
+        'DBD',
         'RUMAH_SAKIT',
         'PUSKESMAS',
         'DINKES',

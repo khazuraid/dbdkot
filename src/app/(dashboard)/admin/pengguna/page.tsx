@@ -18,7 +18,13 @@ import {
 } from '@/lib/domain/accounts';
 import { formatDate, formatNumber } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/nav';
-import type { Role } from '@/lib/roles';
+import {
+    needsProgramScope,
+    PROGRAM_SCOPE_SHORT_LABEL,
+    PROGRAM_SCOPES,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 import {
     PageBody,
     PageContent,
@@ -86,6 +92,7 @@ export default async function PenggunaPage({
         q?: string;
         status?: string;
         institusi?: string;
+        program?: string;
         tambah?: string;
     }>;
 }) {
@@ -94,6 +101,12 @@ export default async function PenggunaPage({
     const q = sp.q?.trim() ?? '';
     const institutionId =
         sp.institusi && isValidUuid(sp.institusi) ? sp.institusi : '';
+    const rawProgram = sp.program?.trim().toUpperCase();
+    const programFilter = (PROGRAM_SCOPES as readonly string[]).includes(
+        rawProgram ?? '',
+    )
+        ? (rawProgram as ProgramScope)
+        : '';
     const filter: AccountListFilter =
         sp.status === 'ACTIVE' ||
         sp.status === 'INACTIVE' ||
@@ -114,6 +127,7 @@ export default async function PenggunaPage({
             q,
             filter,
             institutionId: institutionId || undefined,
+            programScope: programFilter || undefined,
         }),
         institutionOptions(),
     ]);
@@ -127,6 +141,7 @@ export default async function PenggunaPage({
         q?: string;
         status?: AccountListFilter;
         institusi?: string;
+        program?: ProgramScope | '';
         tambah?: boolean;
     }) => {
         const nextQ = overrides.q !== undefined ? overrides.q : q;
@@ -136,18 +151,22 @@ export default async function PenggunaPage({
             overrides.institusi !== undefined
                 ? overrides.institusi
                 : institutionId;
+        const nextProgram =
+            overrides.program !== undefined ? overrides.program : programFilter;
         const nextPage =
             overrides.page !== undefined
                 ? overrides.page
                 : overrides.status !== undefined ||
                     overrides.q !== undefined ||
-                    overrides.institusi !== undefined
+                    overrides.institusi !== undefined ||
+                    overrides.program !== undefined
                   ? 1
                   : currentPage;
         const params = new URLSearchParams();
         if (nextQ) params.set('q', nextQ);
         if (nextStatus !== 'ALL') params.set('status', nextStatus);
         if (nextInst) params.set('institusi', nextInst);
+        if (nextProgram) params.set('program', nextProgram);
         if (nextPage > 1) params.set('page', String(nextPage));
         if (overrides.tambah) params.set('tambah', '1');
         const qs = params.toString();
@@ -191,6 +210,17 @@ export default async function PenggunaPage({
                                 aria-label="Cari akun pengguna"
                             />
                         </InputGroup>
+                        <select
+                            name="program"
+                            defaultValue={programFilter}
+                            aria-label="Filter kategori petugas"
+                            className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                        >
+                            <option value="">Semua Kategori Petugas</option>
+                            <option value="ALL">Semua Program (DBD &amp; GHPR)</option>
+                            <option value="DBD">Petugas DBD</option>
+                            <option value="GHPR">Petugas GHPR</option>
+                        </select>
                         {selectedInstitution && (
                             <span className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent)]">
                                 <span>{selectedInstitution.name}</span>
@@ -203,7 +233,7 @@ export default async function PenggunaPage({
                                 </Link>
                             </span>
                         )}
-                        {(q || filter !== 'ALL' || institutionId) && (
+                        {(q || filter !== 'ALL' || institutionId || programFilter) && (
                             <Button asChild variant="ghost" size="sm">
                                 <Link href="/admin/pengguna">Reset</Link>
                             </Button>
@@ -310,6 +340,7 @@ export default async function PenggunaPage({
                                     name={u.name}
                                     email={u.email}
                                     role={u.role as Role}
+                                    programScope={u.programScope}
                                     emailVerified={u.emailVerified}
                                     institutionId={u.institutionId}
                                     institutionName={u.institutionName}
@@ -402,6 +433,24 @@ export default async function PenggunaPage({
                                                         + Dinkes
                                                     </Badge>
                                                 )}
+                                            {needsProgramScope(
+                                                u.role as Role,
+                                            ) && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className={
+                                                        u.programScope === 'GHPR'
+                                                            ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                                                            : u.programScope === 'DBD'
+                                                              ? 'border-sky-500/40 bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300'
+                                                              : ''
+                                                    }
+                                                >
+                                                    {PROGRAM_SCOPE_SHORT_LABEL[
+                                                        u.programScope
+                                                    ] ?? u.programScope}
+                                                </Badge>
+                                            )}
                                         </div>
                                         <p className="truncate text-[12px] text-muted-foreground max-w-[220px]">
                                             {u.institutionName ?? <Dash />}
@@ -457,6 +506,7 @@ export default async function PenggunaPage({
                                                 username: u.username,
                                                 email: u.email,
                                                 role: u.role as Role,
+                                                programScope: u.programScope,
                                                 status: u.status,
                                                 institutionId: u.institutionId,
                                                 institutionName: u.institutionName,
