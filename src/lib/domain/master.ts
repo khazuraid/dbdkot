@@ -1,6 +1,8 @@
 import {
     and,
+    asc,
     count,
+    desc,
     eq,
     ilike,
     inArray,
@@ -17,6 +19,7 @@ import {
     assets,
     institutions,
     kelurahan,
+    systemSettings,
     users,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
@@ -1571,4 +1574,73 @@ export async function deleteAsset(
         },
     });
     return { ok: true, id };
+}
+
+export type DinkesInstitutionInfo = {
+    id: string;
+    name: string;
+    type: 'DINAS_KESEHATAN';
+    city: string | null;
+};
+
+/**
+ * Ensures at least one `DINAS_KESEHATAN` institution record exists so `DINKES`
+ * and `ADMIN` accounts without an explicit `institutionId` can still create
+ * surveillance reports without hitting "belum terhubung ke fasilitas kesehatan".
+ */
+export async function ensureDinkesInstitution(): Promise<DinkesInstitutionInfo> {
+    const db = getDb();
+    const [existing] = await db
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            city: institutions.city,
+        })
+        .from(institutions)
+        .where(eq(institutions.type, 'DINAS_KESEHATAN'))
+        .orderBy(desc(institutions.isActive), asc(institutions.name))
+        .limit(1);
+
+    if (existing) {
+        return {
+            id: existing.id,
+            name: existing.name,
+            type: 'DINAS_KESEHATAN',
+            city: existing.city,
+        };
+    }
+
+    const [instSetting] = await db
+        .select({ value: systemSettings.value })
+        .from(systemSettings)
+        .where(eq(systemSettings.key, 'INSTITUTION_NAME'))
+        .limit(1)
+        .catch(() => []);
+    const configuredName = instSetting?.value?.trim() ?? '';
+    const defaultName =
+        configuredName && configuredName.toLowerCase() !== 'dinas kesehatan'
+            ? configuredName
+            : 'Dinas Kesehatan Kota Cirebon';
+
+    const [created] = await db
+        .insert(institutions)
+        .values({
+            name: defaultName,
+            type: 'DINAS_KESEHATAN',
+            province: 'Jawa Barat',
+            city: 'Kota Cirebon',
+            isActive: true,
+        })
+        .returning({
+            id: institutions.id,
+            name: institutions.name,
+            city: institutions.city,
+        });
+
+    return {
+        id: created.id,
+        name: created.name,
+        type: 'DINAS_KESEHATAN',
+        city: created.city,
+    };
 }

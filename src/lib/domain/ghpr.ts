@@ -19,6 +19,7 @@ import {
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
+import { ensureDinkesInstitution } from './master';
 import { calculateAgeFromBirthDate, normalizeRtRw } from './form-contracts';
 import {
     canEditOrDeleteGhprReport,
@@ -607,20 +608,11 @@ export async function createGhprReport(
     await ensureDatabaseSchema();
     const db = getDb();
 
+    const isCityActor = actor.role === 'DINKES' || actor.role === 'ADMIN';
     let institutionId = scopeToInstitution(actor) ?? actor.institutionId;
-    if (!institutionId && (actor.role === 'DINKES' || actor.role === 'ADMIN')) {
-        const [dinkes] = await db
-            .select({ id: institutions.id })
-            .from(institutions)
-            .where(
-                and(
-                    eq(institutions.type, 'DINAS_KESEHATAN'),
-                    eq(institutions.isActive, true),
-                ),
-            )
-            .orderBy(asc(institutions.name))
-            .limit(1);
-        institutionId = dinkes?.id ?? null;
+    if (!institutionId && isCityActor) {
+        const dinkesInst = await ensureDinkesInstitution();
+        institutionId = dinkesInst.id;
     }
 
     if (!institutionId) {
@@ -630,7 +622,7 @@ export async function createGhprReport(
         };
     }
 
-    const [actorRow, inst] = await Promise.all([
+    const [actorRow, fetchedInst] = await Promise.all([
         db
             .select({ name: users.name })
             .from(users)
@@ -649,6 +641,17 @@ export async function createGhprReport(
             .then((r) => r[0] ?? null),
     ]);
     const actorDisplayName = actorRow?.name ?? actor.email;
+
+    let inst = fetchedInst;
+    if (!inst && isCityActor) {
+        const fallbackInst = await ensureDinkesInstitution();
+        inst = {
+            id: fallbackInst.id,
+            name: fallbackInst.name,
+            type: fallbackInst.type,
+        };
+        institutionId = fallbackInst.id;
+    }
 
     if (!inst) {
         return { ok: false, error: 'Instansi pelapor tidak ditemukan.' };

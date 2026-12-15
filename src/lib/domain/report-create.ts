@@ -6,7 +6,7 @@ import { encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
-import { getPuskesmasRtRwStatus } from './master';
+import { ensureDinkesInstitution, getPuskesmasRtRwStatus } from './master';
 import { notifySubmittedReport } from './notify';
 import {
     findActiveReportByNikHash,
@@ -114,21 +114,12 @@ export async function createReport(
 
     await ensureDatabaseSchema();
     const db = getDb();
+    const isDinkesActor = actor.role === 'DINKES' || actor.role === 'ADMIN';
     let institutionId = scopeToInstitution(actor) ?? actor.institutionId;
 
-    if (!institutionId && (actor.role === 'DINKES' || actor.role === 'ADMIN')) {
-        const [dinkes] = await db
-            .select({ id: institutions.id })
-            .from(institutions)
-            .where(
-                and(
-                    eq(institutions.type, 'DINAS_KESEHATAN'),
-                    eq(institutions.isActive, true),
-                ),
-            )
-            .orderBy(asc(institutions.name))
-            .limit(1);
-        institutionId = dinkes?.id ?? null;
+    if (!institutionId && isDinkesActor) {
+        const dinkesInst = await ensureDinkesInstitution();
+        institutionId = dinkesInst.id;
     }
 
     if (!institutionId) {
@@ -138,7 +129,7 @@ export async function createReport(
         };
     }
 
-    const [institution] = await db
+    let [institution] = await db
         .select({
             id: institutions.id,
             name: institutions.name,
@@ -149,7 +140,12 @@ export async function createReport(
         .where(eq(institutions.id, institutionId))
         .limit(1);
 
-    const isDinkesActor = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    if (!institution && isDinkesActor) {
+        const fallbackInst = await ensureDinkesInstitution();
+        institution = fallbackInst;
+        institutionId = fallbackInst.id;
+    }
+
     if (
         !institution ||
         (!isDinkesActor &&
