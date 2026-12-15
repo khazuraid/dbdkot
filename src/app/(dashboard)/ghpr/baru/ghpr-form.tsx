@@ -1,12 +1,15 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PatternFormat } from 'react-number-format';
 import {
     AlertTriangle,
+    Building2,
     ChevronDown,
     Loader2,
+    Lock,
     MapPin,
     Save,
     Send,
@@ -45,9 +48,14 @@ import {
     type GhprExposureCategory,
     type GhprVarRegimen,
 } from '@/lib/domain/ghpr-labels';
-import type { KelurahanOptionWithRtRw } from '@/lib/domain/master';
+import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import type {
+    HospitalOption,
+    KelurahanOptionWithRtRw,
+} from '@/lib/domain/master';
+import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
-import { createGhprReportAction } from '../actions';
+import { createGhprReportAction, updateGhprReportAction } from '../actions';
 import {
     FormField,
     SectionHeading,
@@ -69,19 +77,63 @@ function scrollToSection(id: string) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function toDateInputValue(d: Date | string | null | undefined): string {
+    if (!d) return '';
+    const dt = typeof d === 'string' ? new Date(d) : d;
+    if (Number.isNaN(dt.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(dt);
+}
+
+function toDateTimeLocalValue(d: Date | string | null | undefined): string {
+    if (!d) return '';
+    const dt = typeof d === 'string' ? new Date(d) : d;
+    if (Number.isNaN(dt.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    }).formatToParts(dt);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
 export function GhprForm({
     kelurahanOptions,
     rabiesCenters,
+    hospitalOptions = [],
+    puskesmasOptions = [],
+    actorRole = 'PUSKESMAS',
     actorInstitutionName,
     actorInstitutionCity,
+    mode = 'create',
+    reportId,
+    initialData,
 }: {
     kelurahanOptions: KelurahanOptionWithRtRw[];
     rabiesCenters: RabiesCenterOption[];
+    hospitalOptions?: HospitalOption[];
+    puskesmasOptions?: Array<{ id: string; name: string }>;
+    actorRole?: Role;
     actorInstitutionName: string;
     actorInstitutionCity: string;
+    mode?: 'create' | 'edit';
+    reportId?: string;
+    initialData?: GhprReportDetail;
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
+    const isEditMode = mode === 'edit' && Boolean(reportId);
+    const isHospitalActor = actorRole === 'RUMAH_SAKIT';
+    const isCityActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
 
     const nowLocal = useMemo(() => {
         const d = new Date();
@@ -90,83 +142,241 @@ export function GhprForm({
     }, []);
     const todayDateStr = nowLocal.slice(0, 10);
 
+    // 0. Faskes Penemu / Sumber Pelaporan Kasus
+    const initialSourceType: 'RS' | 'PUSKESMAS_POLI' | 'DINKES' = initialData
+        ? ((initialData.sourceType as 'RS' | 'PUSKESMAS_POLI' | 'DINKES') ||
+          'PUSKESMAS_POLI')
+        : isHospitalActor || isCityActor
+          ? 'RS'
+          : 'PUSKESMAS_POLI';
+    const [sourceType, setSourceType] = useState<
+        'RS' | 'PUSKESMAS_POLI' | 'DINKES'
+    >(initialSourceType);
+    const [sourceInstitutionId, setSourceInstitutionId] = useState(
+        initialData?.sourceInstitutionId ?? '',
+    );
+    const [sourceFacilityName, setSourceFacilityName] = useState(
+        initialData?.sourceFacilityName ?? '',
+    );
+    const [hospitalSelectValue, setHospitalSelectValue] = useState<string>(
+        () => {
+            if (initialSourceType !== 'RS') return '';
+            if (initialData?.sourceInstitutionId) {
+                return initialData.sourceInstitutionId;
+            }
+            if (initialData?.sourceFacilityName) return 'MANUAL';
+            return hospitalOptions.length === 0 ? 'MANUAL' : '';
+        },
+    );
+
+    const matchedInitialKel = useMemo(
+        () =>
+            initialData?.kelurahan
+                ? kelurahanOptions.find(
+                      (k) =>
+                          k.name.toLowerCase() ===
+                          initialData.kelurahan?.toLowerCase(),
+                  )
+                : undefined,
+        [initialData, kelurahanOptions],
+    );
+    const initialOutsideCity = Boolean(
+        initialData &&
+            !matchedInitialKel &&
+            (initialData.kelurahan ||
+                (initialData.kota && initialData.kota !== actorInstitutionCity)),
+    );
+    const h0Dose = useMemo(
+        () => initialData?.doses.find((d) => d.dayLabel === 'H0'),
+        [initialData],
+    );
+
     // 1. Identitas & Kontak
-    const [patientName, setPatientName] = useState('');
-    const [patientNik, setPatientNik] = useState('');
-    const [patientBirthPlace, setPatientBirthPlace] = useState('');
-    const [patientBirthDate, setPatientBirthDate] = useState('');
-    const [patientGender, setPatientGender] = useState<'L' | 'P'>('L');
-    const [patientOccupation, setPatientOccupation] = useState('');
-    const [phonePrimary, setPhonePrimary] = useState('');
-    const [phoneSecondary, setPhoneSecondary] = useState('');
+    const [patientName, setPatientName] = useState(
+        initialData?.patientName ?? '',
+    );
+    const [patientNik, setPatientNik] = useState(
+        initialData?.patientNik ?? '',
+    );
+    const [patientBirthPlace, setPatientBirthPlace] = useState(
+        initialData?.patientBirthPlace ?? '',
+    );
+    const [patientBirthDate, setPatientBirthDate] = useState(
+        toDateInputValue(initialData?.patientBirthDate),
+    );
+    const [patientGender, setPatientGender] = useState<'L' | 'P'>(
+        initialData?.patientGender ?? 'L',
+    );
+    const [patientOccupation, setPatientOccupation] = useState(
+        initialData?.patientOccupation ?? '',
+    );
+    const [phonePrimary, setPhonePrimary] = useState(
+        initialData?.phonePrimary ?? '',
+    );
+    const [phoneSecondary, setPhoneSecondary] = useState(
+        initialData?.phoneSecondary ?? '',
+    );
 
     // 2. Kejadian & Alamat
-    const [incidentAt, setIncidentAt] = useState(nowLocal);
-    const [isOutsideCity, setIsOutsideCity] = useState(false);
-    const [patientAddress, setPatientAddress] = useState('');
-    const [selectedKelId, setSelectedKelId] = useState('');
-    const [provinsi, setProvinsi] = useState('Jawa Barat');
-    const [kota, setKota] = useState(actorInstitutionCity || 'Kota Cirebon');
-    const [kecamatan, setKecamatan] = useState('');
-    const [kelurahan, setKelurahan] = useState('');
-    const [incidentSameAsDomicile, setIncidentSameAsDomicile] = useState(true);
-    const [incidentAddress, setIncidentAddress] = useState('');
-    const [chronology, setChronology] = useState('');
+    const [incidentAt, setIncidentAt] = useState(
+        toDateTimeLocalValue(initialData?.incidentAt) || nowLocal,
+    );
+    const [isOutsideCity, setIsOutsideCity] = useState(initialOutsideCity);
+    const [patientAddress, setPatientAddress] = useState(
+        initialData?.patientAddress ?? '',
+    );
+    const [selectedKelId, setSelectedKelId] = useState(
+        matchedInitialKel?.id ?? '',
+    );
+    const [provinsi, setProvinsi] = useState(
+        initialData?.provinsi ?? 'Jawa Barat',
+    );
+    const [kota, setKota] = useState(
+        initialData?.kota ?? (actorInstitutionCity || 'Kota Cirebon'),
+    );
+    const [kecamatan, setKecamatan] = useState(
+        initialData?.kecamatan ?? matchedInitialKel?.kecamatan ?? '',
+    );
+    const [kelurahan, setKelurahan] = useState(
+        initialData?.kelurahan ?? matchedInitialKel?.name ?? '',
+    );
+    const [incidentSameAsDomicile, setIncidentSameAsDomicile] = useState(
+        initialData
+            ? !initialData.incidentAddress ||
+                  initialData.incidentAddress === initialData.patientAddress
+            : true,
+    );
+    const [incidentAddress, setIncidentAddress] = useState(
+        initialData?.incidentAddress ?? '',
+    );
+    const [chronology, setChronology] = useState(
+        initialData?.chronology ?? '',
+    );
 
     // 3. Hewan Penular & Pajanan
-    const [hasProvocation, setHasProvocation] = useState(false);
-    const [animalType, setAnimalType] = useState<GhprAnimalType>('ANJING');
-    const [animalTypeOther, setAnimalTypeOther] = useState('');
+    const [hasProvocation, setHasProvocation] = useState(
+        initialData?.hasProvocation ?? false,
+    );
+    const [animalType, setAnimalType] = useState<GhprAnimalType>(
+        initialData?.animalType ?? 'ANJING',
+    );
+    const [animalTypeOther, setAnimalTypeOther] = useState(
+        initialData?.animalTypeOther ?? '',
+    );
     const [animalOwnership, setAnimalOwnership] =
-        useState<GhprAnimalOwnership>('PELIHARAAN');
+        useState<GhprAnimalOwnership>(
+            initialData?.animalOwnership ?? 'PELIHARAAN',
+        );
     const [animalConditionAtIncident, setAnimalConditionAtIncident] =
-        useState<GhprAnimalCondition>('HIDUP_SEHAT');
+        useState<GhprAnimalCondition>(
+            (initialData?.animalConditionAtIncident as GhprAnimalCondition) ||
+                'HIDUP_SEHAT',
+        );
     const [exposureCategory, setExposureCategory] =
-        useState<GhprExposureCategory>('KATEGORI_2');
-    const [isHighRiskWound, setIsHighRiskWound] = useState(false);
-    const [woundBodyAreas, setWoundBodyAreas] = useState<string[]>([]);
-    const [woundAreaSpecific, setWoundAreaSpecific] = useState('');
-    const [woundType, setWoundType] = useState('');
+        useState<GhprExposureCategory>(
+            initialData?.exposureCategory ?? 'KATEGORI_2',
+        );
+    const [isHighRiskWound, setIsHighRiskWound] = useState(
+        initialData?.isHighRiskWound ?? false,
+    );
+    const [woundBodyAreas, setWoundBodyAreas] = useState<string[]>(
+        initialData?.woundBodyAreas ?? [],
+    );
+    const [woundAreaSpecific, setWoundAreaSpecific] = useState(
+        initialData?.woundAreaSpecific ?? '',
+    );
+    const [woundType, setWoundType] = useState(initialData?.woundType ?? '');
     const [animalVaccinatedLastYear, setAnimalVaccinatedLastYear] = useState<
         'YA' | 'TIDAK' | 'TIDAK_DIKETAHUI'
-    >('TIDAK');
+    >(
+        (initialData?.animalVaccinatedLastYear as
+            | 'YA'
+            | 'TIDAK'
+            | 'TIDAK_DIKETAHUI') || 'TIDAK',
+    );
     const [deferralAnimalHealthyOwned, setDeferralAnimalHealthyOwned] =
-        useState(false);
-    const [deferralObservable14d, setDeferralObservable14d] = useState(false);
+        useState(initialData?.deferralAnimalHealthyOwned ?? false);
+    const [deferralObservable14d, setDeferralObservable14d] = useState(
+        initialData?.deferralObservable14d ?? false,
+    );
 
     // 4. Riwayat Imunisasi, Cuci Luka, VAR, SAR & Rujukan
     const [prepStatus, setPrepStatus] = useState<'BELUM_PERNAH' | 'PERNAH'>(
-        'BELUM_PERNAH',
+        (initialData?.prepStatus as 'BELUM_PERNAH' | 'PERNAH') ||
+            'BELUM_PERNAH',
     );
     const [pepStatus, setPepStatus] = useState<
         'BELUM_PERNAH' | 'PERNAH_LENGKAP' | 'PERNAH_2_DOSIS'
-    >('BELUM_PERNAH');
+    >(
+        (initialData?.pepStatus as
+            | 'BELUM_PERNAH'
+            | 'PERNAH_LENGKAP'
+            | 'PERNAH_2_DOSIS') || 'BELUM_PERNAH',
+    );
     const [previousExposureInterval, setPreviousExposureInterval] = useState<
         'LESS_THAN_3M' | 'BETWEEN_3M_12M' | 'MORE_THAN_12M' | ''
-    >('');
+    >(
+        (initialData?.previousExposureInterval as
+            | 'LESS_THAN_3M'
+            | 'BETWEEN_3M_12M'
+            | 'MORE_THAN_12M'
+            | '') ?? '',
+    );
     const [woundWashTiming, setWoundWashTiming] = useState<
         'LE_12H' | 'GT_12H' | 'NOT_WASHED'
-    >('LE_12H');
-    const [woundWashWithSoap15m, setWoundWashWithSoap15m] = useState(true);
-    const [woundAntisepticGiven, setWoundAntisepticGiven] = useState(true);
-    const [varGiven, setVarGiven] = useState(true);
-    const [varActionType, setVarActionType] = useState<'VAR' | 'BOOSTER'>('VAR');
-    const [varInitialDay, setVarInitialDay] = useState('0');
-    const [varRegimen, setVarRegimen] = useState<GhprVarRegimen>('ZAGREB_211');
-    const [varRoute, setVarRoute] = useState<'IM' | 'ID'>('IM');
-    const [varDay0Date, setVarDay0Date] = useState(todayDateStr);
-    const [varDay0Brand, setVarDay0Brand] = useState('');
-    const [varDay0Batch, setVarDay0Batch] = useState('');
-    const [sarGiven, setSarGiven] = useState(false);
-    const [sarType, setSarType] = useState<'HETEROLOG_KUDA' | 'HOMOLOG_HRIG'>(
-        'HETEROLOG_KUDA',
+    >(
+        (initialData?.woundWashTiming as 'LE_12H' | 'GT_12H' | 'NOT_WASHED') ||
+            'LE_12H',
     );
-    const [sarDose, setSarDose] = useState('');
+    const [woundWashWithSoap15m, setWoundWashWithSoap15m] = useState(
+        initialData?.woundWashWithSoap15m ?? true,
+    );
+    const [woundAntisepticGiven, setWoundAntisepticGiven] = useState(
+        initialData?.woundAntisepticGiven ?? true,
+    );
+    const [varGiven, setVarGiven] = useState(initialData?.varGiven ?? true);
+    const [varActionType, setVarActionType] = useState<'VAR' | 'BOOSTER'>(
+        (initialData?.varActionType as 'VAR' | 'BOOSTER') || 'VAR',
+    );
+    const [varInitialDay, setVarInitialDay] = useState(
+        initialData?.varInitialDay != null
+            ? String(initialData.varInitialDay)
+            : '0',
+    );
+    const [varRegimen, setVarRegimen] = useState<GhprVarRegimen>(
+        initialData?.varRegimen && initialData.varRegimen !== 'NONE'
+            ? initialData.varRegimen
+            : 'ZAGREB_211',
+    );
+    const [varRoute, setVarRoute] = useState<'IM' | 'ID'>(
+        (initialData?.varRoute as 'IM' | 'ID') || 'IM',
+    );
+    const [varDay0Date, setVarDay0Date] = useState(
+        toDateInputValue(h0Dose?.administeredAt ?? h0Dose?.scheduledDate) ||
+            todayDateStr,
+    );
+    const [varDay0Brand, setVarDay0Brand] = useState(
+        h0Dose?.vaccineBrand ?? '',
+    );
+    const [varDay0Batch, setVarDay0Batch] = useState(
+        h0Dose?.batchNumber ?? '',
+    );
+    const [sarGiven, setSarGiven] = useState(initialData?.sarGiven ?? false);
+    const [sarType, setSarType] = useState<'HETEROLOG_KUDA' | 'HOMOLOG_HRIG'>(
+        (initialData?.sarType as 'HETEROLOG_KUDA' | 'HOMOLOG_HRIG') ||
+            'HETEROLOG_KUDA',
+    );
+    const [sarDose, setSarDose] = useState(initialData?.sarDose ?? '');
     const [sarSkinTestResult, setSarSkinTestResult] = useState<
         'NEGATIF' | 'POSITIF' | 'TIDAK_DILAKUKAN'
-    >('NEGATIF');
+    >(
+        (initialData?.sarSkinTestResult as
+            | 'NEGATIF'
+            | 'POSITIF'
+            | 'TIDAK_DILAKUKAN') || 'NEGATIF',
+    );
     const [rabiesCenterInstitutionId, setRabiesCenterInstitutionId] =
-        useState('');
+        useState(initialData?.rabiesCenterInstitutionId ?? '');
 
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -366,6 +576,9 @@ export function GhprForm({
 
         return {
             submitMode: mode,
+            sourceType,
+            sourceInstitutionId: sourceInstitutionId || undefined,
+            sourceFacilityName: sourceFacilityName.trim() || undefined,
             patientName: overrides?.patientName ?? patientName,
             patientNik: overrides?.patientNik ?? patientNik,
             patientBirthPlace,
@@ -466,6 +679,9 @@ export function GhprForm({
     }
 
     const FIELD_SECTION_MAP: Record<string, string> = {
+        sourceType: 'sec-sumber',
+        sourceInstitutionId: 'sec-sumber',
+        sourceFacilityName: 'sec-sumber',
         patientName: 'sec-identitas',
         patientNik: 'sec-identitas',
         patientBirthDate: 'sec-identitas',
@@ -482,8 +698,24 @@ export function GhprForm({
         exposureCategory: 'sec-hewan',
     };
 
-    function submit(mode: 'DRAFT' | 'SUBMIT') {
-        const payload = buildPayload(mode);
+    function submit(submitMode: 'DRAFT' | 'SUBMIT') {
+        if (
+            submitMode === 'SUBMIT' &&
+            !isHospitalActor &&
+            sourceType === 'RS' &&
+            !sourceInstitutionId &&
+            !sourceFacilityName.trim()
+        ) {
+            setFieldErrors({
+                sourceFacilityName:
+                    'Pilih Rumah Sakit penemu atau ketik nama Rumah Sakit sumber.',
+            });
+            toast.error('Mohon pilih Faskes Penemu / Rumah Sakit sumber.');
+            scrollToSection('sec-sumber');
+            return;
+        }
+
+        const payload = buildPayload(submitMode);
         const parsed = createGhprReportSchema.safeParse(payload);
         if (!parsed.success) {
             const errors = extractZodErrors(parsed.error.issues);
@@ -501,23 +733,69 @@ export function GhprForm({
 
         setFieldErrors({});
         startTransition(async () => {
-            const res = await createGhprReportAction(parsed.data);
+            const res =
+                isEditMode && reportId
+                    ? await updateGhprReportAction(reportId, parsed.data)
+                    : await createGhprReportAction(parsed.data);
             if (!res.ok) {
-                if ('fieldErrors' in res && res.fieldErrors) {
-                    setFieldErrors(res.fieldErrors);
+                if (
+                    'fieldErrors' in res &&
+                    res.fieldErrors &&
+                    typeof res.fieldErrors === 'object'
+                ) {
+                    setFieldErrors(
+                        res.fieldErrors as Record<string, string>,
+                    );
                 }
                 toast.error(res.error);
                 return;
             }
-            toast.success(
-                mode === 'DRAFT'
-                    ? `Draf ${res.reportNumber} disimpan.`
-                    : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`,
-            );
+            if (isEditMode) {
+                toast.success(`Laporan GHPR ${res.reportNumber} diperbarui.`);
+            } else {
+                toast.success(
+                    submitMode === 'DRAFT'
+                        ? `Draf ${res.reportNumber} disimpan.`
+                        : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`,
+                );
+            }
             router.push(`/ghpr/${res.id}`);
             router.refresh();
         });
     }
+
+    const effectiveFacilityLabel = useMemo(() => {
+        if (isHospitalActor) return actorInstitutionName;
+        if (sourceType === 'RS') {
+            const found = hospitalOptions.find(
+                (h) => h.id === sourceInstitutionId,
+            );
+            return (
+                found?.name ||
+                sourceFacilityName.trim() ||
+                'Rumah Sakit Penemu'
+            );
+        }
+        if (sourceType === 'PUSKESMAS_POLI') {
+            if (isCityActor) {
+                const found = puskesmasOptions.find(
+                    (p) => p.id === sourceInstitutionId,
+                );
+                return found?.name || actorInstitutionName;
+            }
+            return actorInstitutionName;
+        }
+        return actorInstitutionName;
+    }, [
+        isHospitalActor,
+        isCityActor,
+        actorInstitutionName,
+        sourceType,
+        sourceInstitutionId,
+        sourceFacilityName,
+        hospitalOptions,
+        puskesmasOptions,
+    ]);
 
     const scheduledSlots = previewSlots.filter(
         (s) => s.status === 'SCHEDULED' && s.scheduledDate,
@@ -572,8 +850,326 @@ export function GhprForm({
             </nav>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
-                {/* Kolom Kiri: 4 Panel Terstruktur */}
+                {/* Kolom Kiri: Sumber + 4 Panel Terstruktur */}
                 <div className="min-w-0 space-y-5">
+                    {/* Panel 0: Faskes Penemu / Sumber Pelaporan Kasus */}
+                    <Panel
+                        id="sec-sumber"
+                        padded
+                        title={
+                            <SectionHeading
+                                icon={<Building2 className="size-4" aria-hidden />}
+                                title="Sumber Pelaporan Kasus (Faskes Penemu)"
+                            />
+                        }
+                        subtitle="Identitas fasilitas kesehatan penemu pertama kasus GHPR."
+                        aside={
+                            <span className="rounded-md border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                                Peran: {actorRole}
+                            </span>
+                        }
+                    >
+                        {isHospitalActor ? (
+                            <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/8 p-4">
+                                <div className="flex min-w-0 items-center gap-3.5">
+                                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                        <Building2
+                                            className="size-5"
+                                            aria-hidden
+                                        />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="truncate text-[14.5px] font-semibold text-foreground">
+                                                {actorInstitutionName}
+                                            </p>
+                                            <span className="rounded-full border border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                                Faskes Rumah Sakit
+                                            </span>
+                                        </div>
+                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                            Sumber pelaporan otomatis sesuai
+                                            akun Rumah Sakit Anda; kasus
+                                            diteruskan ke Puskesmas domisili
+                                            dan Rabies Center.
+                                        </p>
+                                    </div>
+                                </div>
+                                <Lock
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                    aria-hidden
+                                />
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSourceType('PUSKESMAS_POLI');
+                                            setHospitalSelectValue('');
+                                            setSourceInstitutionId('');
+                                            setSourceFacilityName('');
+                                            setFieldErrors((prev) => {
+                                                const next = { ...prev };
+                                                delete next.sourceFacilityName;
+                                                return next;
+                                            });
+                                        }}
+                                        className={cn(
+                                            'flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                            sourceType === 'PUSKESMAS_POLI'
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-2 ring-[var(--accent)]/25'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
+                                        )}
+                                    >
+                                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]">
+                                            <Stethoscope
+                                                className="size-4"
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                Puskesmas (Poli / IGD)
+                                                {sourceType ===
+                                                    'PUSKESMAS_POLI' && (
+                                                    <span className="rounded bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+                                                        Aktif
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                {isCityActor
+                                                    ? 'Catat sebagai temuan langsung dari Puskesmas.'
+                                                    : `Temuan langsung ${actorInstitutionName}.`}
+                                            </p>
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSourceType('RS');
+                                            if (
+                                                !hospitalSelectValue &&
+                                                hospitalOptions.length === 0
+                                            ) {
+                                                setHospitalSelectValue('MANUAL');
+                                            }
+                                        }}
+                                        className={cn(
+                                            'flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
+                                            sourceType === 'RS'
+                                                ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/25'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--raised)]',
+                                        )}
+                                    >
+                                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                            <Building2
+                                                className="size-4"
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                                Sumber Rumah Sakit (RS)
+                                                {sourceType === 'RS' && (
+                                                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                                        Aktif
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                                Kasus ditemukan di RS terdaftar
+                                                atau input nama RS manual.
+                                            </p>
+                                        </div>
+                                    </button>
+                                </div>
+
+                                {sourceType === 'RS' && (
+                                    <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                        {hospitalOptions.length > 0 && (
+                                            <FormField
+                                                label="Pilih Rumah Sakit Penemu"
+                                                htmlFor="ghpr-source-rs"
+                                                required
+                                                error={
+                                                    hospitalSelectValue !==
+                                                    'MANUAL'
+                                                        ? fieldErrors.sourceFacilityName
+                                                        : undefined
+                                                }
+                                            >
+                                                <select
+                                                    id="ghpr-source-rs"
+                                                    value={hospitalSelectValue}
+                                                    onChange={(e) => {
+                                                        const val =
+                                                            e.target.value;
+                                                        setHospitalSelectValue(
+                                                            val,
+                                                        );
+                                                        if (
+                                                            !val ||
+                                                            val === 'MANUAL'
+                                                        ) {
+                                                            setSourceInstitutionId(
+                                                                '',
+                                                            );
+                                                            if (val === 'MANUAL') {
+                                                                setSourceFacilityName(
+                                                                    '',
+                                                                );
+                                                            }
+                                                        } else {
+                                                            const chosen =
+                                                                hospitalOptions.find(
+                                                                    (h) =>
+                                                                        h.id ===
+                                                                        val,
+                                                                );
+                                                            setSourceInstitutionId(
+                                                                val,
+                                                            );
+                                                            setSourceFacilityName(
+                                                                chosen?.name ??
+                                                                    '',
+                                                            );
+                                                            setFieldErrors(
+                                                                (prev) => {
+                                                                    const next =
+                                                                        {
+                                                                            ...prev,
+                                                                        };
+                                                                    delete next.sourceFacilityName;
+                                                                    return next;
+                                                                },
+                                                            );
+                                                        }
+                                                    }}
+                                                    className={SELECT_CLS}
+                                                >
+                                                    <option value="">
+                                                        Pilih Rumah Sakit
+                                                        penemu…
+                                                    </option>
+                                                    {hospitalOptions.map(
+                                                        (h) => (
+                                                            <option
+                                                                key={h.id}
+                                                                value={h.id}
+                                                            >
+                                                                {h.name}
+                                                                {h.city
+                                                                    ? ` · ${h.city}`
+                                                                    : ''}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                    <option value="MANUAL">
+                                                        + Ketik manual nama
+                                                        Rumah Sakit / Klinik
+                                                        lain…
+                                                    </option>
+                                                </select>
+                                            </FormField>
+                                        )}
+
+                                        {(hospitalSelectValue === 'MANUAL' ||
+                                            hospitalOptions.length === 0) && (
+                                            <FormField
+                                                label="Nama Rumah Sakit / Faskes Penemu (Manual)"
+                                                htmlFor="ghpr-source-manual"
+                                                required
+                                                error={
+                                                    fieldErrors.sourceFacilityName
+                                                }
+                                            >
+                                                <Input
+                                                    id="ghpr-source-manual"
+                                                    value={sourceFacilityName}
+                                                    onChange={(e) => {
+                                                        setSourceInstitutionId(
+                                                            '',
+                                                        );
+                                                        setSourceFacilityName(
+                                                            e.target.value,
+                                                        );
+                                                        if (
+                                                            e.target.value.trim()
+                                                        ) {
+                                                            setFieldErrors(
+                                                                (prev) => {
+                                                                    const next =
+                                                                        {
+                                                                            ...prev,
+                                                                        };
+                                                                    delete next.sourceFacilityName;
+                                                                    return next;
+                                                                },
+                                                            );
+                                                        }
+                                                    }}
+                                                    placeholder="Contoh: RSUD Waled / Klinik Mitra Sehat"
+                                                />
+                                            </FormField>
+                                        )}
+                                    </div>
+                                )}
+
+                                {isCityActor &&
+                                    sourceType === 'PUSKESMAS_POLI' &&
+                                    puskesmasOptions.length > 0 && (
+                                        <div className="rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                            <FormField
+                                                label="Puskesmas Penemu (Opsional)"
+                                                htmlFor="ghpr-source-pkm"
+                                            >
+                                                <select
+                                                    id="ghpr-source-pkm"
+                                                    value={sourceInstitutionId}
+                                                    onChange={(e) => {
+                                                        const val =
+                                                            e.target.value;
+                                                        setSourceInstitutionId(
+                                                            val,
+                                                        );
+                                                        const chosen =
+                                                            puskesmasOptions.find(
+                                                                (p) =>
+                                                                    p.id ===
+                                                                    val,
+                                                            );
+                                                        setSourceFacilityName(
+                                                            chosen?.name ?? '',
+                                                        );
+                                                    }}
+                                                    className={SELECT_CLS}
+                                                >
+                                                    <option value="">
+                                                        Gunakan{' '}
+                                                        {actorInstitutionName}
+                                                    </option>
+                                                    {puskesmasOptions.map(
+                                                        (p) => (
+                                                            <option
+                                                                key={p.id}
+                                                                value={p.id}
+                                                            >
+                                                                {p.name}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            </FormField>
+                                        </div>
+                                    )}
+                            </div>
+                        )}
+                    </Panel>
+
                     {/* Panel 1: Identitas & Kontak */}
                     <Panel
                         id="sec-identitas"
@@ -907,6 +1503,7 @@ export function GhprForm({
                                         <TogglePill
                                             active={!isOutsideCity}
                                             onClick={() => {
+                                                if (!isOutsideCity) return;
                                                 setIsOutsideCity(false);
                                                 setSelectedKelId('');
                                                 setKelurahan('');
@@ -924,6 +1521,7 @@ export function GhprForm({
                                         <TogglePill
                                             active={isOutsideCity}
                                             onClick={() => {
+                                                if (isOutsideCity) return;
                                                 setIsOutsideCity(true);
                                                 setSelectedKelId('');
                                                 setKelurahan('');
@@ -991,7 +1589,26 @@ export function GhprForm({
                                     </FormField>
                                 </div>
                             ) : (
-                                <div className="rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3">
+                                <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3">
+                                    {isEditMode && (kelurahan || kota) && (
+                                        <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-muted-foreground">
+                                            Wilayah tersimpan:{' '}
+                                            <strong className="text-foreground">
+                                                {[
+                                                    kelurahan,
+                                                    kecamatan
+                                                        ? `Kec. ${kecamatan}`
+                                                        : '',
+                                                    kota,
+                                                    provinsi,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(', ')}
+                                            </strong>{' '}
+                                            (pilih ulang di bawah jika ingin
+                                            mengubah).
+                                        </div>
+                                    )}
                                     <WilayahCascadingSelect
                                         onSelect={(sel) => {
                                             setProvinsi(sel.provinsi ?? '');
@@ -1970,26 +2587,42 @@ export function GhprForm({
                     {/* Action Bar Bawah */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-2xs">
                         <p className="text-[12px] text-muted-foreground">
-                            Simpan draf untuk melengkapi nanti, atau kirim ke
-                            Puskesmas &amp; Dinkes.
+                            {isEditMode && initialData?.status !== 'DRAFT'
+                                ? 'Simpan pembaruan data laporan kasus GHPR ini.'
+                                : 'Simpan draf untuk melengkapi nanti, atau kirim ke Puskesmas & Dinkes.'}
                         </p>
                         <div className="flex flex-wrap items-center gap-2.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => submit('DRAFT')}
-                            >
-                                {pending ? (
-                                    <Loader2
-                                        className="size-4 animate-spin"
-                                        aria-hidden
-                                    />
-                                ) : (
-                                    <Save className="size-4" aria-hidden />
-                                )}
-                                Simpan Draf
-                            </Button>
+                            {isEditMode && reportId && (
+                                <Button
+                                    asChild
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={pending}
+                                >
+                                    <Link href={`/ghpr/${reportId}`}>
+                                        Batal
+                                    </Link>
+                                </Button>
+                            )}
+                            {(!isEditMode ||
+                                initialData?.status === 'DRAFT') && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={pending}
+                                    onClick={() => submit('DRAFT')}
+                                >
+                                    {pending ? (
+                                        <Loader2
+                                            className="size-4 animate-spin"
+                                            aria-hidden
+                                        />
+                                    ) : (
+                                        <Save className="size-4" aria-hidden />
+                                    )}
+                                    Simpan Draf
+                                </Button>
+                            )}
                             <Button
                                 type="button"
                                 disabled={pending}
@@ -2003,7 +2636,9 @@ export function GhprForm({
                                 ) : (
                                     <Send className="size-4" aria-hidden />
                                 )}
-                                Kirim Laporan GHPR
+                                {isEditMode && initialData?.status !== 'DRAFT'
+                                    ? 'Simpan Perubahan'
+                                    : 'Kirim Laporan GHPR'}
                             </Button>
                         </div>
                     </div>
@@ -2011,7 +2646,7 @@ export function GhprForm({
 
                 {/* Kolom Kanan Sticky: Unified Summary Panel */}
                 <GhprFormSummary
-                    actorInstitutionName={actorInstitutionName}
+                    actorInstitutionName={effectiveFacilityLabel}
                     exposureCategory={exposureCategory}
                     patientName={patientName}
                     patientGender={patientGender}

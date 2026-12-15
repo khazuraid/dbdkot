@@ -6,13 +6,16 @@ import { requireActor } from '@/lib/session';
 import {
     acceptGhprReport,
     createGhprReport,
+    deleteGhprReport,
     disposeCrossBorderGhpr,
     reassignGhprReport,
     recordGhprVarDose,
     rejectGhprReport,
     stopRemainingVarHealthyHpr,
+    submitDraftGhprReport,
     updateGhprObservation,
     updateGhprRabiesCenter,
+    updateGhprReport,
     verifyGhprReport,
 } from '@/lib/domain/ghpr';
 import {
@@ -21,11 +24,14 @@ import {
     reassignGhprSchema,
     recordGhprDoseSchema,
     rejectGhprSchema,
+    sendGhprManualNotifySchema,
     stopVarHealthyHprSchema,
     updateGhprObservationSchema,
     updateGhprRabiesCenterSchema,
+    updateGhprReportSchema,
     verifyGhprSchema,
 } from '@/lib/domain/ghpr-contracts';
+import { sendGhprManualNotification } from '@/lib/domain/notify';
 
 function revalidateGhpr(id?: string) {
     revalidatePath('/ghpr');
@@ -237,5 +243,69 @@ export async function updateGhprRabiesCenterAction(raw: unknown) {
         parsed.data.rabiesCenterInstitutionId,
     );
     if (res.ok) revalidateGhpr(parsed.data.id);
+    return res;
+}
+
+export async function updateGhprReportAction(id: string, raw: unknown) {
+    const gate = await requireGhprActor();
+    if (!gate.ok) return gate;
+
+    const parsed = updateGhprReportSchema.safeParse(raw);
+    if (!parsed.success) {
+        const fieldErrors: Record<string, string> = {};
+        for (const issue of parsed.error.issues) {
+            const key = String(issue.path[0] ?? 'form');
+            fieldErrors[key] ??= issue.message;
+        }
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Periksa kembali isian formulir.',
+            fieldErrors,
+        };
+    }
+
+    const res = await updateGhprReport(gate.actor, id, parsed.data);
+    if (res.ok) revalidateGhpr(id);
+    return res;
+}
+
+export async function submitDraftGhprAction(id: string) {
+    const gate = await requireGhprActor();
+    if (!gate.ok) return gate;
+
+    const res = await submitDraftGhprReport(gate.actor, id);
+    if (res.ok) revalidateGhpr(id);
+    return res;
+}
+
+export async function deleteGhprReportAction(id: string) {
+    const gate = await requireGhprActor();
+    if (!gate.ok) return gate;
+
+    const res = await deleteGhprReport(gate.actor, id);
+    if (res.ok) revalidateGhpr(id);
+    return res;
+}
+
+export async function sendGhprManualNotifyAction(raw: unknown) {
+    const gate = await requireGhprActor();
+    if (!gate.ok) {
+        return { ok: false as const, error: gate.error };
+    }
+
+    const parsed = sendGhprManualNotifySchema.safeParse(raw);
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Parameter pengiriman WA/Notifikasi tidak valid.',
+        };
+    }
+
+    const res = await sendGhprManualNotification(gate.actor, parsed.data);
+    if (res.ok) revalidateGhpr(parsed.data.ghprReportId);
     return res;
 }

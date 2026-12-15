@@ -21,6 +21,7 @@ import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
 import { calculateAgeFromBirthDate, normalizeRtRw } from './form-contracts';
 import {
+    canEditOrDeleteGhprReport,
     canManageGhprReport,
     canRecordGhprDose,
     canVerifyGhprReport,
@@ -108,6 +109,7 @@ export type GhprListRow = {
     patientOutcome: GhprPatientOutcome;
     isKlbAlert: boolean;
     status: GhprReportStatus;
+    institutionId: string;
     sourceFacilityName: string | null;
     assignedPuskesmasName: string | null;
     rabiesCenterName: string | null;
@@ -202,6 +204,7 @@ export type GhprReportDetail = {
     outcomeNotes: string | null;
     isKlbAlert: boolean;
     sourceType: string;
+    sourceInstitutionId: string | null;
     sourceFacilityName: string | null;
     institutionId: string;
     institutionName: string | null;
@@ -236,6 +239,360 @@ export type GhprReportDetail = {
 export type GhprMutationResult =
     | { ok: true; id: string; reportNumber?: string }
     | { ok: false; error: string };
+
+type ResolvedGhprSource =
+    | {
+          ok: true;
+          sourceType: 'RS' | 'PUSKESMAS_POLI' | 'DINKES';
+          sourceInstitutionId: string | null;
+          sourceFacilityName: string;
+      }
+    | { ok: false; error: string };
+
+async function resolveGhprSource(
+    actor: Actor,
+    actorInst: { id: string; name: string },
+    input: CreateGhprReportInput,
+): Promise<ResolvedGhprSource> {
+    const db = getDb();
+    const lookupInst = async (
+        id: string,
+        expectedType: 'RUMAH_SAKIT' | 'PUSKESMAS',
+    ) => {
+        if (!isValidUuid(id)) return null;
+        const [found] = await db
+            .select({ id: institutions.id, name: institutions.name })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.id, id),
+                    eq(institutions.type, expectedType),
+                    eq(institutions.isActive, true),
+                ),
+            )
+            .limit(1);
+        return found ?? null;
+    };
+
+    if (actor.role === 'RUMAH_SAKIT') {
+        return {
+            ok: true,
+            sourceType: 'RS',
+            sourceInstitutionId: actorInst.id,
+            sourceFacilityName: actorInst.name,
+        };
+    }
+
+    if (actor.role === 'PUSKESMAS') {
+        if (input.sourceType === 'RS') {
+            if (input.sourceInstitutionId) {
+                const found = await lookupInst(
+                    input.sourceInstitutionId,
+                    'RUMAH_SAKIT',
+                );
+                if (!found) {
+                    return {
+                        ok: false,
+                        error: 'Rumah sakit penemu yang dipilih tidak ditemukan.',
+                    };
+                }
+                return {
+                    ok: true,
+                    sourceType: 'RS',
+                    sourceInstitutionId: found.id,
+                    sourceFacilityName: found.name,
+                };
+            }
+            const manual = input.sourceFacilityName?.trim();
+            if (manual) {
+                return {
+                    ok: true,
+                    sourceType: 'RS',
+                    sourceInstitutionId: null,
+                    sourceFacilityName: manual,
+                };
+            }
+            if (input.submitMode !== 'DRAFT') {
+                return {
+                    ok: false,
+                    error: 'Pilih Rumah Sakit penemu atau ketik nama faskes sumber.',
+                };
+            }
+            return {
+                ok: true,
+                sourceType: 'RS',
+                sourceInstitutionId: null,
+                sourceFacilityName: actorInst.name,
+            };
+        }
+        return {
+            ok: true,
+            sourceType: 'PUSKESMAS_POLI',
+            sourceInstitutionId: actorInst.id,
+            sourceFacilityName: actorInst.name,
+        };
+    }
+
+    // DINKES / ADMIN
+    if (input.sourceType === 'PUSKESMAS_POLI') {
+        if (input.sourceInstitutionId) {
+            const found = await lookupInst(
+                input.sourceInstitutionId,
+                'PUSKESMAS',
+            );
+            if (!found) {
+                return {
+                    ok: false,
+                    error: 'Puskesmas penemu yang dipilih tidak ditemukan.',
+                };
+            }
+            return {
+                ok: true,
+                sourceType: 'PUSKESMAS_POLI',
+                sourceInstitutionId: found.id,
+                sourceFacilityName: found.name,
+            };
+        }
+        const manual = input.sourceFacilityName?.trim();
+        return {
+            ok: true,
+            sourceType: 'PUSKESMAS_POLI',
+            sourceInstitutionId: manual ? null : actorInst.id,
+            sourceFacilityName: manual || actorInst.name,
+        };
+    }
+
+    if (input.sourceType === 'RS') {
+        if (input.sourceInstitutionId) {
+            const found = await lookupInst(
+                input.sourceInstitutionId,
+                'RUMAH_SAKIT',
+            );
+            if (!found) {
+                return {
+                    ok: false,
+                    error: 'Rumah sakit penemu yang dipilih tidak ditemukan.',
+                };
+            }
+            return {
+                ok: true,
+                sourceType: 'RS',
+                sourceInstitutionId: found.id,
+                sourceFacilityName: found.name,
+            };
+        }
+        const manual = input.sourceFacilityName?.trim();
+        if (manual) {
+            return {
+                ok: true,
+                sourceType: 'RS',
+                sourceInstitutionId: null,
+                sourceFacilityName: manual,
+            };
+        }
+        if (input.submitMode !== 'DRAFT') {
+            return {
+                ok: false,
+                error: 'Pilih Rumah Sakit penemu atau ketik nama Rumah Sakit sumber.',
+            };
+        }
+    }
+
+    return {
+        ok: true,
+        sourceType: 'DINKES',
+        sourceInstitutionId: actorInst.id,
+        sourceFacilityName: input.sourceFacilityName?.trim() || actorInst.name,
+    };
+}
+
+async function dispatchGhprSubmissionSideEffects(params: {
+    reportId: string;
+    reportNumber: string;
+    status: GhprReportStatus;
+    assignedPuskesmasId: string | null;
+    rabiesCenterInstitutionId: string | null;
+    patientNik: string | null;
+    patientName: string;
+    patientAddress: string | null;
+    phonePrimary: string | null;
+    phoneSecondary: string | null;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    kota: string | null;
+    animalType: GhprAnimalType;
+    animalOwnership: 'PELIHARAAN' | 'LIAR';
+    exposureCategory: GhprExposureCategory;
+    isHighRiskWound: boolean;
+    varGiven: boolean;
+    varActionType: string | null;
+    varRegimen: GhprVarRegimen;
+    sarGiven: boolean;
+    sourceFacilityName: string;
+    observationResult: GhprObservationResult;
+    observationTargetEndDate: Date;
+    doses: Array<{
+        id: string;
+        dayLabel: string;
+        status: string;
+        scheduledDate: Date | null;
+    }>;
+}) {
+    const db = getDb();
+    const waIdentity = {
+        ghprReportId: params.reportId,
+        reportNumber: params.reportNumber,
+        patientNik: params.patientNik,
+        patientName: params.patientName,
+        patientAddress: params.patientAddress,
+        patientPhonePrimary: params.phonePrimary,
+        patientPhoneSecondary: params.phoneSecondary,
+        kelurahan: params.kelurahan,
+        kecamatan: params.kecamatan,
+        kota: params.kota,
+        animalInfo: `${GHPR_ANIMAL_LABEL[params.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[params.animalOwnership]})`,
+        exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[params.exposureCategory]}${params.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+        varSummary: params.varGiven
+            ? `Ya (${params.varActionType ?? 'VAR'} · ${params.varRegimen})${params.sarGiven ? ' + SAR' : ''}`
+            : 'Belum/Tidak diberikan di faskes awal',
+        sourceFacilityName: params.sourceFacilityName,
+    };
+
+    if (params.status === 'CROSS_BORDER_PENDING') {
+        await insertNotifications(
+            { kind: 'ROLE', role: 'DINKES' },
+            {
+                title: 'Kasus GHPR Lintas Wilayah',
+                message: `Laporan GHPR ${params.reportNumber} berdomisili luar wilayah (${params.kota ?? '-'}) menunggu disposisi.`,
+                type: 'GHPR_CROSS_BORDER',
+                entityType: 'GHPR_REPORT',
+                entityId: params.reportId,
+            },
+        );
+        await enqueueWaSafe({
+            recipientPhone: '',
+            recipientRole: 'DINKES',
+            ghprReportId: params.reportId,
+            eventKind: 'GHPR_CROSS_BORDER',
+            message: buildWaGhprMessage({
+                eventKind: 'GHPR_CROSS_BORDER',
+                ...waIdentity,
+            }),
+        });
+        return;
+    }
+
+    if (params.assignedPuskesmasId) {
+        await insertNotifications(
+            { kind: 'INSTITUTION', institutionId: params.assignedPuskesmasId },
+            {
+                title: 'Kasus GHPR Baru Ditugaskan',
+                message: `Laporan GHPR ${params.reportNumber} (Kel. ${params.kelurahan ?? '-'}) menunggu penerimaan Puskesmas (SLA 24 jam).`,
+                type: 'GHPR_ASSIGNMENT',
+                entityType: 'GHPR_REPORT',
+                entityId: params.reportId,
+            },
+        );
+        await enqueueWaSafe({
+            recipientPhone: '',
+            recipientRole: 'PUSKESMAS',
+            institutionId: params.assignedPuskesmasId,
+            ghprReportId: params.reportId,
+            eventKind: 'GHPR_ASSIGNMENT',
+            message: buildWaGhprMessage({
+                eventKind: 'GHPR_ASSIGNMENT',
+                ...waIdentity,
+            }),
+        });
+
+        if (
+            params.rabiesCenterInstitutionId &&
+            params.rabiesCenterInstitutionId !== params.assignedPuskesmasId
+        ) {
+            const [rcInst] = await db
+                .select({ type: institutions.type })
+                .from(institutions)
+                .where(eq(institutions.id, params.rabiesCenterInstitutionId))
+                .limit(1);
+            const rcRole =
+                rcInst?.type === 'RUMAH_SAKIT' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
+
+            await insertNotifications(
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: params.rabiesCenterInstitutionId,
+                },
+                {
+                    title: 'Rujukan VAR Lanjutan GHPR',
+                    message: `Pasien GHPR ${params.reportNumber} dirujuk untuk jadwal VAR lanjutan di Rabies Center Anda.`,
+                    type: 'GHPR_ASSIGNMENT',
+                    entityType: 'GHPR_REPORT',
+                    entityId: params.reportId,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: rcRole,
+                institutionId: params.rabiesCenterInstitutionId,
+                ghprReportId: params.reportId,
+                eventKind: 'GHPR_ASSIGNMENT',
+                message: buildWaGhprMessage({
+                    eventKind: 'GHPR_ASSIGNMENT',
+                    statusOrSla: 'Rujukan jadwal VAR lanjutan di Rabies Center',
+                    ...waIdentity,
+                }),
+            });
+        }
+
+        try {
+            await enqueueGhprSla(params.reportId);
+            for (const dose of params.doses) {
+                if (
+                    dose.status === 'SCHEDULED' &&
+                    dose.scheduledDate &&
+                    dose.dayLabel !== 'H0'
+                ) {
+                    await enqueueGhprVarReminder(
+                        params.reportId,
+                        dose.id,
+                        dose.scheduledDate,
+                    );
+                }
+            }
+            if (params.observationResult === 'OBSERVING') {
+                await enqueueGhprObservationReminder(
+                    params.reportId,
+                    params.observationTargetEndDate,
+                );
+            }
+        } catch {
+            // Non-blocking when Redis/worker is offline
+        }
+        return;
+    }
+
+    await insertNotifications(
+        { kind: 'ROLE', role: 'DINKES' },
+        {
+            title: 'Kasus GHPR Belum Terpetakan',
+            message: `Laporan GHPR ${params.reportNumber} (Kel. ${params.kelurahan ?? '-'}) belum memiliki Puskesmas pembina.`,
+            type: 'GHPR_UNMAPPED',
+            entityType: 'GHPR_REPORT',
+            entityId: params.reportId,
+        },
+    );
+    await enqueueWaSafe({
+        recipientPhone: '',
+        recipientRole: 'DINKES',
+        ghprReportId: params.reportId,
+        eventKind: 'GHPR_ASSIGNMENT',
+        message: buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            statusOrSla: 'Menunggu pemetaan Puskesmas wilayah oleh Dinkes',
+            ...waIdentity,
+        }),
+    });
+}
 
 export async function createGhprReport(
     actor: Actor,
@@ -295,6 +652,11 @@ export async function createGhprReport(
 
     if (!inst) {
         return { ok: false, error: 'Instansi pelapor tidak ditemukan.' };
+    }
+
+    const resolvedSource = await resolveGhprSource(actor, inst, input);
+    if (!resolvedSource.ok) {
+        return { ok: false, error: resolvedSource.error };
     }
 
     const prefix: 'RS' | 'PKM' | 'DK' =
@@ -455,14 +817,9 @@ export async function createGhprReport(
             observationStartDate: incidentAt,
             observationTargetEndDate,
             observationResult,
-            sourceType:
-                actor.role === 'RUMAH_SAKIT'
-                    ? 'RS'
-                    : actor.role === 'PUSKESMAS'
-                      ? 'PUSKESMAS_POLI'
-                      : 'DINKES',
-            sourceInstitutionId: inst.id,
-            sourceFacilityName: inst.name,
+            sourceType: resolvedSource.sourceType,
+            sourceInstitutionId: resolvedSource.sourceInstitutionId,
+            sourceFacilityName: resolvedSource.sourceFacilityName,
             institutionId: inst.id,
             assignedPuskesmasId,
             assignedToId,
@@ -526,8 +883,8 @@ export async function createGhprReport(
         entityId: created.id,
         eventType: 'REPORT_CREATED',
         description: isDraft
-            ? `Draf laporan GHPR ${created.reportNumber} dibuat oleh ${inst.name}.`
-            : `Laporan GHPR ${created.reportNumber} dikirim oleh ${inst.name}.`,
+            ? `Draf laporan GHPR ${created.reportNumber} dibuat oleh ${resolvedSource.sourceFacilityName}.`
+            : `Laporan GHPR ${created.reportNumber} dikirim oleh ${resolvedSource.sourceFacilityName}.`,
         performedById: actor.userId,
         newValue: status,
         category: 'STATUS',
@@ -546,126 +903,34 @@ export async function createGhprReport(
     });
 
     if (!isDraft) {
-        const waIdentity = {
-            ghprReportId: created.id,
+        await dispatchGhprSubmissionSideEffects({
+            reportId: created.id,
             reportNumber: created.reportNumber,
+            status,
+            assignedPuskesmasId,
+            rabiesCenterInstitutionId:
+                input.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null,
             patientNik: input.patientNik ?? null,
             patientName: input.patientName,
             patientAddress: input.patientAddress ?? null,
-            patientPhonePrimary: input.phonePrimary ?? null,
-            patientPhoneSecondary: input.phoneSecondary ?? null,
+            phonePrimary: input.phonePrimary ?? null,
+            phoneSecondary: input.phoneSecondary ?? null,
             kelurahan: input.kelurahan ?? null,
             kecamatan: input.kecamatan ?? null,
-            rt: input.rt ?? null,
-            rw: input.rw ?? null,
             kota: input.kota ?? null,
-            animalInfo: `${GHPR_ANIMAL_LABEL[input.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[input.animalOwnership]})`,
-            exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[input.exposureCategory]}${input.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
-            varSummary: input.varGiven
-                ? `Ya (${input.varActionType ?? 'VAR'} · ${input.varRegimen})${input.sarGiven ? ' + SAR' : ''}`
-                : 'Belum/Tidak diberikan di faskes awal',
-            sourceFacilityName: inst.name,
-        };
-
-        if (status === 'CROSS_BORDER_PENDING') {
-            await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
-                {
-                    title: 'Kasus GHPR Lintas Wilayah',
-                    message: `Laporan GHPR ${created.reportNumber} berdomisili luar wilayah (${input.kota ?? '-'}) menunggu disposisi.`,
-                    type: 'GHPR_CROSS_BORDER',
-                    entityType: 'GHPR_REPORT',
-                    entityId: created.id,
-                },
-            );
-            await enqueueWaSafe({
-                recipientPhone: '',
-                recipientRole: 'DINKES',
-                ghprReportId: created.id,
-                eventKind: 'GHPR_CROSS_BORDER',
-                message: buildWaGhprMessage({
-                    eventKind: 'GHPR_CROSS_BORDER',
-                    ...waIdentity,
-                }),
-            });
-        } else if (assignedPuskesmasId) {
-            await insertNotifications(
-                { kind: 'INSTITUTION', institutionId: assignedPuskesmasId },
-                {
-                    title: 'Kasus GHPR Baru Ditugaskan',
-                    message: `Laporan GHPR ${created.reportNumber} (Kel. ${input.kelurahan ?? '-'}) menunggu penerimaan Puskesmas (SLA 24 jam).`,
-                    type: 'GHPR_ASSIGNMENT',
-                    entityType: 'GHPR_REPORT',
-                    entityId: created.id,
-                },
-            );
-            await enqueueWaSafe({
-                recipientPhone: '',
-                recipientRole: 'PUSKESMAS',
-                institutionId: assignedPuskesmasId,
-                ghprReportId: created.id,
-                eventKind: 'GHPR_ASSIGNMENT',
-                message: buildWaGhprMessage({
-                    eventKind: 'GHPR_ASSIGNMENT',
-                    ...waIdentity,
-                }),
-            });
-
-            if (
-                input.rabiesCenterInstitutionId &&
-                input.rabiesCenterInstitutionId !== assignedPuskesmasId
-            ) {
-                await insertNotifications(
-                    {
-                        kind: 'INSTITUTION',
-                        institutionId: input.rabiesCenterInstitutionId,
-                    },
-                    {
-                        title: 'Rujukan VAR Lanjutan GHPR',
-                        message: `Pasien GHPR ${created.reportNumber} dirujuk untuk jadwal VAR lanjutan di Rabies Center Anda.`,
-                        type: 'GHPR_ASSIGNMENT',
-                        entityType: 'GHPR_REPORT',
-                        entityId: created.id,
-                    },
-                );
-            }
-
-            try {
-                await enqueueGhprSla(created.id);
-                for (const dose of insertedDoses) {
-                    if (
-                        dose.status === 'SCHEDULED' &&
-                        dose.scheduledDate &&
-                        dose.dayLabel !== 'H0'
-                    ) {
-                        await enqueueGhprVarReminder(
-                            created.id,
-                            dose.id,
-                            dose.scheduledDate,
-                        );
-                    }
-                }
-                if (observationResult === 'OBSERVING') {
-                    await enqueueGhprObservationReminder(
-                        created.id,
-                        observationTargetEndDate,
-                    );
-                }
-            } catch {
-                // Non-blocking when Redis/worker is offline
-            }
-        } else {
-            await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
-                {
-                    title: 'Kasus GHPR Belum Terpetakan',
-                    message: `Laporan GHPR ${created.reportNumber} (Kel. ${input.kelurahan ?? '-'}) belum memiliki Puskesmas pembina.`,
-                    type: 'GHPR_UNMAPPED',
-                    entityType: 'GHPR_REPORT',
-                    entityId: created.id,
-                },
-            );
-        }
+            animalType: input.animalType,
+            animalOwnership: input.animalOwnership,
+            exposureCategory: input.exposureCategory,
+            isHighRiskWound: input.isHighRiskWound,
+            varGiven: input.varGiven,
+            varActionType: input.varActionType ?? null,
+            varRegimen: input.varGiven ? input.varRegimen : 'NONE',
+            sarGiven: input.sarGiven,
+            sourceFacilityName: resolvedSource.sourceFacilityName,
+            observationResult,
+            observationTargetEndDate,
+            doses: insertedDoses,
+        });
     }
 
     return {
@@ -673,6 +938,579 @@ export async function createGhprReport(
         id: created.id,
         reportNumber: created.reportNumber,
     };
+}
+
+export async function updateGhprReport(
+    actor: Actor,
+    id: string,
+    input: CreateGhprReportInput,
+): Promise<GhprMutationResult> {
+    if (!isValidUuid(id)) return { ok: false, error: 'ID laporan tidak valid.' };
+    await ensureDatabaseSchema();
+    const db = getDb();
+
+    const [existing] = await db
+        .select()
+        .from(ghprReports)
+        .where(eq(ghprReports.id, id))
+        .limit(1);
+    if (!existing) return { ok: false, error: 'Laporan GHPR tidak ditemukan.' };
+
+    if (
+        !canEditOrDeleteGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: existing.institutionId,
+            status: existing.status,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Laporan ini tidak dapat diubah pada tahap saat ini.',
+        };
+    }
+
+    const [instRow, actorRow] = await Promise.all([
+        db
+            .select({ id: institutions.id, name: institutions.name })
+            .from(institutions)
+            .where(eq(institutions.id, existing.institutionId))
+            .limit(1)
+            .then((r) => r[0] ?? null),
+        db
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1)
+            .then((r) => r[0] ?? null),
+    ]);
+    const inst = instRow ?? {
+        id: existing.institutionId,
+        name: existing.sourceFacilityName ?? 'Fasilitas Kesehatan',
+    };
+    const actorDisplayName = actorRow?.name ?? actor.email;
+
+    const resolvedSource = await resolveGhprSource(actor, inst, input);
+    if (!resolvedSource.ok) {
+        return { ok: false, error: resolvedSource.error };
+    }
+
+    const incidentAt = new Date(input.incidentAt);
+    if (Number.isNaN(incidentAt.getTime())) {
+        return { ok: false, error: 'Format tanggal & jam kejadian tidak valid.' };
+    }
+    const birthDate = input.patientBirthDate
+        ? new Date(input.patientBirthDate)
+        : null;
+    const validBirthDate =
+        birthDate && !Number.isNaN(birthDate.getTime()) ? birthDate : null;
+    const computedAge =
+        input.patientAge !== undefined
+            ? input.patientAge
+            : validBirthDate
+              ? calculateAgeFromBirthDate(validBirthDate, incidentAt).years
+              : existing.patientAge;
+
+    const promotingFromDraft =
+        existing.status === 'DRAFT' && input.submitMode === 'SUBMIT';
+    const isNowSubmitted =
+        existing.status !== 'DRAFT' || promotingFromDraft;
+
+    let assignedPuskesmasId = existing.assignedPuskesmasId;
+    let assignedToId = existing.assignedToId;
+    let assignedAt = existing.assignedAt;
+    let nextStatus: GhprReportStatus = existing.status;
+    let crossBorder = Boolean(existing.crossBorderTargetCity);
+
+    const domicileChanged =
+        (input.kelurahan ?? null) !== existing.kelurahan ||
+        (input.kota ?? null) !== existing.kota;
+
+    if (
+        isNowSubmitted &&
+        (promotingFromDraft ||
+            (domicileChanged &&
+                [
+                    'SUBMITTED',
+                    'ASSIGNED',
+                    'CROSS_BORDER_PENDING',
+                    'PUSKESMAS_REJECTED',
+                ].includes(existing.status)))
+    ) {
+        crossBorder = await isCityCrossBorder(input.kota);
+        if (crossBorder) {
+            nextStatus = 'CROSS_BORDER_PENDING';
+            assignedPuskesmasId = null;
+            assignedToId = null;
+            assignedAt = null;
+        } else if (input.kelurahan) {
+            const pkm = await findPuskesmasByKelurahan(input.kelurahan);
+            if (pkm) {
+                assignedPuskesmasId = pkm.id;
+                nextStatus = 'ASSIGNED';
+                assignedAt = new Date();
+                const [officer] = await db
+                    .select({ id: users.id })
+                    .from(users)
+                    .where(
+                        and(
+                            eq(users.institutionId, pkm.id),
+                            eq(users.isActive, true),
+                            eq(users.status, 'APPROVED'),
+                            eq(users.role, 'PUSKESMAS'),
+                        ),
+                    )
+                    .orderBy(asc(users.id))
+                    .limit(1);
+                assignedToId = officer?.id ?? null;
+            } else {
+                nextStatus = 'SUBMITTED';
+                assignedPuskesmasId = null;
+                assignedToId = null;
+                assignedAt = null;
+            }
+        }
+    }
+
+    const day0Base = input.varDay0Date ? new Date(input.varDay0Date) : new Date();
+    const validDay0 = Number.isNaN(day0Base.getTime()) ? new Date() : day0Base;
+    const resolvedIncidentAddress = input.incidentSameAsDomicile
+        ? (input.patientAddress ?? '')
+        : (input.incidentAddress ?? '');
+    const nextRcId =
+        input.rabiesCenterInstitutionId !== undefined
+            ? input.rabiesCenterInstitutionId
+            : existing.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null;
+
+    await db
+        .update(ghprReports)
+        .set({
+            medicalRecordNumber: input.medicalRecordNumber ?? null,
+            patientNameEncrypted: encryptPii(input.patientName),
+            patientNikEncrypted: input.patientNik
+                ? encryptPii(input.patientNik)
+                : null,
+            patientNikHash: input.patientNik ? hashPii(input.patientNik) : null,
+            patientBirthPlace: input.patientBirthPlace ?? null,
+            patientBirthDate: validBirthDate,
+            patientAge: computedAge,
+            patientGender: input.patientGender,
+            patientOccupation: input.patientOccupation ?? null,
+            phonePrimaryEncrypted: input.phonePrimary
+                ? encryptPii(input.phonePrimary)
+                : null,
+            phoneSecondaryEncrypted: input.phoneSecondary
+                ? encryptPii(input.phoneSecondary)
+                : null,
+            patientAddressEncrypted: encryptPii(input.patientAddress ?? '-'),
+            incidentAddressEncrypted: resolvedIncidentAddress
+                ? encryptPii(resolvedIncidentAddress)
+                : null,
+            incidentSameAsDomicile: input.incidentSameAsDomicile,
+            provinsi: input.provinsi ?? null,
+            kota: input.kota ?? null,
+            kecamatan: input.kecamatan ?? null,
+            kelurahan: input.kelurahan ?? null,
+            incidentKelurahan: input.incidentSameAsDomicile
+                ? (input.kelurahan ?? null)
+                : (input.incidentKelurahan ?? null),
+            incidentKecamatan: input.incidentSameAsDomicile
+                ? (input.kecamatan ?? null)
+                : (input.incidentKecamatan ?? null),
+            incidentKota: input.incidentSameAsDomicile
+                ? (input.kota ?? null)
+                : (input.incidentKota ?? null),
+            incidentAt,
+            chronology: input.chronology ?? null,
+            hasProvocation: input.hasProvocation,
+            animalType: input.animalType,
+            animalTypeOther: input.animalTypeOther ?? null,
+            animalOwnership: input.animalOwnership,
+            animalConditionAtIncident: input.animalConditionAtIncident ?? null,
+            animalVaccinatedLastYear: input.animalVaccinatedLastYear,
+            exposureCategory: input.exposureCategory,
+            isHighRiskWound: input.isHighRiskWound,
+            woundBodyAreas: input.woundBodyAreas,
+            woundAreaSpecific: input.woundAreaSpecific ?? null,
+            woundType: input.woundType ?? null,
+            deferralAnimalHealthyOwned: input.deferralAnimalHealthyOwned,
+            deferralObservable14d: input.deferralObservable14d,
+            prepStatus: input.prepStatus,
+            pepStatus: input.pepStatus,
+            previousExposureInterval: input.previousExposureInterval ?? null,
+            woundWashTiming: input.woundWashTiming,
+            woundWashWithSoap15m: input.woundWashWithSoap15m,
+            woundAntisepticGiven: input.woundAntisepticGiven,
+            varGiven: input.varGiven,
+            varActionType: input.varGiven
+                ? (input.varActionType ?? 'VAR')
+                : null,
+            varInitialDay: input.varGiven ? (input.varInitialDay ?? 0) : null,
+            varRegimen: input.varGiven ? input.varRegimen : 'NONE',
+            varRoute: input.varGiven ? (input.varRoute ?? 'IM') : null,
+            sarGiven: input.sarGiven,
+            sarType: input.sarGiven ? (input.sarType ?? null) : null,
+            sarDate:
+                input.sarGiven && input.sarDate
+                    ? new Date(input.sarDate)
+                    : input.sarGiven
+                      ? validDay0
+                      : null,
+            sarDose: input.sarGiven ? (input.sarDose ?? null) : null,
+            sarSkinTestResult: input.sarGiven
+                ? (input.sarSkinTestResult ?? null)
+                : null,
+            sourceType: resolvedSource.sourceType,
+            sourceInstitutionId: resolvedSource.sourceInstitutionId,
+            sourceFacilityName: resolvedSource.sourceFacilityName,
+            assignedPuskesmasId,
+            assignedToId,
+            assignedAt,
+            rabiesCenterInstitutionId: nextRcId,
+            crossBorderTargetCity: crossBorder ? (input.kota ?? null) : null,
+            status: nextStatus,
+            updatedById: actor.userId,
+        })
+        .where(eq(ghprReports.id, existing.id));
+
+    // Sync dose slots only if no follow-up dose (dayNumber > 0) is completed yet
+    const existingDoses = await db
+        .select()
+        .from(ghprVarDoses)
+        .where(eq(ghprVarDoses.ghprReportId, existing.id));
+    const hasCompletedFollowUp = existingDoses.some(
+        (d) => d.dayNumber > 0 && d.status === 'COMPLETED',
+    );
+    let syncedDoses: Array<{
+        id: string;
+        dayLabel: string;
+        status: string;
+        scheduledDate: Date | null;
+    }> = existingDoses;
+
+    if (!hasCompletedFollowUp) {
+        await db
+            .delete(ghprVarDoses)
+            .where(eq(ghprVarDoses.ghprReportId, existing.id));
+        const slots = generateVarScheduleSlots(
+            validDay0,
+            input.varGiven ? input.varRegimen : 'NONE',
+            input.varGiven,
+            input.varActionType ?? 'VAR',
+        );
+        syncedDoses = await db
+            .insert(ghprVarDoses)
+            .values(
+                slots.map((slot) => {
+                    const isInitialGiven =
+                        input.varGiven &&
+                        slot.status === 'SCHEDULED' &&
+                        slot.dayNumber === (input.varInitialDay ?? 0);
+                    return {
+                        ghprReportId: existing.id,
+                        dayLabel: slot.dayLabel,
+                        dayNumber: slot.dayNumber,
+                        doseType: slot.doseType,
+                        doseCount: slot.doseCount,
+                        scheduledDate: slot.scheduledDate,
+                        administeredAt: isInitialGiven ? validDay0 : null,
+                        status: isInitialGiven
+                            ? ('COMPLETED' as const)
+                            : slot.status,
+                        administeredInstitutionId: isInitialGiven
+                            ? inst.id
+                            : null,
+                        administeredFacilityName: isInitialGiven
+                            ? resolvedSource.sourceFacilityName
+                            : null,
+                        administeredByName: isInitialGiven
+                            ? actorDisplayName
+                            : null,
+                        vaccineBrand: isInitialGiven
+                            ? (input.varDay0Brand ?? null)
+                            : null,
+                        batchNumber: isInitialGiven
+                            ? (input.varDay0Batch ?? null)
+                            : null,
+                        route: isInitialGiven ? (input.varRoute ?? 'IM') : null,
+                        recordedById: isInitialGiven ? actor.userId : null,
+                    };
+                }),
+            )
+            .returning({
+                id: ghprVarDoses.id,
+                dayLabel: ghprVarDoses.dayLabel,
+                status: ghprVarDoses.status,
+                scheduledDate: ghprVarDoses.scheduledDate,
+            });
+    }
+
+    await db.insert(entityHistory).values({
+        entityType: 'GHPR_REPORT',
+        entityId: existing.id,
+        eventType: 'REPORT_UPDATED',
+        description: promotingFromDraft
+            ? `Draf GHPR ${existing.reportNumber} diperbarui dan dikirim ke surveilans.`
+            : `Data laporan GHPR ${existing.reportNumber} diperbarui oleh ${actorDisplayName}.`,
+        performedById: actor.userId,
+        previousValue: existing.status,
+        newValue: nextStatus,
+        category: 'ADMINISTRATION',
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'GHPR_REPORT',
+        entityId: existing.id,
+        changes: {
+            reportNumber: {
+                from: existing.reportNumber,
+                to: existing.reportNumber,
+            },
+            status: { from: existing.status, to: nextStatus },
+        },
+    });
+
+    if (promotingFromDraft) {
+        await dispatchGhprSubmissionSideEffects({
+            reportId: existing.id,
+            reportNumber: existing.reportNumber,
+            status: nextStatus,
+            assignedPuskesmasId,
+            rabiesCenterInstitutionId: nextRcId,
+            patientNik: input.patientNik ?? null,
+            patientName: input.patientName,
+            patientAddress: input.patientAddress ?? null,
+            phonePrimary: input.phonePrimary ?? null,
+            phoneSecondary: input.phoneSecondary ?? null,
+            kelurahan: input.kelurahan ?? null,
+            kecamatan: input.kecamatan ?? null,
+            kota: input.kota ?? null,
+            animalType: input.animalType,
+            animalOwnership: input.animalOwnership,
+            exposureCategory: input.exposureCategory,
+            isHighRiskWound: input.isHighRiskWound,
+            varGiven: input.varGiven,
+            varActionType: input.varActionType ?? null,
+            varRegimen: input.varGiven ? input.varRegimen : 'NONE',
+            sarGiven: input.sarGiven,
+            sourceFacilityName: resolvedSource.sourceFacilityName,
+            observationResult: existing.observationResult,
+            observationTargetEndDate:
+                existing.observationTargetEndDate ??
+                new Date(incidentAt.getTime() + 14 * 24 * 3600 * 1000),
+            doses: syncedDoses,
+        });
+    }
+
+    return { ok: true, id: existing.id, reportNumber: existing.reportNumber };
+}
+
+export async function submitDraftGhprReport(
+    actor: Actor,
+    id: string,
+): Promise<GhprMutationResult> {
+    if (!isValidUuid(id)) return { ok: false, error: 'ID laporan tidak valid.' };
+    await ensureDatabaseSchema();
+    const db = getDb();
+
+    const [report] = await db
+        .select()
+        .from(ghprReports)
+        .where(eq(ghprReports.id, id))
+        .limit(1);
+    if (!report) return { ok: false, error: 'Laporan GHPR tidak ditemukan.' };
+
+    if (
+        !canEditOrDeleteGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: report.institutionId,
+            status: report.status,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Anda tidak berwenang mengirim laporan GHPR ini.',
+        };
+    }
+
+    if (report.status !== 'DRAFT') {
+        return {
+            ok: false,
+            error: 'Hanya laporan berstatus Draf yang dapat dikirim ulang.',
+        };
+    }
+
+    const patientName = decryptPiiSafe(report.patientNameEncrypted);
+    const patientAddress = decryptPiiSafe(report.patientAddressEncrypted);
+    const phonePrimary = decryptPiiSafe(report.phonePrimaryEncrypted);
+    if (!phonePrimary || !patientAddress || !report.kelurahan) {
+        return {
+            ok: false,
+            error: 'Lengkapi No. HP Utama, Alamat Domisili, dan Kelurahan melalui halaman Edit sebelum mengirim laporan.',
+        };
+    }
+
+    const crossBorder = await isCityCrossBorder(report.kota);
+    let assignedPuskesmasId: string | null = null;
+    let assignedToId: string | null = null;
+    let status: GhprReportStatus = 'SUBMITTED';
+
+    if (crossBorder) {
+        status = 'CROSS_BORDER_PENDING';
+    } else if (report.kelurahan) {
+        const pkm = await findPuskesmasByKelurahan(report.kelurahan);
+        if (pkm) {
+            assignedPuskesmasId = pkm.id;
+            status = 'ASSIGNED';
+            const [officer] = await db
+                .select({ id: users.id })
+                .from(users)
+                .where(
+                    and(
+                        eq(users.institutionId, pkm.id),
+                        eq(users.isActive, true),
+                        eq(users.status, 'APPROVED'),
+                        eq(users.role, 'PUSKESMAS'),
+                    ),
+                )
+                .orderBy(asc(users.id))
+                .limit(1);
+            assignedToId = officer?.id ?? null;
+        }
+    }
+
+    const nextRcId =
+        report.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null;
+
+    await db
+        .update(ghprReports)
+        .set({
+            status,
+            assignedPuskesmasId,
+            assignedToId,
+            assignedAt: assignedPuskesmasId ? new Date() : null,
+            rabiesCenterInstitutionId: nextRcId,
+            crossBorderTargetCity: crossBorder ? (report.kota ?? null) : null,
+            updatedById: actor.userId,
+        })
+        .where(eq(ghprReports.id, report.id));
+
+    const doses = await db
+        .select({
+            id: ghprVarDoses.id,
+            dayLabel: ghprVarDoses.dayLabel,
+            status: ghprVarDoses.status,
+            scheduledDate: ghprVarDoses.scheduledDate,
+        })
+        .from(ghprVarDoses)
+        .where(eq(ghprVarDoses.ghprReportId, report.id));
+
+    await db.insert(entityHistory).values({
+        entityType: 'GHPR_REPORT',
+        entityId: report.id,
+        eventType: 'STATUS_CHANGE',
+        description: `Draf laporan GHPR ${report.reportNumber} resmi dikirim ke surveilans.`,
+        performedById: actor.userId,
+        previousValue: 'DRAFT',
+        newValue: status,
+        category: 'STATUS',
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'GHPR_REPORT',
+        entityId: report.id,
+        changes: {
+            status: { from: 'DRAFT', to: status },
+        },
+    });
+
+    await dispatchGhprSubmissionSideEffects({
+        reportId: report.id,
+        reportNumber: report.reportNumber,
+        status,
+        assignedPuskesmasId,
+        rabiesCenterInstitutionId: nextRcId,
+        patientNik: decryptPiiSafe(report.patientNikEncrypted) || null,
+        patientName,
+        patientAddress,
+        phonePrimary,
+        phoneSecondary: decryptPiiSafe(report.phoneSecondaryEncrypted) || null,
+        kelurahan: report.kelurahan,
+        kecamatan: report.kecamatan,
+        kota: report.kota,
+        animalType: report.animalType,
+        animalOwnership: report.animalOwnership,
+        exposureCategory: report.exposureCategory,
+        isHighRiskWound: report.isHighRiskWound,
+        varGiven: report.varGiven,
+        varActionType: report.varActionType,
+        varRegimen: report.varRegimen,
+        sarGiven: report.sarGiven,
+        sourceFacilityName: report.sourceFacilityName ?? 'Fasilitas Kesehatan',
+        observationResult: report.observationResult,
+        observationTargetEndDate:
+            report.observationTargetEndDate ??
+            new Date(report.incidentAt.getTime() + 14 * 24 * 3600 * 1000),
+        doses,
+    });
+
+    return { ok: true, id: report.id, reportNumber: report.reportNumber };
+}
+
+export async function deleteGhprReport(
+    actor: Actor,
+    id: string,
+): Promise<GhprMutationResult> {
+    if (!isValidUuid(id)) return { ok: false, error: 'ID laporan tidak valid.' };
+    await ensureDatabaseSchema();
+    const db = getDb();
+
+    const [report] = await db
+        .select({
+            id: ghprReports.id,
+            reportNumber: ghprReports.reportNumber,
+            institutionId: ghprReports.institutionId,
+            status: ghprReports.status,
+        })
+        .from(ghprReports)
+        .where(eq(ghprReports.id, id))
+        .limit(1);
+
+    if (!report) return { ok: false, error: 'Laporan GHPR tidak ditemukan.' };
+
+    if (
+        !canEditOrDeleteGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: report.institutionId,
+            status: report.status,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Anda tidak berwenang menghapus laporan GHPR pada tahap ini.',
+        };
+    }
+
+    await db.delete(ghprReports).where(eq(ghprReports.id, report.id));
+
+    await audit({
+        actor,
+        action: 'DELETE',
+        entityType: 'GHPR_REPORT',
+        entityId: report.id,
+        changes: {
+            reportNumber: { from: report.reportNumber, to: null },
+            status: { from: report.status, to: null },
+        },
+    });
+
+    return { ok: true, id: report.id, reportNumber: report.reportNumber };
 }
 
 export type GhprListFilters = {
@@ -766,6 +1604,7 @@ export async function listGhprReports(
                 patientOutcome: ghprReports.patientOutcome,
                 isKlbAlert: ghprReports.isKlbAlert,
                 status: ghprReports.status,
+                institutionId: ghprReports.institutionId,
                 sourceFacilityName: ghprReports.sourceFacilityName,
                 assignedPuskesmasName: assignedInst.name,
                 rabiesCenterName: rcInst.name,
@@ -838,6 +1677,7 @@ export async function listGhprReports(
             patientOutcome: r.patientOutcome,
             isKlbAlert: r.isKlbAlert,
             status: r.status,
+            institutionId: r.institutionId,
             sourceFacilityName: r.sourceFacilityName,
             assignedPuskesmasName: r.assignedPuskesmasName,
             rabiesCenterName: r.rabiesCenterName,
@@ -1035,6 +1875,7 @@ export async function getGhprReportDetail(
         outcomeNotes: r.outcomeNotes,
         isKlbAlert: r.isKlbAlert,
         sourceType: r.sourceType,
+        sourceInstitutionId: r.sourceInstitutionId,
         sourceFacilityName: r.sourceFacilityName,
         institutionId: r.institutionId,
         institutionName: row.instName,

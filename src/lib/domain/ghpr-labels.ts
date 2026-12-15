@@ -522,3 +522,122 @@ export function canRecordGhprDose(params: {
 export function canVerifyGhprReport(role: Role): boolean {
     return role === 'ADMIN' || role === 'DINKES';
 }
+
+const EDITABLE_GHPR_FACILITY_STATUSES = new Set<GhprReportStatus>([
+    'DRAFT',
+    'SUBMITTED',
+    'ASSIGNED',
+    'CROSS_BORDER_PENDING',
+    'PUSKESMAS_REJECTED',
+    'REJECTED',
+]);
+
+export function canEditOrDeleteGhprReport(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    reportInstitutionId: string;
+    status: GhprReportStatus;
+}): boolean {
+    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+        return true;
+    }
+    if (
+        !params.actorInstitutionId ||
+        params.actorInstitutionId !== params.reportInstitutionId
+    ) {
+        return false;
+    }
+    return EDITABLE_GHPR_FACILITY_STATUSES.has(params.status);
+}
+
+export type GhprManualNotifyTarget =
+    | 'PUSKESMAS'
+    | 'RABIES_CENTER'
+    | 'DINKES'
+    | 'PUSKESMAS_AND_DINKES'
+    | 'FASKES'
+    | 'PATIENT'
+    | 'CUSTOM_PHONE';
+
+export type GhprManualNotifyTargetOption = {
+    value: GhprManualNotifyTarget;
+    label: string;
+    description: string;
+};
+
+export function buildGhprManualNotifyTargets(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    reportInstitutionId: string;
+    sourceFacilityName: string | null;
+    puskesmasId: string | null;
+    puskesmasName: string | null;
+    rabiesCenterId: string | null;
+    rabiesCenterName: string | null;
+    hasPatientPhone: boolean;
+}): GhprManualNotifyTargetOption[] {
+    const out: GhprManualNotifyTargetOption[] = [];
+
+    if (params.puskesmasId) {
+        out.push({
+            value: 'PUSKESMAS',
+            label: params.puskesmasName ?? 'Puskesmas Domisili',
+            description: 'Kirim WA & notifikasi ke petugas GHPR Puskesmas domisili',
+        });
+    }
+
+    if (
+        params.rabiesCenterId &&
+        params.rabiesCenterId !== params.puskesmasId
+    ) {
+        out.push({
+            value: 'RABIES_CENTER',
+            label: `Rabies Center · ${params.rabiesCenterName ?? 'Rujukan'}`,
+            description: 'Kirim WA & notifikasi ke faskes Rabies Center rujukan',
+        });
+    }
+
+    if (params.actorRole !== 'DINKES') {
+        out.push({
+            value: 'DINKES',
+            label: 'Dinas Kesehatan Kota',
+            description: 'Kirim WA & notifikasi ke tim surveilans Dinas Kesehatan',
+        });
+    }
+
+    if (params.puskesmasId && params.actorRole !== 'DINKES') {
+        out.push({
+            value: 'PUSKESMAS_AND_DINKES',
+            label: 'Puskesmas & Dinas Kesehatan',
+            description: 'Kirim WA & notifikasi ke Puskesmas domisili sekaligus Dinkes',
+        });
+    }
+
+    if (
+        params.actorRole !== 'RUMAH_SAKIT' &&
+        params.reportInstitutionId &&
+        params.reportInstitutionId !== params.actorInstitutionId
+    ) {
+        out.push({
+            value: 'FASKES',
+            label: `Faskes Pelapor · ${params.sourceFacilityName ?? 'Pengirim'}`,
+            description: 'Kirim WA & notifikasi ke fasilitas pengirim laporan',
+        });
+    }
+
+    if (params.hasPatientPhone) {
+        out.push({
+            value: 'PATIENT',
+            label: 'Nomor HP Pasien / Keluarga',
+            description: 'Push pesan WhatsApp pengingat jadwal VAR / informasi kasus ke pasien',
+        });
+    }
+
+    out.push({
+        value: 'CUSTOM_PHONE',
+        label: 'Nomor WA Tujuan Manual',
+        description: 'Push pesan WhatsApp langsung ke nomor HP/WA tertentu (08xx / 628xx)',
+    });
+
+    return out;
+}

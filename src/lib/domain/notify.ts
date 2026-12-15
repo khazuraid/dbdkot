@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
+    ghprReports,
     institutions,
     notifications,
     reportsRS,
@@ -41,7 +42,21 @@ import {
     type PuskesmasOfficerOption,
 } from './report-labels';
 import { reportTenantScopeSql } from './reports';
-import { buildManualWaTemplate, buildWaReportMessage } from './wa-templates';
+import {
+    buildManualWaTemplate,
+    buildWaGhprMessage,
+    buildWaReportMessage,
+} from './wa-templates';
+import {
+    buildGhprManualNotifyTargets,
+    canManageGhprReport,
+    GHPR_ANIMAL_LABEL,
+    GHPR_ANIMAL_OWNERSHIP_LABEL,
+    GHPR_EXPOSURE_LABEL,
+    GHPR_STATUS_LABEL,
+    type GhprManualNotifyTarget,
+    type GhprManualNotifyTargetOption,
+} from './ghpr-labels';
 
 export type {
     ManualNotifyContext,
@@ -194,6 +209,7 @@ export async function resolveWaRecipients(params: {
     recipientPhone?: string | null;
     recipientRole?: string | null;
     institutionId?: string | null;
+    program?: 'DBD' | 'GHPR';
 }): Promise<string[]> {
     const explicit = normalizeIndonesianPhone(params.recipientPhone ?? '');
     if (explicit) {
@@ -210,6 +226,12 @@ export async function resolveWaRecipients(params: {
         if (targetRole === 'DINKES') {
             await ensureDatabaseSchema();
         }
+        const scopeFilter =
+            params.program &&
+            (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
+                ? inArray(users.programScope, ['ALL', params.program])
+                : undefined;
+
         const recipients = await getDb()
             .select({ phone: users.whatsappPhone })
             .from(users)
@@ -219,6 +241,7 @@ export async function resolveWaRecipients(params: {
                     ...(params.institutionId
                         ? [eq(users.institutionId, params.institutionId)]
                         : []),
+                    ...(scopeFilter ? [scopeFilter] : []),
                     eq(users.whatsappOptIn, true),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
@@ -251,10 +274,18 @@ export async function resolveWaRecipients(params: {
 export async function dispatchWaJobDirect(
     job: WhatsAppDispatchJob,
 ): Promise<DirectWaJobResult> {
+    const program: 'DBD' | 'GHPR' | undefined =
+        job.ghprReportId || job.eventKind.startsWith('GHPR_')
+            ? 'GHPR'
+            : job.reportRSId
+              ? 'DBD'
+              : undefined;
+
     const uniquePhones = await resolveWaRecipients({
         recipientPhone: job.recipientPhone,
         recipientRole: job.recipientRole,
         institutionId: job.institutionId,
+        program,
     });
 
     if (uniquePhones.length === 0) {
@@ -628,6 +659,7 @@ function roleForInstitutionType(
 
 export async function listPuskesmasWaOfficers(
     puskesmasIds: string[],
+    program?: 'DBD' | 'GHPR',
 ): Promise<Record<string, PuskesmasOfficerOption[]>> {
     const uniqueIds = Array.from(new Set(puskesmasIds.filter(isValidUuid)));
     if (uniqueIds.length === 0) return {};
@@ -644,6 +676,9 @@ export async function listPuskesmasWaOfficers(
             and(
                 eq(users.role, 'PUSKESMAS'),
                 inArray(users.institutionId, uniqueIds),
+                ...(program
+                    ? [inArray(users.programScope, ['ALL', program])]
+                    : []),
                 eq(users.isActive, true),
                 eq(users.status, 'APPROVED'),
                 eq(users.whatsappOptIn, true),
@@ -990,6 +1025,400 @@ export async function sendManualNotification(
     };
 }
 
+export async function sendGhprManualNotification(
+    actor: Actor,
+    input: {
+        ghprReportId: string;
+        target: GhprManualNotifyTarget;
+        puskesmasOfficerId?: string;
+        customPhone?: string;
+        patientPhoneChoice?: 'PRIMARY' | 'SECONDARY';
+        message?: string;
+        sendInApp?: boolean;
+        sendWhatsApp?: boolean;
+    },
+): Promise<ManualNotifyResult> {
+    if (!isValidUuid(input.ghprReportId)) {
+        return { ok: false, error: 'ID laporan GHPR tidak valid.' };
+    }
+
+    const sendInApp = input.sendInApp ?? true;
+    const sendWhatsApp = input.sendWhatsApp ?? true;
+    if (!sendInApp && !sendWhatsApp) {
+        return {
+            ok: false,
+            error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
+        };
+    }
+
+    const db = getDb();
+    const [row] = await db
+        .select({
+            id: ghprReports.id,
+            reportNumber: ghprReports.reportNumber,
+            status: ghprReports.status,
+            kelurahan: ghprReports.kelurahan,
+            kecamatan: ghprReports.kecamatan,
+            kota: ghprReports.kota,
+            institutionId: ghprReports.institutionId,
+            assignedPuskesmasId: ghprReports.assignedPuskesmasId,
+            rabiesCenterInstitutionId: ghprReports.rabiesCenterInstitutionId,
+            sourceFacilityName: ghprReports.sourceFacilityName,
+            animalType: ghprReports.animalType,
+            animalOwnership: ghprReports.animalOwnership,
+            exposureCategory: ghprReports.exposureCategory,
+            isHighRiskWound: ghprReports.isHighRiskWound,
+            varGiven: ghprReports.varGiven,
+            varActionType: ghprReports.varActionType,
+            varRegimen: ghprReports.varRegimen,
+            sarGiven: ghprReports.sarGiven,
+            patientNameEncrypted: ghprReports.patientNameEncrypted,
+            patientNikEncrypted: ghprReports.patientNikEncrypted,
+            patientAddressEncrypted: ghprReports.patientAddressEncrypted,
+            phonePrimaryEncrypted: ghprReports.phonePrimaryEncrypted,
+            phoneSecondaryEncrypted: ghprReports.phoneSecondaryEncrypted,
+            institutionName: institutions.name,
+            institutionType: institutions.type,
+        })
+        .from(ghprReports)
+        .leftJoin(institutions, eq(institutions.id, ghprReports.institutionId))
+        .where(eq(ghprReports.id, input.ghprReportId))
+        .limit(1);
+
+    if (!row) {
+        return { ok: false, error: 'Laporan GHPR tidak ditemukan.' };
+    }
+
+    if (
+        !canManageGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: row.institutionId,
+            assignedPuskesmasId: row.assignedPuskesmasId,
+            rabiesCenterInstitutionId: row.rabiesCenterInstitutionId,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Anda tidak berwenang mengirim notifikasi untuk laporan GHPR ini.',
+        };
+    }
+
+    const [pkmRow, rcRow] = await Promise.all([
+        row.assignedPuskesmasId
+            ? db
+                  .select({ id: institutions.id, name: institutions.name })
+                  .from(institutions)
+                  .where(eq(institutions.id, row.assignedPuskesmasId))
+                  .limit(1)
+                  .then((r) => r[0] ?? null)
+            : findPuskesmasByKelurahan(row.kelurahan),
+        row.rabiesCenterInstitutionId
+            ? db
+                  .select({
+                      id: institutions.id,
+                      name: institutions.name,
+                      type: institutions.type,
+                  })
+                  .from(institutions)
+                  .where(eq(institutions.id, row.rabiesCenterInstitutionId))
+                  .limit(1)
+                  .then((r) => r[0] ?? null)
+            : Promise.resolve(null),
+    ]);
+
+    const phone1 = decryptPiiSafe(row.phonePrimaryEncrypted);
+    const phone2 = decryptPiiSafe(row.phoneSecondaryEncrypted);
+    const hasPatientPhone = Boolean(
+        normalizeIndonesianPhone(phone1 ?? '') ||
+            normalizeIndonesianPhone(phone2 ?? ''),
+    );
+
+    const allowed: GhprManualNotifyTargetOption[] = buildGhprManualNotifyTargets({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: row.institutionId,
+        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+        puskesmasId: pkmRow?.id ?? null,
+        puskesmasName: pkmRow?.name ?? null,
+        rabiesCenterId: rcRow?.id ?? null,
+        rabiesCenterName: rcRow?.name ?? null,
+        hasPatientPhone,
+    });
+
+    const selectedOption = allowed.find((o) => o.value === input.target);
+    if (!selectedOption) {
+        return {
+            ok: false,
+            error: 'Target notifikasi GHPR tidak tersedia untuk laporan ini.',
+        };
+    }
+
+    const patientName = decryptPiiSafe(row.patientNameEncrypted);
+    const patientNik = decryptPiiSafe(row.patientNikEncrypted);
+    const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
+    const defaultMessage = buildWaGhprMessage({
+        eventKind: 'GHPR_ASSIGNMENT',
+        ghprReportId: row.id,
+        reportNumber: row.reportNumber,
+        patientNik,
+        patientName,
+        patientAddress,
+        patientPhonePrimary: phone1,
+        patientPhoneSecondary: phone2,
+        kelurahan: row.kelurahan,
+        kecamatan: row.kecamatan,
+        kota: row.kota,
+        animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
+        exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+        varSummary: row.varGiven
+            ? `Ya (${row.varActionType ?? 'VAR'} · ${row.varRegimen})${row.sarGiven ? ' + SAR' : ''}`
+            : 'Belum/Tidak diberikan di faskes awal',
+        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+        statusOrSla: GHPR_STATUS_LABEL[row.status],
+    });
+
+    const finalMessage = input.message?.trim() || defaultMessage;
+    const title = `Notifikasi GHPR · ${row.reportNumber}`;
+
+    const targets: Array<{
+        notifyTarget?: NotifyTarget;
+        waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' | 'PATIENT';
+        waInstitutionId: string | null;
+        waPhoneOverride?: string;
+    }> = [];
+
+    let selectedOfficer: { id: string; name: string; phone: string } | null =
+        null;
+
+    if (
+        input.target === 'PUSKESMAS' ||
+        input.target === 'PUSKESMAS_AND_DINKES'
+    ) {
+        if (!pkmRow) {
+            return {
+                ok: false,
+                error: 'Puskesmas domisili belum terpetakan untuk kasus GHPR ini.',
+            };
+        }
+        if (input.puskesmasOfficerId) {
+            if (!isValidUuid(input.puskesmasOfficerId)) {
+                return { ok: false, error: 'Petugas Puskesmas tidak valid.' };
+            }
+            const [officer] = await db
+                .select({
+                    id: users.id,
+                    name: users.name,
+                    phone: users.whatsappPhone,
+                    optIn: users.whatsappOptIn,
+                })
+                .from(users)
+                .where(
+                    and(
+                        eq(users.id, input.puskesmasOfficerId),
+                        eq(users.role, 'PUSKESMAS'),
+                        eq(users.institutionId, pkmRow.id),
+                        inArray(users.programScope, ['ALL', 'GHPR']),
+                        eq(users.isActive, true),
+                        eq(users.status, 'APPROVED'),
+                    ),
+                )
+                .limit(1);
+
+            if (!officer) {
+                return {
+                    ok: false,
+                    error: 'Petugas GHPR Puskesmas tidak ditemukan pada wilayah ini.',
+                };
+            }
+            const officerPhone =
+                officer.optIn && officer.phone
+                    ? normalizeIndonesianPhone(officer.phone)
+                    : '';
+            if (sendWhatsApp && !officerPhone) {
+                return {
+                    ok: false,
+                    error: 'Petugas terpilih belum mengaktifkan nomor WhatsApp opt-in.',
+                };
+            }
+            selectedOfficer = {
+                id: officer.id,
+                name: officer.name,
+                phone: officerPhone,
+            };
+        }
+        targets.push({
+            notifyTarget: selectedOfficer
+                ? { kind: 'USER', userId: selectedOfficer.id }
+                : { kind: 'INSTITUTION', institutionId: pkmRow.id },
+            waRole: 'PUSKESMAS',
+            waInstitutionId: pkmRow.id,
+            waPhoneOverride: selectedOfficer?.phone || undefined,
+        });
+    }
+
+    if (input.target === 'RABIES_CENTER') {
+        if (!rcRow) {
+            return {
+                ok: false,
+                error: 'Rujukan Rabies Center belum ditetapkan untuk kasus ini.',
+            };
+        }
+        targets.push({
+            notifyTarget: { kind: 'INSTITUTION', institutionId: rcRow.id },
+            waRole: roleForInstitutionType(rcRow.type),
+            waInstitutionId: rcRow.id,
+        });
+    }
+
+    if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'FASKES') {
+        targets.push({
+            notifyTarget: {
+                kind: 'INSTITUTION',
+                institutionId: row.institutionId,
+            },
+            waRole: roleForInstitutionType(row.institutionType),
+            waInstitutionId: row.institutionId,
+        });
+    }
+
+    let resolvedCustomOrPatientLabel: string | null = null;
+    if (input.target === 'PATIENT') {
+        const chosenRaw =
+            input.patientPhoneChoice === 'SECONDARY'
+                ? (phone2 ?? phone1)
+                : (phone1 ?? phone2);
+        const normPatient = normalizeIndonesianPhone(chosenRaw ?? '');
+        if (!normPatient || normPatient.length < 10) {
+            return {
+                ok: false,
+                error: 'Nomor HP pasien pada laporan tidak valid atau kosong.',
+            };
+        }
+        resolvedCustomOrPatientLabel = `${selectedOption.label} (${normPatient})`;
+        targets.push({
+            waRole: 'PATIENT',
+            waInstitutionId: null,
+            waPhoneOverride: normPatient,
+        });
+    }
+
+    if (input.target === 'CUSTOM_PHONE') {
+        const normCustom = normalizeIndonesianPhone(input.customPhone ?? '');
+        if (!normCustom || normCustom.length < 10 || normCustom.length > 15) {
+            return {
+                ok: false,
+                error: 'Masukkan nomor WhatsApp tujuan yang valid (contoh: 0812xxxx atau 62812xxxx).',
+            };
+        }
+        resolvedCustomOrPatientLabel = `WA Manual (${normCustom})`;
+        targets.push({
+            waRole: 'PATIENT',
+            waInstitutionId: null,
+            waPhoneOverride: normCustom,
+        });
+    }
+
+    let inAppCount = 0;
+    let waOptInCount = 0;
+    let waDirectCount = 0;
+    let waSentCount = 0;
+    let waFailedCount = 0;
+    let waFallbackCount = 0;
+    let waSkippedCount = 0;
+    let waErrorSummary: string | null = null;
+
+    for (const t of targets) {
+        if (sendInApp && t.notifyTarget) {
+            inAppCount += await insertNotifications(t.notifyTarget, {
+                title,
+                message: finalMessage,
+                type: 'GHPR_MANUAL',
+                entityType: 'GHPR_REPORT',
+                entityId: row.id,
+            });
+        }
+
+        if (sendWhatsApp) {
+            const resolvedPhones = await resolveWaRecipients({
+                recipientPhone: t.waPhoneOverride ?? '',
+                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                institutionId: t.waInstitutionId,
+                program: 'GHPR',
+            });
+            waOptInCount += resolvedPhones.length;
+
+            const directRes = await dispatchWaJobDirect({
+                recipientPhone: t.waPhoneOverride ?? '',
+                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                institutionId: t.waInstitutionId,
+                ghprReportId: row.id,
+                eventKind: 'MANUAL_ALERT',
+                message: finalMessage,
+                bypassCooldown: true,
+            });
+
+            waDirectCount += directRes.results.length;
+            waSentCount += directRes.sentCount;
+            waFailedCount += directRes.failedCount;
+            waFallbackCount += directRes.fallbackCount;
+            waSkippedCount += directRes.skippedCount;
+            if (directRes.errorSummary) {
+                waErrorSummary ??= directRes.errorSummary;
+            }
+        }
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'GHPR_REPORT',
+        entityId: row.id,
+        changes: {
+            manualNotification: {
+                from: null,
+                to: {
+                    target: input.target,
+                    puskesmasOfficerId: selectedOfficer?.id ?? null,
+                    inAppCount,
+                    waOptInCount,
+                    waDirectCount,
+                    waSentCount,
+                    waFailedCount,
+                    waFallbackCount,
+                    waSkippedCount,
+                },
+            },
+        },
+    });
+
+    return {
+        ok: true,
+        inAppCount,
+        waOptInCount,
+        waQueuedCount: 0,
+        waDirectCount,
+        waSentCount,
+        waFailedCount,
+        waFallbackCount,
+        waSkippedCount,
+        waErrorSummary,
+        targetLabel: resolvedCustomOrPatientLabel
+            ? resolvedCustomOrPatientLabel
+            : selectedOfficer
+              ? `${selectedOption.label} · ${selectedOfficer.name}`
+              : selectedOption.label,
+    };
+}
+
 export type RetryWaDispatchResult =
     | { ok: true; result: DispatchWhatsAppResult }
     | { ok: false; error: string };
@@ -1045,6 +1474,33 @@ export async function retryWaDispatch(
                 error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan ini.',
             };
         }
+    } else if (entry.ghprReportId) {
+        const [ghprRow] = await db
+            .select({
+                institutionId: ghprReports.institutionId,
+                assignedPuskesmasId: ghprReports.assignedPuskesmasId,
+                rabiesCenterInstitutionId:
+                    ghprReports.rabiesCenterInstitutionId,
+            })
+            .from(ghprReports)
+            .where(eq(ghprReports.id, entry.ghprReportId))
+            .limit(1);
+
+        if (
+            !ghprRow ||
+            !canManageGhprReport({
+                actorRole: actor.role,
+                actorInstitutionId: actor.institutionId,
+                reportInstitutionId: ghprRow.institutionId,
+                assignedPuskesmasId: ghprRow.assignedPuskesmasId,
+                rabiesCenterInstitutionId: ghprRow.rabiesCenterInstitutionId,
+            })
+        ) {
+            return {
+                ok: false,
+                error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan GHPR ini.',
+            };
+        }
     } else if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
         return {
             ok: false,
@@ -1063,6 +1519,7 @@ export async function retryWaDispatch(
             recipientRole: entry.recipientRole,
             institutionId: entry.institutionId,
             reportRSId: entry.reportRSId,
+            ghprReportId: entry.ghprReportId,
             eventKind: entry.eventKind as WaEventKind,
             message: entry.message,
             bypassCooldown: true,
@@ -1074,6 +1531,7 @@ export async function retryWaDispatch(
             recipientRole: entry.recipientRole,
             institutionId: entry.institutionId,
             reportRSId: entry.reportRSId,
+            ghprReportId: entry.ghprReportId,
             eventKind: entry.eventKind as WaEventKind,
             message: entry.message,
             bypassCooldown: true,
@@ -1083,8 +1541,12 @@ export async function retryWaDispatch(
     await audit({
         actor,
         action: 'UPDATE',
-        entityType: entry.reportRSId ? 'REPORT_RS' : 'WA_DISPATCH',
-        entityId: entry.reportRSId ?? entry.id,
+        entityType: entry.reportRSId
+            ? 'REPORT_RS'
+            : entry.ghprReportId
+              ? 'GHPR_REPORT'
+              : 'WA_DISPATCH',
+        entityId: entry.reportRSId ?? entry.ghprReportId ?? entry.id,
         changes: {
             waRetry: {
                 from: entry.id,

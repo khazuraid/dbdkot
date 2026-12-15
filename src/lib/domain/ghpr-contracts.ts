@@ -302,3 +302,38 @@ export const updateGhprRabiesCenterSchema = z.object({
     id: z.uuid(),
     rabiesCenterInstitutionId: z.uuid().nullable().optional(),
 });
+
+export const updateGhprReportSchema = createGhprReportSchema;
+
+export const sendGhprManualNotifySchema = z
+    .object({
+        ghprReportId: z.uuid(),
+        target: z.enum([
+            'PUSKESMAS',
+            'RABIES_CENTER',
+            'DINKES',
+            'PUSKESMAS_AND_DINKES',
+            'FASKES',
+            'PATIENT',
+            'CUSTOM_PHONE',
+        ]),
+        puskesmasOfficerId: z.uuid().optional(),
+        customPhone: z.string().trim().max(30).optional(),
+        patientPhoneChoice: z.enum(['PRIMARY', 'SECONDARY']).optional(),
+        message: z.string().trim().max(2000).optional(),
+        sendInApp: z.boolean().default(true),
+        sendWhatsApp: z.boolean().default(true),
+    })
+    .superRefine((data, ctx) => {
+        if (data.target === 'CUSTOM_PHONE') {
+            const raw = data.customPhone?.trim() ?? '';
+            if (!raw || !isValidIndonesianPhone(raw)) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['customPhone'],
+                    message:
+                        'Masukkan nomor WhatsApp tujuan yang valid (contoh: 0812xxxx atau 62812xxxx)',
+                });
+            }
+        }
+    });

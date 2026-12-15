@@ -1,19 +1,38 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, FileDown } from 'lucide-react';
-import { and, asc, eq } from 'drizzle-orm';
+import { AlertCircle, ArrowLeft, FileDown } from 'lucide-react';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { institutions, users } from '@/db/schema';
+import { institutions, users, waDispatches } from '@/db/schema';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
 import {
+    buildGhprManualNotifyTargets,
+    canEditOrDeleteGhprReport,
     canRecordGhprDose,
     canVerifyGhprReport,
+    GHPR_ANIMAL_LABEL,
+    GHPR_ANIMAL_OWNERSHIP_LABEL,
+    GHPR_EXPOSURE_LABEL,
     GHPR_STATUS_LABEL,
     GHPR_STATUS_TONE,
 } from '@/lib/domain/ghpr-labels';
 import { listActiveRabiesCenters } from '@/lib/domain/master';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { maskPhone } from '@/lib/security';
 import { requireProgram } from '@/lib/session';
-import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
+import {
+    extractWaErrorSummary,
+    getWhatsAppGatewaySummary,
+} from '@/lib/whatsapp';
+import { GhprCrudToolbar } from '@/components/ghpr/ghpr-crud-toolbar';
+import { GhprManualNotifyButton } from '@/components/ghpr/ghpr-manual-notify-button';
+import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
+import {
+    PageBody,
+    PageContent,
+    PageHeader,
+    Panel,
+} from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { GhprDetailClient } from './ghpr-detail-client';
@@ -78,6 +97,74 @@ export default async function GhprDetailPage({
             (actor.institutionId === detail.assignedPuskesmasId ||
                 actor.institutionId === detail.rabiesCenterInstitutionId));
 
+    const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
+        getWhatsAppGatewaySummary(),
+        listPuskesmasWaOfficers(
+            detail.assignedPuskesmasId ? [detail.assignedPuskesmasId] : [],
+            'GHPR',
+        ),
+        getDb()
+            .select({
+                id: waDispatches.id,
+                eventKind: waDispatches.eventKind,
+                recipientPhone: waDispatches.recipientPhone,
+                recipientRole: waDispatches.recipientRole,
+                providerMode: waDispatches.providerMode,
+                status: waDispatches.deliveryStatus,
+                message: waDispatches.message,
+                responseMeta: waDispatches.responseMeta,
+                createdAt: waDispatches.createdAt,
+            })
+            .from(waDispatches)
+            .where(eq(waDispatches.ghprReportId, detail.id))
+            .orderBy(desc(waDispatches.createdAt))
+            .limit(20),
+    ]);
+
+    const waRows = rawWaRows.map((w) => ({
+        id: w.id,
+        eventKind: w.eventKind,
+        recipientPhone:
+            actor.role === 'ADMIN' || actor.role === 'DINKES'
+                ? w.recipientPhone
+                : maskPhone(w.recipientPhone),
+        recipientRole: w.recipientRole,
+        providerMode: w.providerMode,
+        status: w.status,
+        message: w.message,
+        errorSummary: extractWaErrorSummary(w.responseMeta),
+        createdAt: w.createdAt,
+    }));
+
+    const puskesmasOfficers = detail.assignedPuskesmasId
+        ? (puskesmasOfficersMap[detail.assignedPuskesmasId] ?? [])
+        : [];
+
+    const canEditOrDelete = canEditOrDeleteGhprReport({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: detail.institutionId,
+        status: detail.status,
+    });
+
+    const notifyTargets = buildGhprManualNotifyTargets({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: detail.institutionId,
+        sourceFacilityName: detail.sourceFacilityName ?? detail.institutionName,
+        puskesmasId: detail.assignedPuskesmasId,
+        puskesmasName: detail.assignedPuskesmasName,
+        rabiesCenterId: detail.rabiesCenterInstitutionId,
+        rabiesCenterName: detail.rabiesCenterName,
+        hasPatientPhone: Boolean(detail.phonePrimary || detail.phoneSecondary),
+    });
+
+    const animalInfo = `${GHPR_ANIMAL_LABEL[detail.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[detail.animalOwnership]})`;
+    const exposureCategoryLabel = GHPR_EXPOSURE_LABEL[detail.exposureCategory];
+    const varSummary = detail.varGiven
+        ? `Ya (${detail.varActionType ?? 'VAR'} · ${detail.varRegimen})`
+        : 'Tidak / Ditunda';
+
     return (
         <PageBody>
             <PageHeader
@@ -88,6 +175,38 @@ export default async function GhprDetailPage({
                         <StatusText tone={GHPR_STATUS_TONE[detail.status]}>
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
+                        {detail.status !== 'DRAFT' &&
+                            notifyTargets.length > 0 && (
+                                <GhprManualNotifyButton
+                                    reportId={detail.id}
+                                    reportNumber={detail.reportNumber}
+                                    patientName={detail.patientName}
+                                    patientPhonePrimary={detail.phonePrimary}
+                                    patientPhoneSecondary={detail.phoneSecondary}
+                                    kelurahan={detail.kelurahan}
+                                    kecamatan={detail.kecamatan}
+                                    kota={detail.kota}
+                                    animalInfo={animalInfo}
+                                    exposureCategoryLabel={
+                                        exposureCategoryLabel
+                                    }
+                                    varSummary={varSummary}
+                                    sourceFacilityName={
+                                        detail.sourceFacilityName ??
+                                        detail.institutionName
+                                    }
+                                    puskesmasName={detail.assignedPuskesmasName}
+                                    puskesmasOfficers={puskesmasOfficers}
+                                    targets={notifyTargets}
+                                    gatewayEnabled={waGateway.enabled}
+                                />
+                            )}
+                        <GhprCrudToolbar
+                            reportId={detail.id}
+                            reportNumber={detail.reportNumber}
+                            canManage={canEditOrDelete}
+                            isDraft={detail.status === 'DRAFT'}
+                        />
                         <Button asChild variant="outline" size="sm">
                             <a
                                 href={`/api/pdf/ghpr/${detail.id}`}
@@ -108,7 +227,31 @@ export default async function GhprDetailPage({
                 }
             />
 
-            <PageContent>
+            <PageContent className="space-y-5">
+                {detail.status === 'DRAFT' && (
+                    <div
+                        role="status"
+                        className="flex items-start gap-2.5 rounded-[var(--radius-card)] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200"
+                    >
+                        <AlertCircle
+                            className="mt-0.5 size-4 shrink-0"
+                            aria-hidden
+                        />
+                        <div>
+                            <p className="font-semibold">
+                                Laporan masih berstatus Draf
+                            </p>
+                            <p className="text-[12px] opacity-90">
+                                Data belum dikirim ke Puskesmas wilayah, Rabies
+                                Center, maupun Dinas Kesehatan. Klik{' '}
+                                <strong>Ubah Data</strong> untuk melengkapi atau{' '}
+                                <strong>Kirim Laporan</strong> untuk meneruskan
+                                kasus beserta notifikasi WhatsApp otomatis.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 <GhprDetailClient
                     detail={detail}
                     actorName={actorName}
@@ -119,6 +262,18 @@ export default async function GhprDetailPage({
                     canManageObservation={canManageObservation}
                     canVerify={canVerifyGhprReport(actor.role)}
                 />
+
+                <Panel
+                    title="Riwayat Pengiriman WhatsApp"
+                    subtitle="Log notifikasi otomatis dan push manual ke petugas, pasien, atau nomor WA tujuan."
+                    padded
+                >
+                    <WaDispatchLog
+                        reportId={detail.id}
+                        entries={waRows}
+                        gatewayEnabled={waGateway.enabled}
+                    />
+                </Panel>
             </PageContent>
         </PageBody>
     );

@@ -3,6 +3,12 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { describe, expect, it } from 'vitest';
 import type { GhprReportDetail } from '../domain/ghpr';
 import {
+    sendGhprManualNotifySchema,
+    updateGhprReportSchema,
+} from '../domain/ghpr-contracts';
+import {
+    buildGhprManualNotifyTargets,
+    canEditOrDeleteGhprReport,
     canManageGhprReport,
     canRecordGhprDose,
     canVerifyGhprReport,
@@ -147,6 +153,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             outcomeNotes: null,
             isKlbAlert: false,
             sourceType: 'RS',
+            sourceInstitutionId: 'rs-1',
             sourceFacilityName: 'RSUD Gunung Jati',
             institutionId: 'rs-1',
             institutionName: 'RSUD Gunung Jati',
@@ -200,5 +207,146 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
         const buf = await renderToBuffer(doc);
         expect(buf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
         expect(buf.length).toBeGreaterThan(2000);
+    });
+
+    it('enforces edit/delete permissions per role and status', () => {
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'ADMIN',
+                actorInstitutionId: null,
+                reportInstitutionId: 'rs-1',
+                status: 'VERIFIED',
+            }),
+        ).toBe(true);
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'DINKES',
+                actorInstitutionId: 'dk-1',
+                reportInstitutionId: 'rs-1',
+                status: 'CLOSED',
+            }),
+        ).toBe(true);
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                status: 'DRAFT',
+            }),
+        ).toBe(true);
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                status: 'ASSIGNED',
+            }),
+        ).toBe(true);
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                reportInstitutionId: 'rs-1',
+                status: 'VERIFIED',
+            }),
+        ).toBe(false);
+        expect(
+            canEditOrDeleteGhprReport({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-lain',
+                reportInstitutionId: 'rs-1',
+                status: 'DRAFT',
+            }),
+        ).toBe(false);
+    });
+
+    it('builds manual WA targets with Rabies Center deduplication, patient phone, and custom phone', () => {
+        const targets = buildGhprManualNotifyTargets({
+            actorRole: 'DINKES',
+            actorInstitutionId: 'dk-1',
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD Gunung Jati',
+            puskesmasId: 'pkm-dom',
+            puskesmasName: 'Puskesmas Kesambi',
+            rabiesCenterId: 'pkm-rc',
+            rabiesCenterName: 'Puskesmas Jalan Kembang (RC)',
+            hasPatientPhone: true,
+        });
+        expect(targets.map((t) => t.value)).toEqual([
+            'PUSKESMAS',
+            'RABIES_CENTER',
+            'FASKES',
+            'PATIENT',
+            'CUSTOM_PHONE',
+        ]);
+
+        const sameRcTargets = buildGhprManualNotifyTargets({
+            actorRole: 'RUMAH_SAKIT',
+            actorInstitutionId: 'rs-1',
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD Gunung Jati',
+            puskesmasId: 'pkm-rc',
+            puskesmasName: 'Puskesmas Jalan Kembang',
+            rabiesCenterId: 'pkm-rc',
+            rabiesCenterName: 'Puskesmas Jalan Kembang',
+            hasPatientPhone: false,
+        });
+        expect(sameRcTargets.map((t) => t.value)).toEqual([
+            'PUSKESMAS',
+            'DINKES',
+            'PUSKESMAS_AND_DINKES',
+            'CUSTOM_PHONE',
+        ]);
+    });
+
+    it('validates GHPR manual WA push and update schemas including custom phone & Faskes Penemu', () => {
+        const reportUuid = '11111111-1111-4111-8111-111111111111';
+        expect(
+            sendGhprManualNotifySchema.safeParse({
+                ghprReportId: reportUuid,
+                target: 'CUSTOM_PHONE',
+                customPhone: '081234567890',
+                sendInApp: false,
+                sendWhatsApp: true,
+            }).success,
+        ).toBe(true);
+
+        expect(
+            sendGhprManualNotifySchema.safeParse({
+                ghprReportId: reportUuid,
+                target: 'CUSTOM_PHONE',
+                customPhone: '',
+            }).success,
+        ).toBe(false);
+
+        expect(
+            sendGhprManualNotifySchema.safeParse({
+                ghprReportId: reportUuid,
+                target: 'PATIENT',
+                patientPhoneChoice: 'SECONDARY',
+            }).success,
+        ).toBe(true);
+
+        expect(
+            updateGhprReportSchema.safeParse({
+                submitMode: 'SUBMIT',
+                sourceType: 'RS',
+                sourceInstitutionId: '22222222-2222-4222-8222-222222222222',
+                sourceFacilityName: 'RS Pelabuhan Cirebon',
+                patientName: 'Budi Santoso',
+                patientBirthDate: '1998-04-12',
+                patientGender: 'L',
+                phonePrimary: '081234567890',
+                patientAddress: 'Jl. Siliwangi No. 12',
+                kelurahan: 'Kebonbaru',
+                incidentSameAsDomicile: true,
+                incidentAt: '2026-12-14T10:30',
+                animalType: 'KUCING',
+                animalOwnership: 'PELIHARAAN',
+                exposureCategory: 'KATEGORI_2',
+                varGiven: true,
+                varRegimen: 'ZAGREB_211',
+            }).success,
+        ).toBe(true);
     });
 });

@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
 import {
     listActiveRabiesCenters,
+    listHospitalOptions,
     listKelurahanOptions,
 } from '@/lib/domain/master';
 import { requireProgram } from '@/lib/session';
@@ -24,25 +25,45 @@ export default async function GhprBaruPage() {
         'ADMIN',
     );
 
-    const [kelurahanOptions, rabiesCenters, branding, instRows] =
-        await Promise.all([
-            listKelurahanOptions(),
-            listActiveRabiesCenters(),
-            getPortalBranding(),
-            actor.institutionId
-                ? getDb()
-                      .select({
-                          id: institutions.id,
-                          name: institutions.name,
-                          address: institutions.address,
-                          phoneNumber: institutions.phoneNumber,
-                          city: institutions.city,
-                      })
-                      .from(institutions)
-                      .where(eq(institutions.id, actor.institutionId))
-                      .limit(1)
-                : Promise.resolve([]),
-        ]);
+    const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const [
+        kelurahanOptions,
+        rabiesCenters,
+        hospitalOptions,
+        puskesmasOptions,
+        branding,
+        instRows,
+    ] = await Promise.all([
+        listKelurahanOptions(),
+        listActiveRabiesCenters(),
+        actor.role !== 'RUMAH_SAKIT' ? listHospitalOptions() : Promise.resolve([]),
+        isCity
+            ? getDb()
+                  .select({ id: institutions.id, name: institutions.name })
+                  .from(institutions)
+                  .where(
+                      and(
+                          eq(institutions.type, 'PUSKESMAS'),
+                          eq(institutions.isActive, true),
+                      ),
+                  )
+                  .orderBy(asc(institutions.name))
+            : Promise.resolve([]),
+        getPortalBranding(),
+        actor.institutionId
+            ? getDb()
+                  .select({
+                      id: institutions.id,
+                      name: institutions.name,
+                      address: institutions.address,
+                      phoneNumber: institutions.phoneNumber,
+                      city: institutions.city,
+                  })
+                  .from(institutions)
+                  .where(eq(institutions.id, actor.institutionId))
+                  .limit(1)
+            : Promise.resolve([]),
+    ]);
 
     const actorInst = instRows[0] ?? null;
 
@@ -65,6 +86,9 @@ export default async function GhprBaruPage() {
                 <GhprForm
                     kelurahanOptions={kelurahanOptions}
                     rabiesCenters={rabiesCenters}
+                    hospitalOptions={hospitalOptions}
+                    puskesmasOptions={puskesmasOptions}
+                    actorRole={actor.role}
                     actorInstitutionName={
                         actorInst?.name ?? branding.institutionName
                     }

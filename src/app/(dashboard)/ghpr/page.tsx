@@ -3,6 +3,7 @@ import {
     AlertTriangle,
     ClipboardList,
     Clock,
+    Edit3,
     Plus,
     Search,
     ShieldAlert,
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/input-group';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import {
+    canEditOrDeleteGhprReport,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_TYPES,
     GHPR_EXPOSURE_CATEGORIES,
@@ -438,24 +440,50 @@ export default async function GhprWorkspacePage({
                                 key: 'status',
                                 header: 'Status',
                                 align: 'right',
-                                cell: (r) => (
-                                    <div className="flex items-center justify-end gap-2.5">
-                                        <StatusText
-                                            tone={GHPR_STATUS_TONE[r.status]}
-                                        >
-                                            {GHPR_STATUS_LABEL[r.status]}
-                                        </StatusText>
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="xs"
-                                        >
-                                            <Link href={`/ghpr/${r.id}`}>
-                                                Buka
-                                            </Link>
-                                        </Button>
-                                    </div>
-                                ),
+                                cell: (r) => {
+                                    const canEdit = canEditOrDeleteGhprReport({
+                                        actorRole: actor.role,
+                                        actorInstitutionId: actor.institutionId,
+                                        reportInstitutionId: r.institutionId,
+                                        status: r.status,
+                                    });
+                                    return (
+                                        <div className="flex items-center justify-end gap-2">
+                                            <StatusText
+                                                tone={GHPR_STATUS_TONE[r.status]}
+                                            >
+                                                {GHPR_STATUS_LABEL[r.status]}
+                                            </StatusText>
+                                            {canEdit && (
+                                                <Button
+                                                    asChild
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    aria-label={`Ubah laporan ${r.reportNumber}`}
+                                                    title={`Ubah laporan ${r.reportNumber}`}
+                                                >
+                                                    <Link
+                                                        href={`/ghpr/${r.id}/edit`}
+                                                    >
+                                                        <Edit3
+                                                            className="size-3.5"
+                                                            aria-hidden
+                                                        />
+                                                    </Link>
+                                                </Button>
+                                            )}
+                                            <Button
+                                                asChild
+                                                variant="outline"
+                                                size="xs"
+                                            >
+                                                <Link href={`/ghpr/${r.id}`}>
+                                                    Buka
+                                                </Link>
+                                            </Button>
+                                        </div>
+                                    );
+                                },
                             },
                         ]}
                     />
