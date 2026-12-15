@@ -641,6 +641,14 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         label: 'users_program_scope_col',
         sqlText: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "program_scope" "public"."ProgramScope" NOT NULL DEFAULT 'ALL'`,
     },
+    {
+        label: 'wilayah_master_table',
+        sqlText: `CREATE TABLE IF NOT EXISTS "wilayah_master" ("code" text PRIMARY KEY NOT NULL, "parent_code" text, "level" text NOT NULL, "name" text NOT NULL, "type" text, "synced_at" timestamp DEFAULT now() NOT NULL)`,
+    },
+    {
+        label: 'wilayah_master_level_parent_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "wilayah_master_level_parent_idx" ON "wilayah_master" ("level", "parent_code")`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

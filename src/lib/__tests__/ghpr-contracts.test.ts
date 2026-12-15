@@ -17,6 +17,7 @@ const BASE_VALID = {
     phonePrimary: '081234567890',
     phoneSecondary: '081398765432',
     patientAddress: 'Jl. Wahidin Sudirohusodo No. 24',
+    provinsi: 'Jawa Barat',
     kota: 'Kota Cirebon',
     kecamatan: 'Kejaksan',
     kelurahan: 'Kebonbaru',
@@ -100,6 +101,37 @@ describe('GHPR Zod form contracts', () => {
             category: 'OUT_OF_AREA',
         });
         expect(badReject.success).toBe(false);
+    });
+
+    it('accepts manual kecamatan and kelurahan for outside-city cases and requires provinsi/kota/kecamatan/kelurahan on SUBMIT', () => {
+        const outsideValid = createGhprReportSchema.safeParse({
+            ...BASE_VALID,
+            provinsi: 'Jawa Barat',
+            kota: 'Kabupaten Cirebon',
+            kecamatan: 'Sumber',
+            kelurahan: 'Tukmudal',
+        });
+        expect(outsideValid.success).toBe(true);
+
+        for (const missingField of [
+            'provinsi',
+            'kota',
+            'kecamatan',
+            'kelurahan',
+        ] as const) {
+            const invalid = createGhprReportSchema.safeParse({
+                ...BASE_VALID,
+                [missingField]: '',
+            });
+            expect(invalid.success).toBe(false);
+            if (!invalid.success) {
+                expect(
+                    invalid.error.issues.some((i) =>
+                        i.path.includes(missingField),
+                    ),
+                ).toBe(true);
+            }
+        }
     });
 
     it('validates VAR dose recording and 14-day observation payloads', () => {

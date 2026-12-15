@@ -41,6 +41,7 @@ import {
 } from '@/lib/openwa-webhook';
 import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
 import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
+import { syncAllWilayahKotaToDb } from '@/lib/services/sumopod';
 
 const profileUpdateSchema = z.object({
     name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100),
@@ -451,6 +452,34 @@ export async function testRegionalApiConnectionAction(url: string) {
                 : `Gagal menghubungi endpoint: ${msg}`,
         };
     }
+}
+
+export async function syncWilayahKotaAction() {
+    const actor = await requireRole('ADMIN');
+    const res = await syncAllWilayahKotaToDb();
+    if (!res.ok) {
+        return res;
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: {
+            wilayahKotaSync: {
+                from: null,
+                to: {
+                    totalProvinces: res.totalProvinces,
+                    totalCities: res.totalCities,
+                    failedProvinces: res.failedProvinces,
+                },
+            },
+        },
+    });
+
+    revalidatePath('/pengaturan');
+    return res;
 }
 
 export type BrandingConfig = {

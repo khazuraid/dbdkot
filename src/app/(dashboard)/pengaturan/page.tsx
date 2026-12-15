@@ -5,6 +5,7 @@ import { institutions, users } from '@/db/schema';
 import { requireActor } from '@/lib/session';
 import { listSettings } from '@/lib/domain/admin';
 import { getPuskesmasRtRwStatus } from '@/lib/domain/master';
+import { getWilayahDbStats } from '@/lib/services/sumopod';
 import { resolveAppOrigin } from '@/lib/domain/wa-templates';
 import {
     getUserWaWarmthInfo,
@@ -38,6 +39,7 @@ export default async function PengaturanPage({
         whatsappGateway,
         waWebhookDashboard,
         puskesmasRtRw,
+        wilayahKotaStats,
     ] = await Promise.all([
         db
             .select({
@@ -66,6 +68,9 @@ export default async function PengaturanPage({
             : Promise.resolve(undefined),
         isPuskesmas
             ? getPuskesmasRtRwStatus(actor.institutionId)
+            : Promise.resolve(undefined),
+        canManageSystem
+            ? getWilayahDbStats()
             : Promise.resolve(undefined),
     ]);
 
@@ -132,6 +137,7 @@ export default async function PengaturanPage({
                     appOrigin={appOrigin}
                     userWaWarmth={userWaWarmth}
                     puskesmasRtRw={puskesmasRtRw}
+                    wilayahKotaStats={wilayahKotaStats}
                     initialTab={sp.tab}
                     fromRtRwGate={sp.wajib === '1'}
                 />

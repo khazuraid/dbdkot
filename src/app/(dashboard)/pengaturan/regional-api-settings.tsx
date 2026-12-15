@@ -30,14 +30,17 @@ import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/shell/page';
 import {
     saveRegionalApiSettingsAction,
+    syncWilayahKotaAction,
     testRegionalApiConnectionAction,
     type RegionalApiConfig,
 } from './actions';
+import type { WilayahDbStats } from '@/lib/services/sumopod';
 import type { SettingRow } from './settings-editor';
 
 type Props = {
     settings: SettingRow[];
     canManage: boolean;
+    wilayahKotaStats?: WilayahDbStats;
 };
 
 const PROVIDER_OPTIONS = [
@@ -63,9 +66,19 @@ const PROVIDER_OPTIONS = [
     },
 ];
 
-export function RegionalApiSettings({ settings, canManage }: Props) {
+export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: Props) {
     const [isSaving, startSave] = useTransition();
     const [isTesting, startTest] = useTransition();
+    const [isSyncingKota, startSyncKota] = useTransition();
+    const [dbStats, setDbStats] = useState<WilayahDbStats>(
+        wilayahKotaStats ?? {
+            provinces: 0,
+            cities: 0,
+            districts: 0,
+            villages: 0,
+            lastSyncedAt: null,
+        },
+    );
 
     // Map existing settings into helper dictionary
     const settingsMap = new Map<string, string>();
@@ -141,6 +154,30 @@ export function RegionalApiSettings({ settings, canManage }: Props) {
                     message: res.error,
                 });
                 toast.error(res.error);
+            }
+        });
+    };
+
+    const handleSyncKota = () => {
+        if (!canManage) return;
+        startSyncKota(async () => {
+            const res = await syncWilayahKotaAction();
+            if (res.ok) {
+                if (res.stats) {
+                    setDbStats(res.stats);
+                }
+                toast.success(
+                    `Berhasil menyimpan ${res.totalCities} kota/kabupaten dari ${res.totalProvinces} provinsi ke database`,
+                    res.failedProvinces > 0
+                        ? {
+                              description: `${res.failedProvinces} provinsi gagal diambil dan dapat disinkronkan ulang nanti.`,
+                          }
+                        : undefined,
+                );
+            } else {
+                toast.error(
+                    res.error || 'Gagal menyinkronkan daftar kota ke database.',
+                );
             }
         });
     };
@@ -308,6 +345,54 @@ export function RegionalApiSettings({ settings, canManage }: Props) {
                             onCheckedChange={setAutoSync}
                             disabled={!canManage}
                         />
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
+                        <div className="space-y-1">
+                            <div className="text-xs font-semibold flex flex-wrap items-center gap-2">
+                                <span>Cache Database Wilayah (Provinsi &amp; Kota/Kab)</span>
+                                <Badge variant="outline" className="font-mono text-[11px]">
+                                    {dbStats.cities} Kota/Kab · {dbStats.provinces} Provinsi
+                                </Badge>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                                {dbStats.cities > 0
+                                    ? `Tersimpan permanen di PostgreSQL${
+                                          dbStats.districts > 0 || dbStats.villages > 0
+                                              ? ` (+ ${dbStats.districts} kec, ${dbStats.villages} kel/desa otomatis)`
+                                              : ''
+                                      }.${
+                                          dbStats.lastSyncedAt
+                                              ? ` Terakhir diperbarui ${new Date(
+                                                    dbStats.lastSyncedAt,
+                                                ).toLocaleString('id-ID', {
+                                                    dateStyle: 'medium',
+                                                    timeStyle: 'short',
+                                                })}.`
+                                              : ''
+                                      }`
+                                    : 'Belum ada daftar kota tersimpan di DB. Klik sinkron untuk menarik semua provinsi & kota se-Indonesia sekaligus, atau kota/kecamatan/kelurahan akan tersimpan otomatis saat pertama kali dipilih.'}
+                            </p>
+                        </div>
+                        {canManage && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleSyncKota}
+                                disabled={isSyncingKota}
+                                className="shrink-0 gap-1.5"
+                            >
+                                <RefreshCw
+                                    className={`size-3.5 ${isSyncingKota ? 'animate-spin text-[var(--accent)]' : ''}`}
+                                />
+                                {isSyncingKota
+                                    ? 'Menyimpan ke DB...'
+                                    : dbStats.cities > 0
+                                      ? 'Sinkron Ulang Kota'
+                                      : 'Tarik & Simpan Kota ke DB'}
+                            </Button>
+                        )}
                     </div>
                 </div>
             </Panel>

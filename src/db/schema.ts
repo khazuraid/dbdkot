@@ -1433,6 +1433,21 @@ export const ghprVarDoses = pgTable(
     ],
 );
 
+export const wilayahMaster = pgTable(
+    'wilayah_master',
+    {
+        code: text('code').primaryKey(),
+        parentCode: text('parent_code'),
+        level: text('level').notNull(), // 'PROVINCE' | 'REGENCY' | 'DISTRICT' | 'VILLAGE'
+        name: text('name').notNull(),
+        type: text('type'), // 'kota' | 'kabupaten' | 'kelurahan' | 'desa' | null
+        syncedAt: timestamp('synced_at').defaultNow().notNull(),
+    },
+    (t) => [
+        index('wilayah_master_level_parent_idx').on(t.level, t.parentCode),
+    ],
+);
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -1480,6 +1495,7 @@ export const schema = {
     abjSurveyPremises,
     ghprReports,
     ghprVarDoses,
+    wilayahMaster,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

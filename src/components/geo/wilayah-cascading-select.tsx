@@ -20,20 +20,43 @@ export type WilayahSelection = {
     kelurahanKode?: string;
 };
 
+function normalizeAreaName(val: string): string {
+    return val
+        .trim()
+        .toLowerCase()
+        .replace(/^kab\.\s*/i, 'kabupaten ')
+        .replace(/\s+/g, ' ');
+}
+
 export function WilayahCascadingSelect({
     initialSelection,
     onSelect,
     disabled = false,
+    maxLevel = 'kota',
+    required = false,
+    provinsiError,
+    kotaError,
 }: {
     initialSelection?: WilayahSelection;
     onSelect?: (selection: WilayahSelection) => void;
     disabled?: boolean;
+    maxLevel?: 'kota' | 'kelurahan';
+    required?: boolean;
+    provinsiError?: string;
+    kotaError?: string;
 }) {
     const [provinces, setProvinces] = useState<SumopodProvince[]>([]);
     const [cities, setCities] = useState<SumopodRegencyCity[]>([]);
     const [districts, setDistricts] = useState<SumopodDistrict[]>([]);
     const [villages, setVillages] = useState<SumopodVillage[]>([]);
     const districtsRef = useRef<SumopodDistrict[]>([]);
+    const initialSelectionRef = useRef(initialSelection);
+    const appliedInitialProvRef = useRef(false);
+    const appliedInitialKotaRef = useRef(false);
+
+    useEffect(() => {
+        initialSelectionRef.current = initialSelection;
+    }, [initialSelection]);
 
     const [selectedProv, setSelectedProv] = useState<string>(
         initialSelection?.provinsiKode || '',
@@ -77,6 +100,18 @@ export function WilayahCascadingSelect({
             .then((res) => {
                 if (!ignore && Array.isArray(res?.data)) {
                     setProvinces(res.data);
+                    const initProv = initialSelectionRef.current?.provinsi;
+                    if (!appliedInitialProvRef.current && initProv) {
+                        appliedInitialProvRef.current = true;
+                        const target = normalizeAreaName(initProv);
+                        const match = res.data.find(
+                            (p: SumopodProvince) =>
+                                normalizeAreaName(p.nama) === target,
+                        );
+                        if (match) {
+                            setSelectedProv((prev) => prev || match.kode);
+                        }
+                    }
                 }
             })
             .catch(() => {
@@ -115,6 +150,18 @@ export function WilayahCascadingSelect({
             .then((res) => {
                 if (!ignore && Array.isArray(res?.data)) {
                     setCities(res.data);
+                    const initKota = initialSelectionRef.current?.kota;
+                    if (!appliedInitialKotaRef.current && initKota) {
+                        appliedInitialKotaRef.current = true;
+                        const target = normalizeAreaName(initKota);
+                        const match = res.data.find(
+                            (c: SumopodRegencyCity) =>
+                                normalizeAreaName(c.nama) === target,
+                        );
+                        if (match) {
+                            setSelectedKota((prev) => prev || match.kode);
+                        }
+                    }
                 }
             })
             .catch(() => {
@@ -132,7 +179,7 @@ export function WilayahCascadingSelect({
 
     // 3. Load Districts when City changes
     useEffect(() => {
-        if (!selectedKota) return;
+        if (maxLevel !== 'kelurahan' || !selectedKota) return;
         let ignore = false;
         Promise.resolve()
             .then(() => {
@@ -164,11 +211,11 @@ export function WilayahCascadingSelect({
         return () => {
             ignore = true;
         };
-    }, [selectedKota, reloadTick]);
+    }, [maxLevel, selectedKota, reloadTick]);
 
     // 4. Load Villages when District changes
     useEffect(() => {
-        if (!selectedKec) return;
+        if (maxLevel !== 'kelurahan' || !selectedKec) return;
         let ignore = false;
         const kecObj = districtsRef.current.find((d) => d.kode === selectedKec);
         const nameParam = kecObj
@@ -205,7 +252,7 @@ export function WilayahCascadingSelect({
         return () => {
             ignore = true;
         };
-    }, [selectedKec, reloadTick]);
+    }, [maxLevel, selectedKec, reloadTick]);
 
     function notifyChange(
         provKode: string,
@@ -216,6 +263,15 @@ export function WilayahCascadingSelect({
         if (!onSelect) return;
         const pObj = provinces.find((p) => p.kode === provKode);
         const cObj = cities.find((c) => c.kode === kotaKode);
+        if (maxLevel === 'kota') {
+            onSelect({
+                provinsi: pObj?.nama,
+                provinsiKode: provKode || undefined,
+                kota: cObj?.nama,
+                kotaKode: kotaKode || undefined,
+            });
+            return;
+        }
         const dObj = districts.find((d) => d.kode === kecKode);
         const vObj = villages.find((v) => v.kode === kelKode);
 
@@ -233,6 +289,8 @@ export function WilayahCascadingSelect({
 
     const selectCls =
         'block h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50';
+    const selectErrorCls =
+        'block h-9 w-full rounded-md border border-[var(--negative)] bg-[var(--surface)] px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--negative)]/40 disabled:opacity-50';
 
     return (
         <div className="space-y-2.5">
@@ -253,7 +311,13 @@ export function WilayahCascadingSelect({
                 </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div
+                className={
+                    maxLevel === 'kota'
+                        ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+                        : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'
+                }
+            >
                 {/* Provinsi */}
                 <div className="space-y-1">
                     <label
@@ -261,10 +325,14 @@ export function WilayahCascadingSelect({
                         className="text-[11.5px] font-medium text-muted-foreground"
                     >
                         Provinsi
+                        {required && (
+                            <span className="text-[var(--negative)]"> *</span>
+                        )}
                     </label>
                     <select
                         id="wilayah-provinsi"
                         aria-label="Provinsi"
+                        aria-invalid={Boolean(provinsiError) || undefined}
                         value={selectedProv}
                         disabled={disabled || loadingProv}
                         onChange={(e) => {
@@ -278,7 +346,7 @@ export function WilayahCascadingSelect({
                             setVillages([]);
                             notifyChange(val, '', '', '');
                         }}
-                        className={selectCls}
+                        className={provinsiError ? selectErrorCls : selectCls}
                     >
                         <option value="">
                             {loadingProv
@@ -291,6 +359,11 @@ export function WilayahCascadingSelect({
                             </option>
                         ))}
                     </select>
+                    {provinsiError && (
+                        <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                            {provinsiError}
+                        </p>
+                    )}
                 </div>
 
                 {/* Kota / Kabupaten */}
@@ -300,10 +373,14 @@ export function WilayahCascadingSelect({
                         className="text-[11.5px] font-medium text-muted-foreground"
                     >
                         Kota / Kabupaten
+                        {required && (
+                            <span className="text-[var(--negative)]"> *</span>
+                        )}
                     </label>
                     <select
                         id="wilayah-kota"
                         aria-label="Kota atau Kabupaten"
+                        aria-invalid={Boolean(kotaError) || undefined}
                         value={selectedKota}
                         disabled={disabled || loadingKota || !selectedProv}
                         onChange={(e) => {
@@ -315,7 +392,7 @@ export function WilayahCascadingSelect({
                             setVillages([]);
                             notifyChange(selectedProv, val, '', '');
                         }}
-                        className={selectCls}
+                        className={kotaError ? selectErrorCls : selectCls}
                     >
                         <option value="">
                             {loadingKota
@@ -328,80 +405,98 @@ export function WilayahCascadingSelect({
                             </option>
                         ))}
                     </select>
+                    {kotaError && (
+                        <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                            {kotaError}
+                        </p>
+                    )}
                 </div>
 
-                {/* Kecamatan */}
-                <div className="space-y-1">
-                    <label
-                        htmlFor="wilayah-kecamatan"
-                        className="text-[11.5px] font-medium text-muted-foreground"
-                    >
-                        Kecamatan
-                    </label>
-                    <select
-                        id="wilayah-kecamatan"
-                        aria-label="Kecamatan"
-                        value={selectedKec}
-                        disabled={disabled || loadingKec || !selectedKota}
-                        onChange={(e) => {
-                            const val = e.target.value;
-                            setSelectedKec(val);
-                            setSelectedKel('');
-                            setVillages([]);
-                            notifyChange(selectedProv, selectedKota, val, '');
-                        }}
-                        className={selectCls}
-                    >
-                        <option value="">
-                            {loadingKec
-                                ? 'Memuat kecamatan…'
-                                : 'Pilih Kecamatan…'}
-                        </option>
-                        {districts.map((d) => (
-                            <option key={d.kode} value={d.kode}>
-                                {d.nama}
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                {maxLevel === 'kelurahan' && (
+                    <>
+                        {/* Kecamatan */}
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="wilayah-kecamatan"
+                                className="text-[11.5px] font-medium text-muted-foreground"
+                            >
+                                Kecamatan
+                            </label>
+                            <select
+                                id="wilayah-kecamatan"
+                                aria-label="Kecamatan"
+                                value={selectedKec}
+                                disabled={
+                                    disabled || loadingKec || !selectedKota
+                                }
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedKec(val);
+                                    setSelectedKel('');
+                                    setVillages([]);
+                                    notifyChange(
+                                        selectedProv,
+                                        selectedKota,
+                                        val,
+                                        '',
+                                    );
+                                }}
+                                className={selectCls}
+                            >
+                                <option value="">
+                                    {loadingKec
+                                        ? 'Memuat kecamatan…'
+                                        : 'Pilih Kecamatan…'}
+                                </option>
+                                {districts.map((d) => (
+                                    <option key={d.kode} value={d.kode}>
+                                        {d.nama}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
 
-                {/* Kelurahan / Desa */}
-                <div className="space-y-1">
-                    <label
-                        htmlFor="wilayah-kelurahan"
-                        className="text-[11.5px] font-medium text-muted-foreground"
-                    >
-                        Kelurahan / Desa
-                    </label>
-                    <select
-                        id="wilayah-kelurahan"
-                        aria-label="Kelurahan atau Desa"
-                        value={selectedKel}
-                        disabled={disabled || loadingKel || !selectedKec}
-                        onChange={(e) => {
-                            const val = e.target.value;
-                            setSelectedKel(val);
-                            notifyChange(
-                                selectedProv,
-                                selectedKota,
-                                selectedKec,
-                                val,
-                            );
-                        }}
-                        className={selectCls}
-                    >
-                        <option value="">
-                            {loadingKel
-                                ? 'Memuat kelurahan…'
-                                : 'Pilih Kelurahan…'}
-                        </option>
-                        {villages.map((v) => (
-                            <option key={v.kode} value={v.kode}>
-                                {v.nama}
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                        {/* Kelurahan / Desa */}
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="wilayah-kelurahan"
+                                className="text-[11.5px] font-medium text-muted-foreground"
+                            >
+                                Kelurahan / Desa
+                            </label>
+                            <select
+                                id="wilayah-kelurahan"
+                                aria-label="Kelurahan atau Desa"
+                                value={selectedKel}
+                                disabled={
+                                    disabled || loadingKel || !selectedKec
+                                }
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedKel(val);
+                                    notifyChange(
+                                        selectedProv,
+                                        selectedKota,
+                                        selectedKec,
+                                        val,
+                                    );
+                                }}
+                                className={selectCls}
+                            >
+                                <option value="">
+                                    {loadingKel
+                                        ? 'Memuat kelurahan…'
+                                        : 'Pilih Kelurahan…'}
+                                </option>
+                                {villages.map((v) => (
+                                    <option key={v.kode} value={v.kode}>
+                                        {v.nama}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

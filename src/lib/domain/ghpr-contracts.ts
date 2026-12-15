@@ -193,11 +193,32 @@ export const createGhprReportSchema = z
                     message: 'Alamat domisili wajib diisi saat mengirim laporan',
                 });
             }
+            if (!data.provinsi) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['provinsi'],
+                    message: 'Provinsi domisili wajib dipilih',
+                });
+            }
+            if (!data.kota) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['kota'],
+                    message: 'Kota/Kabupaten domisili wajib dipilih',
+                });
+            }
+            if (!data.kecamatan) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['kecamatan'],
+                    message: 'Kecamatan domisili wajib diisi',
+                });
+            }
             if (!data.kelurahan) {
                 ctx.addIssue({
                     code: 'custom',
                     path: ['kelurahan'],
-                    message: 'Kelurahan/Desa domisili wajib dipilih untuk routing Puskesmas',
+                    message: 'Kelurahan/Desa domisili wajib diisi',
                 });
             }
             if (!data.patientBirthDate && data.patientAge === undefined) {

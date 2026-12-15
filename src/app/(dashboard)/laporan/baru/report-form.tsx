@@ -1394,6 +1394,11 @@ export function ReportForm({
                                         (Luar Wilayah)
                                     </Label>
                                     <WilayahCascadingSelect
+                                        maxLevel="kota"
+                                        initialSelection={{
+                                            provinsi: watched.provinsi,
+                                            kota: watched.kota,
+                                        }}
                                         onSelect={(sel) => {
                                             setValue(
                                                 'provinsi',
@@ -1403,16 +1408,6 @@ export function ReportForm({
                                             setValue('kota', sel.kota ?? '', {
                                                 shouldValidate: true,
                                             });
-                                            setValue(
-                                                'kecamatan',
-                                                sel.kecamatan ?? '',
-                                                { shouldValidate: true },
-                                            );
-                                            setValue(
-                                                'kelurahan',
-                                                sel.kelurahan ?? '',
-                                                { shouldValidate: true },
-                                            );
                                         }}
                                     />
                                 </div>

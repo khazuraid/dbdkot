@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+    classifyRegencyType,
     isWilayahIdProvider,
     normalizeKemendagriCode,
+    normalizeWilayahMasterCode,
     parseWilayahIdResponse,
 } from '../services/wilayah-helpers';
 
@@ -49,5 +51,20 @@ describe('Kemendagri wilayah.id adapter helpers', () => {
 
         expect(parseWilayahIdResponse(null)).toEqual([]);
         expect(parseWilayahIdResponse({ data: 'unexpected' })).toEqual([]);
+    });
+
+    it('classifies regency vs city names and normalizes master codes', () => {
+        expect(classifyRegencyType('Kota Cirebon')).toBe('kota');
+        expect(classifyRegencyType('KOTA ADM. JAKARTA PUSAT')).toBe('kota');
+        expect(classifyRegencyType('Kabupaten Cirebon')).toBe('kabupaten');
+
+        expect(normalizeWilayahMasterCode('32', 'PROVINCE')).toBe('32');
+        expect(normalizeWilayahMasterCode('3274', 'REGENCY')).toBe('32.74');
+        expect(normalizeWilayahMasterCode('327401', 'DISTRICT')).toBe(
+            '32.74.01',
+        );
+        expect(normalizeWilayahMasterCode('3274011001', 'VILLAGE')).toBe(
+            '32.74.01.1001',
+        );
     });
 });

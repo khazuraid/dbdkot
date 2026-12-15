@@ -180,11 +180,16 @@ export function GhprForm({
                 : undefined,
         [initialData, kelurahanOptions],
     );
+    const defaultLocalCity = (actorInstitutionCity || 'Kota Cirebon').trim();
     const initialOutsideCity = Boolean(
         initialData &&
             !matchedInitialKel &&
-            (initialData.kelurahan ||
-                (initialData.kota && initialData.kota !== actorInstitutionCity)),
+            ((initialData.kota &&
+                initialData.kota.trim().toLowerCase() !==
+                    defaultLocalCity.toLowerCase()) ||
+                (initialData.provinsi &&
+                    initialData.provinsi.trim().toLowerCase() !==
+                        'jawa barat')),
     );
     const h0Dose = useMemo(
         () => initialData?.doses.find((d) => d.dayLabel === 'H0'),
@@ -451,9 +456,12 @@ export function GhprForm({
             },
             {
                 key: 'domisili',
-                label: 'Alamat & kelurahan domisili',
+                label: 'Alamat & wilayah domisili',
                 done:
                     patientAddress.trim().length >= 3 &&
+                    provinsi.trim().length > 0 &&
+                    kota.trim().length > 0 &&
+                    kecamatan.trim().length > 0 &&
                     kelurahan.trim().length > 0,
                 sectionId: 'sec-kejadian',
             },
@@ -469,6 +477,9 @@ export function GhprForm({
         phonePrimary,
         incidentAt,
         patientAddress,
+        provinsi,
+        kota,
+        kecamatan,
         kelurahan,
     ]);
 
@@ -490,7 +501,11 @@ export function GhprForm({
                 done:
                     Boolean(incidentAt) &&
                     patientAddress.trim().length >= 3 &&
+                    provinsi.trim().length > 0 &&
+                    kota.trim().length > 0 &&
+                    kecamatan.trim().length > 0 &&
                     kelurahan.trim().length > 0,
+                
             },
             {
                 id: 'sec-hewan',
@@ -511,6 +526,9 @@ export function GhprForm({
             phonePrimary,
             incidentAt,
             patientAddress,
+            provinsi,
+            kota,
+            kecamatan,
             kelurahan,
             animalType,
             exposureCategory,
@@ -540,10 +558,16 @@ export function GhprForm({
             setKecamatan(found.kecamatan);
             setKota(found.kota);
             setProvinsi(found.provinsi);
-            validateSingleField('kelurahan', { kelurahan: found.name });
-        } else {
-            setKelurahan('');
-            validateSingleField('kelurahan', { kelurahan: '' });
+            const nextOverrides = {
+                kelurahan: found.name,
+                kecamatan: found.kecamatan,
+                kota: found.kota,
+                provinsi: found.provinsi,
+            };
+            validateSingleField('kelurahan', nextOverrides);
+            validateSingleField('kecamatan', nextOverrides);
+            validateSingleField('kota', nextOverrides);
+            validateSingleField('provinsi', nextOverrides);
         }
     }
 
@@ -555,6 +579,9 @@ export function GhprForm({
         phonePrimary: string;
         phoneSecondary: string;
         patientAddress: string;
+        provinsi: string;
+        kota: string;
+        kecamatan: string;
         kelurahan: string;
         incidentSameAsDomicile: boolean;
         incidentAddress: string;
@@ -592,9 +619,9 @@ export function GhprForm({
             phonePrimary: overrides?.phonePrimary ?? phonePrimary,
             phoneSecondary: overrides?.phoneSecondary ?? phoneSecondary,
             patientAddress: domAddr,
-            provinsi,
-            kota,
-            kecamatan,
+            provinsi: overrides?.provinsi ?? provinsi,
+            kota: overrides?.kota ?? kota,
+            kecamatan: overrides?.kecamatan ?? kecamatan,
             kelurahan: overrides?.kelurahan ?? kelurahan,
             rt: undefined,
             rw: undefined,
@@ -690,6 +717,9 @@ export function GhprForm({
         phonePrimary: 'sec-identitas',
         phoneSecondary: 'sec-identitas',
         incidentAt: 'sec-kejadian',
+        provinsi: 'sec-kejadian',
+        kota: 'sec-kejadian',
+        kecamatan: 'sec-kejadian',
         kelurahan: 'sec-kejadian',
         patientAddress: 'sec-kejadian',
         incidentAddress: 'sec-kejadian',
@@ -1504,15 +1534,21 @@ export function GhprForm({
                                             active={!isOutsideCity}
                                             onClick={() => {
                                                 if (!isOutsideCity) return;
+                                                const nextKota =
+                                                    actorInstitutionCity ||
+                                                    'Kota Cirebon';
                                                 setIsOutsideCity(false);
                                                 setSelectedKelId('');
                                                 setKelurahan('');
                                                 setKecamatan('');
-                                                setKota(
-                                                    actorInstitutionCity ||
-                                                        'Kota Cirebon',
-                                                );
+                                                setKota(nextKota);
                                                 setProvinsi('Jawa Barat');
+                                                setFieldErrors((prev) => {
+                                                    const next = { ...prev };
+                                                    delete next.provinsi;
+                                                    delete next.kota;
+                                                    return next;
+                                                });
                                             }}
                                             className="w-full truncate"
                                         >
@@ -1538,92 +1574,275 @@ export function GhprForm({
                             </div>
 
                             {!isOutsideCity ? (
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    <FormField
-                                        label="Kelurahan / Desa Domisili"
-                                        htmlFor="ghpr-kel"
-                                        required
-                                        error={fieldErrors.kelurahan}
-                                    >
-                                        <select
-                                            id="ghpr-kel"
-                                            value={selectedKelId}
-                                            onChange={(e) =>
-                                                handleLocalKelurahanChange(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            onBlur={() =>
-                                                validateSingleField('kelurahan')
-                                            }
-                                            aria-invalid={
-                                                Boolean(
-                                                    fieldErrors.kelurahan,
-                                                ) || undefined
-                                            }
-                                            className={SELECT_CLS}
+                                <div className="space-y-4">
+                                    {kelurahanOptions.length > 0 && (
+                                        <FormField
+                                            label={`Isi Cepat Kelurahan Terdaftar (${actorInstitutionCity})`}
+                                            htmlFor="ghpr-kel-preset"
                                         >
-                                            <option value="">
-                                                Pilih Kelurahan / Desa Domisili…
-                                            </option>
-                                            {kelurahanOptions.map((k) => (
-                                                <option key={k.id} value={k.id}>
-                                                    {k.name} — Kec.{' '}
-                                                    {k.kecamatan}
+                                            <select
+                                                id="ghpr-kel-preset"
+                                                value={selectedKelId}
+                                                onChange={(e) =>
+                                                    handleLocalKelurahanChange(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className={SELECT_CLS}
+                                            >
+                                                <option value="">
+                                                    — Pilih dari master kelurahan untuk isi cepat (atau ketik manual di bawah) —
                                                 </option>
-                                            ))}
-                                        </select>
-                                    </FormField>
-                                    <FormField
-                                        label="Kecamatan"
-                                        htmlFor="ghpr-kec"
-                                    >
-                                        <Input
-                                            id="ghpr-kec"
-                                            value={kecamatan}
-                                            onChange={(e) =>
-                                                setKecamatan(e.target.value)
-                                            }
-                                            placeholder="Terisi otomatis saat pilih kelurahan"
-                                        />
-                                    </FormField>
+                                                {kelurahanOptions.map((k) => (
+                                                    <option
+                                                        key={k.id}
+                                                        value={k.id}
+                                                    >
+                                                        {k.name} — Kec.{' '}
+                                                        {k.kecamatan}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </FormField>
+                                    )}
+
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <FormField
+                                            label="Kelurahan / Desa Domisili"
+                                            htmlFor="ghpr-kel-input"
+                                            required
+                                            error={fieldErrors.kelurahan}
+                                        >
+                                            <Input
+                                                id="ghpr-kel-input"
+                                                value={kelurahan}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setKelurahan(val);
+                                                    const matched =
+                                                        kelurahanOptions.find(
+                                                            (k) =>
+                                                                k.name.toLowerCase() ===
+                                                                val
+                                                                    .trim()
+                                                                    .toLowerCase(),
+                                                        );
+                                                    setSelectedKelId(
+                                                        matched?.id ?? '',
+                                                    );
+                                                    if (matched) {
+                                                        setKecamatan(
+                                                            matched.kecamatan,
+                                                        );
+                                                        setKota(matched.kota);
+                                                        setProvinsi(
+                                                            matched.provinsi,
+                                                        );
+                                                    }
+                                                    if (fieldErrors.kelurahan) {
+                                                        validateSingleField(
+                                                            'kelurahan',
+                                                            { kelurahan: val },
+                                                        );
+                                                    }
+                                                }}
+                                                onBlur={() =>
+                                                    validateSingleField(
+                                                        'kelurahan',
+                                                    )
+                                                }
+                                                aria-invalid={
+                                                    Boolean(
+                                                        fieldErrors.kelurahan,
+                                                    ) || undefined
+                                                }
+                                                placeholder="Ketik nama kelurahan / desa"
+                                            />
+                                        </FormField>
+                                        <FormField
+                                            label="Kecamatan Domisili"
+                                            htmlFor="ghpr-kec"
+                                            required
+                                            error={fieldErrors.kecamatan}
+                                        >
+                                            <Input
+                                                id="ghpr-kec"
+                                                value={kecamatan}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setKecamatan(val);
+                                                    if (fieldErrors.kecamatan) {
+                                                        validateSingleField(
+                                                            'kecamatan',
+                                                            { kecamatan: val },
+                                                        );
+                                                    }
+                                                }}
+                                                onBlur={() =>
+                                                    validateSingleField(
+                                                        'kecamatan',
+                                                    )
+                                                }
+                                                aria-invalid={
+                                                    Boolean(
+                                                        fieldErrors.kecamatan,
+                                                    ) || undefined
+                                                }
+                                                placeholder="Ketik nama kecamatan"
+                                            />
+                                        </FormField>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <FormField
+                                            label="Kota / Kabupaten"
+                                            htmlFor="ghpr-kota"
+                                            required
+                                            error={fieldErrors.kota}
+                                        >
+                                            <Input
+                                                id="ghpr-kota"
+                                                value={kota}
+                                                readOnly
+                                                className="bg-[var(--raised)]/40 text-muted-foreground"
+                                            />
+                                        </FormField>
+                                        <FormField
+                                            label="Provinsi"
+                                            htmlFor="ghpr-prov"
+                                            required
+                                            error={fieldErrors.provinsi}
+                                        >
+                                            <Input
+                                                id="ghpr-prov"
+                                                value={provinsi}
+                                                readOnly
+                                                className="bg-[var(--raised)]/40 text-muted-foreground"
+                                            />
+                                        </FormField>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/30 p-3">
-                                    {isEditMode && (kelurahan || kota) && (
-                                        <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-muted-foreground">
-                                            Wilayah tersimpan:{' '}
-                                            <strong className="text-foreground">
-                                                {[
-                                                    kelurahan,
-                                                    kecamatan
-                                                        ? `Kec. ${kecamatan}`
-                                                        : '',
-                                                    kota,
-                                                    provinsi,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(', ')}
-                                            </strong>{' '}
-                                            (pilih ulang di bawah jika ingin
-                                            mengubah).
-                                        </div>
-                                    )}
+                                    {isEditMode &&
+                                        (kelurahan ||
+                                            kecamatan ||
+                                            kota ||
+                                            provinsi) && (
+                                            <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-muted-foreground">
+                                                Wilayah tersimpan:{' '}
+                                                <strong className="text-foreground">
+                                                    {[
+                                                        kelurahan,
+                                                        kecamatan
+                                                            ? `Kec. ${kecamatan}`
+                                                            : '',
+                                                        kota,
+                                                        provinsi,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(', ')}
+                                                </strong>
+                                            </div>
+                                        )}
                                     <WilayahCascadingSelect
+                                        key="outside-city-select"
+                                        maxLevel="kota"
+                                        required
+                                        initialSelection={{ provinsi, kota }}
+                                        provinsiError={fieldErrors.provinsi}
+                                        kotaError={fieldErrors.kota}
                                         onSelect={(sel) => {
-                                            setProvinsi(sel.provinsi ?? '');
-                                            setKota(sel.kota ?? '');
-                                            setKecamatan(sel.kecamatan ?? '');
-                                            const nextKel = sel.kelurahan ?? '';
-                                            setKelurahan(nextKel);
-                                            if (nextKel) {
+                                            const nextProv = sel.provinsi ?? '';
+                                            const nextKota = sel.kota ?? '';
+                                            setProvinsi(nextProv);
+                                            setKota(nextKota);
+                                            if (
+                                                fieldErrors.provinsi ||
+                                                nextProv
+                                            ) {
                                                 validateSingleField(
-                                                    'kelurahan',
-                                                    { kelurahan: nextKel },
+                                                    'provinsi',
+                                                    {
+                                                        provinsi: nextProv,
+                                                        kota: nextKota,
+                                                    },
                                                 );
+                                            }
+                                            if (fieldErrors.kota || nextKota) {
+                                                validateSingleField('kota', {
+                                                    provinsi: nextProv,
+                                                    kota: nextKota,
+                                                });
                                             }
                                         }}
                                     />
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <FormField
+                                            label="Kecamatan Domisili"
+                                            htmlFor="ghpr-kec"
+                                            required
+                                            error={fieldErrors.kecamatan}
+                                        >
+                                            <Input
+                                                id="ghpr-kec"
+                                                value={kecamatan}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setKecamatan(val);
+                                                    if (fieldErrors.kecamatan) {
+                                                        validateSingleField(
+                                                            'kecamatan',
+                                                            { kecamatan: val },
+                                                        );
+                                                    }
+                                                }}
+                                                onBlur={() =>
+                                                    validateSingleField(
+                                                        'kecamatan',
+                                                    )
+                                                }
+                                                aria-invalid={
+                                                    Boolean(
+                                                        fieldErrors.kecamatan,
+                                                    ) || undefined
+                                                }
+                                                placeholder="Ketik nama kecamatan (cth: Sumber / Kedawung)"
+                                            />
+                                        </FormField>
+                                        <FormField
+                                            label="Kelurahan / Desa Domisili"
+                                            htmlFor="ghpr-kel-input"
+                                            required
+                                            error={fieldErrors.kelurahan}
+                                        >
+                                            <Input
+                                                id="ghpr-kel-input"
+                                                value={kelurahan}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setKelurahan(val);
+                                                    if (fieldErrors.kelurahan) {
+                                                        validateSingleField(
+                                                            'kelurahan',
+                                                            { kelurahan: val },
+                                                        );
+                                                    }
+                                                }}
+                                                onBlur={() =>
+                                                    validateSingleField(
+                                                        'kelurahan',
+                                                    )
+                                                }
+                                                aria-invalid={
+                                                    Boolean(
+                                                        fieldErrors.kelurahan,
+                                                    ) || undefined
+                                                }
+                                                placeholder="Ketik nama kelurahan / desa"
+                                            />
+                                        </FormField>
+                                    </div>
                                 </div>
                             )}
 

@@ -50,6 +50,7 @@ import { SmtpSettings } from './smtp-settings';
 import { WhatsAppSettings } from './whatsapp-settings';
 import { PuskesmasRtRwSettings } from './puskesmas-rtrw-settings';
 import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
+import type { WilayahDbStats } from '@/lib/services/sumopod';
 import type { WaWebhookDashboardData } from '@/lib/openwa-webhook';
 import type { WhatsAppGatewaySummary } from '@/lib/whatsapp';
 
@@ -116,6 +117,7 @@ export function SettingsClient({
     appOrigin = '',
     userWaWarmth,
     puskesmasRtRw,
+    wilayahKotaStats,
     initialTab,
     fromRtRwGate = false,
 }: {
@@ -135,6 +137,7 @@ export function SettingsClient({
         gatewayPhone: string;
     };
     puskesmasRtRw?: PuskesmasRtRwStatus;
+    wilayahKotaStats?: WilayahDbStats;
     initialTab?: string;
     fromRtRwGate?: boolean;
 }) {
@@ -1061,6 +1064,7 @@ export function SettingsClient({
                         <RegionalApiSettings
                             settings={systemSettings}
                             canManage={canManageSystem}
+                            wilayahKotaStats={wilayahKotaStats}
                         />
                     </TabsContent>
                 )}

@@ -1,4 +1,24 @@
 export type WilayahLevel = 'province' | 'regency' | 'district' | 'village';
+export type WilayahMasterLevel = 'PROVINCE' | 'REGENCY' | 'DISTRICT' | 'VILLAGE';
+
+export function classifyRegencyType(name: string): 'kota' | 'kabupaten' {
+    return name.trim().toUpperCase().startsWith('KOTA')
+        ? 'kota'
+        : 'kabupaten';
+}
+
+export function normalizeWilayahMasterCode(
+    code: string,
+    level: WilayahMasterLevel,
+): string {
+    const levelMap: Record<WilayahMasterLevel, WilayahLevel> = {
+        PROVINCE: 'province',
+        REGENCY: 'regency',
+        DISTRICT: 'district',
+        VILLAGE: 'village',
+    };
+    return normalizeKemendagriCode(code, levelMap[level]);
+}
 
 /**
  * Normalisasi kode wilayah Kemendagri agar mendukung input bertitik (`32.74.01`)
