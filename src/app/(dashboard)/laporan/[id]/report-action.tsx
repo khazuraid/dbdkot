@@ -23,6 +23,11 @@ const MESSAGE: Record<string, string> = {
 };
 
 const REQUIRES_NOTE: Transition[] = ['REJECT', 'REJECT_BY_DINKES'];
+const REQUIRES_DIALOG: Transition[] = [
+    'REJECT',
+    'REJECT_BY_DINKES',
+    'REVERT_TO_ASSIGNED',
+];
 
 export function ReportAction({
     id,
@@ -41,7 +46,9 @@ export function ReportAction({
     const [note, setNote] = useState('');
     const noteRef = useRef<HTMLTextAreaElement>(null);
 
+    const needsDialog = REQUIRES_DIALOG.includes(transition);
     const needsNote = REQUIRES_NOTE.includes(transition);
+    const isRevert = transition === 'REVERT_TO_ASSIGNED';
     const noteInputId = `reject-note-${id}-${transition}`;
     const noteHintId = `${noteInputId}-hint`;
     const noteErrorId = `${noteInputId}-error`;
@@ -64,15 +71,15 @@ export function ReportAction({
         });
     }
 
-    function handleConfirmReject() {
+    function handleConfirmDialog() {
         const trimmed = note.trim();
-        if (trimmed.length < 5) {
+        if (needsNote && trimmed.length < 5) {
             setError(MESSAGE.NOTE_REQUIRED);
             noteRef.current?.focus();
             return;
         }
         setError(null);
-        run(trimmed);
+        run(trimmed || undefined);
     }
 
     return (
@@ -83,7 +90,7 @@ export function ReportAction({
                 className="h-9 px-3 transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                 disabled={pending}
                 onClick={() => {
-                    if (needsNote) {
+                    if (needsDialog) {
                         setError(null);
                         setOpen(true);
                     } else {
@@ -107,7 +114,7 @@ export function ReportAction({
                 </span>
             )}
 
-            {needsNote && (
+            {needsDialog && (
                 <Dialog
                     open={open}
                     onOpenChange={(next) => {
@@ -127,29 +134,44 @@ export function ReportAction({
                     >
                         <DialogHeader>
                             <DialogTitle>
-                                {transition === 'REJECT'
-                                    ? 'Tolak Penugasan Kasus'
-                                    : 'Tolak Hasil PE'}
+                                {isRevert
+                                    ? 'Kembalikan ke Belum Diterima?'
+                                    : transition === 'REJECT'
+                                      ? 'Tolak Penugasan Kasus'
+                                      : 'Tolak Hasil PE'}
                             </DialogTitle>
                             <DialogDescription>
-                                {transition === 'REJECT'
-                                    ? 'Cantumkan alasan penolakan agar Dinas Kesehatan dapat melakukan disposisi ulang ke Puskesmas yang sesuai.'
-                                    : 'Cantumkan alasan penolakan hasil PE sebagai catatan perbaikan.'}
+                                {isRevert
+                                    ? 'Status laporan akan dikembalikan ke "Menunggu respon Puskesmas" (ASSIGNED) dan SLA 24 jam dimulai ulang. Puskesmas dapat menerima atau menolak ulang melalui web maupun balasan WhatsApp TERIMA/TOLAK.'
+                                    : transition === 'REJECT'
+                                      ? 'Cantumkan alasan penolakan agar Dinas Kesehatan dapat melakukan disposisi ulang ke Puskesmas yang sesuai.'
+                                      : 'Cantumkan alasan penolakan hasil PE sebagai catatan perbaikan.'}
                             </DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-1.5 py-2">
                             <Label htmlFor={noteInputId} className="text-[12.5px]">
-                                Alasan penolakan{' '}
-                                <span aria-hidden className="text-[var(--negative)]">
-                                    *
-                                </span>
+                                {isRevert ? (
+                                    'Catatan admin (opsional)'
+                                ) : (
+                                    <>
+                                        Alasan penolakan{' '}
+                                        <span
+                                            aria-hidden
+                                            className="text-[var(--negative)]"
+                                        >
+                                            *
+                                        </span>
+                                    </>
+                                )}
                             </Label>
                             <p
                                 id={noteHintId}
                                 className="text-[11.5px] text-muted-foreground"
                             >
-                                Wajib minimal 5 karakter (maksimal 1000 karakter).
+                                {isRevert
+                                    ? 'Opsional — dicatat pada audit log dan notifikasi Puskesmas (maksimal 1000 karakter).'
+                                    : 'Wajib minimal 5 karakter (maksimal 1000 karakter).'}
                             </p>
                             <Textarea
                                 ref={noteRef}
@@ -158,13 +180,20 @@ export function ReportAction({
                                 onChange={(e) => {
                                     const next = e.target.value;
                                     setNote(next);
-                                    if (error && next.trim().length >= 5) {
+                                    if (
+                                        error &&
+                                        (!needsNote || next.trim().length >= 5)
+                                    ) {
                                         setError(null);
                                     }
                                 }}
-                                placeholder="Contoh: Alamat pasien berada di luar wilayah kerja kelurahan kami…"
+                                placeholder={
+                                    isRevert
+                                        ? 'Contoh: Penerimaan sebelumnya tidak sengaja / perlu konfirmasi ulang Puskesmas…'
+                                        : 'Contoh: Alamat pasien berada di luar wilayah kerja kelurahan kami…'
+                                }
                                 rows={3}
-                                required
+                                required={needsNote}
                                 disabled={pending}
                                 aria-invalid={Boolean(error)}
                                 aria-describedby={
@@ -195,13 +224,15 @@ export function ReportAction({
                             </Button>
                             <Button
                                 type="button"
-                                variant="destructive"
+                                variant={isRevert ? 'default' : 'destructive'}
                                 disabled={pending}
-                                onClick={handleConfirmReject}
+                                onClick={handleConfirmDialog}
                             >
                                 {pending
                                     ? 'Memproses…'
-                                    : 'Konfirmasi Penolakan'}
+                                    : isRevert
+                                      ? 'Kembalikan ke Belum Diterima'
+                                      : 'Konfirmasi Penolakan'}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

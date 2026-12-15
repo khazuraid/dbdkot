@@ -97,7 +97,7 @@ describe('rejection note enforcement', () => {
         });
     });
 
-    it('allows empty note for non-rejection transitions', () => {
+    it('allows empty or optional note for non-rejection transitions', () => {
         expect(validateTransitionNote('ACCEPT')).toEqual({
             ok: true,
             note: null,
@@ -105,6 +105,16 @@ describe('rejection note enforcement', () => {
         expect(validateTransitionNote('VERIFY')).toEqual({
             ok: true,
             note: null,
+        });
+        expect(validateTransitionNote('REVERT_TO_ASSIGNED')).toEqual({
+            ok: true,
+            note: null,
+        });
+        expect(
+            validateTransitionNote('REVERT_TO_ASSIGNED', '  Reset uji WA  '),
+        ).toEqual({
+            ok: true,
+            note: 'Reset uji WA',
         });
     });
 });

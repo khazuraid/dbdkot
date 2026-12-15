@@ -388,6 +388,7 @@ export type Transition =
     | 'ACCEPT'
     | 'START_PE'
     | 'REJECT'
+    | 'REVERT_TO_ASSIGNED'
     | 'VERIFY'
     | 'REJECT_BY_DINKES'
     | 'MARK_CLOSED';
@@ -410,6 +411,11 @@ export const ALLOWED_TRANSITIONS: Record<
         from: ['ASSIGNED'],
         to: 'PUSKESMAS_REJECTED',
         roles: ['ADMIN', 'PUSKESMAS'],
+    },
+    REVERT_TO_ASSIGNED: {
+        from: ['ASSIGNED_ACCEPTED', 'PE_IN_PROGRESS'],
+        to: 'ASSIGNED',
+        roles: ['ADMIN'],
     },
     VERIFY: {
         from: ['PE_COMPLETED'],

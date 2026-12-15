@@ -11,7 +11,7 @@ import { decryptPii, encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
 import { isValidUuid, maskPhone } from '@/lib/security';
 import { extractWaErrorSummary } from '@/lib/whatsapp';
-import { enqueuePeSla } from '@/lib/queue';
+import { enqueuePeSla, enqueueSla } from '@/lib/queue';
 import {
     enqueueWaSafe,
     insertNotifications,
@@ -394,6 +394,13 @@ export async function transitionReport(
         return { ok: false, reason: 'ILLEGAL_STATE' };
     }
 
+    if (
+        transition === 'REVERT_TO_ASSIGNED' &&
+        !current.assignedPuskesmasId
+    ) {
+        return { ok: false, reason: 'ILLEGAL_STATE' };
+    }
+
     const db = getDb();
     const now = new Date();
     let targetStatus: ReportStatus = rule.to;
@@ -413,6 +420,16 @@ export async function transitionReport(
                       puskesmasReviewedAt: now,
                       acceptedAt: now,
                       assignedToId: actor.userId,
+                  }
+                : {}),
+            ...(transition === 'REVERT_TO_ASSIGNED'
+                ? {
+                      assignedAt: now,
+                      acceptedAt: null,
+                      puskesmasReviewedAt: null,
+                      assignedToId: null,
+                      rejectionReason: null,
+                      rejectedBy: null,
                   }
                 : {}),
             ...(transition === 'REJECT' || transition === 'REJECT_BY_DINKES'
@@ -446,6 +463,27 @@ export async function transitionReport(
             await enqueuePeSla(id);
         } catch (err) {
             console.error('[transition] gagal enqueue PE SLA', err);
+        }
+    }
+
+    if (transition === 'REVERT_TO_ASSIGNED') {
+        try {
+            await enqueueSla(id);
+        } catch (err) {
+            console.error('[transition] gagal enqueue assignment SLA', err);
+        }
+
+        if (current.assignedPuskesmasId) {
+            await insertNotifications(
+                { kind: 'INSTITUTION', institutionId: current.assignedPuskesmasId },
+                {
+                    title: 'Status laporan dikembalikan ke Menunggu Respon',
+                    message: `Laporan ${current.reportNumber} dikembalikan Admin ke status belum diterima. Mohon konfirmasi ulang penerimaan tugas (via web atau balasan WA TERIMA/TOLAK).${noteCheck.note ? ` Catatan: ${noteCheck.note}` : ''}`,
+                    type: 'ASSIGNMENT',
+                    entityType: 'REPORT_RS',
+                    entityId: id,
+                },
+            );
         }
     }
 
@@ -661,7 +699,12 @@ export async function transitionReport(
                   : 'UPDATE',
         entityType: 'REPORT_RS',
         entityId: id,
-        changes: { status: { from: current.status, to: targetStatus } },
+        changes: {
+            status: { from: current.status, to: targetStatus },
+            ...(noteCheck.note
+                ? { note: { from: null, to: noteCheck.note } }
+                : {}),
+        },
     });
 
     return { ok: true, status: updated[0].status };

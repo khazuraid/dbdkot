@@ -102,6 +102,11 @@ export default async function LaporanDetailPage({
         (actor.role === 'ADMIN' ||
             (actor.role === 'PUSKESMAS' &&
                 report.assignedPuskesmasId === actor.institutionId));
+    const canRevertToAssigned =
+        actor.role === 'ADMIN' &&
+        (report.status === 'ASSIGNED_ACCEPTED' ||
+            report.status === 'PE_IN_PROGRESS') &&
+        Boolean(report.assignedPuskesmasId);
     const canVerify =
         (actor.role === 'ADMIN' || actor.role === 'DINKES') &&
         report.status === 'PE_COMPLETED';
@@ -457,6 +462,7 @@ export default async function LaporanDetailPage({
                 {/* Decision Action Bar if pending actor action */}
                 {(canReview ||
                     canStartPe ||
+                    canRevertToAssigned ||
                     canVerify ||
                     canClose ||
                     canReassign) && (
@@ -502,6 +508,13 @@ export default async function LaporanDetailPage({
                                             </Link>
                                         </Button>
                                     </>
+                                )}
+                                {canRevertToAssigned && (
+                                    <ReportAction
+                                        id={id}
+                                        transition="REVERT_TO_ASSIGNED"
+                                        label="Ubah ke Belum Diterima"
+                                    />
                                 )}
                                 {canVerify && (
                                     <>

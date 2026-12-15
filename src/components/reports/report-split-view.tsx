@@ -221,6 +221,11 @@ export function ReportDossierContent({
     const canPuskesmasStartPe =
         (role === 'PUSKESMAS' || role === 'ADMIN') &&
         detail.status === 'ASSIGNED_ACCEPTED';
+    const canAdminRevertToAssigned =
+        role === 'ADMIN' &&
+        (detail.status === 'ASSIGNED_ACCEPTED' ||
+            detail.status === 'PE_IN_PROGRESS') &&
+        Boolean(detail.assignedPuskesmasId);
     const canDinkesVerify =
         (role === 'DINKES' || role === 'ADMIN') &&
         detail.status === 'PE_COMPLETED';
@@ -317,6 +322,35 @@ export function ReportDossierContent({
                                 Isi Formulir Hasil PE
                             </Link>
                         </Button>
+                        {canAdminRevertToAssigned && (
+                            <ReportAction
+                                id={detail.id}
+                                transition="REVERT_TO_ASSIGNED"
+                                label="Ubah ke Belum Diterima"
+                            />
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {detail.status === 'PE_IN_PROGRESS' && canAdminRevertToAssigned && (
+                <div className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 p-3">
+                    <div>
+                        <p className="font-semibold text-foreground">
+                            Tindakan Khusus Admin
+                        </p>
+                        <p className="text-[11.5px] text-muted-foreground">
+                            Kembalikan status ke &ldquo;Menunggu respon
+                            Puskesmas&rdquo; agar Puskesmas dapat merespons
+                            ulang via web atau WhatsApp.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <ReportAction
+                            id={detail.id}
+                            transition="REVERT_TO_ASSIGNED"
+                            label="Ubah ke Belum Diterima"
+                        />
                     </div>
                 </div>
             )}

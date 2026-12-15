@@ -27,6 +27,7 @@ const ALL_TRANSITIONS: Transition[] = [
     'ACCEPT',
     'START_PE',
     'REJECT',
+    'REVERT_TO_ASSIGNED',
     'VERIFY',
     'REJECT_BY_DINKES',
     'MARK_CLOSED',
@@ -59,6 +60,22 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canRoleTransition('PUSKESMAS', 'MARK_CLOSED')).toBe(true);
         expect(canRoleTransition('PUSKESMAS', 'VERIFY')).toBe(false);
         expect(canRoleTransition('PUSKESMAS', 'REJECT_BY_DINKES')).toBe(false);
+    });
+
+    it('restricts REVERT_TO_ASSIGNED strictly to ADMIN from accepted/in-progress states', () => {
+        expect(canRoleTransition('ADMIN', 'REVERT_TO_ASSIGNED')).toBe(true);
+        expect(canRoleTransition('DINKES', 'REVERT_TO_ASSIGNED')).toBe(false);
+        expect(canRoleTransition('PUSKESMAS', 'REVERT_TO_ASSIGNED')).toBe(
+            false,
+        );
+        expect(canRoleTransition('RUMAH_SAKIT', 'REVERT_TO_ASSIGNED')).toBe(
+            false,
+        );
+        expect(ALLOWED_TRANSITIONS.REVERT_TO_ASSIGNED.from).toEqual([
+            'ASSIGNED_ACCEPTED',
+            'PE_IN_PROGRESS',
+        ]);
+        expect(ALLOWED_TRANSITIONS.REVERT_TO_ASSIGNED.to).toBe('ASSIGNED');
     });
 
     it('includes CROSS_BORDER_PENDING and PE_COMPLETED in ADMIN need-action statuses', () => {

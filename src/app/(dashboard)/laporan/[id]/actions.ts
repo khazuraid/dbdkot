@@ -18,6 +18,7 @@ const inputSchema = z.object({
         'ACCEPT',
         'START_PE',
         'REJECT',
+        'REVERT_TO_ASSIGNED',
         'VERIFY',
         'REJECT_BY_DINKES',
         'MARK_CLOSED',
@@ -46,9 +47,11 @@ export async function reportAction(
     if (result.ok) {
         revalidatePath(`/laporan/${parsed.data.id}`);
         revalidatePath('/laporan');
+        revalidatePath('/laporan/perlu-action');
         revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
         revalidatePath('/pe');
+        revalidatePath('/pe/tugas');
     }
 
     return result;
