@@ -1,4 +1,8 @@
-import type { PublicCaseGeoPoint } from '@/lib/domain/map-data';
+import type {
+    PublicCaseGeoPoint,
+    PublicGhprGeoPoint,
+    PublicRabiesCenterPin,
+} from '@/lib/domain/map-data';
 import type {
     PublicPortalBranding,
     PublicSurveillanceSummary,
@@ -56,17 +60,41 @@ function makeSyntheticCases(count: number): PublicCaseGeoPoint[] {
     });
 }
 
+function makeSyntheticGhprCases(count: number): PublicGhprGeoPoint[] {
+    const kelurahans = ['Kejaksan', 'Kesambi', 'Harjamukti', 'Pekalipan'];
+    const animals = ['ANJING', 'KUCING', 'MONYET'];
+    const cats = ['KATEGORI_1', 'KATEGORI_2', 'KATEGORI_3'];
+    return Array.from({ length: count }, (_, i) => {
+        const angle = (i % 16) * ((Math.PI * 2) / 16);
+        const radius = 0.005 + Math.floor(i / 16) * 0.003;
+        return {
+            id: `break-ghpr-${i}`,
+            lat: -6.722 + Math.sin(angle) * radius,
+            lng: 108.555 + Math.cos(angle) * radius,
+            exposureCategory: cats[i % cats.length] ?? 'KATEGORI_2',
+            animalType: animals[i % animals.length] ?? 'KUCING',
+            kelurahan: kelurahans[i % kelurahans.length] ?? null,
+            kecamatan: 'Kejaksan',
+            createdAt: new Date(Date.now() - i * 7_200_000),
+        };
+    });
+}
+
 export function getLandingBreakFixture(
     mode: Exclude<LandingBreakMode, 'live'>,
     baseBranding: PublicPortalBranding,
 ): {
     cases: PublicCaseGeoPoint[];
+    ghprCases: PublicGhprGeoPoint[];
+    rabiesCenterPins: PublicRabiesCenterPin[];
     summary: PublicSurveillanceSummary;
     branding: PublicPortalBranding;
 } {
     if (mode === 'empty') {
         return {
             cases: [],
+            ghprCases: [],
+            rabiesCenterPins: [],
             summary: {
                 totalThisMonth: 0,
                 peCompleted: 0,
@@ -81,6 +109,15 @@ export function getLandingBreakFixture(
                     housesInspected: 0,
                     periodLabel: 'Bulan ini',
                 },
+                ghprSummary: {
+                    totalThisMonth: 0,
+                    varGivenCount: 0,
+                    sarGivenCount: 0,
+                    kat3Count: 0,
+                    observingOrCompleted: 0,
+                    topKecamatan: [],
+                    rabiesCenters: [],
+                },
             },
             branding: baseBranding,
         };
@@ -89,6 +126,18 @@ export function getLandingBreakFixture(
     if (mode === 'one') {
         return {
             cases: makeSyntheticCases(1),
+            ghprCases: makeSyntheticGhprCases(1),
+            rabiesCenterPins: [
+                {
+                    id: 'rc-1',
+                    name: 'RSUD Gunung Jati',
+                    type: 'RUMAH_SAKIT',
+                    lat: -6.731,
+                    lng: 108.555,
+                    address: 'Jl. Kesambi No. 56, Kota Cirebon',
+                    phoneNumber: '(0231) 206330',
+                },
+            ],
             summary: {
                 totalThisMonth: 1,
                 peCompleted: 1,
@@ -103,6 +152,24 @@ export function getLandingBreakFixture(
                     housesInspected: 20,
                     periodLabel: 'Bulan ini',
                 },
+                ghprSummary: {
+                    totalThisMonth: 1,
+                    varGivenCount: 1,
+                    sarGivenCount: 0,
+                    kat3Count: 0,
+                    observingOrCompleted: 1,
+                    topKecamatan: [{ kecamatan: 'Kejaksan', count: 1 }],
+                    rabiesCenters: [
+                        {
+                            id: 'rc-1',
+                            name: 'RSUD Gunung Jati',
+                            type: 'RUMAH_SAKIT',
+                            address: 'Jl. Kesambi No. 56, Kota Cirebon',
+                            district: 'Kesambi',
+                            phoneNumber: '(0231) 206330',
+                        },
+                    ],
+                },
             },
             branding: baseBranding,
         };
@@ -111,6 +178,18 @@ export function getLandingBreakFixture(
     if (mode === 'thousands') {
         return {
             cases: makeSyntheticCases(300),
+            ghprCases: makeSyntheticGhprCases(60),
+            rabiesCenterPins: [
+                {
+                    id: 'rc-1',
+                    name: 'RSUD Gunung Jati',
+                    type: 'RUMAH_SAKIT',
+                    lat: -6.731,
+                    lng: 108.555,
+                    address: 'Jl. Kesambi No. 56, Kota Cirebon',
+                    phoneNumber: '(0231) 206330',
+                },
+            ],
             summary: {
                 totalThisMonth: 128450,
                 peCompleted: 94310,
@@ -129,6 +208,36 @@ export function getLandingBreakFixture(
                     housesInspected: 48200,
                     periodLabel: 'Bulan ini',
                 },
+                ghprSummary: {
+                    totalThisMonth: 412,
+                    varGivenCount: 368,
+                    sarGivenCount: 74,
+                    kat3Count: 129,
+                    observingOrCompleted: 310,
+                    topKecamatan: [
+                        { kecamatan: 'Kesambi', count: 145 },
+                        { kecamatan: 'Harjamukti', count: 112 },
+                        { kecamatan: 'Kejaksan', count: 84 },
+                    ],
+                    rabiesCenters: [
+                        {
+                            id: 'rc-1',
+                            name: 'RSUD Gunung Jati',
+                            type: 'RUMAH_SAKIT',
+                            address: 'Jl. Kesambi No. 56, Kota Cirebon',
+                            district: 'Kesambi',
+                            phoneNumber: '(0231) 206330',
+                        },
+                        {
+                            id: 'rc-2',
+                            name: 'Puskesmas Jalan Kembang',
+                            type: 'PUSKESMAS',
+                            address: 'Jl. Dr. Wahidin No. 24, Kota Cirebon',
+                            district: 'Kejaksan',
+                            phoneNumber: '(0231) 8800721',
+                        },
+                    ],
+                },
             },
             branding: baseBranding,
         };
@@ -137,6 +246,18 @@ export function getLandingBreakFixture(
     // mode === 'worst': realistic schema-backed upper bounds (brandingSchema max lengths + broken logo + high counts)
     return {
         cases: makeSyntheticCases(300),
+        ghprCases: makeSyntheticGhprCases(40),
+        rabiesCenterPins: [
+            {
+                id: 'rc-worst-1',
+                name: 'RSUD Gunung Jati Pusat Rujukan Zoonosis & Rabies Center Terpadu Kota Cirebon',
+                type: 'RUMAH_SAKIT',
+                lat: -6.731,
+                lng: 108.555,
+                address: 'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
+                phoneNumber: '(0231) 206330',
+            },
+        ],
         summary: {
             totalThisMonth: 1248950,
             peCompleted: 982410,
@@ -163,6 +284,33 @@ export function getLandingBreakFixture(
                 kelurahanTotal: 22,
                 housesInspected: 12450,
                 periodLabel: 'Bulan ini',
+            },
+            ghprSummary: {
+                totalThisMonth: 28410,
+                varGivenCount: 24100,
+                sarGivenCount: 4120,
+                kat3Count: 8930,
+                observingOrCompleted: 19450,
+                topKecamatan: [
+                    {
+                        kecamatan: 'Harjamukti Selatan Perbatasan Wilayah Timur',
+                        count: 11200,
+                    },
+                    {
+                        kecamatan: 'Kesambi Pusat Layanan Rujukan Regional',
+                        count: 8410,
+                    },
+                ],
+                rabiesCenters: [
+                    {
+                        id: 'rc-worst-1',
+                        name: 'RSUD Gunung Jati Pusat Rujukan Zoonosis & Rabies Center Terpadu Kota Cirebon',
+                        type: 'RUMAH_SAKIT',
+                        address: 'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
+                        district: 'Kesambi',
+                        phoneNumber: '(0231) 206330',
+                    },
+                ],
             },
         },
         branding: {

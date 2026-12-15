@@ -1832,3 +1832,96 @@ export async function verifyGhprReport(
 
     return { ok: true, id: report.id, reportNumber: report.reportNumber };
 }
+
+export type PublicGhprRabiesCenter = {
+    id: string;
+    name: string;
+    type: string;
+    address: string | null;
+    district: string | null;
+    phoneNumber: string | null;
+};
+
+export type PublicGhprSummary = {
+    totalThisMonth: number;
+    varGivenCount: number;
+    sarGivenCount: number;
+    kat3Count: number;
+    observingOrCompleted: number;
+    topKecamatan: { kecamatan: string; count: number }[];
+    rabiesCenters: PublicGhprRabiesCenter[];
+};
+
+/**
+ * Zero-PII public GHPR (Rabies) summary & active Rabies Center directory for `/`.
+ * Returns aggregate counts and facility names only — never patient PII.
+ */
+export async function getPublicGhprSummary(): Promise<PublicGhprSummary> {
+    const db = getDb();
+    try {
+        const [totals] = await db
+            .select({
+                totalThisMonth: sql<number>`count(*) filter (where ${ghprReports.status} <> 'DRAFT' and (${ghprReports.incidentAt} at time zone 'Asia/Jakarta') >= date_trunc('month', now() at time zone 'Asia/Jakarta'))`,
+                varGivenCount: sql<number>`count(*) filter (where ${ghprReports.status} <> 'DRAFT' and ${ghprReports.varGiven} = true)`,
+                sarGivenCount: sql<number>`count(*) filter (where ${ghprReports.status} <> 'DRAFT' and ${ghprReports.sarGiven} = true)`,
+                kat3Count: sql<number>`count(*) filter (where ${ghprReports.status} <> 'DRAFT' and ${ghprReports.exposureCategory} = 'KATEGORI_3')`,
+                observingOrCompleted: sql<number>`count(*) filter (where ${ghprReports.status} <> 'DRAFT' and (${ghprReports.observationResult} in ('OBSERVING', 'HEALTHY_14D') or ${ghprReports.status} in ('FOLLOW_UP_COMPLETED', 'VERIFIED', 'CLOSED')))`,
+            })
+            .from(ghprReports);
+
+        const topKecamatan = await db
+            .select({
+                kecamatan: ghprReports.kecamatan,
+                count: sql<number>`count(*)`,
+            })
+            .from(ghprReports)
+            .where(
+                sql`${ghprReports.status} <> 'DRAFT' and ${ghprReports.kecamatan} is not null and btrim(${ghprReports.kecamatan}) <> ''`,
+            )
+            .groupBy(ghprReports.kecamatan)
+            .orderBy(sql`count(*) desc`)
+            .limit(5);
+
+        const rabiesCenters = await db
+            .select({
+                id: institutions.id,
+                name: institutions.name,
+                type: institutions.type,
+                address: institutions.address,
+                district: institutions.district,
+                phoneNumber: institutions.phoneNumber,
+            })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.isActive, true),
+                    eq(institutions.isRabiesCenter, true),
+                ),
+            )
+            .orderBy(asc(institutions.name))
+            .limit(12);
+
+        return {
+            totalThisMonth: Number(totals?.totalThisMonth ?? 0),
+            varGivenCount: Number(totals?.varGivenCount ?? 0),
+            sarGivenCount: Number(totals?.sarGivenCount ?? 0),
+            kat3Count: Number(totals?.kat3Count ?? 0),
+            observingOrCompleted: Number(totals?.observingOrCompleted ?? 0),
+            topKecamatan: topKecamatan.map((r) => ({
+                kecamatan: r.kecamatan ?? 'Lainnya',
+                count: Number(r.count),
+            })),
+            rabiesCenters,
+        };
+    } catch {
+        return {
+            totalThisMonth: 0,
+            varGivenCount: 0,
+            sarGivenCount: 0,
+            kat3Count: 0,
+            observingOrCompleted: 0,
+            topKecamatan: [],
+            rabiesCenters: [],
+        };
+    }
+}

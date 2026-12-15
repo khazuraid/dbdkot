@@ -5,12 +5,17 @@ import dynamic from 'next/dynamic';
 import { AlertCircle, MapPin, RefreshCw } from 'lucide-react';
 import type {
     PublicCaseGeoPoint,
+    PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
 import { Button } from '@/components/ui/button';
-import type { PublicMapFocusMode } from './public-case-map-inner';
+import type {
+    PublicMapFocusMode,
+    PublicMapProgramLayer,
+} from './public-case-map-inner';
 
-export type { PublicMapFocusMode };
+export type { PublicMapFocusMode, PublicMapProgramLayer };
 
 class PublicMapErrorBoundary extends Component<
     { children: ReactNode; height?: number; fill?: boolean },
@@ -85,7 +90,7 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-3">
                 <div>
                     <p className="text-[13px] font-medium text-foreground">
-                        Peta sebaran kasus DBD
+                        Peta sebaran DBD &amp; GHPR (Rabies)
                     </p>
                     <p className="text-[12px] text-muted-foreground">
                         Koordinat wilayah anonim
@@ -108,20 +113,28 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
 
 export function PublicCaseMap({
     cases,
+    ghprCases = [],
+    rabiesCenterPins = [],
     zones = [],
     height = 440,
     fill = false,
     focusMode = 'all',
     focusLabel,
     onResetFocus,
+    programLayer,
+    onProgramLayerChange,
 }: {
     cases: PublicCaseGeoPoint[];
+    ghprCases?: PublicGhprGeoPoint[];
+    rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     height?: number;
     fill?: boolean;
     focusMode?: PublicMapFocusMode;
     focusLabel?: string;
     onResetFocus?: () => void;
+    programLayer?: PublicMapProgramLayer;
+    onProgramLayerChange?: (layer: PublicMapProgramLayer) => void;
 }) {
     return (
         <div
@@ -135,12 +148,16 @@ export function PublicCaseMap({
             <PublicMapErrorBoundary height={height} fill={fill}>
                 <PublicCaseMapInner
                     cases={cases}
+                    ghprCases={ghprCases}
+                    rabiesCenterPins={rabiesCenterPins}
                     zones={zones}
                     height={height}
                     fill={fill}
                     focusMode={focusMode}
                     focusLabel={focusLabel}
                     onResetFocus={onResetFocus}
+                    programLayer={programLayer}
+                    onProgramLayerChange={onProgramLayerChange}
                 />
             </PublicMapErrorBoundary>
         </div>

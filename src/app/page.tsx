@@ -18,11 +18,21 @@ export default async function LandingPage({
     const sp = isDev ? await searchParams : {};
     const breakMode = isDev ? parseLandingBreakMode(sp.data) : 'live';
 
-    const [{ liveCases, liveZones, liveSummary, liveAbjSummary }, liveBranding] =
-        await Promise.all([
-            getCachedPublicLandingData(),
-            getPortalBranding(),
-        ]);
+    const [
+        {
+            liveCases,
+            liveGhprCases,
+            liveRabiesCenterPins,
+            liveZones,
+            liveSummary,
+            liveAbjSummary,
+            liveGhprSummary,
+        },
+        liveBranding,
+    ] = await Promise.all([
+        getCachedPublicLandingData(),
+        getPortalBranding(),
+    ]);
 
     const baseBranding = {
         title: liveBranding.title,
@@ -38,7 +48,13 @@ export default async function LandingPage({
             ? getLandingBreakFixture(breakMode, baseBranding)
             : {
                   cases: liveCases,
-                  summary: { ...liveSummary, abjSummary: liveAbjSummary },
+                  ghprCases: liveGhprCases,
+                  rabiesCenterPins: liveRabiesCenterPins,
+                  summary: {
+                      ...liveSummary,
+                      abjSummary: liveAbjSummary,
+                      ghprSummary: liveGhprSummary,
+                  },
                   branding: baseBranding,
               };
 
@@ -46,6 +62,8 @@ export default async function LandingPage({
         <div className="min-h-dvh bg-[var(--ground)] text-foreground">
             <PublicSurveillanceHero
                 cases={resolved.cases}
+                ghprCases={resolved.ghprCases}
+                rabiesCenterPins={resolved.rabiesCenterPins}
                 zones={liveZones}
                 summary={resolved.summary}
                 branding={resolved.branding}

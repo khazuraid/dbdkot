@@ -6,22 +6,29 @@ import {
     Activity,
     AlertTriangle,
     ArrowRight,
+    Building2,
     CheckCircle2,
     Mail,
+    MapPin,
     Menu,
     PhoneCall,
     ShieldCheck,
+    Syringe,
     X,
 } from 'lucide-react';
+import type { PublicGhprSummary } from '@/lib/domain/ghpr';
 import type {
     PublicCaseGeoPoint,
+    PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
     PublicCaseMap,
     type PublicMapFocusMode,
+    type PublicMapProgramLayer,
 } from '@/components/landing/public-case-map';
 
 export type PublicSurveillanceSummary = {
@@ -38,6 +45,7 @@ export type PublicSurveillanceSummary = {
         housesInspected: number;
         periodLabel: string;
     };
+    ghprSummary?: PublicGhprSummary;
 };
 
 export type PublicPortalBranding = {
@@ -52,9 +60,10 @@ export type PublicPortalBranding = {
 type MetricKey = 'total' | 'pe' | 'fogging' | 'closed';
 
 const NAV_LINKS = [
-    { href: '#sebaran', label: 'Sebaran & ABJ' },
+    { href: '#sebaran', label: 'DBD & ABJ' },
+    { href: '#rabies', label: 'GHPR & Rabies' },
     { href: '#alur', label: 'Alur 3 Pilar' },
-    { href: '#edukasi', label: 'Edukasi 3M+' },
+    { href: '#edukasi', label: 'Edukasi' },
     { href: '#darurat', label: 'Darurat' },
 ] as const;
 
@@ -97,6 +106,48 @@ const PILLARS = [
             'Penjadwalan fogging Siklus 1 (H0), Siklus 2 (H+7) & evaluasi logistik',
         ],
         handoff: 'Kasus ditutup dengan rekam jejak teraudit lintas faskes',
+    },
+] as const;
+
+const GHPR_PILLARS = [
+    {
+        num: '01',
+        role: 'Rumah Sakit & Puskesmas',
+        title: 'Cuci luka, klasifikasi & VAR H0',
+        sla: 'Cuci luka ≤ 12 jam',
+        desc: 'Tatalaksana awal gigitan Hewan Penular Rabies (HPR) sesuai standar Kemenkes, klasifikasi pajanan Kategori I–III, dan pemberian vaksin anti rabies.',
+        deliverables: [
+            'Cuci luka dengan sabun dan air mengalir selama 15 menit + antiseptik',
+            'Penilaian risiko luka (kepala/leher/jari) serta kategori pajanan',
+            'Pemberian VAR H0 dan pertimbangan SAR bila tergolong pajanan risiko tinggi',
+        ],
+        handoff: 'Disposisi kasus ke Puskesmas domisili & Rabies Center rujukan',
+    },
+    {
+        num: '02',
+        role: 'Puskesmas & Rabies Center',
+        title: 'Jadwal VAR lanjutan & observasi HPR',
+        sla: 'Observasi 14 hari',
+        desc: 'Memantau kepatuhan dosis VAR lanjutan pasien (H3, H7, H14/H21) sambil berkoordinasi memantau kondisi hewan penular selama 14 hari.',
+        deliverables: [
+            'Pencatatan jadwal & status dosis VAR lengkap hingga selesai regimen',
+            'Pemantauan HPR 14 hari (bila tampak sehat & dapat diobservasi)',
+            'Penghentian aman regimen bila HPR dinyatakan sehat pasca-14 hari',
+        ],
+        handoff: 'Laporan pemantauan tuntas diteruskan ke Dinas Kesehatan Kota',
+    },
+    {
+        num: '03',
+        role: 'Dinas Kesehatan Kota',
+        title: 'Verifikasi, stok VAR/SAR & respons KLB',
+        sla: 'Audit & stok real-time',
+        desc: 'Memantau ketersediaan serum SAR & vaksin VAR di seluruh faskes rujukan, melakukan verifikasi kasus, serta memicu respons cepat bila muncul indikasi Lyssa.',
+        deliverables: [
+            'Pengelolaan distribusi stok VAR & SAR untuk Puskesmas dan Rabies Center',
+            'Rekapitulasi Kemenkes (usia <15 / ≥15 th, kategori pajanan & jenis HPR)',
+            'Verifikasi lintas wilayah & eskalasi cepat bila ditemukan kasus positif/Lyssa',
+        ],
+        handoff: 'Rekam jejak tatalaksana GHPR teraudit lintas fasilitas kesehatan',
     },
 ] as const;
 
@@ -147,6 +198,60 @@ const PREVENTION_3M = [
     },
 ] as const;
 
+const PREVENTION_GHPR = [
+    {
+        id: 'cuci-luka',
+        num: '01',
+        title: 'Cuci Luka 15 Menit',
+        cadence: 'Segera (≤ 12 jam)',
+        focusArea: 'Semua luka gigitan, cakaran, atau jilatan di kulit terbuka',
+        points: [
+            'Cuci luka sesegera mungkin di bawah air mengalir dengan sabun atau detergen selama 15 menit.',
+            'Berikan antiseptik (povidon iodin/alkohol 70%) setelah dibilas bersih dan jangan dijahit rapat bila belum dinilai dokter.',
+        ],
+    },
+    {
+        id: 'var-sar',
+        num: '02',
+        title: 'Evaluasi Medis & VAR/SAR',
+        cadence: 'Hari ke-0 di faskes',
+        focusArea: 'Puskesmas terdekat atau Rabies Center rujukan',
+        points: [
+            'Bawa korban ke faskes untuk penentuan kategori pajanan (Kategori I, II, atau III) dan risiko tinggi.',
+            'Ikuti jadwal dosis Vaksin Anti Rabies (VAR) lanjutan hingga tuntas sesuai regimen.',
+        ],
+    },
+    {
+        id: 'observasi-hpr',
+        num: '03',
+        title: 'Observasi Hewan 14 Hari',
+        cadence: 'Hari 1 s.d. 14',
+        focusArea: 'Anjing, kucing, kera, atau HPR berpemilik yang menggigit',
+        points: [
+            'Jangan langsung membunuh hewan berpemilik; laporkan ke dinas terkait agar diobservasi 14 hari.',
+            'Jika hewan mati atau kabur sebelum 14 hari, segera laporkan ke petugas kesehatan.',
+        ],
+    },
+    {
+        id: 'vaksin-hewan',
+        num: '04',
+        title: 'Vaksinasi Rutin HPR',
+        cadence: '1× setiap tahun',
+        focusArea: 'Anjing, kucing & hewan peliharaan rentan rabies',
+        points: [
+            'Pastikan hewan peliharaan mendapat vaksinasi rabies rutin setiap tahun.',
+            'Hindari kontak langsung dengan hewan liar yang tampak agresif, takut cahaya/air, atau mengeluarkan liur berlebih.',
+        ],
+    },
+] as const;
+
+const GHPR_WARNING_SIGNS = [
+    'Luka gigitan di area berisiko tinggi (kepala, wajah, leher, ujung jari tangan/kaki, atau kelamin)',
+    'Gigitan hewan liar, menghilang, mati dalam 14 hari, atau positif rabies',
+    'Korban mengalami demam, nyeri/kesemutan di bekas luka, gelisah, atau takut air/angin (hidrofobia)',
+    'Belum sempat mencuci luka dengan sabun atau belum mendapat evaluasi VAR H0 di faskes',
+] as const;
+
 const WARNING_SIGNS = [
     'Nyeri perut hebat atau terasa menetap',
     'Muntah terus-menerus dan tidak dapat minum',
@@ -155,9 +260,9 @@ const WARNING_SIGNS = [
 ] as const;
 
 const EMERGENCY_PREP = [
-    'Catat hari keberapa demam mulai muncul (fase kritis umumnya hari ke-3 hingga ke-6).',
-    'Siapkan hasil lab darah terakhir (trombosit & hematokrit) bila sudah diperiksa.',
-    'Sampaikan alamat domisili lengkap beserta kelurahan/RT untuk koordinasi ambulans & PE.',
+    'Untuk DBD: catat hari mulai demam (fase kritis hari ke-3 hingga ke-6) serta siapkan hasil lab trombosit & hematokrit terakhir.',
+    'Untuk gigitan GHPR/Rabies: segera cuci luka dengan sabun & air mengalir 15 menit, lalu catat waktu kejadian serta jenis/status hewan.',
+    'Sampaikan alamat domisili lengkap beserta kelurahan untuk koordinasi IGD, ambulans, tim PE Puskesmas, atau Rabies Center terdekat.',
 ] as const;
 
 const ABJ_ZONE_META: Record<
@@ -197,11 +302,15 @@ function sanitizeTelHref(raw: string): string {
 
 export function PublicSurveillanceHero({
     cases,
+    ghprCases = [],
+    rabiesCenterPins = [],
     zones = [],
     summary,
     branding,
 }: {
     cases: PublicCaseGeoPoint[];
+    ghprCases?: PublicGhprGeoPoint[];
+    rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     summary: PublicSurveillanceSummary;
     branding: PublicPortalBranding;
@@ -209,8 +318,11 @@ export function PublicSurveillanceHero({
     const [selectedMetric, setSelectedMetric] = useState<MetricKey | null>(
         null,
     );
+    const [mapLayer, setMapLayer] = useState<PublicMapProgramLayer>('all');
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+    const [workflowTab, setWorkflowTab] = useState<'DBD' | 'GHPR'>('DBD');
+    const [eduTab, setEduTab] = useState<'DBD' | 'GHPR'>('DBD');
 
     const title = branding.title || 'VEKTORIS';
     const tagline =
@@ -238,16 +350,16 @@ export function PublicSurveillanceHero({
     }[] = [
         {
             key: 'total',
-            label: 'Kasus bulan ini',
+            label: 'DBD bulan ini',
             value: summary.totalThisMonth,
             hint: 'Laporan KDRS tervalidasi',
             focusMode: 'all',
-            focusLabel: 'Semua sebaran kasus',
+            focusLabel: 'Semua sebaran kasus DBD',
             dotCls: 'bg-[var(--accent)]',
         },
         {
             key: 'pe',
-            label: 'PE selesai',
+            label: 'PE DBD selesai',
             value: summary.peCompleted,
             hint: 'Sorot kasus sporadis',
             focusMode: 'sporadic',
@@ -265,11 +377,11 @@ export function PublicSurveillanceHero({
         },
         {
             key: 'closed',
-            label: 'Kasus tuntas',
+            label: 'DBD tuntas',
             value: summary.closedCases,
             hint: 'Siklus pemantauan selesai',
             focusMode: 'all',
-            focusLabel: 'Semua sebaran kasus',
+            focusLabel: 'Semua sebaran kasus DBD',
             dotCls: 'bg-[var(--positive)]',
         },
     ];
@@ -291,6 +403,27 @@ export function PublicSurveillanceHero({
     const abjZone = abj?.zone ?? 'NO_DATA';
     const abjMeta = ABJ_ZONE_META[abjZone];
     const abjPct = abj?.abjPercent ?? null;
+
+    const ghpr: PublicGhprSummary = summary.ghprSummary ?? {
+        totalThisMonth: 0,
+        varGivenCount: 0,
+        sarGivenCount: 0,
+        kat3Count: 0,
+        observingOrCompleted: 0,
+        topKecamatan: [],
+        rabiesCenters: [],
+    };
+    const ghprTopKecamatan = ghpr.topKecamatan.slice(0, 5);
+    const maxGhprKecCount = Math.max(
+        ...ghprTopKecamatan.map((k) => k.count),
+        1,
+    );
+    const totalGhprTopCount = Math.max(
+        ghpr.totalThisMonth,
+        ghprTopKecamatan.reduce((acc, k) => acc + k.count, 0),
+        1,
+    );
+    const activePillars = workflowTab === 'DBD' ? PILLARS : GHPR_PILLARS;
 
     return (
         <div className="flex min-h-dvh flex-col bg-[var(--ground)] text-foreground">
@@ -464,21 +597,23 @@ export function PublicSurveillanceHero({
                                             className="size-2 shrink-0 rounded-full bg-[var(--positive)]"
                                         />
                                         <span className="truncate">
-                                            {institutionName} · Surveilans Aktif
+                                            {institutionName} · Surveilans DBD
+                                            &amp; GHPR Aktif
                                         </span>
                                     </div>
                                 </div>
 
                                 <h1 className="mt-5 text-[30px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-foreground sm:text-[38px] lg:text-[42px]">
-                                    Pantau sebaran DBD dan gerak respons lintas
-                                    fasilitas kesehatan.
+                                    Pantau sebaran DBD, kasus GHPR (Rabies), dan
+                                    respons lintas fasilitas kesehatan.
                                 </h1>
 
                                 <p className="mt-4 max-w-[46ch] text-[15px] leading-[1.65] text-pretty text-muted-foreground">
-                                    Portal publik untuk memantau situasi kasus
-                                    Demam Berdarah Dengue, capaian Angka Bebas
-                                    Jentik (ABJ), dan status tindak lanjut PE
-                                    serta fogging secara transparan.
+                                    Portal publik terpadu untuk memantau situasi
+                                    Demam Berdarah Dengue (DBD), capaian Angka
+                                    Bebas Jentik (ABJ), laporan Gigitan Hewan
+                                    Penular Rabies (GHPR), serta kesiapan Rabies
+                                    Center secara transparan.
                                 </p>
 
                                 {/* Primary CTAs */}
@@ -515,15 +650,16 @@ export function PublicSurveillanceHero({
                                 <div className="mt-9 border-t border-[var(--border)] pt-6">
                                     <div className="mb-3 flex min-h-6 items-center justify-between gap-2">
                                         <p className="font-mono text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-                                            Ringkasan Bulan Ini · Klik untuk
-                                            sorot peta
+                                            Surveilans DBD · Klik untuk sorot
+                                            peta
                                         </p>
-                                        {selectedMetric ? (
+                                        {selectedMetric || mapLayer !== 'all' ? (
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    setSelectedMetric(null)
-                                                }
+                                                onClick={() => {
+                                                    setSelectedMetric(null);
+                                                    setMapLayer('all');
+                                                }}
                                                 className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--active)]"
                                             >
                                                 <X
@@ -549,11 +685,19 @@ export function PublicSurveillanceHero({
                                                         aria-pressed={active}
                                                         onClick={() =>
                                                             setSelectedMetric(
-                                                                (prev) =>
-                                                                    prev ===
-                                                                    m.key
-                                                                        ? null
-                                                                        : m.key,
+                                                                (prev) => {
+                                                                    const next =
+                                                                        prev ===
+                                                                        m.key
+                                                                            ? null
+                                                                            : m.key;
+                                                                    setMapLayer(
+                                                                        next
+                                                                            ? 'dbd'
+                                                                            : 'all',
+                                                                    );
+                                                                    return next;
+                                                                },
                                                             )
                                                         }
                                                         className={cn(
@@ -591,6 +735,104 @@ export function PublicSurveillanceHero({
                                             );
                                         })}
                                     </dl>
+
+                                    {/* Compact Dual-Program GHPR Strip */}
+                                    <div className="mt-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-3.5">
+                                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
+                                                <Syringe
+                                                    className="size-3.5 text-[var(--accent)]"
+                                                    aria-hidden
+                                                />
+                                                Surveilans GHPR (Rabies)
+                                            </span>
+                                            <div className="flex items-center gap-2.5">
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={
+                                                        mapLayer === 'ghpr'
+                                                    }
+                                                    onClick={() => {
+                                                        setSelectedMetric(null);
+                                                        setMapLayer((prev) =>
+                                                            prev === 'ghpr'
+                                                                ? 'all'
+                                                                : 'ghpr',
+                                                        );
+                                                    }}
+                                                    className={cn(
+                                                        'cursor-pointer rounded-[6px] border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                                                        mapLayer === 'ghpr'
+                                                            ? 'border-[#d97706] bg-[#fef3c7] text-[#92400e] dark:bg-[#451a03] dark:text-[#fbbf24]'
+                                                            : 'border-[var(--border)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
+                                                    )}
+                                                >
+                                                    {mapLayer === 'ghpr'
+                                                        ? 'Sedang disorot'
+                                                        : 'Sorot di peta'}
+                                                </button>
+                                                <a
+                                                    href="#rabies"
+                                                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--accent)] hover:underline"
+                                                >
+                                                    Detail
+                                                    <ArrowRight
+                                                        className="size-3"
+                                                        aria-hidden
+                                                    />
+                                                </a>
+                                            </div>
+                                        </div>
+                                        <dl className="grid grid-cols-3 gap-2 divide-x divide-[var(--border)]">
+                                            <div className="min-w-0 pr-2">
+                                                <dt className="truncate text-[11px] text-muted-foreground">
+                                                    GHPR bln ini
+                                                </dt>
+                                                <dd
+                                                    data-numeric
+                                                    className="mt-0.5 font-mono text-[17px] font-semibold text-foreground tabular-nums"
+                                                >
+                                                    {formatNumber(
+                                                        ghpr.totalThisMonth,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0 px-2">
+                                                <dt className="truncate text-[11px] text-muted-foreground">
+                                                    VAR / SAR
+                                                </dt>
+                                                <dd
+                                                    data-numeric
+                                                    className="mt-0.5 font-mono text-[17px] font-semibold text-foreground tabular-nums"
+                                                >
+                                                    {formatNumber(
+                                                        ghpr.varGivenCount,
+                                                    )}
+                                                    <span className="text-[11px] font-normal text-muted-foreground">
+                                                        {' '}
+                                                        /{' '}
+                                                        {formatNumber(
+                                                            ghpr.sarGivenCount,
+                                                        )}
+                                                    </span>
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0 pl-2">
+                                                <dt className="truncate text-[11px] text-muted-foreground">
+                                                    Rabies Center
+                                                </dt>
+                                                <dd
+                                                    data-numeric
+                                                    className="mt-0.5 font-mono text-[17px] font-semibold text-foreground tabular-nums"
+                                                >
+                                                    {formatNumber(
+                                                        ghpr.rabiesCenters
+                                                            .length,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </div>
                                 </div>
                             </div>
 
@@ -599,13 +841,23 @@ export function PublicSurveillanceHero({
                                 <div className="h-[440px] sm:h-[520px] lg:h-[580px]">
                                     <PublicCaseMap
                                         cases={cases}
+                                        ghprCases={ghprCases}
+                                        rabiesCenterPins={rabiesCenterPins}
                                         zones={zones}
                                         fill
                                         focusMode={activeFocusMode}
                                         focusLabel={activeMetric?.focusLabel}
-                                        onResetFocus={() =>
-                                            setSelectedMetric(null)
-                                        }
+                                        onResetFocus={() => {
+                                            setSelectedMetric(null);
+                                            setMapLayer('all');
+                                        }}
+                                        programLayer={mapLayer}
+                                        onProgramLayerChange={(layer) => {
+                                            setMapLayer(layer);
+                                            if (layer !== 'dbd') {
+                                                setSelectedMetric(null);
+                                            }
+                                        }}
                                     />
                                 </div>
                             </div>
@@ -623,15 +875,16 @@ export function PublicSurveillanceHero({
                             {/* Top Kecamatan Breakdown */}
                             <div className="min-w-0 lg:col-span-7">
                                 <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
-                                    01 · Distribusi Wilayah
+                                    01 · Surveilans Vektor (DBD &amp; ABJ)
                                 </p>
                                 <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[28px]">
-                                    Kecamatan dengan laporan terbanyak bulan ini
+                                    Kecamatan dengan laporan DBD terbanyak bulan
+                                    ini
                                 </h2>
                                 <p className="mt-2 max-w-[54ch] text-[14px] leading-relaxed text-muted-foreground">
                                     Rekapitulasi berdasarkan alamat domisili
-                                    kasus terverifikasi untuk membantu prioritas
-                                    kewaspadaan PSN 3M Plus warga.
+                                    kasus DBD terverifikasi untuk membantu
+                                    prioritas kewaspadaan PSN 3M Plus warga.
                                 </p>
 
                                 <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
@@ -815,29 +1068,337 @@ export function PublicSurveillanceHero({
                     </div>
                 </section>
 
-                {/* SECTION 3 — ALUR 3 PILAR PENGENDALIAN DBD */}
+                {/* SECTION 3 — SURVEILANS ZOONOSIS (GHPR / RABIES) & RABIES CENTER */}
                 <section
-                    id="alur"
+                    id="rabies"
                     className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--surface)]"
                 >
                     <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-                        <div className="max-w-2xl">
-                            <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
-                                02 · Alur Kolaborasi 3 Pilar
-                            </p>
-                            <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[30px]">
-                                Tiga tahap respons dengan batas waktu terukur
-                            </h2>
-                            <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
-                                Setiap laporan klinis dari rumah sakit langsung
-                                terhubung ke penyelidikan lapangan Puskesmas dan
-                                verifikasi Dinas Kesehatan dalam satu rekam
-                                jejak.
-                            </p>
+                        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+                            {/* Left: GHPR Surveillance Summary + Top Kecamatan */}
+                            <div className="min-w-0 lg:col-span-6">
+                                <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
+                                    02 · Surveilans Zoonosis (GHPR / Rabies)
+                                </p>
+                                <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[28px]">
+                                    Pemantauan gigitan HPR &amp; tatalaksana
+                                    VAR/SAR
+                                </h2>
+                                <p className="mt-2 max-w-[54ch] text-[14px] leading-relaxed text-muted-foreground">
+                                    Ringkasan laporan kasus Gigitan Hewan
+                                    Penular Rabies (GHPR), pemberian Vaksin &amp;
+                                    Serum Anti Rabies, serta observasi 14 hari
+                                    tanpa menampilkan data pribadi pasien.
+                                </p>
+
+                                <dl className="mt-6 grid grid-cols-2 divide-x divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)]">
+                                    <div className="bg-[var(--ground)]/50 p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            GHPR bulan ini
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-1 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(ghpr.totalThisMonth)}
+                                        </dd>
+                                        <span className="mt-1.5 block text-[11.5px] text-muted-foreground">
+                                            Laporan terlaporkan faskes
+                                        </span>
+                                    </div>
+                                    <div className="bg-[var(--ground)]/50 p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Vaksinasi VAR
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-1 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(ghpr.varGivenCount)}
+                                        </dd>
+                                        <span className="mt-1.5 block text-[11.5px] text-muted-foreground">
+                                            {formatNumber(ghpr.sarGivenCount)}{' '}
+                                            kasus menerima SAR
+                                        </span>
+                                    </div>
+                                    <div className="bg-[var(--ground)]/50 p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Pajanan Risiko Tinggi (Kat. III)
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-1 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(ghpr.kat3Count)}
+                                        </dd>
+                                        <span className="mt-1.5 block text-[11.5px] text-muted-foreground">
+                                            Prioritas VAR + SAR segera
+                                        </span>
+                                    </div>
+                                    <div className="bg-[var(--ground)]/50 p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Observasi 14H / Tuntas
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-1 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(
+                                                ghpr.observingOrCompleted,
+                                            )}
+                                        </dd>
+                                        <span className="mt-1.5 block text-[11.5px] text-muted-foreground">
+                                            Pemantauan HPR &amp; dosis aktif
+                                        </span>
+                                    </div>
+                                </dl>
+
+                                <div className="mt-5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)]/50 p-5">
+                                    <h3 className="text-[13.5px] font-semibold text-foreground">
+                                        Sebaran laporan GHPR per kecamatan
+                                    </h3>
+                                    {ghprTopKecamatan.length === 0 ? (
+                                        <p className="py-5 text-center text-[13px] text-muted-foreground">
+                                            Belum ada laporan kasus GHPR
+                                            tercatat.
+                                        </p>
+                                    ) : (
+                                        <ul className="mt-4 space-y-3">
+                                            {ghprTopKecamatan.map(
+                                                (row, idx) => {
+                                                    const widthPct = Math.max(
+                                                        4,
+                                                        Math.round(
+                                                            (row.count /
+                                                                maxGhprKecCount) *
+                                                                100,
+                                                        ),
+                                                    );
+                                                    const sharePct = Math.round(
+                                                        (row.count /
+                                                            totalGhprTopCount) *
+                                                            100,
+                                                    );
+                                                    return (
+                                                        <li
+                                                            key={row.kecamatan}
+                                                            className="min-w-0"
+                                                        >
+                                                            <div className="mb-1 flex items-baseline justify-between gap-3 text-[13px]">
+                                                                <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+                                                                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                                        0
+                                                                        {idx +
+                                                                            1}
+                                                                    </span>
+                                                                    <span className="truncate">
+                                                                        Kec.{' '}
+                                                                        {
+                                                                            row.kecamatan
+                                                                        }
+                                                                    </span>
+                                                                </span>
+                                                                <span
+                                                                    data-numeric
+                                                                    className="shrink-0 font-mono text-[12.5px] text-foreground tabular-nums"
+                                                                >
+                                                                    {formatNumber(
+                                                                        row.count,
+                                                                    )}{' '}
+                                                                    <span className="text-[11px] text-muted-foreground">
+                                                                        (
+                                                                        {
+                                                                            sharePct
+                                                                        }
+                                                                        %)
+                                                                    </span>
+                                                                </span>
+                                                            </div>
+                                                            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--raised)]">
+                                                                <div
+                                                                    className="h-full rounded-full bg-[var(--warning)]"
+                                                                    style={{
+                                                                        width: `${widthPct}%`,
+                                                                    }}
+                                                                    aria-hidden
+                                                                />
+                                                            </div>
+                                                        </li>
+                                                    );
+                                                },
+                                            )}
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Right: Active Rabies Center Reference Directory */}
+                            <div className="min-w-0 lg:col-span-6">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
+                                            Jejaring Layanan Rujukan
+                                        </p>
+                                        <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[28px]">
+                                            Fasilitas Rabies Center
+                                        </h2>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 font-mono text-[11.5px] font-medium text-foreground tabular-nums">
+                                        <Building2
+                                            className="size-3.5 text-[var(--accent)]"
+                                            aria-hidden
+                                        />
+                                        {formatNumber(
+                                            ghpr.rabiesCenters.length,
+                                        )}{' '}
+                                        faskes aktif
+                                    </span>
+                                </div>
+                                <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
+                                    Rumah sakit dan puskesmas yang ditunjuk
+                                    Dinas Kesehatan sebagai rujukan pemberian
+                                    Vaksin Anti Rabies (VAR) dan Serum Anti
+                                    Rabies (SAR).
+                                </p>
+
+                                <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)]/50 p-5 sm:p-6">
+                                    {ghpr.rabiesCenters.length === 0 ? (
+                                        <div className="space-y-2 py-6 text-center">
+                                            <p className="text-[13.5px] font-medium text-foreground">
+                                                Belum ada faskes Rabies Center
+                                                yang ditandai aktif.
+                                            </p>
+                                            <p className="mx-auto max-w-[44ch] text-[12.5px] text-muted-foreground">
+                                                Apabila terjadi gigitan hewan
+                                                penular rabies, segera cuci luka
+                                                15 menit dengan sabun dan
+                                                kunjungi Puskesmas atau IGD RSUD
+                                                terdekat.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <ul className="divide-y divide-[var(--rule)]">
+                                            {ghpr.rabiesCenters.map((rc) => {
+                                                const typeLabel =
+                                                    rc.type === 'RUMAH_SAKIT'
+                                                        ? 'Rumah Sakit'
+                                                        : rc.type === 'PUSKESMAS'
+                                                          ? 'Puskesmas'
+                                                          : rc.type;
+                                                return (
+                                                    <li
+                                                        key={rc.id}
+                                                        className="flex flex-col justify-between gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="truncate text-[14px] font-semibold text-foreground">
+                                                                    {rc.name}
+                                                                </span>
+                                                                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
+                                                                    {typeLabel}
+                                                                </span>
+                                                            </div>
+                                                            {rc.address ||
+                                                            rc.district ? (
+                                                                <p className="mt-1 flex items-start gap-1.5 text-[12.5px] text-muted-foreground">
+                                                                    <MapPin
+                                                                        className="mt-0.5 size-3.5 shrink-0"
+                                                                        aria-hidden
+                                                                    />
+                                                                    <span className="line-clamp-2">
+                                                                        {rc.address ||
+                                                                            `Kec. ${rc.district}`}
+                                                                    </span>
+                                                                </p>
+                                                            ) : null}
+                                                        </div>
+                                                        {rc.phoneNumber ? (
+                                                            <a
+                                                                href={sanitizeTelHref(
+                                                                    rc.phoneNumber,
+                                                                )}
+                                                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono text-[12px] font-medium text-foreground transition-colors hover:bg-[var(--raised)]"
+                                                            >
+                                                                <PhoneCall
+                                                                    className="size-3 text-[var(--accent)]"
+                                                                    aria-hidden
+                                                                />
+                                                                {rc.phoneNumber}
+                                                            </a>
+                                                        ) : null}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* SECTION 4 — ALUR 3 PILAR PENGENDALIAN DBD & GHPR */}
+                <section
+                    id="alur"
+                    className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--ground)]"
+                >
+                    <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+                        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+                            <div className="max-w-2xl">
+                                <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
+                                    03 · Alur Kolaborasi 3 Pilar
+                                </p>
+                                <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[30px]">
+                                    Tiga tahap respons terukur untuk DBD &amp;
+                                    GHPR
+                                </h2>
+                                <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
+                                    Setiap laporan klinis langsung terhubung
+                                    antara Rumah Sakit, Puskesmas domisili,
+                                    Rabies Center, dan Dinas Kesehatan dalam
+                                    satu rekam jejak terenkripsi.
+                                </p>
+                            </div>
+
+                            <div
+                                role="tablist"
+                                aria-label="Pilih alur program surveilans"
+                                className="inline-flex w-full shrink-0 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-1 sm:w-auto"
+                            >
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={workflowTab === 'DBD'}
+                                    onClick={() => setWorkflowTab('DBD')}
+                                    className={cn(
+                                        'flex-1 cursor-pointer rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors sm:flex-initial',
+                                        workflowTab === 'DBD'
+                                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    Surveilans DBD (KDRS · PE)
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={workflowTab === 'GHPR'}
+                                    onClick={() => setWorkflowTab('GHPR')}
+                                    className={cn(
+                                        'flex-1 cursor-pointer rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors sm:flex-initial',
+                                        workflowTab === 'GHPR'
+                                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    Surveilans GHPR (VAR · 14H)
+                                </button>
+                            </div>
                         </div>
 
-                        <ol className="mt-10 grid grid-cols-1 divide-y divide-[var(--border)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] md:grid-cols-3 md:divide-x md:divide-y-0">
-                            {PILLARS.map((pillar) => (
+                        <ol className="mt-10 grid grid-cols-1 divide-y divide-[var(--border)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] md:grid-cols-3 md:divide-x md:divide-y-0">
+                            {activePillars.map((pillar) => (
                                 <li
                                     key={pillar.num}
                                     className="flex flex-col justify-between bg-[var(--surface)] p-6"
@@ -891,31 +1452,71 @@ export function PublicSurveillanceHero({
                     </div>
                 </section>
 
-                {/* SECTION 4 — EDUKASI 3M PLUS & TANDA BAHAYA KLINIS */}
+                {/* SECTION 5 — EDUKASI PENCEGAHAN & TANDA BAHAYA KLINIS (DBD + GHPR) */}
                 <section
                     id="edukasi"
-                    className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--ground)]"
+                    className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--surface)]"
                 >
                     <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-                        <div className="max-w-2xl">
-                            <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
-                                03 · Pencegahan &amp; Kewaspadaan Dini
-                            </p>
-                            <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[30px]">
-                                Langkah 3M Plus dan tanda bahaya klinis
-                            </h2>
-                            <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
-                                Pemutusan siklus nyamuk{' '}
-                                <em className="italic">Aedes aegypti</em> di
-                                lingkungan rumah serta gejala klinis yang wajib
-                                segera dirujuk ke IGD.
-                            </p>
+                        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+                            <div className="max-w-2xl">
+                                <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--accent)] uppercase">
+                                    04 · Pencegahan &amp; Kewaspadaan Dini
+                                </p>
+                                <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[30px]">
+                                    Panduan pencegahan &amp; tanda bahaya klinis
+                                </h2>
+                                <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted-foreground">
+                                    Langkah pencegahan masyarakat serta gejala
+                                    kritis DBD maupun pajanan risiko tinggi
+                                    GHPR/Rabies yang wajib segera ditangani di
+                                    faskes.
+                                </p>
+                            </div>
+
+                            <div
+                                role="tablist"
+                                aria-label="Pilih topik edukasi pencegahan"
+                                className="inline-flex w-full shrink-0 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-1 sm:w-auto"
+                            >
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={eduTab === 'DBD'}
+                                    onClick={() => setEduTab('DBD')}
+                                    className={cn(
+                                        'flex-1 cursor-pointer rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors sm:flex-initial',
+                                        eduTab === 'DBD'
+                                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    DBD · PSN 3M Plus
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={eduTab === 'GHPR'}
+                                    onClick={() => setEduTab('GHPR')}
+                                    className={cn(
+                                        'flex-1 cursor-pointer rounded-[6px] px-3.5 py-2 text-[12.5px] font-medium transition-colors sm:flex-initial',
+                                        eduTab === 'GHPR'
+                                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    GHPR · Cuci Luka &amp; VAR
+                                </button>
+                            </div>
                         </div>
 
                         <div className="mt-10 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
-                            {/* 3M Plus 2x2 Hairline Grid */}
-                            <div className="grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] sm:grid-cols-2 sm:divide-x lg:col-span-7">
-                                {PREVENTION_3M.map((step) => (
+                            {/* Prevention 2x2 Hairline Grid */}
+                            <div className="grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)]/45 sm:grid-cols-2 sm:divide-x lg:col-span-7">
+                                {(eduTab === 'DBD'
+                                    ? PREVENTION_3M
+                                    : PREVENTION_GHPR
+                                ).map((step) => (
                                     <div key={step.id} className="p-5 sm:p-6">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-mono text-[11.5px] font-semibold text-[var(--accent)] tabular-nums">
@@ -950,7 +1551,7 @@ export function PublicSurveillanceHero({
                             </div>
 
                             {/* Clinical Warning Signs Panel */}
-                            <aside className="rounded-[var(--radius-card)] border border-[var(--pill-negative-border)] bg-[var(--surface)] p-6 lg:col-span-5">
+                            <aside className="rounded-[var(--radius-card)] border border-[var(--pill-negative-border)] bg-[var(--ground)]/45 p-6 lg:col-span-5">
                                 <div className="flex items-start gap-3">
                                     <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--pill-negative-bg)] text-[var(--negative)]">
                                         <AlertTriangle
@@ -960,23 +1561,29 @@ export function PublicSurveillanceHero({
                                     </span>
                                     <div>
                                         <p className="font-mono text-[11px] font-semibold tracking-[0.08em] text-[var(--negative)] uppercase">
-                                            Segera ke IGD
+                                            {eduTab === 'DBD'
+                                                ? 'Segera ke IGD'
+                                                : 'Segera ke IGD / Rabies Center'}
                                         </p>
                                         <h3 className="mt-0.5 text-[18px] leading-snug font-semibold text-foreground">
-                                            Tanda bahaya klinis DBD
+                                            {eduTab === 'DBD'
+                                                ? 'Tanda bahaya klinis DBD'
+                                                : 'Indikasi risiko tinggi & bahaya Rabies'}
                                         </h3>
                                     </div>
                                 </div>
 
                                 <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
-                                    Demam yang mendadak turun pada hari ke-3
-                                    hingga ke-6 bukan berarti sembuh. Segera
-                                    bawa pasien ke fasilitas gawat darurat bila
-                                    muncul salah satu tanda berikut:
+                                    {eduTab === 'DBD'
+                                        ? 'Demam yang mendadak turun pada hari ke-3 hingga ke-6 bukan berarti sembuh. Segera bawa pasien ke fasilitas gawat darurat bila muncul salah satu tanda berikut:'
+                                        : 'Setelah mencuci luka 15 menit dengan sabun dan air mengalir, segera rujuk ke Puskesmas atau Rabies Center bila terdapat kondisi berikut:'}
                                 </p>
 
                                 <ul className="mt-5 space-y-2.5">
-                                    {WARNING_SIGNS.map((sign) => (
+                                    {(eduTab === 'DBD'
+                                        ? WARNING_SIGNS
+                                        : GHPR_WARNING_SIGNS
+                                    ).map((sign) => (
                                         <li
                                             key={sign}
                                             className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-[var(--pill-negative-border)]/70 bg-[var(--pill-negative-bg)]/55 px-3.5 py-2.5 text-[13.5px] font-medium text-[var(--pill-negative-ink)]"
@@ -1007,16 +1614,16 @@ export function PublicSurveillanceHero({
                     </div>
                 </section>
 
-                {/* SECTION 5 — LAYANAN DARURAT 119 */}
+                {/* SECTION 6 — LAYANAN DARURAT 119 */}
                 <section
                     id="darurat"
-                    className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--surface)]"
+                    className="scroll-mt-20 border-b border-[var(--border)] bg-[var(--ground)]"
                 >
                     <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
                         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
                             <div className="lg:col-span-7">
                                 <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-[var(--negative)] uppercase">
-                                    04 · Layanan Gawat Darurat 24 Jam
+                                    05 · Layanan Gawat Darurat 24 Jam
                                 </p>
                                 <h2 className="mt-2 text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[28px]">
                                     Kontak darurat &amp; persiapan rujukan cepat
@@ -1042,7 +1649,7 @@ export function PublicSurveillanceHero({
                                 </ol>
                             </div>
 
-                            <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-6 lg:col-span-5">
+                            <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-6 lg:col-span-5">
                                 <p className="text-[12.5px] font-medium text-muted-foreground">
                                     Kanal darurat medis resmi
                                 </p>
@@ -1091,7 +1698,7 @@ export function PublicSurveillanceHero({
             </main>
 
             {/* Institutional Footer */}
-            <footer className="bg-[var(--ground)]">
+            <footer className="bg-[var(--surface)]">
                 <div className="mx-auto flex max-w-[1280px] flex-col justify-between gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center lg:px-8">
                     <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-3">
@@ -1111,21 +1718,24 @@ export function PublicSurveillanceHero({
                         </div>
                         <p className="max-w-[62ch] text-[12px] leading-relaxed text-muted-foreground">
                             Koordinat publik dianonimkan ke tingkat kelurahan.
-                            Seluruh identitas pasien terenkripsi dan hanya dapat
-                            diakses petugas faskes serta Dinas Kesehatan
-                            berwenang.
+                            Seluruh identitas pasien DBD maupun GHPR terenkripsi
+                            dan hanya dapat diakses petugas faskes serta Dinas
+                            Kesehatan berwenang.
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] font-medium text-muted-foreground">
                         <a href="#sebaran" className="hover:text-foreground">
-                            Sebaran
+                            DBD &amp; ABJ
+                        </a>
+                        <a href="#rabies" className="hover:text-foreground">
+                            GHPR &amp; Rabies
                         </a>
                         <a href="#alur" className="hover:text-foreground">
                             Alur 3 Pilar
                         </a>
                         <a href="#edukasi" className="hover:text-foreground">
-                            Edukasi 3M+
+                            Edukasi
                         </a>
                         <Link href="/masuk" className="hover:text-foreground">
                             Masuk Portal

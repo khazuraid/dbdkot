@@ -16,8 +16,11 @@ import {
     type SQL,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { institutions, kelurahan, reportsRS } from '@/db/schema';
-import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
+import { ghprReports, institutions, kelurahan, reportsRS } from '@/db/schema';
+import {
+    computeBoundaryBounds,
+    type BoundaryGeoJson,
+} from '@/lib/geo/boundary-schema';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { resolvePeriod, todayJakartaParts } from './report-period';
 import { reportTenantScopeSql } from './reports';
@@ -585,16 +588,17 @@ export type PublicKelurahanZone = {
     kota: string;
     boundaryGeojson: BoundaryGeoJson;
     reportCount: number;
+    ghprCount: number;
 };
 
 /**
- * Zero-PII kelurahan choropleth boundaries with aggregate case counts for the
- * public landing page map so it matches `/laporan/analitik`.
+ * Zero-PII kelurahan choropleth boundaries with aggregate DBD & GHPR counts
+ * for the public landing page map.
  */
 export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
     const db = getDb();
     try {
-        const [kelRows, countRows] = await Promise.all([
+        const [kelRows, countRows, ghprCountRows] = await Promise.all([
             db
                 .select({
                     id: kelurahan.id,
@@ -620,23 +624,214 @@ export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
                     ),
                 )
                 .groupBy(sql`lower(btrim(${reportsRS.kelurahan}))`),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(${ghprReports.kelurahan}))`,
+                    n: count(),
+                })
+                .from(ghprReports)
+                .where(
+                    and(
+                        sql`${ghprReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                        sql`${ghprReports.kelurahan} is not null and btrim(${ghprReports.kelurahan}) <> ''`,
+                    ),
+                )
+                .groupBy(sql`lower(btrim(${ghprReports.kelurahan}))`),
         ]);
 
         const countMap = new Map<string, number>();
         for (const r of countRows) {
             if (r.key) countMap.set(r.key, Number(r.n));
         }
+        const ghprCountMap = new Map<string, number>();
+        for (const r of ghprCountRows) {
+            if (r.key) ghprCountMap.set(r.key, Number(r.n));
+        }
 
         return kelRows
             .filter((k) => Boolean(k.boundaryGeojson))
-            .map((k) => ({
-                id: k.id,
-                name: k.name,
-                kecamatan: k.kecamatan,
-                kota: k.kota,
-                boundaryGeojson: k.boundaryGeojson as BoundaryGeoJson,
-                reportCount: countMap.get(k.name.trim().toLowerCase()) ?? 0,
-            }));
+            .map((k) => {
+                const key = k.name.trim().toLowerCase();
+                return {
+                    id: k.id,
+                    name: k.name,
+                    kecamatan: k.kecamatan,
+                    kota: k.kota,
+                    boundaryGeojson: k.boundaryGeojson as BoundaryGeoJson,
+                    reportCount: countMap.get(key) ?? 0,
+                    ghprCount: ghprCountMap.get(key) ?? 0,
+                };
+            });
+    } catch {
+        return [];
+    }
+}
+
+export type PublicGhprGeoPoint = {
+    id: string;
+    lat: number;
+    lng: number;
+    exposureCategory: string;
+    animalType: string;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    createdAt: Date;
+};
+
+export type PublicRabiesCenterPin = {
+    id: string;
+    name: string;
+    type: string;
+    lat: number;
+    lng: number;
+    address: string | null;
+    phoneNumber: string | null;
+};
+
+/**
+ * Public-safe GHPR (Rabies) case distribution without patient identifiers,
+ * NIK, or exact home coordinates. Uses recorded coordinates or falls back to
+ * the patient's kelurahan polygon centroid, coarsened to ~330 m + opaque jitter.
+ */
+export async function publicGhprPoints(
+    zones: PublicKelurahanZone[] = [],
+): Promise<PublicGhprGeoPoint[]> {
+    try {
+        const kelCentroidMap = new Map<string, [number, number]>();
+        for (const z of zones) {
+            const b = computeBoundaryBounds(z.boundaryGeojson);
+            if (b) {
+                kelCentroidMap.set(z.name.trim().toLowerCase(), [
+                    (b[0][0] + b[1][0]) / 2,
+                    (b[0][1] + b[1][1]) / 2,
+                ]);
+            }
+        }
+
+        const rows = await getDb()
+            .select({
+                id: ghprReports.id,
+                lat: ghprReports.latitude,
+                lng: ghprReports.longitude,
+                incLat: ghprReports.incidentLatitude,
+                incLng: ghprReports.incidentLongitude,
+                exposureCategory: ghprReports.exposureCategory,
+                animalType: ghprReports.animalType,
+                kelurahan: ghprReports.kelurahan,
+                kecamatan: ghprReports.kecamatan,
+                incidentAt: ghprReports.incidentAt,
+            })
+            .from(ghprReports)
+            .where(
+                sql`${ghprReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+            )
+            .orderBy(desc(ghprReports.incidentAt))
+            .limit(300);
+
+        const GRID = 0.003;
+        const points: PublicGhprGeoPoint[] = [];
+
+        for (const r of rows) {
+            let baseLat =
+                r.lat !== null && r.lng !== null
+                    ? Number(r.lat)
+                    : r.incLat !== null && r.incLng !== null
+                      ? Number(r.incLat)
+                      : null;
+            let baseLng =
+                r.lat !== null && r.lng !== null
+                    ? Number(r.lng)
+                    : r.incLat !== null && r.incLng !== null
+                      ? Number(r.incLng)
+                      : null;
+
+            if (baseLat === null || baseLng === null) {
+                const kelKey = r.kelurahan?.trim().toLowerCase();
+                const centroid = kelKey ? kelCentroidMap.get(kelKey) : undefined;
+                if (centroid) {
+                    baseLat = centroid[0];
+                    baseLng = centroid[1];
+                }
+            }
+
+            if (
+                baseLat === null ||
+                baseLng === null ||
+                !Number.isFinite(baseLat) ||
+                !Number.isFinite(baseLng)
+            ) {
+                continue;
+            }
+
+            const digest = createHash('sha256')
+                .update(`public-ghpr-map:${r.id}`)
+                .digest();
+            const jLat = (digest.readUInt16BE(0) / 0xffff - 0.5) * 0.002;
+            const jLng = (digest.readUInt16BE(2) / 0xffff - 0.5) * 0.002;
+            const coarsenedLat = Math.round(baseLat / GRID) * GRID + jLat;
+            const coarsenedLng = Math.round(baseLng / GRID) * GRID + jLng;
+            const dayOnly = new Date(
+                Date.UTC(
+                    r.incidentAt.getUTCFullYear(),
+                    r.incidentAt.getUTCMonth(),
+                    r.incidentAt.getUTCDate(),
+                ),
+            );
+
+            points.push({
+                id: `pub-ghpr-${digest.subarray(4, 12).toString('hex')}`,
+                lat: Number(coarsenedLat.toFixed(4)),
+                lng: Number(coarsenedLng.toFixed(4)),
+                exposureCategory: r.exposureCategory,
+                animalType: r.animalType,
+                kelurahan: r.kelurahan,
+                kecamatan: r.kecamatan,
+                createdAt: dayOnly,
+            });
+        }
+
+        return points;
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Public directory pins for active Rabies Center facilities with coordinates.
+ */
+export async function publicRabiesCenterPins(): Promise<PublicRabiesCenterPin[]> {
+    try {
+        const rows = await getDb()
+            .select({
+                id: institutions.id,
+                name: institutions.name,
+                type: institutions.type,
+                lat: institutions.latitude,
+                lng: institutions.longitude,
+                address: institutions.address,
+                phoneNumber: institutions.phoneNumber,
+            })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.isActive, true),
+                    eq(institutions.isRabiesCenter, true),
+                    isNotNull(institutions.latitude),
+                    isNotNull(institutions.longitude),
+                ),
+            )
+            .orderBy(asc(institutions.name))
+            .limit(24);
+
+        return rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            type: r.type,
+            lat: Number(r.lat),
+            lng: Number(r.lng),
+            address: r.address,
+            phoneNumber: r.phoneNumber,
+        }));
     } catch {
         return [];
     }
