@@ -49,10 +49,85 @@ export function normalizeKemendagriCode(
     return trimmed;
 }
 
+export function isSumopodProvider(provider: string, baseUrl: string): boolean {
+    const p = provider.trim().toUpperCase();
+    const u = baseUrl.trim().toLowerCase();
+    return (
+        p === 'SUMOPOD' ||
+        u.includes('sumopod.com') ||
+        u.includes('apiindonesia.id') ||
+        u.includes('/api/v1/wilayah')
+    );
+}
+
 export function isWilayahIdProvider(provider: string, baseUrl: string): boolean {
+    if (isSumopodProvider(provider, baseUrl)) {
+        return false;
+    }
     const p = provider.trim().toUpperCase();
     const u = baseUrl.trim().toLowerCase();
     return u.includes('wilayah.id') || p === 'KEMENDAGRI';
+}
+
+export function normalizeSumopodBaseUrl(baseUrl: string): string {
+    return baseUrl
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/\/api\/v1\/wilayah$/i, '');
+}
+
+export function normalizeSumopodApiKey(raw: string): string {
+    return raw.trim().replace(/^Bearer\s+/i, '').trim();
+}
+
+export function toSumopodCode(code: string, level: WilayahLevel): string {
+    const digits = code.replace(/\D/g, '');
+    if (!digits) return code.trim();
+    if (level === 'province') return digits.slice(0, 2);
+    if (level === 'regency') return digits.slice(0, 4);
+    if (level === 'district') return digits.slice(0, 6);
+    return digits.slice(0, 10);
+}
+
+export function parseSumopodListResponse<T>(json: unknown): {
+    data: T[];
+    page: number;
+    totalPages: number;
+    total: number;
+} {
+    if (Array.isArray(json)) {
+        return {
+            data: json as T[],
+            page: 1,
+            totalPages: 1,
+            total: json.length,
+        };
+    }
+    if (!json || typeof json !== 'object') {
+        return { data: [], page: 1, totalPages: 1, total: 0 };
+    }
+    const obj = json as {
+        data?: unknown;
+        meta?: {
+            page?: unknown;
+            total_pages?: unknown;
+            total?: unknown;
+        };
+    };
+    const data = Array.isArray(obj.data) ? (obj.data as T[]) : [];
+    const page =
+        typeof obj.meta?.page === 'number' && obj.meta.page >= 1
+            ? obj.meta.page
+            : 1;
+    const totalPages =
+        typeof obj.meta?.total_pages === 'number' && obj.meta.total_pages >= 1
+            ? obj.meta.total_pages
+            : 1;
+    const total =
+        typeof obj.meta?.total === 'number' && obj.meta.total >= 0
+            ? obj.meta.total
+            : data.length;
+    return { data, page, totalPages, total };
 }
 
 export function parseWilayahIdResponse(

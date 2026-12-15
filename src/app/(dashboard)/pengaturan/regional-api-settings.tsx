@@ -46,8 +46,13 @@ type Props = {
 const PROVIDER_OPTIONS = [
     {
         id: 'KEMENDAGRI',
-        name: 'Kemendagri RI (Kode Wilayah Administrasi Pemerintahan)',
+        name: 'Kemendagri RI / wilayah.id (Publik Tanpa API Key)',
         defaultUrl: 'https://wilayah.id/api',
+    },
+    {
+        id: 'SUMOPOD',
+        name: 'Sumopod API Services (api-services.sumopod.com)',
+        defaultUrl: 'https://api-services.sumopod.com',
     },
     {
         id: 'BPS',
@@ -127,7 +132,11 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
     const handleProviderChange = (newProvider: string) => {
         setProvider(newProvider);
         const match = PROVIDER_OPTIONS.find((p) => p.id === newProvider);
-        if (match && (!baseUrl || baseUrl === 'https://wilayah.id/api')) {
+        const cleanCurrent = baseUrl.trim().replace(/\/+$/, '');
+        const isKnownDefault = PROVIDER_OPTIONS.some(
+            (p) => p.defaultUrl === cleanCurrent,
+        );
+        if (match && (!cleanCurrent || isKnownDefault)) {
             setBaseUrl(match.defaultUrl);
         }
     };
@@ -140,7 +149,7 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
 
         setTestResult(null);
         startTest(async () => {
-            const res = await testRegionalApiConnectionAction(baseUrl);
+            const res = await testRegionalApiConnectionAction(baseUrl, apiKey);
             if (res.ok) {
                 setTestResult({
                     ok: true,
@@ -161,7 +170,11 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
     const handleSyncKota = () => {
         if (!canManage) return;
         startSyncKota(async () => {
-            const res = await syncWilayahKotaAction();
+            const res = await syncWilayahKotaAction({
+                provider,
+                baseUrl,
+                apiKey,
+            });
             if (res.ok) {
                 if (res.stats) {
                     setDbStats(res.stats);
@@ -287,7 +300,18 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                             <Input
                                 id="base-url"
                                 value={baseUrl}
-                                onChange={(e) => setBaseUrl(e.target.value)}
+                                onChange={(e) => {
+                                    const nextUrl = e.target.value;
+                                    setBaseUrl(nextUrl);
+                                    if (
+                                        nextUrl
+                                            .toLowerCase()
+                                            .includes('sumopod.com') &&
+                                        provider === 'KEMENDAGRI'
+                                    ) {
+                                        setProvider('SUMOPOD');
+                                    }
+                                }}
                                 placeholder="https://wilayah.id/api"
                                 className="font-mono text-sm flex-1"
                                 disabled={!canManage}
@@ -317,17 +341,20 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
 
                     <div className="space-y-2">
                         <Label htmlFor="api-key" className="text-xs font-semibold">
-                            Token / API Key (Opsional)
+                            Token / API Key (Header x-api-key)
                         </Label>
                         <Input
                             id="api-key"
                             type="password"
                             value={apiKey}
                             onChange={(e) => setApiKey(e.target.value)}
-                            placeholder="Biarkan kosong jika endpoint publik tanpa autentikasi"
+                            placeholder="Biarkan kosong untuk wilayah.id; untuk Sumopod isi raw JWT tanpa prefix Bearer"
                             className="font-mono text-sm"
                             disabled={!canManage}
                         />
+                        <p className="text-[11px] text-muted-foreground">
+                            Untuk Sumopod API Services (<code className="font-mono">api-services.sumopod.com</code>), tempel compact JWT mentah tanpa awalan <code className="font-mono">Bearer </code> (dikirim via header <code className="font-mono">x-api-key</code>).
+                        </p>
                     </div>
 
                     <div className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">

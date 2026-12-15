@@ -14,24 +14,34 @@ import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { kelurahan, systemSettings, wilayahMaster } from '@/db/schema';
 import { and, asc, count, eq, ilike, isNull, max, or, sql } from 'drizzle-orm';
-import { escapeLike, isValidWilayahCode } from '@/lib/security';
+import { escapeLike, isValidWilayahCode, MASKED_SECRET } from '@/lib/security';
 import { decryptSettingValue, safeFetch } from '@/lib/security-server';
 import {
     classifyRegencyType,
+    isSumopodProvider,
     isWilayahIdProvider,
     normalizeKemendagriCode,
+    normalizeSumopodApiKey,
+    normalizeSumopodBaseUrl,
     normalizeWilayahMasterCode,
+    parseSumopodListResponse,
     parseWilayahIdResponse,
+    toSumopodCode,
     type WilayahLevel,
     type WilayahMasterLevel,
 } from './wilayah-helpers';
 
 export {
     classifyRegencyType,
+    isSumopodProvider,
     isWilayahIdProvider,
     normalizeKemendagriCode,
+    normalizeSumopodApiKey,
+    normalizeSumopodBaseUrl,
     normalizeWilayahMasterCode,
+    parseSumopodListResponse,
     parseWilayahIdResponse,
+    toSumopodCode,
     type WilayahLevel,
     type WilayahMasterLevel,
 };
@@ -215,17 +225,32 @@ async function fetchFromWilayahId(
     return null;
 }
 
+type SumopodFetchPageResult<T> =
+    | {
+          ok: true;
+          data: T[];
+          page: number;
+          totalPages: number;
+          total: number;
+      }
+    | { ok: false; status?: number; error: string };
+
 async function fetchFromSumopod<T>(
+    cfg: SumopodResolvedConfig,
     endpoint: string,
     params?: Record<string, string>,
     retries = 3,
-): Promise<T | null> {
-    const { apiKey, baseUrl } = await getSumopodConfig();
-    if (!apiKey) {
-        return null;
+): Promise<SumopodFetchPageResult<T>> {
+    const cleanKey = normalizeSumopodApiKey(cfg.apiKey);
+    if (!cleanKey) {
+        return {
+            ok: false,
+            error: 'API Key (JWT) Sumopod belum diisi di Pengaturan > API Wilayah.',
+        };
     }
 
-    const url = new URL(`${baseUrl}${endpoint}`);
+    const rootUrl = normalizeSumopodBaseUrl(cfg.baseUrl);
+    const url = new URL(`${rootUrl}${endpoint}`);
     if (params) {
         Object.entries(params).forEach(([k, v]) => {
             if (v) url.searchParams.set(k, v);
@@ -237,7 +262,7 @@ async function fetchFromSumopod<T>(
             const response = await safeFetch(url.toString(), {
                 method: 'GET',
                 headers: {
-                    'x-api-key': apiKey,
+                    'x-api-key': cleanKey,
                     Accept: 'application/json',
                 },
                 next: { revalidate: 3600 }, // 1 jam ISR cache Next.js
@@ -250,23 +275,69 @@ async function fetchFromSumopod<T>(
             }
 
             if (!response.ok) {
-                console.warn(
-                    `Sumopod API returned status ${response.status} for ${endpoint}`,
-                );
-                return null;
+                let detail = response.statusText || '';
+                const errJson: unknown = await response.json().catch(() => null);
+                if (errJson && typeof errJson === 'object') {
+                    const msg =
+                        (errJson as { message?: unknown }).message ??
+                        (errJson as { error?: unknown }).error;
+                    if (typeof msg === 'string' && msg.trim()) {
+                        detail = msg.trim();
+                    }
+                }
+                const errorMsg = `Sumopod HTTP ${response.status}${detail ? `: ${detail}` : ''}`;
+                console.warn(`Sumopod API returned ${errorMsg} for ${endpoint}`);
+                return { ok: false, status: response.status, error: errorMsg };
             }
 
-            const json = await response.json();
-            return (json?.data ?? json) as T;
+            const json: unknown = await response.json();
+            const parsed = parseSumopodListResponse<T>(json);
+            return { ok: true, ...parsed };
         } catch (error) {
             if (attempt === retries - 1) {
+                const msg =
+                    error instanceof Error ? error.message : 'Koneksi gagal';
                 console.error(`Failed to fetch from Sumopod (${endpoint}):`, error);
-                return null;
+                return { ok: false, error: msg };
             }
             await new Promise((r) => setTimeout(r, 300));
         }
     }
-    return null;
+    return { ok: false, error: 'Gagal menghubungi API Sumopod setelah beberapa percobaan.' };
+}
+
+async function fetchAllSumopodPages<T>(
+    cfg: SumopodResolvedConfig,
+    endpoint: string,
+    params?: Record<string, string>,
+    maxPages = 25,
+): Promise<
+    | { ok: true; data: T[]; total: number }
+    | { ok: false; status?: number; error: string }
+> {
+    const all: T[] = [];
+    let page = 1;
+    let totalPages = 1;
+    let total = 0;
+
+    do {
+        const res = await fetchFromSumopod<T>(cfg, endpoint, {
+            ...params,
+            page: String(page),
+            per_page: '100',
+        });
+        if (!res.ok) {
+            if (page === 1) return res;
+            break;
+        }
+        all.push(...res.data);
+        totalPages = Math.min(res.totalPages, maxPages);
+        total = res.total;
+        if (res.data.length === 0) break;
+        page++;
+    } while (page <= totalPages);
+
+    return { ok: true, data: all, total };
 }
 
 type SumopodResolvedConfig = {
@@ -376,12 +447,12 @@ async function fetchProvincesFromApi(
         }));
     }
 
-    const data = await fetchFromSumopod<SumopodProvince[]>(
+    const res = await fetchAllSumopodPages<SumopodProvince>(
+        cfg,
         '/api/v1/wilayah/provinsi',
-        { perPage: '100' },
     );
-    if (!data || !Array.isArray(data) || data.length === 0) return [];
-    return data.map((r) => ({
+    if (!res.ok || res.data.length === 0) return [];
+    return res.data.map((r) => ({
         kode: normalizeWilayahMasterCode(r.kode, 'PROVINCE'),
         nama: r.nama,
     }));
@@ -391,8 +462,8 @@ async function fetchCitiesFromApi(
     cfg: SumopodResolvedConfig,
     normProvCode: string,
 ): Promise<SumopodRegencyCity[]> {
-    const safeCode = encodeURIComponent(normProvCode);
     if (isWilayahIdProvider(cfg.provider, cfg.baseUrl)) {
+        const safeCode = encodeURIComponent(normProvCode);
         const raw = await fetchFromWilayahId(
             `/regencies/${safeCode}.json`,
             cfg.baseUrl,
@@ -406,12 +477,15 @@ async function fetchCitiesFromApi(
         }));
     }
 
-    const data = await fetchFromSumopod<SumopodRegencyCity[]>(
-        `/api/v1/wilayah/provinsi/${safeCode}/kota`,
-        { perPage: '100' },
+    const sumopodProv = encodeURIComponent(
+        toSumopodCode(normProvCode, 'province'),
     );
-    if (!data || !Array.isArray(data) || data.length === 0) return [];
-    return data.map((r) => ({
+    const res = await fetchAllSumopodPages<SumopodRegencyCity>(
+        cfg,
+        `/api/v1/wilayah/provinsi/${sumopodProv}/kota`,
+    );
+    if (!res.ok || res.data.length === 0) return [];
+    return res.data.map((r) => ({
         kode: normalizeKemendagriCode(r.kode, 'regency'),
         kode_provinsi: normProvCode,
         nama: r.nama,
@@ -438,13 +512,15 @@ async function fetchDistrictsFromApi(
         }));
     }
 
-    const rawSafe = encodeURIComponent(rawCityCode.trim());
-    const data = await fetchFromSumopod<SumopodDistrict[]>(
-        `/api/v1/wilayah/kota/${rawSafe}/kecamatan`,
-        { perPage: '100' },
+    const sumopodCity = encodeURIComponent(
+        toSumopodCode(rawCityCode || normCityCode, 'regency'),
     );
-    if (!data || !Array.isArray(data) || data.length === 0) return [];
-    return data.map((r) => ({
+    const res = await fetchAllSumopodPages<SumopodDistrict>(
+        cfg,
+        `/api/v1/wilayah/kota/${sumopodCity}/kecamatan`,
+    );
+    if (!res.ok || res.data.length === 0) return [];
+    return res.data.map((r) => ({
         kode: normalizeKemendagriCode(r.kode, 'district'),
         kode_kota: normCityCode,
         nama: r.nama,
@@ -471,13 +547,15 @@ async function fetchVillagesFromApi(
         }));
     }
 
-    const rawSafe = encodeURIComponent(rawDistrictCode.trim());
-    const data = await fetchFromSumopod<SumopodVillage[]>(
-        `/api/v1/wilayah/kecamatan/${rawSafe}/kelurahan`,
-        { perPage: '100' },
+    const sumopodDist = encodeURIComponent(
+        toSumopodCode(rawDistrictCode || normDistrictCode, 'district'),
     );
-    if (!data || !Array.isArray(data) || data.length === 0) return [];
-    return data.map((r) => ({
+    const res = await fetchAllSumopodPages<SumopodVillage>(
+        cfg,
+        `/api/v1/wilayah/kecamatan/${sumopodDist}/kelurahan`,
+    );
+    if (!res.ok || res.data.length === 0) return [];
+    return res.data.map((r) => ({
         kode: normalizeKemendagriCode(r.kode, 'village'),
         kode_kecamatan: normDistrictCode,
         nama: r.nama,
@@ -816,17 +894,102 @@ export type SyncWilayahKotaResult = {
  * Menarik seluruh daftar Provinsi + Kota/Kabupaten se-Indonesia dari API Wilayah
  * dan menyimpannya ke tabel `wilayah_master` agar dropdown tidak terus-menerus memanggil API eksternal.
  */
-export async function syncAllWilayahKotaToDb(): Promise<SyncWilayahKotaResult> {
+export async function syncAllWilayahKotaToDb(override?: {
+    provider?: string;
+    baseUrl?: string;
+    apiKey?: string;
+}): Promise<SyncWilayahKotaResult> {
     await ensureDatabaseSchema();
-    const cfg = await getSumopodConfig();
+    const storedCfg = await getSumopodConfig();
+    const rawOverrideKey = override?.apiKey?.trim();
+    const resolvedKey =
+        rawOverrideKey && rawOverrideKey !== MASKED_SECRET
+            ? rawOverrideKey
+            : storedCfg.apiKey;
+    const cfg: SumopodResolvedConfig = {
+        provider: override?.provider?.trim() || storedCfg.provider,
+        baseUrl:
+            override?.baseUrl?.trim().replace(/\/+$/, '') || storedCfg.baseUrl,
+        apiKey: resolvedKey,
+        cityCode: storedCfg.cityCode,
+    };
+
     const useWilayahId = isWilayahIdProvider(cfg.provider, cfg.baseUrl);
-    if (!useWilayahId && !cfg.apiKey) {
+    if (!useWilayahId && !normalizeSumopodApiKey(cfg.apiKey)) {
         return {
             ok: false,
-            error: 'API Key penyedia wilayah belum dikonfigurasi di Pengaturan > API Wilayah.',
+            error: 'Token / API Key JWT Sumopod belum diisi di Pengaturan > API Wilayah (gunakan raw JWT tanpa prefix "Bearer ").',
             totalProvinces: 0,
             totalCities: 0,
             failedProvinces: 0,
+        };
+    }
+
+    if (!useWilayahId) {
+        const provRes = await fetchAllSumopodPages<SumopodProvince>(
+            cfg,
+            '/api/v1/wilayah/provinsi',
+        );
+        if (!provRes.ok || provRes.data.length === 0) {
+            return {
+                ok: false,
+                error: provRes.ok
+                    ? `Daftar provinsi kosong dari API Sumopod (${cfg.baseUrl}).`
+                    : `Gagal memuat daftar provinsi dari API Wilayah (${cfg.baseUrl}): ${provRes.error}`,
+                totalProvinces: 0,
+                totalCities: 0,
+                failedProvinces: 0,
+            };
+        }
+
+        const provinces = provRes.data.map((r) => ({
+            kode: normalizeWilayahMasterCode(r.kode, 'PROVINCE'),
+            nama: r.nama,
+        }));
+        await upsertWilayahToDb(
+            provinces.map((p) => ({
+                code: p.kode,
+                parentCode: null,
+                level: 'PROVINCE',
+                name: p.nama,
+                type: null,
+            })),
+        );
+
+        const cityRes = await fetchAllSumopodPages<SumopodRegencyCity>(
+            cfg,
+            '/api/v1/wilayah/kota',
+        );
+        if (!cityRes.ok || cityRes.data.length === 0) {
+            return {
+                ok: false,
+                error: cityRes.ok
+                    ? `Daftar kota/kabupaten kosong dari API Sumopod (${cfg.baseUrl}).`
+                    : `Gagal memuat daftar kota/kabupaten dari API Wilayah (${cfg.baseUrl}): ${cityRes.error}`,
+                totalProvinces: provinces.length,
+                totalCities: 0,
+                failedProvinces: 0,
+            };
+        }
+
+        const totalCities = await upsertWilayahToDb(
+            cityRes.data.map((c) => ({
+                code: normalizeKemendagriCode(c.kode, 'regency'),
+                parentCode: normalizeKemendagriCode(c.kode_provinsi, 'province'),
+                level: 'REGENCY',
+                name: c.nama,
+                type: c.tipe ?? classifyRegencyType(c.nama),
+            })),
+        );
+
+        memoryCache.clear();
+        const stats = await getWilayahDbStats();
+        return {
+            ok: true,
+            totalProvinces: provinces.length,
+            totalCities,
+            failedProvinces: 0,
+            stats,
         };
     }
 

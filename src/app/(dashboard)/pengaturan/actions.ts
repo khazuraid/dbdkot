@@ -41,7 +41,14 @@ import {
 } from '@/lib/openwa-webhook';
 import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
 import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
-import { syncAllWilayahKotaToDb } from '@/lib/services/sumopod';
+import {
+    getSumopodConfig,
+    isSumopodProvider,
+    normalizeSumopodApiKey,
+    normalizeSumopodBaseUrl,
+    parseSumopodListResponse,
+    syncAllWilayahKotaToDb,
+} from '@/lib/services/sumopod';
 
 const profileUpdateSchema = z.object({
     name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100),
@@ -378,7 +385,10 @@ export async function saveRegionalApiSettingsAction(input: RegionalApiConfig) {
     return { ok: true as const };
 }
 
-export async function testRegionalApiConnectionAction(url: string) {
+export async function testRegionalApiConnectionAction(
+    url: string,
+    apiKeyInput?: string,
+) {
     await requireRole('ADMIN');
 
     try {
@@ -388,26 +398,87 @@ export async function testRegionalApiConnectionAction(url: string) {
         }
 
         const cleanUrl = parsed.data.replace(/\/+$/, '');
+        await assertSafeExternalUrl(cleanUrl);
+
+        const isSumopod = isSumopodProvider('', cleanUrl);
         const isWilayahId =
+            !isSumopod &&
             cleanUrl.toLowerCase().includes('wilayah.id') &&
             !cleanUrl.endsWith('.json');
-        const probeUrl = isWilayahId ? `${cleanUrl}/provinces.json` : cleanUrl;
+
+        let cleanSumopodKey = '';
+        if (isSumopod) {
+            const rawKey = apiKeyInput?.trim();
+            const resolved =
+                rawKey && rawKey !== MASKED_SECRET
+                    ? rawKey
+                    : (await getSumopodConfig()).apiKey;
+            cleanSumopodKey = normalizeSumopodApiKey(resolved);
+            if (!cleanSumopodKey) {
+                return {
+                    ok: false as const,
+                    error: 'Token / API Key JWT Sumopod wajib diisi (raw JWT tanpa prefix "Bearer ").',
+                };
+            }
+        }
+
+        const probeUrl = isSumopod
+            ? `${normalizeSumopodBaseUrl(cleanUrl)}/api/v1/wilayah/provinsi?page=1&per_page=5`
+            : isWilayahId
+              ? `${cleanUrl}/provinces.json`
+              : cleanUrl;
 
         const start = Date.now();
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
 
+        const headers: Record<string, string> = {
+            Accept: 'application/json',
+            'User-Agent': 'VEKTORIS-Surveillance/1.0',
+        };
+        if (isSumopod) {
+            headers['x-api-key'] = cleanSumopodKey;
+        }
+
         const res = await safeFetch(probeUrl, {
             method: 'GET',
             signal: controller.signal,
-            headers: {
-                Accept: 'application/json',
-                'User-Agent': 'VEKTORIS-Surveillance/1.0',
-            },
+            headers,
         });
         clearTimeout(timeoutId);
 
         const latency = Date.now() - start;
+
+        if (isSumopod) {
+            const json: unknown = await res.json().catch(() => null);
+            if (res.ok) {
+                const parsedList = parseSumopodListResponse(json);
+                return {
+                    ok: true as const,
+                    latency,
+                    status: res.status,
+                    message: `Terhubung ke Sumopod API Services (${parsedList.total} provinsi tersedia) dalam ${latency}ms`,
+                };
+            }
+            const detail =
+                json && typeof json === 'object'
+                    ? String(
+                          (json as { message?: unknown }).message ??
+                              (json as { error?: unknown }).error ??
+                              res.statusText,
+                      )
+                    : res.statusText;
+            if (res.status === 401 || res.status === 403) {
+                return {
+                    ok: false as const,
+                    error: `Autentikasi Sumopod ditolak (HTTP ${res.status}): ${detail}. Pastikan mengirim raw JWT tanpa prefix "Bearer ".`,
+                };
+            }
+            return {
+                ok: false as const,
+                error: `Server Sumopod mengembalikan HTTP ${res.status}: ${detail}`,
+            };
+        }
 
         if (isWilayahId && res.ok) {
             const json: unknown = await res.json().catch(() => null);
@@ -454,9 +525,30 @@ export async function testRegionalApiConnectionAction(url: string) {
     }
 }
 
-export async function syncWilayahKotaAction() {
+export async function syncWilayahKotaAction(override?: {
+    provider?: string;
+    baseUrl?: string;
+    apiKey?: string;
+}) {
     const actor = await requireRole('ADMIN');
-    const res = await syncAllWilayahKotaToDb();
+    if (override?.baseUrl?.trim()) {
+        try {
+            await assertSafeExternalUrl(override.baseUrl.trim());
+        } catch (err: unknown) {
+            return {
+                ok: false as const,
+                error:
+                    err instanceof Error
+                        ? err.message
+                        : 'Base URL API Wilayah tidak valid.',
+                totalProvinces: 0,
+                totalCities: 0,
+                failedProvinces: 0,
+            };
+        }
+    }
+
+    const res = await syncAllWilayahKotaToDb(override);
     if (!res.ok) {
         return res;
     }
