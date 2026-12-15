@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
 import {
     AlertCircle,
+    ArrowRight,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -12,12 +13,14 @@ import {
     Flame,
     LayoutPanelLeft,
     Map as MapIcon,
+    Package,
     Plus,
     Radar,
     Search,
     ShieldAlert,
     ShieldCheck,
     Stethoscope,
+    Syringe,
     X,
 } from 'lucide-react';
 import {
@@ -43,6 +46,14 @@ import {
 } from '@/lib/domain/report-labels';
 import type { ReportDetail } from '@/lib/domain/report-detail';
 import type { DashboardAbjSummary } from '@/lib/domain/abj';
+import type { GhprListRow } from '@/lib/domain/ghpr';
+import {
+    GHPR_ANIMAL_LABEL,
+    GHPR_EXPOSURE_LABEL,
+    GHPR_NEED_ACTION_STATUSES,
+    GHPR_STATUS_LABEL,
+    GHPR_STATUS_TONE,
+} from '@/lib/domain/ghpr-labels';
 import {
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
@@ -57,9 +68,28 @@ import type { Role } from '@/lib/roles';
 import { formatDate, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-export type DasborView = 'workspace' | 'map';
+export type DasborView = 'workspace' | 'ghpr' | 'map';
 export type DasborQueue =
     'all' | 'overdue' | 'kdrs' | 'pe' | 'fogging' | 'cluster';
+export type GhprDashFilter = 'all' | 'action' | 'obs' | 'kat3';
+
+export type GhprDashboardData = {
+    stats: {
+        total: number;
+        needAction: number;
+        observing14d: number;
+        highRiskOrKat3: number;
+        klbAlertCount: number;
+        crossBorderOrRejected: number;
+    };
+    recentRows: GhprListRow[];
+    serumSummary: {
+        totalSarStock: number;
+        totalVarStock: number;
+        lowStockCount: number;
+        expiringOrExpiredCount: number;
+    } | null;
+};
 
 export type DasborWorkspaceProps = {
     role: Role;
@@ -97,6 +127,7 @@ export type DasborWorkspaceProps = {
         cases: CaseGeoPoint[];
     } | null;
     abjSummary?: DashboardAbjSummary | null;
+    ghprDashboard?: GhprDashboardData | null;
 };
 
 type SlaUrgency = 'overdue' | 'warn' | 'ok' | 'none';
@@ -169,9 +200,12 @@ export function DasborWorkspace({
     uncoveredCount,
     mapData,
     abjSummary = null,
+    ghprDashboard = null,
 }: DasborWorkspaceProps) {
     const [isPending, startTransition] = useTransition();
     const [draftSearch, setDraftSearch] = useState(searchQuery);
+    const [ghprFilter, setGhprFilter] = useState<GhprDashFilter>('all');
+    const [ghprSearch, setGhprSearch] = useState('');
     const [nowMs] = useState(() => Date.now());
     const [filters, setFilters] = useQueryStates(
         {
@@ -188,14 +222,46 @@ export function DasborWorkspace({
     );
 
     const isRs = role === 'RUMAH_SAKIT';
+    const hasGhpr = Boolean(ghprDashboard);
+    const resolvedViewParam = filters.view || view;
     const activeView: DasborView =
-        !isRs && (filters.view === 'map' || view === 'map')
-            ? 'map'
-            : 'workspace';
+        hasGhpr && resolvedViewParam === 'ghpr'
+            ? 'ghpr'
+            : !isRs && resolvedViewParam === 'map'
+              ? 'map'
+              : 'workspace';
     const activeQueue = (filters.queue || queue || 'all') as DasborQueue;
     const selectedId = filters.selected || selectedDetail?.id || '';
     const cta = primaryCtaForRole(role);
+    const ghprCta =
+        role === 'DINKES'
+            ? { href: '/ghpr/rekap', label: 'Rekap GHPR' }
+            : { href: '/ghpr/baru', label: 'Lapor GHPR' };
     const totalPages = Math.max(1, Math.ceil(reports.total / reports.perPage));
+
+    const ghprFilteredRows = (ghprDashboard?.recentRows ?? []).filter((r) => {
+        if (ghprFilter === 'action') {
+            const actionList = GHPR_NEED_ACTION_STATUSES[role] ?? [
+                'ASSIGNED',
+                'SUBMITTED',
+            ];
+            if (!actionList.includes(r.status)) return false;
+        } else if (ghprFilter === 'obs') {
+            if (r.observationResult !== 'OBSERVING') return false;
+        } else if (ghprFilter === 'kat3') {
+            if (r.exposureCategory !== 'KATEGORI_3' && !r.isHighRiskWound) {
+                return false;
+            }
+        }
+        const qNorm = ghprSearch.trim().toLowerCase();
+        if (!qNorm) return true;
+        return (
+            r.reportNumber.toLowerCase().includes(qNorm) ||
+            r.patientName.toLowerCase().includes(qNorm) ||
+            (r.kelurahan ?? '').toLowerCase().includes(qNorm) ||
+            (r.kecamatan ?? '').toLowerCase().includes(qNorm)
+        );
+    });
 
     function updateQuery(
         patch: Partial<{
@@ -517,11 +583,23 @@ export function DasborWorkspace({
                                 <span className="font-mono tabular-nums">
                                     {formatNumber(counts.total)}
                                 </span>{' '}
-                                kasus tercatat
+                                {ghprDashboard ? (
+                                    <>
+                                        DBD ·{' '}
+                                        <span className="font-mono tabular-nums">
+                                            {formatNumber(
+                                                ghprDashboard.stats.total,
+                                            )}
+                                        </span>{' '}
+                                        GHPR
+                                    </>
+                                ) : (
+                                    'kasus tercatat'
+                                )}
                             </p>
                         </div>
 
-                        {!isRs ? (
+                        {!isRs || hasGhpr ? (
                             <div
                                 role="tablist"
                                 aria-label="Mode tampilan dasbor"
@@ -546,75 +624,482 @@ export function DasborWorkspace({
                                         strokeWidth={1.5}
                                         aria-hidden
                                     />
-                                    Ruang Kerja
+                                    {hasGhpr ? 'DBD' : 'Ruang Kerja'}
                                 </button>
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={activeView === 'map'}
-                                    onClick={() => updateQuery({ view: 'map' })}
-                                    className={cn(
-                                        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
-                                        activeView === 'map'
-                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                            : 'text-muted-foreground hover:text-foreground',
-                                    )}
-                                >
-                                    <MapIcon
-                                        className="size-3.5"
-                                        strokeWidth={1.5}
-                                        aria-hidden
-                                    />
-                                    Peta Komando
-                                </button>
+                                {ghprDashboard ? (
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeView === 'ghpr'}
+                                        onClick={() =>
+                                            updateQuery({ view: 'ghpr' })
+                                        }
+                                        className={cn(
+                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                            activeView === 'ghpr'
+                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <Syringe
+                                            className="size-3.5 text-[var(--warning)]"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        GHPR (Rabies)
+                                        {ghprDashboard.stats.needAction > 0 ? (
+                                            <span className="rounded-full bg-[var(--pill-warning-bg)] px-1.5 py-0.2 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.stats
+                                                        .needAction,
+                                                )}
+                                            </span>
+                                        ) : null}
+                                    </button>
+                                ) : null}
+                                {!isRs ? (
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeView === 'map'}
+                                        onClick={() =>
+                                            updateQuery({ view: 'map' })
+                                        }
+                                        className={cn(
+                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                            activeView === 'map'
+                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <MapIcon
+                                            className="size-3.5"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        Peta Komando
+                                    </button>
+                                ) : null}
                             </div>
                         ) : null}
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Button
-                            asChild
-                            variant="outline"
-                            size="sm"
-                            className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
-                        >
-                            <a href="/api/export/laporan/rekap/excel">
-                                <FileSpreadsheet
-                                    className="size-3.5 text-[var(--positive)]"
-                                    strokeWidth={1.5}
-                                    aria-hidden
-                                />
-                                <span className="hidden sm:inline">
-                                    Rekap Kemenkes (.xlsx)
-                                </span>
-                                <span className="sm:hidden">Rekap .xlsx</span>
-                            </a>
-                        </Button>
-                        <Button
-                            asChild
-                            size="sm"
-                            className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
-                        >
-                            <Link href={cta.href}>
-                                {role === 'RUMAH_SAKIT' ? (
-                                    <Plus
-                                        className="size-3.5"
-                                        strokeWidth={1.75}
-                                        aria-hidden
-                                    />
-                                ) : null}
-                                {cta.label}
-                            </Link>
-                        </Button>
+                        {activeView === 'ghpr' && ghprDashboard ? (
+                            <>
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <a href="/api/export/ghpr/excel">
+                                        <FileSpreadsheet
+                                            className="size-3.5 text-[var(--positive)]"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        <span className="hidden sm:inline">
+                                            Rekap GHPR (.xlsx)
+                                        </span>
+                                        <span className="sm:hidden">
+                                            GHPR .xlsx
+                                        </span>
+                                    </a>
+                                </Button>
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <Link href={ghprCta.href}>
+                                        {role !== 'DINKES' ? (
+                                            <Plus
+                                                className="size-3.5"
+                                                strokeWidth={1.75}
+                                                aria-hidden
+                                            />
+                                        ) : null}
+                                        {ghprCta.label}
+                                    </Link>
+                                </Button>
+                            </>
+                        ) : (
+                            <>
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <a href="/api/export/laporan/rekap/excel">
+                                        <FileSpreadsheet
+                                            className="size-3.5 text-[var(--positive)]"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        <span className="hidden sm:inline">
+                                            Rekap Kemenkes (.xlsx)
+                                        </span>
+                                        <span className="sm:hidden">
+                                            Rekap .xlsx
+                                        </span>
+                                    </a>
+                                </Button>
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <Link href={cta.href}>
+                                        {role === 'RUMAH_SAKIT' ? (
+                                            <Plus
+                                                className="size-3.5"
+                                                strokeWidth={1.75}
+                                                aria-hidden
+                                            />
+                                        ) : null}
+                                        {cta.label}
+                                    </Link>
+                                </Button>
+                            </>
+                        )}
                     </div>
                 </div>
             </header>
 
             <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-4 md:px-[var(--pad)]">
-                <section
-                    aria-label="Filter KPI surveilans prioritas"
-                    className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-                >
+                {activeView === 'ghpr' && ghprDashboard ? (
+                    <div
+                        className={cn(
+                            'flex flex-col gap-4 transition-opacity duration-150',
+                            isPending ? 'opacity-70' : 'opacity-100',
+                        )}
+                    >
+                        {/* 4 GHPR KPI Filter Cards */}
+                        <section
+                            aria-label="Filter KPI surveilans GHPR"
+                            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                        >
+                            {(
+                                [
+                                    {
+                                        key: 'action' as const,
+                                        label: 'Perlu Tindakan GHPR',
+                                        value: ghprDashboard.stats.needAction,
+                                        meta:
+                                            ghprDashboard.stats
+                                                .crossBorderOrRejected > 0
+                                                ? `${formatNumber(ghprDashboard.stats.crossBorderOrRejected)} lintas wilayah / ditolak`
+                                                : 'Menunggu respon / tindak lanjut',
+                                        tone:
+                                            ghprDashboard.stats.needAction > 0
+                                                ? 'warning'
+                                                : 'accent',
+                                    },
+                                    {
+                                        key: 'obs' as const,
+                                        label: 'Observasi HPR 14 Hari',
+                                        value: ghprDashboard.stats
+                                            .observing14d,
+                                        meta: 'Pemantauan hewan penular aktif',
+                                        tone: 'accent',
+                                    },
+                                    {
+                                        key: 'kat3' as const,
+                                        label: 'Risiko Tinggi / Kat. III',
+                                        value: ghprDashboard.stats
+                                            .highRiskOrKat3,
+                                        meta: 'Prioritas VAR + SAR segera',
+                                        tone:
+                                            ghprDashboard.stats.highRiskOrKat3 >
+                                            0
+                                                ? 'warning'
+                                                : 'accent',
+                                    },
+                                    {
+                                        key: 'all' as const,
+                                        label: 'Alert KLB / Lyssa',
+                                        value: ghprDashboard.stats
+                                            .klbAlertCount,
+                                        meta: `Dari ${formatNumber(ghprDashboard.stats.total)} total kasus GHPR`,
+                                        tone:
+                                            ghprDashboard.stats.klbAlertCount >
+                                            0
+                                                ? 'negative'
+                                                : 'accent',
+                                    },
+                                ] as const
+                            ).map((card) => {
+                                const active =
+                                    card.key !== 'all' &&
+                                    ghprFilter === card.key;
+                                return (
+                                    <button
+                                        key={card.label}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                            setGhprFilter((prev) =>
+                                                prev === card.key
+                                                    ? 'all'
+                                                    : card.key,
+                                            )
+                                        }
+                                        className={cn(
+                                            'flex cursor-pointer flex-col justify-between rounded-[var(--radius-card)] border p-3.5 text-left transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                            active
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--control)]',
+                                        )}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate text-[12px] font-medium text-muted-foreground">
+                                                {card.label}
+                                            </span>
+                                            <Syringe
+                                                className={cn(
+                                                    'size-4 shrink-0',
+                                                    card.tone === 'negative'
+                                                        ? 'text-[var(--negative)]'
+                                                        : card.tone ===
+                                                            'warning'
+                                                          ? 'text-[var(--warning)]'
+                                                          : 'text-[var(--accent)]',
+                                                )}
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="mt-2 font-mono text-[24px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums">
+                                            {formatNumber(card.value)}
+                                        </div>
+                                        <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
+                                            {card.meta}
+                                        </p>
+                                    </button>
+                                );
+                            })}
+                        </section>
+
+                        {/* Serum SAR & VAR Stock Strip (ADMIN / DINKES) */}
+                        {ghprDashboard.serumSummary ? (
+                            <section
+                                aria-label="Ringkasan stok SAR dan VAR"
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                            >
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--pill-warning-bg)] text-[var(--warning)]">
+                                        <Package
+                                            className="size-4"
+                                            strokeWidth={1.75}
+                                            aria-hidden
+                                        />
+                                    </span>
+                                    <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-[12.5px] font-semibold text-foreground">
+                                                Stok Vaksin &amp; Serum Rabies
+                                            </span>
+                                            {ghprDashboard.serumSummary
+                                                .lowStockCount > 0 ? (
+                                                <StatusText tone="bad">
+                                                    {formatNumber(
+                                                        ghprDashboard
+                                                            .serumSummary
+                                                            .lowStockCount,
+                                                    )}{' '}
+                                                    batch menipis
+                                                </StatusText>
+                                            ) : (
+                                                <StatusText tone="good">
+                                                    Stok aman
+                                                </StatusText>
+                                            )}
+                                        </div>
+                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                            VAR Tersedia:{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.serumSummary
+                                                        .totalVarStock,
+                                                )}
+                                            </strong>{' '}
+                                            · SAR Tersedia:{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.serumSummary
+                                                        .totalSarStock,
+                                                )}
+                                            </strong>{' '}
+                                            · Mendekati kadaluarsa:{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.serumSummary
+                                                        .expiringOrExpiredCount,
+                                                )}
+                                            </strong>
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <Button asChild variant="secondary" size="xs">
+                                    <Link href="/ghpr/stok">
+                                        Kelola Stok SAR &amp; VAR →
+                                    </Link>
+                                </Button>
+                            </section>
+                        ) : null}
+
+                        {/* Recent GHPR Cases Queue Panel */}
+                        <section
+                            aria-label="Daftar kasus GHPR terbaru"
+                            className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h2 className="text-[14px] font-semibold text-foreground">
+                                        Antrean &amp; Kasus GHPR Terbaru
+                                    </h2>
+                                    <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                                        ({formatNumber(ghprFilteredRows.length)}
+                                        )
+                                    </span>
+                                    {ghprFilter !== 'all' ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setGhprFilter('all')}
+                                            className="cursor-pointer text-[12px] text-[var(--accent)] hover:underline"
+                                        >
+                                            Reset filter KPI
+                                        </button>
+                                    ) : null}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative w-full sm:w-[220px]">
+                                        <Search
+                                            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden
+                                        />
+                                        <Input
+                                            value={ghprSearch}
+                                            onChange={(e) =>
+                                                setGhprSearch(e.target.value)
+                                            }
+                                            placeholder="Cari no. GHPR, pasien, kelurahan…"
+                                            aria-label="Cari kasus GHPR"
+                                            className="h-8 pl-8 text-[12.5px]"
+                                        />
+                                    </div>
+                                    <Button asChild variant="outline" size="xs">
+                                        <Link href="/ghpr/rekap">
+                                            Rekap Kemenkes
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        asChild
+                                        variant="secondary"
+                                        size="xs"
+                                    >
+                                        <Link href="/ghpr">
+                                            Semua Kasus GHPR →
+                                        </Link>
+                                    </Button>
+                                </div>
+                            </div>
+
+                            {ghprFilteredRows.length === 0 ? (
+                                <div className="px-4 py-12 text-center">
+                                    <p className="text-[13.5px] font-medium text-foreground">
+                                        Belum ada kasus GHPR yang sesuai filter
+                                    </p>
+                                    <p className="mt-1 text-[12px] text-muted-foreground">
+                                        Gunakan tombol Lapor GHPR atau reset
+                                        filter untuk melihat semua kasus.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="divide-y divide-[var(--rule)]">
+                                    {ghprFilteredRows.map((row) => (
+                                        <Link
+                                            key={row.id}
+                                            href={`/ghpr/${row.id}`}
+                                            className="flex flex-col justify-between gap-2 px-4 py-3 transition-colors hover:bg-[var(--raised)]/60 sm:flex-row sm:items-center"
+                                        >
+                                            <div className="min-w-0 space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-[13px] font-semibold text-foreground tabular-nums">
+                                                        {row.reportNumber}
+                                                    </span>
+                                                    <span className="rounded-[4px] border border-[var(--border)] bg-[var(--ground)] px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                                                        {GHPR_ANIMAL_LABEL[
+                                                            row.animalType
+                                                        ] ?? row.animalType}
+                                                    </span>
+                                                    <span className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                        {GHPR_EXPOSURE_LABEL[
+                                                            row.exposureCategory
+                                                        ] ??
+                                                            row.exposureCategory}
+                                                    </span>
+                                                    {row.isKlbAlert ? (
+                                                        <StatusText tone="bad">
+                                                            Alert KLB
+                                                        </StatusText>
+                                                    ) : null}
+                                                </div>
+                                                <p className="truncate text-[12.5px] text-muted-foreground">
+                                                    <strong className="font-medium text-foreground">
+                                                        {row.patientName}
+                                                    </strong>{' '}
+                                                    ({row.patientAge} th ·{' '}
+                                                    {row.patientGender}) ·{' '}
+                                                    {row.kelurahan
+                                                        ? `Kel. ${row.kelurahan}`
+                                                        : 'Luar wilayah'}
+                                                    {row.kecamatan
+                                                        ? `, Kec. ${row.kecamatan}`
+                                                        : ''}
+                                                </p>
+                                            </div>
+
+                                            <div className="flex shrink-0 flex-wrap items-center gap-3">
+                                                <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                                                    VAR {row.dosesCompleted}/
+                                                    {row.dosesTotalActive}
+                                                </span>
+                                                <StatusText
+                                                    tone={
+                                                        GHPR_STATUS_TONE[
+                                                            row.status
+                                                        ] ?? 'neutral'
+                                                    }
+                                                >
+                                                    {GHPR_STATUS_LABEL[
+                                                        row.status
+                                                    ] ?? row.status}
+                                                </StatusText>
+                                                <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)]">
+                                                    Buka
+                                                    <ArrowRight
+                                                        className="size-3.5"
+                                                        aria-hidden
+                                                    />
+                                                </span>
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    </div>
+                ) : (
+                    <>
+                        <section
+                            aria-label="Filter KPI surveilans prioritas"
+                            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                        >
                     {kpiItems.map((item) => {
                         const Icon = item.icon;
                         const active = activeQueue === item.key;
@@ -725,6 +1210,113 @@ export function DasborWorkspace({
                             ) : null}
                             <Button asChild variant="secondary" size="xs">
                                 <Link href="/abj">Buka Modul ABJ →</Link>
+                            </Button>
+                        </div>
+                    </section>
+                ) : null}
+
+                {ghprDashboard ? (
+                    <section
+                        aria-label="Ringkasan surveilans GHPR bulan berjalan"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                    >
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--pill-warning-bg)] text-[var(--warning)]">
+                                <Syringe
+                                    className="size-4"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                />
+                            </span>
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[12.5px] font-semibold text-foreground">
+                                        Surveilans GHPR (Rabies)
+                                    </span>
+                                    {ghprDashboard.stats.klbAlertCount > 0 ? (
+                                        <StatusText tone="bad">
+                                            Alert KLB:{' '}
+                                            {formatNumber(
+                                                ghprDashboard.stats
+                                                    .klbAlertCount,
+                                            )}
+                                        </StatusText>
+                                    ) : ghprDashboard.stats.needAction > 0 ? (
+                                        <StatusText tone="warn">
+                                            Perlu Tindakan:{' '}
+                                            {formatNumber(
+                                                ghprDashboard.stats.needAction,
+                                            )}
+                                        </StatusText>
+                                    ) : (
+                                        <StatusText tone="good">
+                                            Terkendali
+                                        </StatusText>
+                                    )}
+                                </div>
+                                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                    Total:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            ghprDashboard.stats.total,
+                                        )}
+                                    </strong>{' '}
+                                    kasus · Observasi 14H:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            ghprDashboard.stats.observing14d,
+                                        )}
+                                    </strong>{' '}
+                                    · Risiko Tinggi (Kat. III):{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            ghprDashboard.stats.highRiskOrKat3,
+                                        )}
+                                    </strong>
+                                    {ghprDashboard.serumSummary ? (
+                                        <>
+                                            {' '}
+                                            · Stok VAR{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.serumSummary
+                                                        .totalVarStock,
+                                                )}
+                                            </strong>{' '}
+                                            / SAR{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    ghprDashboard.serumSummary
+                                                        .totalSarStock,
+                                                )}
+                                            </strong>
+                                        </>
+                                    ) : null}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => updateQuery({ view: 'ghpr' })}
+                            >
+                                Lihat di Dasbor
+                            </Button>
+                            {role !== 'DINKES' ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/ghpr/baru">Lapor GHPR</Link>
+                                </Button>
+                            ) : null}
+                            {ghprDashboard.serumSummary ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/ghpr/stok">Stok SAR/VAR</Link>
+                                </Button>
+                            ) : null}
+                            <Button asChild variant="secondary" size="xs">
+                                <Link href="/ghpr">Buka Modul GHPR →</Link>
                             </Button>
                         </div>
                     </section>
@@ -1031,6 +1623,8 @@ export function DasborWorkspace({
                         </div>
                     </details>
                 ) : null}
+                    </>
+                )}
             </div>
         </div>
     );

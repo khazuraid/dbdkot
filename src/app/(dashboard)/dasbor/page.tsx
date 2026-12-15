@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { requireActor } from '@/lib/session';
-import { canAccessDbd } from '@/lib/roles';
+import { canAccessDbd, canAccessGhpr } from '@/lib/roles';
 import {
     dailySeries,
     listReports,
@@ -10,6 +10,8 @@ import {
 } from '@/lib/domain/reports';
 import { getReport } from '@/lib/domain/report-detail';
 import { getDashboardAbjSummary } from '@/lib/domain/abj';
+import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
+import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
 import { queueCounts } from '@/lib/domain/queries';
 import {
     caseGeoPoints,
@@ -87,9 +89,16 @@ export default async function DasborPage({
     const queue = parseQueue(sp.queue);
     const searchQuery = (sp.q ?? '').trim();
 
-    // RUMAH_SAKIT tidak menggunakan Peta Komando; paksa tampilan Ruang Kerja.
+    const showGhpr = canAccessGhpr(actor.role, actor.programScope);
+    const canManageStock = actor.role === 'ADMIN' || actor.role === 'DINKES';
+
+    // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR tersedia bila akses GHPR aktif.
     const view: DasborView =
-        actor.role !== 'RUMAH_SAKIT' && sp.view === 'map' ? 'map' : 'workspace';
+        showGhpr && sp.view === 'ghpr'
+            ? 'ghpr'
+            : actor.role !== 'RUMAH_SAKIT' && sp.view === 'map'
+              ? 'map'
+              : 'workspace';
 
     // Audit READ_PII opt-in: hanya panggil getReport jika ?selected adalah UUID valid.
     const selectedId =
@@ -111,6 +120,9 @@ export default async function DasborPage({
         gapData,
         mapData,
         abjSummary,
+        ghprStats,
+        ghprList,
+        serumSummary,
     ] = await Promise.all([
         reportCounts(actor),
         dailySeries(actor),
@@ -132,6 +144,15 @@ export default async function DasborPage({
               }))
             : Promise.resolve(null),
         getDashboardAbjSummary(actor),
+        showGhpr ? getGhprStats(actor) : Promise.resolve(null),
+        showGhpr && view === 'ghpr'
+            ? listGhprReports(actor, { page: 1, perPage: 30 })
+            : Promise.resolve(null),
+        showGhpr && canManageStock
+            ? listGhprSerumStocks(actor)
+                  .then((r) => r.summary)
+                  .catch(() => null)
+            : Promise.resolve(null),
     ]);
 
     const periodLabel = new Intl.DateTimeFormat('id-ID', {
@@ -139,6 +160,15 @@ export default async function DasborPage({
         year: 'numeric',
         timeZone: 'Asia/Jakarta',
     }).format(new Date());
+
+    const ghprDashboard =
+        showGhpr && ghprStats
+            ? {
+                  stats: ghprStats,
+                  recentRows: ghprList?.rows ?? [],
+                  serumSummary,
+              }
+            : null;
 
     return (
         <DasborWorkspace
@@ -155,6 +185,7 @@ export default async function DasborPage({
             uncoveredCount={gapData.total}
             mapData={mapData}
             abjSummary={abjSummary}
+            ghprDashboard={ghprDashboard}
         />
     );
 }
