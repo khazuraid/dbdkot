@@ -11,7 +11,7 @@ import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import { institutionChoices } from '@/lib/domain/master';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import { canEditOrDeletePaghbtbReport } from '@/lib/domain/paghbtb-labels';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { PaghbtbForm } from '../../baru/paghbtb-form';
 
 export const instant = false;
@@ -27,8 +27,12 @@ export default async function PaghbtbEditPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireProgram('GHPR');
+    const actor = await requireProgram('PAGHBTB');
     const { id } = await params;
+
+    if (!actorHasPermission(actor, 'paghbtb:update')) {
+        redirect(`/paghbtb/${id}`);
+    }
 
     const detail = await getPaghbtbReportDetail(actor, id);
     if (!detail) {

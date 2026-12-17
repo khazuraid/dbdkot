@@ -18,10 +18,21 @@ import { getNavForActor, NAV } from '../nav';
 import {
     canAccessDbd,
     canAccessGhpr,
+    canAccessPaghbtb,
     defaultHomeFor,
     effectiveProgramScope,
     needsProgramScope,
 } from '../roles';
+import {
+    DEFAULT_ROLE_PERMISSIONS,
+    deriveProgramScopeFromPermissions,
+    hasAnyWritePermission,
+    hasPermission,
+    inferRoleProfile,
+    PERMISSION_MENUS,
+    resolveEffectivePermissions,
+    ROLE_PROFILES,
+} from '../permissions';
 
 const ALL_TRANSITIONS: Transition[] = [
     'ACCEPT',
@@ -408,5 +419,90 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(pkmDbdHrefs).not.toContain('/ghpr');
         expect(pkmDbdHrefs).not.toContain('/ghpr/baru');
         expect(pkmDbdHrefs).not.toContain('/ghpr/rekap');
+    });
+
+    it('supports all 7 role profiles with checkbox permission matrix & custom overrides', () => {
+        expect(ROLE_PROFILES).toHaveLength(7);
+        expect(PERMISSION_MENUS).toHaveLength(13);
+
+        // 1. DINKES_ADMIN has all permissions including admin:*
+        const adminPerms = resolveEffectivePermissions({
+            role: 'ADMIN',
+            roleProfile: 'DINKES_ADMIN',
+        });
+        expect(hasPermission(adminPerms, 'admin:view')).toBe(true);
+        expect(hasPermission(adminPerms, 'admin:update')).toBe(true);
+        expect(hasPermission(adminPerms, 'dbd:view')).toBe(true);
+        expect(hasPermission(adminPerms, 'ghpr:view')).toBe(true);
+        expect(hasPermission(adminPerms, 'paghbtb:view')).toBe(true);
+
+        // 2. DINKES_LINSEK is strictly read-only (view + export only, no mutations)
+        const linsekPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'DINKES_LINSEK',
+        });
+        expect(hasAnyWritePermission(linsekPerms)).toBe(false);
+        expect(hasPermission(linsekPerms, 'dasbor:view')).toBe(true);
+        expect(hasPermission(linsekPerms, 'rekap:export')).toBe(true);
+        expect(hasPermission(linsekPerms, 'dbd:update')).toBe(false);
+        expect(hasPermission(linsekPerms, 'pe:update')).toBe(false);
+        expect(hasPermission(linsekPerms, 'ghpr:update')).toBe(false);
+        expect(hasPermission(linsekPerms, 'paghbtb:update')).toBe(false);
+
+        // 3. ARBOVIROSIS covers DBD/PE/ABJ/Fogging and excludes GHPR/PAGHBTB/Stok
+        const arboPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'ARBOVIROSIS',
+        });
+        expect(canAccessDbd('DINKES', 'ALL', arboPerms)).toBe(true);
+        expect(canAccessGhpr('DINKES', 'ALL', arboPerms)).toBe(false);
+        expect(canAccessPaghbtb('DINKES', 'ALL', arboPerms)).toBe(false);
+        expect(hasPermission(arboPerms, 'pe:update')).toBe(true);
+        expect(hasPermission(arboPerms, 'abj:update')).toBe(true);
+        expect(hasPermission(arboPerms, 'stok:view')).toBe(false);
+
+        // 4. ZOONOSIS covers GHPR + Stok and excludes DBD & PAGHBTB
+        const zooPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'ZOONOSIS',
+        });
+        expect(canAccessGhpr('DINKES', 'ALL', zooPerms)).toBe(true);
+        expect(canAccessDbd('DINKES', 'ALL', zooPerms)).toBe(false);
+        expect(canAccessPaghbtb('DINKES', 'ALL', zooPerms)).toBe(false);
+        expect(hasPermission(zooPerms, 'stok:view')).toBe(true);
+
+        // 5. PAGHBTB covers PAGHBTB + Stok and is decoupled from GHPR & DBD
+        const pagPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'PAGHBTB',
+        });
+        expect(canAccessPaghbtb('DINKES', 'ALL', pagPerms)).toBe(true);
+        expect(canAccessGhpr('DINKES', 'ALL', pagPerms)).toBe(false);
+        expect(canAccessDbd('DINKES', 'ALL', pagPerms)).toBe(false);
+        expect(hasPermission(pagPerms, 'stok:view')).toBe(true);
+
+        // 6. Custom checkbox overrides win over role defaults
+        const customOverride = resolveEffectivePermissions({
+            role: 'RUMAH_SAKIT',
+            roleProfile: 'SURVEILANS_RS',
+            customPermissions: ['dbd:view', 'dbd:create', 'paghbtb:view'],
+        });
+        expect(canAccessDbd('RUMAH_SAKIT', 'ALL', customOverride)).toBe(true);
+        expect(canAccessGhpr('RUMAH_SAKIT', 'ALL', customOverride)).toBe(false);
+        expect(canAccessPaghbtb('RUMAH_SAKIT', 'ALL', customOverride)).toBe(true);
+
+        const navForPaghbtb = getNavForActor(
+            'DINKES',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.PAGHBTB,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(navForPaghbtb).toContain('/paghbtb');
+        expect(navForPaghbtb).toContain('/ghpr/stok');
+        expect(navForPaghbtb).not.toContain('/ghpr');
+        expect(navForPaghbtb).not.toContain('/laporan');
+
+        expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['dbd:view'])).toBe('DBD');
+        expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view'])).toBe('GHPR');
+        expect(inferRoleProfile('ADMIN', null)).toBe('DINKES_ADMIN');
     });
 });

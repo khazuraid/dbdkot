@@ -34,7 +34,7 @@ export default async function PaghbtbDetailPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireProgram('GHPR');
+    const actor = await requireProgram('PAGHBTB');
     const { id } = await params;
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';

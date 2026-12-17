@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { sanitizeExcelCell } from '@/lib/security';
 import type { Actor } from '@/lib/session';
+import { formatGhprExposureLabel } from './ghpr-labels';
 import {
     getGhprRegisterByPeriod,
     getGhprRegisterForExport,
@@ -91,7 +92,12 @@ function appendRegisterSheet(
             }),
             sanitizeExcelCell(item.animalType),
             sanitizeExcelCell(item.animalOwnership),
-            sanitizeExcelCell(item.exposureCategory),
+            sanitizeExcelCell(
+                formatGhprExposureLabel(
+                    item.exposureCategory,
+                    item.isHighRiskWound,
+                ),
+            ),
             item.isHighRiskWound ? 'Ya' : 'Tidak',
             sanitizeExcelCell(item.woundAreaSpecific),
             sanitizeExcelCell(item.woundWashTiming),

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
+import { defaultHomeForPermissions } from '@/lib/permissions';
 import { canAccessDbd, canAccessGhpr, canAccessPaghbtb } from '@/lib/roles';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import {
@@ -84,16 +85,30 @@ export default async function DasborPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
-    if (!canAccessDbd(actor.role, actor.programScope)) {
-        redirect('/ghpr');
+    if (!canAccessDbd(actor.role, actor.programScope, actor.permissions)) {
+        redirect(
+            defaultHomeForPermissions(
+                actor.role,
+                actor.programScope,
+                actor.permissions,
+            ),
+        );
     }
     const page = readPage(sp.page);
     const queue = parseQueue(sp.queue);
     const searchQuery = (sp.q ?? '').trim();
 
-    const showGhpr = canAccessGhpr(actor.role, actor.programScope);
-    const showPaghbtb = canAccessPaghbtb(actor.role, actor.programScope);
-    const canManageStock = actor.role === 'ADMIN' || actor.role === 'DINKES';
+    const showGhpr = canAccessGhpr(
+        actor.role,
+        actor.programScope,
+        actor.permissions,
+    );
+    const showPaghbtb = canAccessPaghbtb(
+        actor.role,
+        actor.programScope,
+        actor.permissions,
+    );
+    const canManageStock = actorHasPermission(actor, 'stok:view');
 
     // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR & PAGHBTB tersedia bila akses aktif.
     const view: DasborView =
@@ -217,6 +232,13 @@ export default async function DasborPage({
             ghprDashboard={ghprDashboard}
             paghbtbDashboard={paghbtbDashboard}
             announcements={activeAnnouncements}
+            isReadOnly={actor.isReadOnly ?? false}
+            canExport={actorHasPermission(actor, 'rekap:export')}
+            canCreateDbd={actorHasPermission(actor, 'dbd:create')}
+            canCreateGhpr={actorHasPermission(actor, 'ghpr:create')}
+            canCreatePaghbtb={actorHasPermission(actor, 'paghbtb:create')}
+            canVerifyPe={actorHasPermission(actor, 'pe:update')}
+            canManageAnnouncements={actorHasPermission(actor, 'pengumuman:create')}
         />
     );
 }

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor, requireRole } from '@/lib/session';
+import { requireActor, requirePermission } from '@/lib/session';
 import { idSchema, kelurahanSchema } from '@/lib/domain/form-contracts';
 import {
     boundaryGeoJsonSchema,
@@ -52,8 +52,10 @@ export async function saveKelurahanAction(
         return { ok: false, fields, error: 'Periksa isian yang ditandai.' };
     }
 
-    const actor = await requireActor();
     const { id, ...input } = parsed.data;
+    const actor = await requirePermission(
+        id ? 'master:update' : 'master:create',
+    );
     const result = id
         ? await updateKelurahan(actor, id, input)
         : await createKelurahan(actor, input);
@@ -88,7 +90,7 @@ export async function saveKelurahanBoundaryAction(
         parsedBoundary = checked.data as BoundaryGeoJson;
     }
 
-    const actor = await requireActor();
+    const actor = await requirePermission('master:update');
     const result = await updateKelurahanBoundary(
         actor,
         parsedId.data,
@@ -108,7 +110,7 @@ export async function deleteKelurahanAction(id: string): Promise<FormState> {
     const parsed = idSchema.safeParse(id);
     if (!parsed.success) return { ok: false, error: 'ID tidak valid.' };
 
-    const actor = await requireActor();
+    const actor = await requirePermission('master:delete');
     const result = await deleteKelurahan(actor, parsed.data);
     if (!result.ok) return { ok: false, error: result.message };
 
@@ -117,7 +119,7 @@ export async function deleteKelurahanAction(id: string): Promise<FormState> {
 }
 
 export async function syncKelurahanFromSumopodAction(): Promise<SumopodSyncResult> {
-    await requireRole('ADMIN');
+    await requirePermission('master:update');
     const res = await syncAllKelurahanKotaCirebon();
     if (res.ok) {
         revalidatePath('/admin/kelurahan');

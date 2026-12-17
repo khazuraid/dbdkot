@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { requireActor, requirePermission } from '@/lib/session';
 import { idSchema, institutionSchema } from '@/lib/domain/form-contracts';
 import {
     createInstitution,
@@ -52,8 +52,10 @@ export async function saveInstitutionAction(
         return { ok: false, fields, error: 'Periksa isian yang ditandai.' };
     }
 
-    const actor = await requireActor();
     const { id, ...input } = parsed.data;
+    const actor = await requirePermission(
+        id ? 'master:update' : 'master:create',
+    );
     const result = id
         ? await updateInstitution(actor, id, input)
         : await createInstitution(actor, input);
@@ -72,7 +74,7 @@ export async function deleteInstitutionAction(id: string): Promise<FormState> {
     const parsed = idSchema.safeParse(id);
     if (!parsed.success) return { ok: false, error: 'ID tidak valid.' };
 
-    const actor = await requireActor();
+    const actor = await requirePermission('master:delete');
     const result = await deleteInstitution(actor, parsed.data);
     if (!result.ok) return { ok: false, error: result.message };
 

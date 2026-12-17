@@ -7,6 +7,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
 import { Button } from '@/components/ui/button';
@@ -90,7 +91,7 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-3">
                 <div>
                     <p className="text-[13px] font-medium text-foreground">
-                        Peta sebaran DBD &amp; GHPR (Rabies)
+                        Peta sebaran DBD, GHPR &amp; PAGHBTB
                     </p>
                     <p className="text-[12px] text-muted-foreground">
                         Koordinat wilayah anonim
@@ -114,6 +115,7 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
 export function PublicCaseMap({
     cases,
     ghprCases = [],
+    paghbtbCases = [],
     rabiesCenterPins = [],
     zones = [],
     height = 440,
@@ -126,6 +128,7 @@ export function PublicCaseMap({
 }: {
     cases: PublicCaseGeoPoint[];
     ghprCases?: PublicGhprGeoPoint[];
+    paghbtbCases?: PublicPaghbtbGeoPoint[];
     rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     height?: number;
@@ -149,6 +152,7 @@ export function PublicCaseMap({
                 <PublicCaseMapInner
                     cases={cases}
                     ghprCases={ghprCases}
+                    paghbtbCases={paghbtbCases}
                     rabiesCenterPins={rabiesCenterPins}
                     zones={zones}
                     height={height}

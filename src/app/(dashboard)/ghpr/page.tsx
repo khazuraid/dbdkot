@@ -33,6 +33,7 @@ import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import {
     canEditOrDeleteGhprReport,
+    formatGhprExposureLabel,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_TYPES,
     GHPR_EXPOSURE_CATEGORIES,
@@ -46,7 +47,7 @@ import {
     type GhprReportStatus,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -71,6 +72,11 @@ export default async function GhprWorkspacePage({
     const actor = await requireProgram('GHPR');
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const canCreateGhpr = actorHasPermission(actor, 'ghpr:create');
+    const canManageAnnouncements = actorHasPermission(
+        actor,
+        'pengumuman:create',
+    );
 
     const tab: TabKey =
         sp.tab === 'tindakan'
@@ -144,7 +150,7 @@ export default async function GhprWorkspacePage({
                 title="Surveilans GHPR"
                 context="Pemantauan kasus gigitan hewan penular rabies, jadwal VAR, dan observasi 14 hari."
                 aside={
-                    actor.role !== 'DINKES' ? (
+                    canCreateGhpr ? (
                         <Button asChild size="sm">
                             <Link href="/ghpr/baru">
                                 <Plus className="size-3.5" aria-hidden />
@@ -161,6 +167,7 @@ export default async function GhprWorkspacePage({
                 <AnnouncementBoard
                     announcements={activeAnnouncements}
                     role={actor.role}
+                    canManage={canManageAnnouncements}
                 />
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
@@ -383,17 +390,11 @@ export default async function GhprWorkspacePage({
                                                           : ''
                                                 }
                                             >
-                                                {
-                                                    GHPR_EXPOSURE_LABEL[
-                                                        r.exposureCategory
-                                                    ]
-                                                }
+                                                {formatGhprExposureLabel(
+                                                    r.exposureCategory,
+                                                    r.isHighRiskWound,
+                                                )}
                                             </Badge>
-                                            {r.isHighRiskWound && (
-                                                <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                                                    · Risiko Tinggi
-                                                </span>
-                                            )}
                                         </div>
                                     </div>
                                 ),

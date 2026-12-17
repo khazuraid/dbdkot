@@ -18,7 +18,7 @@ import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 export async function GET(
     _req: Request,
@@ -31,9 +31,14 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (actor.role === 'RUMAH_SAKIT' || !canAccessDbd(actor.role, actor.programScope)) {
+    if (
+        actor.role === 'RUMAH_SAKIT' ||
+        !canAccessDbd(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'pe:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses ditolak.' },
+            { error: 'Akses cetak PDF PE tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

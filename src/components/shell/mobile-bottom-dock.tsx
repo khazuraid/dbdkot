@@ -15,6 +15,10 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 import {
+    hasPermission,
+    type PermissionKey,
+} from '@/lib/permissions';
+import {
     effectiveProgramScope,
     type ProgramScope,
     type Role,
@@ -38,6 +42,25 @@ const GHPR_DOCK: DockItem[] = [
     },
     { href: '/ghpr/rekap', label: 'Rekap', icon: ScrollText },
     { href: '/pesan', label: 'Pesan', icon: MessageSquare },
+];
+
+const PAGHBTB_DOCK: DockItem[] = [
+    { href: '/paghbtb', label: 'PAGHBTB', icon: ShieldAlert },
+    {
+        href: '/paghbtb/baru',
+        label: 'Lapor',
+        icon: FilePlus2,
+        primary: true,
+    },
+    { href: '/paghbtb/rekap', label: 'Rekap', icon: ScrollText },
+    { href: '/pesan', label: 'Pesan', icon: MessageSquare },
+];
+
+const LINSEK_DOCK: DockItem[] = [
+    { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
+    { href: '/laporan', label: 'DBD', icon: FileText },
+    { href: '/ghpr', label: 'GHPR', icon: ShieldAlert },
+    { href: '/paghbtb', label: 'PAGHBTB', icon: ScrollText },
 ];
 
 const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
@@ -87,16 +110,52 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
 export function MobileBottomDock({
     role,
     programScope = 'ALL',
+    permissions,
 }: {
     role: Role;
     programScope?: ProgramScope;
+    permissions?: PermissionKey[];
 }) {
     const pathname = usePathname();
     const effScope = effectiveProgramScope(role, programScope);
-    const items =
-        effScope === 'GHPR'
+    const baseItems = (() => {
+        if (permissions) {
+            const hasDbd = hasPermission(permissions, 'dbd:view');
+            const hasGhpr = hasPermission(permissions, 'ghpr:view');
+            const hasPaghbtb = hasPermission(permissions, 'paghbtb:view');
+            const hasWrite =
+                hasPermission(permissions, 'dbd:create') ||
+                hasPermission(permissions, 'dbd:update') ||
+                hasPermission(permissions, 'pe:create') ||
+                hasPermission(permissions, 'ghpr:create') ||
+                hasPermission(permissions, 'paghbtb:create');
+            if (!hasDbd && hasGhpr) {
+                return GHPR_DOCK.filter(
+                    (i) =>
+                        i.href !== '/ghpr/baru' ||
+                        hasPermission(permissions, 'ghpr:create'),
+                );
+            }
+            if (!hasDbd && !hasGhpr && hasPaghbtb) {
+                return PAGHBTB_DOCK.filter(
+                    (i) =>
+                        i.href !== '/paghbtb/baru' ||
+                        hasPermission(permissions, 'paghbtb:create'),
+                );
+            }
+            if (!hasWrite && hasDbd) {
+                return LINSEK_DOCK.filter((i) => {
+                    if (i.href === '/ghpr') return hasGhpr;
+                    if (i.href === '/paghbtb') return hasPaghbtb;
+                    return true;
+                });
+            }
+        }
+        return effScope === 'GHPR'
             ? GHPR_DOCK
             : (DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS);
+    })();
+    const items = baseItems;
 
     return (
         <nav

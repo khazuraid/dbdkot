@@ -22,11 +22,13 @@ export default async function LandingPage({
         {
             liveCases,
             liveGhprCases,
+            livePaghbtbCases,
             liveRabiesCenterPins,
             liveZones,
             liveSummary,
             liveAbjSummary,
             liveGhprSummary,
+            livePaghbtbSummary,
         },
         liveBranding,
     ] = await Promise.all([
@@ -49,11 +51,13 @@ export default async function LandingPage({
             : {
                   cases: liveCases,
                   ghprCases: liveGhprCases,
+                  paghbtbCases: livePaghbtbCases,
                   rabiesCenterPins: liveRabiesCenterPins,
                   summary: {
                       ...liveSummary,
                       abjSummary: liveAbjSummary,
                       ghprSummary: liveGhprSummary,
+                      paghbtbSummary: livePaghbtbSummary,
                   },
                   branding: baseBranding,
               };
@@ -63,6 +67,7 @@ export default async function LandingPage({
             <PublicSurveillanceHero
                 cases={resolved.cases}
                 ghprCases={resolved.ghprCases}
+                paghbtbCases={resolved.paghbtbCases}
                 rabiesCenterPins={resolved.rabiesCenterPins}
                 zones={liveZones}
                 summary={resolved.summary}

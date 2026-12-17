@@ -3,10 +3,10 @@
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import {
+    formatGhprExposureLabel,
     GHPR_ANIMAL_CONDITION_LABEL,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
-    GHPR_EXPOSURE_LABEL,
     GHPR_VAR_REGIMEN_LABEL,
     type GhprAnimalCondition,
 } from '@/lib/domain/ghpr-labels';
@@ -199,13 +199,11 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                         : 'outline'
                                 }
                             >
-                                {GHPR_EXPOSURE_LABEL[detail.exposureCategory]}
+                                {formatGhprExposureLabel(
+                                    detail.exposureCategory,
+                                    detail.isHighRiskWound,
+                                )}
                             </Badge>
-                            <span className="text-[12px] text-muted-foreground">
-                                {detail.isHighRiskWound
-                                    ? 'Luka risiko tinggi'
-                                    : 'Risiko standar'}
-                            </span>
                         </div>
                     </DetailField>
                     <DetailField label="Area Tubuh & Jenis Luka">

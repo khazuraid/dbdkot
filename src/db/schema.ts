@@ -354,6 +354,8 @@ export const users = pgTable(
         name: text('name').notNull(),
         image: text('image'),
         role: userRole('role').notNull().default('PUSKESMAS'),
+        roleProfile: text('role_profile'),
+        customPermissions: text('custom_permissions').array(),
         programScope: programScope('program_scope').notNull().default('ALL'),
         institutionId: uuid('institution_id').references(
             () => institutions.id,
@@ -1668,6 +1670,18 @@ export const announcements = pgTable(
     ],
 );
 
+export const rolePermissions = pgTable('role_permissions', {
+    roleProfile: text('role_profile').primaryKey(),
+    permissions: text('permissions')
+        .array()
+        .notNull()
+        .default(sql`'{}'::text[]`),
+    updatedById: uuid('updated_by_id').references(() => users.id, {
+        onDelete: 'set null',
+    }),
+    updatedAt: updatedAt(),
+});
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -1719,6 +1733,7 @@ export const schema = {
     wilayahMaster,
     shortLinks,
     announcements,
+    rolePermissions,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

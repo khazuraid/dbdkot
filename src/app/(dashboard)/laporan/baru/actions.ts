@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireProgram } from '@/lib/session';
+import { requirePermission, requireProgram } from '@/lib/session';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { hashPii } from '@/lib/crypto';
@@ -42,7 +42,7 @@ export async function submitReport(
     }
 
     try {
-        const actor = await requireProgram('DBD');
+        const actor = await requirePermission('dbd:create');
         const result = await createReport(actor, parsed.data);
 
         if (!result.ok) {

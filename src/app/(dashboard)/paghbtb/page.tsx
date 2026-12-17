@@ -9,6 +9,7 @@ import {
     Skull,
     Syringe,
 } from 'lucide-react';
+import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
@@ -28,6 +29,7 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
 import {
     canEditOrDeletePaghbtbReport,
@@ -47,7 +49,7 @@ import {
     type PaghbtbReportStatus,
 } from '@/lib/domain/paghbtb-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -69,9 +71,14 @@ export default async function PaghbtbWorkspacePage({
         page?: string;
     }>;
 }) {
-    const actor = await requireProgram('GHPR');
+    const actor = await requireProgram('PAGHBTB');
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const canCreatePaghbtb = actorHasPermission(actor, 'paghbtb:create');
+    const canManageAnnouncements = actorHasPermission(
+        actor,
+        'pengumuman:create',
+    );
 
     const tab: TabKey =
         sp.tab === 'need_action' ||
@@ -97,7 +104,7 @@ export default async function PaghbtbWorkspacePage({
     const search = sp.q?.trim() || undefined;
     const page = readPage(sp.page);
 
-    const [stats, list] = await Promise.all([
+    const [stats, list, activeAnnouncements] = await Promise.all([
         getPaghbtbStats(actor),
         listPaghbtbReports(actor, {
             tab,
@@ -108,6 +115,7 @@ export default async function PaghbtbWorkspacePage({
             page,
             limit: 25,
         }),
+        listActiveAnnouncementsForActor(actor),
     ]);
 
     function buildHref(overrides: { tab?: TabKey; page?: number }) {
@@ -154,18 +162,25 @@ export default async function PaghbtbWorkspacePage({
                 title="Surveilans PAGHBTB"
                 context="Pemantauan kasus gigitan hewan berbisa, keracunan tumbuhan/jamur beracun, serta pemberian Anti Venom (SABU)."
                 aside={
-                    <Button asChild size="sm">
-                        <Link href="/paghbtb/baru">
-                            <Plus className="size-3.5" aria-hidden />
-                            Lapor PAGHBTB
-                        </Link>
-                    </Button>
+                    canCreatePaghbtb ? (
+                        <Button asChild size="sm">
+                            <Link href="/paghbtb/baru">
+                                <Plus className="size-3.5" aria-hidden />
+                                Lapor PAGHBTB
+                            </Link>
+                        </Button>
+                    ) : null
                 }
             >
                 <PaghbtbModuleNav active="kasus" role={actor.role} />
             </PageHeader>
 
             <PageContent className="space-y-5">
+                <AnnouncementBoard
+                    announcements={activeAnnouncements}
+                    role={actor.role}
+                    canManage={canManageAnnouncements}
+                />
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
                         label="Total Kasus"

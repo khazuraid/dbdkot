@@ -1,12 +1,13 @@
 import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
+    PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
 import type {
     PublicPortalBranding,
     PublicSurveillanceSummary,
-} from '@/components/landing/public-surveillance-hero';
+} from '@/components/landing/landing-content';
 
 export type LandingBreakMode = 'live' | 'thousands' | 'worst' | 'empty' | 'one';
 
@@ -80,12 +81,39 @@ function makeSyntheticGhprCases(count: number): PublicGhprGeoPoint[] {
     });
 }
 
+function makeSyntheticPaghbtbCases(count: number): PublicPaghbtbGeoPoint[] {
+    const kelurahans = ['Argasunya', 'Kalijaga', 'Pegambiran', 'Kesambi'];
+    const agents = ['ULAR_KOBRA', 'ULAR_VIPER', 'KALAJENGKING', 'SINGKONG_KARET'];
+    const grades = ['LOKAL', 'SISTEMIK_RINGAN', 'SISTEMIK_BERAT'];
+    return Array.from({ length: count }, (_, i) => {
+        const angle = (i % 14) * ((Math.PI * 2) / 14);
+        const radius = 0.006 + Math.floor(i / 14) * 0.003;
+        const agentType = agents[i % agents.length] ?? 'ULAR_KOBRA';
+        return {
+            id: `break-paghbtb-${i}`,
+            lat: -6.726 + Math.sin(angle) * radius,
+            lng: 108.548 + Math.cos(angle) * radius,
+            agentCategory:
+                agentType === 'SINGKONG_KARET'
+                    ? 'TUMBUHAN_JAMUR_BERACUN'
+                    : 'HEWAN_BERBISA',
+            agentType,
+            envenomationGrade: grades[i % grades.length] ?? 'LOKAL',
+            antivenomGiven: i % 2 === 0,
+            kelurahan: kelurahans[i % kelurahans.length] ?? null,
+            kecamatan: 'Harjamukti',
+            createdAt: new Date(Date.now() - i * 10_800_000),
+        };
+    });
+}
+
 export function getLandingBreakFixture(
     mode: Exclude<LandingBreakMode, 'live'>,
     baseBranding: PublicPortalBranding,
 ): {
     cases: PublicCaseGeoPoint[];
     ghprCases: PublicGhprGeoPoint[];
+    paghbtbCases: PublicPaghbtbGeoPoint[];
     rabiesCenterPins: PublicRabiesCenterPin[];
     summary: PublicSurveillanceSummary;
     branding: PublicPortalBranding;
@@ -94,6 +122,7 @@ export function getLandingBreakFixture(
         return {
             cases: [],
             ghprCases: [],
+            paghbtbCases: [],
             rabiesCenterPins: [],
             summary: {
                 totalThisMonth: 0,
@@ -118,6 +147,14 @@ export function getLandingBreakFixture(
                     topKecamatan: [],
                     rabiesCenters: [],
                 },
+                paghbtbSummary: {
+                    totalThisMonth: 0,
+                    hewanBerbisaCount: 0,
+                    tumbuhanBeracunCount: 0,
+                    antivenomGivenCount: 0,
+                    severeCount: 0,
+                    topKecamatan: [],
+                },
             },
             branding: baseBranding,
         };
@@ -127,6 +164,7 @@ export function getLandingBreakFixture(
         return {
             cases: makeSyntheticCases(1),
             ghprCases: makeSyntheticGhprCases(1),
+            paghbtbCases: makeSyntheticPaghbtbCases(1),
             rabiesCenterPins: [
                 {
                     id: 'rc-1',
@@ -170,6 +208,14 @@ export function getLandingBreakFixture(
                         },
                     ],
                 },
+                paghbtbSummary: {
+                    totalThisMonth: 1,
+                    hewanBerbisaCount: 1,
+                    tumbuhanBeracunCount: 0,
+                    antivenomGivenCount: 1,
+                    severeCount: 0,
+                    topKecamatan: [{ kecamatan: 'Harjamukti', count: 1 }],
+                },
             },
             branding: baseBranding,
         };
@@ -179,6 +225,7 @@ export function getLandingBreakFixture(
         return {
             cases: makeSyntheticCases(300),
             ghprCases: makeSyntheticGhprCases(60),
+            paghbtbCases: makeSyntheticPaghbtbCases(45),
             rabiesCenterPins: [
                 {
                     id: 'rc-1',
@@ -238,6 +285,18 @@ export function getLandingBreakFixture(
                         },
                     ],
                 },
+                paghbtbSummary: {
+                    totalThisMonth: 186,
+                    hewanBerbisaCount: 142,
+                    tumbuhanBeracunCount: 44,
+                    antivenomGivenCount: 89,
+                    severeCount: 19,
+                    topKecamatan: [
+                        { kecamatan: 'Harjamukti', count: 78 },
+                        { kecamatan: 'Kesambi', count: 54 },
+                        { kecamatan: 'Lemahwungkuk', count: 31 },
+                    ],
+                },
             },
             branding: baseBranding,
         };
@@ -247,6 +306,7 @@ export function getLandingBreakFixture(
     return {
         cases: makeSyntheticCases(300),
         ghprCases: makeSyntheticGhprCases(40),
+        paghbtbCases: makeSyntheticPaghbtbCases(35),
         rabiesCenterPins: [
             {
                 id: 'rc-worst-1',
@@ -309,6 +369,23 @@ export function getLandingBreakFixture(
                         address: 'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
                         district: 'Kesambi',
                         phoneNumber: '(0231) 206330',
+                    },
+                ],
+            },
+            paghbtbSummary: {
+                totalThisMonth: 16240,
+                hewanBerbisaCount: 12910,
+                tumbuhanBeracunCount: 3330,
+                antivenomGivenCount: 6410,
+                severeCount: 1820,
+                topKecamatan: [
+                    {
+                        kecamatan: 'Harjamukti Selatan Perbatasan Wilayah Timur',
+                        count: 7420,
+                    },
+                    {
+                        kecamatan: 'Lemahwungkuk Pesisir Pelabuhan Utara',
+                        count: 4980,
                     },
                 ],
             },

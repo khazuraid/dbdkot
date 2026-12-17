@@ -6,7 +6,7 @@ import { generateAbjRekapWorkbook } from '@/lib/domain/abj-export';
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
     'PJB_RUTIN',
@@ -32,9 +32,14 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessAbjModule(actor.role) || !canAccessDbd(actor.role, actor.programScope)) {
+    if (
+        !canAccessAbjModule(actor.role) ||
+        !canAccessDbd(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'abj:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas DBD (Puskesmas/Dinkes/Admin).' },
+            { error: 'Akses ekspor ABJ tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

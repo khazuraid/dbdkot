@@ -1,5 +1,6 @@
-import { requireRole } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { institutionOptions } from '@/lib/domain/accounts';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { CreateAccountForm } from './create-account-form';
 
@@ -7,8 +8,11 @@ import { CreateAccountForm } from './create-account-form';
 export const instant = false;
 
 export default async function NewAccountPage() {
-    await requireRole('ADMIN');
-    const institutions = await institutionOptions();
+    await requirePermission('admin:create');
+    const [institutions, rolePermissionsMap] = await Promise.all([
+        institutionOptions(),
+        getRolePermissionsMap(),
+    ]);
 
     return (
         <PageBody>
@@ -18,7 +22,10 @@ export default async function NewAccountPage() {
             />
 
             <PageContent>
-                <CreateAccountForm institutions={institutions} />
+                <CreateAccountForm
+                    institutions={institutions}
+                    rolePermissionsMap={rolePermissionsMap}
+                />
             </PageContent>
         </PageBody>
     );

@@ -26,12 +26,30 @@ import {
 import { auth } from '@/lib/auth';
 import { audit } from '@/lib/audit';
 import {
+    deriveProgramScopeFromPermissions,
+    hasPermission,
+    inferRoleProfile,
+    resolveEffectivePermissions,
+    ROLE_PROFILE_BASE_ROLE,
+    sanitizePermissions,
+    type RoleProfile,
+} from '@/lib/permissions';
+import {
     effectiveProgramScope,
     PROGRAM_SCOPES,
     type ProgramScope,
     type Role,
 } from '@/lib/roles';
 import type { Actor } from '@/lib/session';
+import { getRolePermissionsMap } from './role-permissions';
+
+function canManageAccounts(
+    actor: Actor,
+    action: 'create' | 'update' | 'delete',
+): boolean {
+    if (actor.role === 'ADMIN') return true;
+    return hasPermission(actor.permissions, `admin:${action}`);
+}
 
 // Field contract lives in form-contracts.ts (zod only) so the client can import
 // the same rules without dragging the auth instance and DB client into the bundle.
@@ -87,7 +105,9 @@ export async function createAccount(
     actor: Actor,
     input: CreateAccountInput,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'create')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
 
     await ensureDatabaseSchema();
     const db = getDb();
@@ -162,22 +182,49 @@ export async function createAccount(
             throw new Error('signUpEmail selesai tetapi user tidak ditemukan.');
         }
 
+        const resolvedRole: Role = input.roleProfile
+            ? ROLE_PROFILE_BASE_ROLE[input.roleProfile]
+            : (input.role ?? 'PUSKESMAS');
+        const resolvedProfile: RoleProfile =
+            input.roleProfile ?? inferRoleProfile(resolvedRole);
+        const resolvedCustomPermissions =
+            input.customPermissions === undefined ||
+            input.customPermissions === null
+                ? null
+                : sanitizePermissions(input.customPermissions);
+
+        const templateByProfile = await getRolePermissionsMap();
+        const effectivePerms = resolveEffectivePermissions({
+            role: resolvedRole,
+            roleProfile: resolvedProfile,
+            programScope: input.programScope ?? 'ALL',
+            customPermissions: resolvedCustomPermissions,
+            templateByProfile,
+        });
+
         const actAsDinkes =
-            input.role === 'ADMIN' ? Boolean(input.actAsDinkes) : false;
-        const resolvedScope = effectiveProgramScope(
-            input.role,
-            input.programScope,
-        );
+            resolvedRole === 'ADMIN' ? Boolean(input.actAsDinkes) : false;
+        const resolvedScope =
+            !input.roleProfile &&
+            !resolvedCustomPermissions &&
+            input.programScope
+                ? effectiveProgramScope(resolvedRole, input.programScope)
+                : deriveProgramScopeFromPermissions(
+                      resolvedRole,
+                      effectivePerms,
+                  );
 
         await db
             .update(users)
             .set({
                 username: input.username ?? null,
                 displayUsername: input.username ?? null,
-                role: input.role,
+                role: resolvedRole,
+                roleProfile: resolvedProfile,
+                customPermissions: resolvedCustomPermissions,
                 programScope: resolvedScope,
                 institutionId:
-                    needsInstitution(input.role) && input.institutionId
+                    needsInstitution(resolvedRole) && input.institutionId
                         ? input.institutionId
                         : null,
                 actAsDinkes,
@@ -194,7 +241,16 @@ export async function createAccount(
             entityId: createdId,
             changes: {
                 email: { from: null, to: input.email },
-                role: { from: null, to: input.role },
+                role: { from: null, to: resolvedRole },
+                roleProfile: { from: null, to: resolvedProfile },
+                ...(resolvedCustomPermissions
+                    ? {
+                          customPermissionsCount: {
+                              from: 0,
+                              to: resolvedCustomPermissions.length,
+                          },
+                      }
+                    : {}),
                 ...(actAsDinkes
                     ? { actAsDinkes: { from: false, to: true } }
                     : {}),
@@ -233,14 +289,20 @@ export async function approveAccount(
     role?: Role | null,
     institutionId?: string | null,
     programScope?: ProgramScope | null,
+    roleProfile?: RoleProfile | null,
+    customPermissions?: readonly string[] | null,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'update')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
 
     const db = getDb();
     const [before] = await db
         .select({
             status: users.status,
             role: users.role,
+            roleProfile: users.roleProfile,
+            customPermissions: users.customPermissions,
             programScope: users.programScope,
             institutionId: users.institutionId,
         })
@@ -259,13 +321,32 @@ export async function approveAccount(
         };
     }
 
-    const resolvedRole = role || before.role;
+    const resolvedRole: Role = roleProfile
+        ? ROLE_PROFILE_BASE_ROLE[roleProfile]
+        : role || before.role;
+    const resolvedProfile: RoleProfile =
+        roleProfile ?? inferRoleProfile(resolvedRole, before.roleProfile);
+    const resolvedCustomPermissions =
+        customPermissions !== undefined
+            ? customPermissions === null
+                ? null
+                : sanitizePermissions(customPermissions)
+            : before.customPermissions;
     const resolvedInstitutionId =
         institutionId !== undefined ? institutionId : before.institutionId;
-    const resolvedScope = effectiveProgramScope(
-        resolvedRole,
-        programScope ?? before.programScope,
-    );
+
+    const templateByProfile = await getRolePermissionsMap();
+    const effectivePerms = resolveEffectivePermissions({
+        role: resolvedRole,
+        roleProfile: resolvedProfile,
+        programScope: programScope ?? before.programScope,
+        customPermissions: resolvedCustomPermissions,
+        templateByProfile,
+    });
+    const resolvedScope =
+        !roleProfile && !resolvedCustomPermissions && programScope
+            ? effectiveProgramScope(resolvedRole, programScope)
+            : deriveProgramScopeFromPermissions(resolvedRole, effectivePerms);
 
     if (needsInstitution(resolvedRole) && !resolvedInstitutionId) {
         return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
@@ -277,8 +358,12 @@ export async function approveAccount(
             status: 'APPROVED',
             isActive: true,
             role: resolvedRole,
+            roleProfile: resolvedProfile,
+            customPermissions: resolvedCustomPermissions,
             programScope: resolvedScope,
-            institutionId: needsInstitution(resolvedRole) ? resolvedInstitutionId : null,
+            institutionId: needsInstitution(resolvedRole)
+                ? resolvedInstitutionId
+                : null,
         })
         .where(eq(users.id, userId));
 
@@ -290,6 +375,7 @@ export async function approveAccount(
         changes: {
             status: { from: before.status, to: 'APPROVED' },
             role: { from: before.role, to: resolvedRole },
+            roleProfile: { from: before.roleProfile, to: resolvedProfile },
             programScope: { from: before.programScope, to: resolvedScope },
         },
     });
@@ -301,7 +387,9 @@ export async function rejectAccount(
     actor: Actor,
     userId: string,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'update')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
 
     const db = getDb();
     const [before] = await db
@@ -349,7 +437,9 @@ export async function setAccountActive(
     userId: string,
     isActive: boolean,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'update')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
     if (userId === actor.userId) {
         return { ok: false, error: 'Tidak bisa menonaktifkan akun sendiri.' };
     }
@@ -399,7 +489,9 @@ export async function updateAccount(
     actor: Actor,
     input: UpdateAccountInput,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'update')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
 
     await ensureDatabaseSchema();
     const db = getDb();
@@ -409,6 +501,8 @@ export async function updateAccount(
             name: users.name,
             email: users.email,
             role: users.role,
+            roleProfile: users.roleProfile,
+            customPermissions: users.customPermissions,
             programScope: users.programScope,
             institutionId: users.institutionId,
             actAsDinkes: users.actAsDinkes,
@@ -435,11 +529,18 @@ export async function updateAccount(
 
     const isSelf = input.userId === actor.userId;
     let nextRole: Role = before.role;
+    let nextRoleProfile: RoleProfile = inferRoleProfile(
+        before.role,
+        before.roleProfile,
+    );
     let nextInstitutionId: string | null = before.institutionId;
 
     if (before.status === 'APPROVED') {
         if (isSelf) {
-            if (input.role && input.role !== before.role) {
+            const requestedRole = input.roleProfile
+                ? ROLE_PROFILE_BASE_ROLE[input.roleProfile]
+                : input.role;
+            if (requestedRole && requestedRole !== before.role) {
                 return {
                     ok: false,
                     error: 'Tidak bisa mengubah peran akun sendiri.',
@@ -450,7 +551,16 @@ export async function updateAccount(
                 ? (input.institutionId ?? before.institutionId)
                 : null;
         } else {
-            nextRole = input.role ?? before.role;
+            if (input.roleProfile) {
+                nextRoleProfile = input.roleProfile;
+                nextRole = ROLE_PROFILE_BASE_ROLE[input.roleProfile];
+            } else if (input.role) {
+                nextRole = input.role;
+                nextRoleProfile = inferRoleProfile(
+                    input.role,
+                    input.role === before.role ? before.roleProfile : null,
+                );
+            }
             nextInstitutionId = needsInstitution(nextRole)
                 ? (input.institutionId ?? null)
                 : null;
@@ -501,12 +611,35 @@ export async function updateAccount(
         nextRole === 'ADMIN'
             ? (input.actAsDinkes ?? before.actAsDinkes)
             : false;
-    const nextProgramScope = effectiveProgramScope(
-        nextRole,
+
+    const nextCustomPermissions = isSelf
+        ? before.customPermissions
+        : input.customPermissions !== undefined
+          ? input.customPermissions === null
+              ? null
+              : sanitizePermissions(input.customPermissions)
+          : before.customPermissions;
+
+    const templateByProfile = await getRolePermissionsMap();
+    const effectivePerms = resolveEffectivePermissions({
+        role: nextRole,
+        roleProfile: nextRoleProfile,
+        programScope:
+            before.status === 'APPROVED' && !isSelf
+                ? (input.programScope ?? before.programScope)
+                : before.programScope,
+        customPermissions: nextCustomPermissions,
+        templateByProfile,
+    });
+
+    const nextProgramScope =
         before.status === 'APPROVED' && !isSelf
-            ? (input.programScope ?? before.programScope)
-            : before.programScope,
-    );
+            ? !input.roleProfile &&
+              !nextCustomPermissions &&
+              input.programScope
+                ? effectiveProgramScope(nextRole, input.programScope)
+                : deriveProgramScopeFromPermissions(nextRole, effectivePerms)
+            : effectiveProgramScope(nextRole, before.programScope);
 
     try {
         await db
@@ -517,6 +650,8 @@ export async function updateAccount(
                 displayUsername: input.username ?? null,
                 email: input.email,
                 role: nextRole,
+                roleProfile: nextRoleProfile,
+                customPermissions: nextCustomPermissions,
                 programScope: nextProgramScope,
                 institutionId: nextInstitutionId,
                 actAsDinkes: nextActAsDinkes,
@@ -546,8 +681,14 @@ export async function updateAccount(
             }
         }
 
+        const customPermsChanged =
+            JSON.stringify(nextCustomPermissions ?? null) !==
+            JSON.stringify(before.customPermissions ?? null);
+
         const privilegeChanged =
             nextRole !== before.role ||
+            nextRoleProfile !== before.roleProfile ||
+            customPermsChanged ||
             nextProgramScope !== before.programScope ||
             nextInstitutionId !== before.institutionId;
 
@@ -564,6 +705,18 @@ export async function updateAccount(
         }
         if (nextRole !== before.role) {
             changes.role = { from: before.role, to: nextRole };
+        }
+        if (nextRoleProfile !== before.roleProfile) {
+            changes.roleProfile = {
+                from: before.roleProfile,
+                to: nextRoleProfile,
+            };
+        }
+        if (customPermsChanged) {
+            changes.customPermissions = {
+                from: before.customPermissions?.length ?? null,
+                to: nextCustomPermissions?.length ?? null,
+            };
         }
         if (nextProgramScope !== before.programScope) {
             changes.programScope = {
@@ -618,7 +771,9 @@ export async function deleteAccount(
     actor: Actor,
     userId: string,
 ): Promise<AccountResult> {
-    if (actor.role !== 'ADMIN') return { ok: false, error: 'FORBIDDEN' };
+    if (!canManageAccounts(actor, 'delete')) {
+        return { ok: false, error: 'FORBIDDEN' };
+    }
     if (userId === actor.userId) {
         return { ok: false, error: 'Tidak bisa menghapus akun sendiri.' };
     }
@@ -845,6 +1000,8 @@ export async function listManagedAccounts(
                 username: users.username,
                 email: users.email,
                 role: users.role,
+                roleProfile: users.roleProfile,
+                customPermissions: users.customPermissions,
                 programScope: users.programScope,
                 actAsDinkes: users.actAsDinkes,
                 status: users.status,
@@ -887,6 +1044,8 @@ export async function listManagedAccounts(
                 name: users.name,
                 email: users.email,
                 role: users.role,
+                roleProfile: users.roleProfile,
+                customPermissions: users.customPermissions,
                 programScope: users.programScope,
                 emailVerified: users.emailVerified,
                 institutionId: users.institutionId,

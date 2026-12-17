@@ -160,6 +160,13 @@ export type DasborWorkspaceProps = {
     ghprDashboard?: GhprDashboardData | null;
     paghbtbDashboard?: PaghbtbDashboardData | null;
     announcements?: AnnouncementItem[];
+    isReadOnly?: boolean;
+    canExport?: boolean;
+    canCreateDbd?: boolean;
+    canCreateGhpr?: boolean;
+    canCreatePaghbtb?: boolean;
+    canVerifyPe?: boolean;
+    canManageAnnouncements?: boolean;
 };
 
 type SlaUrgency = 'overdue' | 'warn' | 'ok' | 'none';
@@ -235,6 +242,13 @@ export function DasborWorkspace({
     ghprDashboard = null,
     paghbtbDashboard = null,
     announcements = [],
+    isReadOnly = false,
+    canExport = true,
+    canCreateDbd = true,
+    canCreateGhpr = true,
+    canCreatePaghbtb = true,
+    canVerifyPe = true,
+    canManageAnnouncements,
 }: DasborWorkspaceProps) {
     const [isPending, startTransition] = useTransition();
     const [draftSearch, setDraftSearch] = useState(searchQuery);
@@ -271,13 +285,19 @@ export function DasborWorkspace({
                 : 'workspace';
     const activeQueue = (filters.queue || queue || 'all') as DasborQueue;
     const selectedId = filters.selected || selectedDetail?.id || '';
-    const cta = primaryCtaForRole(role);
+    const cta = isReadOnly
+        ? { href: '/laporan/rekap', label: 'Rekap & Ekspor' }
+        : role === 'RUMAH_SAKIT' && !canCreateDbd
+          ? { href: '/laporan', label: 'Daftar KDRS' }
+          : role === 'DINKES' && !canVerifyPe
+            ? { href: '/pe', label: 'Daftar PE' }
+            : primaryCtaForRole(role);
     const ghprCta =
-        role === 'DINKES'
+        role === 'DINKES' || !canCreateGhpr || isReadOnly
             ? { href: '/ghpr/rekap', label: 'Rekap GHPR' }
             : { href: '/ghpr/baru', label: 'Lapor GHPR' };
     const paghbtbCta =
-        role === 'DINKES'
+        role === 'DINKES' || !canCreatePaghbtb || isReadOnly
             ? { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' }
             : { href: '/paghbtb/baru', label: 'Lapor PAGHBTB' };
     const totalPages = Math.max(1, Math.ceil(reports.total / reports.perPage));
@@ -812,33 +832,35 @@ export function DasborWorkspace({
                     <div className="flex items-center gap-2">
                         {activeView === 'ghpr' && ghprDashboard ? (
                             <>
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
-                                >
-                                    <a href="/api/export/ghpr/excel">
-                                        <FileSpreadsheet
-                                            className="size-3.5 text-[var(--positive)]"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        <span className="hidden sm:inline">
-                                            Rekap GHPR (.xlsx)
-                                        </span>
-                                        <span className="sm:hidden">
-                                            GHPR .xlsx
-                                        </span>
-                                    </a>
-                                </Button>
+                                {canExport ? (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                    >
+                                        <a href="/api/export/ghpr/excel">
+                                            <FileSpreadsheet
+                                                className="size-3.5 text-[var(--positive)]"
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                            <span className="hidden sm:inline">
+                                                Rekap GHPR (.xlsx)
+                                            </span>
+                                            <span className="sm:hidden">
+                                                GHPR .xlsx
+                                            </span>
+                                        </a>
+                                    </Button>
+                                ) : null}
                                 <Button
                                     asChild
                                     size="sm"
                                     className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
                                 >
                                     <Link href={ghprCta.href}>
-                                        {role !== 'DINKES' ? (
+                                        {ghprCta.href === '/ghpr/baru' ? (
                                             <Plus
                                                 className="size-3.5"
                                                 strokeWidth={1.75}
@@ -851,33 +873,35 @@ export function DasborWorkspace({
                             </>
                         ) : activeView === 'paghbtb' && paghbtbDashboard ? (
                             <>
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
-                                >
-                                    <a href="/api/export/paghbtb/excel">
-                                        <FileSpreadsheet
-                                            className="size-3.5 text-[var(--positive)]"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        <span className="hidden sm:inline">
-                                            Rekap PAGHBTB (.xlsx)
-                                        </span>
-                                        <span className="sm:hidden">
-                                            PAGHBTB .xlsx
-                                        </span>
-                                    </a>
-                                </Button>
+                                {canExport ? (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                    >
+                                        <a href="/api/export/paghbtb/excel">
+                                            <FileSpreadsheet
+                                                className="size-3.5 text-[var(--positive)]"
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                            <span className="hidden sm:inline">
+                                                Rekap PAGHBTB (.xlsx)
+                                            </span>
+                                            <span className="sm:hidden">
+                                                PAGHBTB .xlsx
+                                            </span>
+                                        </a>
+                                    </Button>
+                                ) : null}
                                 <Button
                                     asChild
                                     size="sm"
                                     className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
                                 >
                                     <Link href={paghbtbCta.href}>
-                                        {role !== 'DINKES' ? (
+                                        {paghbtbCta.href === '/paghbtb/baru' ? (
                                             <Plus
                                                 className="size-3.5"
                                                 strokeWidth={1.75}
@@ -890,33 +914,35 @@ export function DasborWorkspace({
                             </>
                         ) : (
                             <>
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
-                                >
-                                    <a href="/api/export/laporan/rekap/excel">
-                                        <FileSpreadsheet
-                                            className="size-3.5 text-[var(--positive)]"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        <span className="hidden sm:inline">
-                                            Rekap Kemenkes (.xlsx)
-                                        </span>
-                                        <span className="sm:hidden">
-                                            Rekap .xlsx
-                                        </span>
-                                    </a>
-                                </Button>
+                                {canExport ? (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                    >
+                                        <a href="/api/export/laporan/rekap/excel">
+                                            <FileSpreadsheet
+                                                className="size-3.5 text-[var(--positive)]"
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                            <span className="hidden sm:inline">
+                                                Rekap Kemenkes (.xlsx)
+                                            </span>
+                                            <span className="sm:hidden">
+                                                Rekap .xlsx
+                                            </span>
+                                        </a>
+                                    </Button>
+                                ) : null}
                                 <Button
                                     asChild
                                     size="sm"
                                     className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
                                 >
                                     <Link href={cta.href}>
-                                        {role === 'RUMAH_SAKIT' ? (
+                                        {cta.href === '/laporan/baru' ? (
                                             <Plus
                                                 className="size-3.5"
                                                 strokeWidth={1.75}
@@ -936,6 +962,7 @@ export function DasborWorkspace({
                 <AnnouncementBoard
                     announcements={announcements}
                     role={role}
+                    canManage={canManageAnnouncements}
                 />
                 {activeView === 'ghpr' && ghprDashboard ? (
                     <div

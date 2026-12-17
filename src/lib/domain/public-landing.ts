@@ -5,8 +5,10 @@ import {
     publicCasePoints,
     publicGhprPoints,
     publicKelurahanZones,
+    publicPaghbtbPoints,
     publicRabiesCenterPins,
 } from './map-data';
+import { getPublicPaghbtbSummary } from './paghbtb';
 import { getPublicSurveillanceSummary } from './reports';
 
 export async function getCachedPublicLandingData() {
@@ -20,6 +22,7 @@ export async function getCachedPublicLandingData() {
         liveSummary,
         liveAbjSummary,
         liveGhprSummary,
+        livePaghbtbSummary,
         liveRabiesCenterPins,
     ] = await Promise.all([
         publicCasePoints(),
@@ -27,18 +30,24 @@ export async function getCachedPublicLandingData() {
         getPublicSurveillanceSummary(),
         getPublicAbjSummary(),
         getPublicGhprSummary(),
+        getPublicPaghbtbSummary(),
         publicRabiesCenterPins(),
     ]);
 
-    const liveGhprCases = await publicGhprPoints(liveZones);
+    const [liveGhprCases, livePaghbtbCases] = await Promise.all([
+        publicGhprPoints(liveZones),
+        publicPaghbtbPoints(liveZones),
+    ]);
 
     return {
         liveCases,
         liveGhprCases,
+        livePaghbtbCases,
         liveRabiesCenterPins,
         liveZones,
         liveSummary,
         liveAbjSummary,
         liveGhprSummary,
+        livePaghbtbSummary,
     };
 }

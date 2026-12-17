@@ -14,6 +14,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
 import { computeBoundaryBounds } from '@/lib/geo/boundary-schema';
@@ -26,7 +27,7 @@ import { escapeHtml } from '@/lib/security';
 import { cn } from '@/lib/utils';
 
 export type PublicMapFocusMode = 'all' | 'cluster' | 'sporadic';
-export type PublicMapProgramLayer = 'all' | 'dbd' | 'ghpr';
+export type PublicMapProgramLayer = 'all' | 'dbd' | 'ghpr' | 'paghbtb';
 
 const DEFAULT_CENTER: [number, number] = [-6.72, 108.55];
 const DEFAULT_ZOOM = 12;
@@ -50,6 +51,40 @@ const GHPR_CHOROPLETH_DARK = [
     '#d97706',
     '#fbbf24',
 ] as const;
+
+const PAGHBTB_CHOROPLETH_LIGHT = [
+    '#e2e8f0',
+    '#f3e8ff',
+    '#e9d5ff',
+    '#c084fc',
+    '#9333ea',
+    '#7c3aed',
+    '#5b21b6',
+] as const;
+
+const PAGHBTB_CHOROPLETH_DARK = [
+    '#1e293b',
+    '#2e1065',
+    '#4c1d95',
+    '#5b21b6',
+    '#7c3aed',
+    '#8b5cf6',
+    '#a78bfa',
+] as const;
+
+const PAGHBTB_CATEGORY_LABEL: Record<string, string> = {
+    HEWAN_BERBISA: 'Hewan Berbisa',
+    TUMBUHAN_JAMUR_BERACUN: 'Tumbuhan / Jamur Beracun',
+};
+
+const PAGHBTB_GRADE_LABEL: Record<string, string> = {
+    TIDAK_ADA: 'Tanpa Envenomasi',
+    LOKAL: 'Lokal',
+    SISTEMIK_RINGAN: 'Sistemik Ringan',
+    SISTEMIK_SEDANG: 'Sistemik Sedang',
+    SISTEMIK_BERAT: 'Sistemik Berat',
+    KRITIS: 'Kritis',
+};
 
 const ANIMAL_LABEL: Record<string, string> = {
     ANJING: 'Anjing',
@@ -75,6 +110,7 @@ function prefersReducedMotion(): boolean {
 export default function PublicCaseMapInner({
     cases,
     ghprCases = [],
+    paghbtbCases = [],
     rabiesCenterPins = [],
     zones = [],
     height = 420,
@@ -87,6 +123,7 @@ export default function PublicCaseMapInner({
 }: {
     cases: PublicCaseGeoPoint[];
     ghprCases?: PublicGhprGeoPoint[];
+    paghbtbCases?: PublicPaghbtbGeoPoint[];
     rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     height?: number;
@@ -127,6 +164,7 @@ export default function PublicCaseMapInner({
 
     const showDbd = activeLayer === 'all' || activeLayer === 'dbd';
     const showGhpr = activeLayer === 'all' || activeLayer === 'ghpr';
+    const showPaghbtb = activeLayer === 'all' || activeLayer === 'paghbtb';
 
     const choroplethScale = useMemo(
         () =>
@@ -136,7 +174,9 @@ export default function PublicCaseMapInner({
                         ? z.reportCount
                         : activeLayer === 'ghpr'
                           ? z.ghprCount
-                          : z.reportCount + z.ghprCount,
+                          : activeLayer === 'paghbtb'
+                            ? z.paghbtbCount
+                            : z.reportCount + z.ghprCount + z.paghbtbCount,
                 ),
             ),
         [zones, activeLayer],
@@ -151,6 +191,7 @@ export default function PublicCaseMapInner({
             ? cases.length - clusterCount
             : cases.length;
     const visibleGhprCount = showGhpr ? ghprCases.length : 0;
+    const visiblePaghbtbCount = showPaghbtb ? paghbtbCases.length : 0;
     const visibleRcCount = showGhpr ? rabiesCenterPins.length : 0;
 
     // 1. Initialize Leaflet once on mount and crossfade when tiles/map settle
@@ -268,7 +309,9 @@ export default function PublicCaseMapInner({
                         ? z.reportCount
                         : activeLayer === 'ghpr'
                           ? z.ghprCount
-                          : z.reportCount + z.ghprCount;
+                          : activeLayer === 'paghbtb'
+                            ? z.paghbtbCount
+                            : z.reportCount + z.ghprCount + z.paghbtbCount;
                 const bucket = getChoroplethBucket(
                     countForLayer,
                     choroplethScale,
@@ -279,7 +322,11 @@ export default function PublicCaseMapInner({
                         ? (isDark
                               ? GHPR_CHOROPLETH_DARK[bucket.level]
                               : GHPR_CHOROPLETH_LIGHT[bucket.level])
-                        : bucket.color;
+                        : activeLayer === 'paghbtb'
+                          ? (isDark
+                                ? PAGHBTB_CHOROPLETH_DARK[bucket.level]
+                                : PAGHBTB_CHOROPLETH_LIGHT[bucket.level])
+                          : bucket.color;
 
                 const baseStyle: L.PathOptions = {
                     color: borderColor,
@@ -320,6 +367,10 @@ export default function PublicCaseMapInner({
                                 <div style="display:flex;align-items:center;gap:6px;">
                                     <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:#d97706;"></span>
                                     <span>GHPR: <strong>${escapeHtml(formatNumber(z.ghprCount))}</strong> kasus</span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:6px;">
+                                    <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:#7c3aed;"></span>
+                                    <span>PAGHBTB: <strong>${escapeHtml(formatNumber(z.paghbtbCount))}</strong> kasus</span>
                                 </div>
                             </div>
                         </div>`,
@@ -522,11 +573,69 @@ export default function PublicCaseMapInner({
             }
         }
 
+        if (showPaghbtb) {
+            for (const p of paghbtbCases) {
+                allLatLngs.push([p.lat, p.lng]);
+                if (activeLayer === 'paghbtb') {
+                    focusLatLngs.push([p.lat, p.lng]);
+                }
+
+                const marker = L.circleMarker([p.lat, p.lng], {
+                    radius: 7,
+                    color: '#ffffff',
+                    weight: 1.8,
+                    opacity: 1,
+                    fillColor: isDark ? '#a78bfa' : '#7c3aed',
+                    fillOpacity: 0.94,
+                });
+
+                const safeCat = escapeHtml(
+                    PAGHBTB_CATEGORY_LABEL[p.agentCategory] ?? p.agentCategory,
+                );
+                const safeGrade = escapeHtml(
+                    PAGHBTB_GRADE_LABEL[p.envenomationGrade] ??
+                        p.envenomationGrade,
+                );
+                const safeKelurahan = p.kelurahan
+                    ? `Kel. ${escapeHtml(p.kelurahan)}`
+                    : p.kecamatan
+                      ? `Kec. ${escapeHtml(p.kecamatan)}`
+                      : 'Wilayah Kota';
+
+                const popupHtml = `
+                    <div style="font-family: inherit; min-width: 190px; padding: 2px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;">
+                            <span style="font-size: 12px; font-weight: 700; color: #6d28d9;">
+                                Kasus PAGHBTB
+                            </span>
+                            ${
+                                p.antivenomGiven
+                                    ? '<span style="font-size: 10px; background: #ede9fe; color: #5b21b6; padding: 2px 6px; border-radius: 999px; font-weight: 600;">SABU Diberikan</span>'
+                                    : ''
+                            }
+                        </div>
+                        <div style="font-size: 11px; color: #52525b; line-height: 1.45;">
+                            <div>Kategori: <strong>${safeCat}</strong></div>
+                            <div>Derajat: <strong>${safeGrade}</strong></div>
+                            <div>Wilayah: <strong>${safeKelurahan}</strong></div>
+                            <div style="margin-top: 4px; font-size: 10px; color: #71717a; border-top: 1px solid #f4f4f5; padding-top: 3px;">
+                                Data spasial terverifikasi (Anonim)
+                            </div>
+                        </div>
+                    </div>
+                `;
+                marker.bindPopup(popupHtml, { maxWidth: 250 });
+                clusterGroup.addLayer(marker);
+            }
+        }
+
         clusterGroup.addTo(map);
         layers.markers = clusterGroup;
 
         const targetLatLngs =
-            (focusMode !== 'all' || activeLayer === 'ghpr') &&
+            (focusMode !== 'all' ||
+                activeLayer === 'ghpr' ||
+                activeLayer === 'paghbtb') &&
             focusLatLngs.length > 0
                 ? focusLatLngs
                 : allLatLngs;
@@ -546,12 +655,14 @@ export default function PublicCaseMapInner({
     }, [
         cases,
         ghprCases,
+        paghbtbCases,
         rabiesCenterPins,
         zones,
         focusMode,
         activeLayer,
         showDbd,
         showGhpr,
+        showPaghbtb,
         choroplethScale,
         isDark,
     ]);
@@ -567,6 +678,9 @@ export default function PublicCaseMapInner({
         if (showGhpr) {
             for (const g of ghprCases) coords.push([g.lat, g.lng]);
             for (const rc of rabiesCenterPins) coords.push([rc.lat, rc.lng]);
+        }
+        if (showPaghbtb) {
+            for (const p of paghbtbCases) coords.push([p.lat, p.lng]);
         }
         for (const z of zones) {
             const b = computeBoundaryBounds(z.boundaryGeojson);
@@ -590,50 +704,68 @@ export default function PublicCaseMapInner({
 
     const mapTitle =
         activeLayer === 'dbd'
-            ? 'Peta sebaran choropleth DBD'
+            ? 'Sebaran DBD'
             : activeLayer === 'ghpr'
-              ? 'Peta sebaran GHPR & Rabies Center'
-              : 'Peta sebaran DBD & GHPR (Rabies)';
+              ? 'Sebaran GHPR & Rabies Center'
+              : activeLayer === 'paghbtb'
+                ? 'Sebaran PAGHBTB (Bisa & Racun)'
+                : 'Peta sebaran terpadu';
 
     const gradientStyle =
         activeLayer === 'ghpr'
             ? isDark
                 ? 'linear-gradient(90deg,#1e293b,#78350f,#d97706,#fbbf24)'
                 : 'linear-gradient(90deg,#e2e8f0,#fde68a,#f59e0b,#92400e)'
-            : isDark
-              ? 'linear-gradient(90deg,#1e293b,#1e3a5f,#2b82b8,#7dd3fc)'
-              : 'linear-gradient(90deg,#e2e8f0,#bae6fd,#4895c7,#163a59)';
+            : activeLayer === 'paghbtb'
+              ? isDark
+                  ? 'linear-gradient(90deg,#1e293b,#4c1d95,#7c3aed,#a78bfa)'
+                  : 'linear-gradient(90deg,#e2e8f0,#e9d5ff,#9333ea,#5b21b6)'
+              : isDark
+                ? 'linear-gradient(90deg,#1e293b,#1e3a5f,#2b82b8,#7dd3fc)'
+                : 'linear-gradient(90deg,#e2e8f0,#bae6fd,#4895c7,#163a59)';
 
     return (
         <div
             className={
                 fill
-                    ? 'relative flex h-full min-h-[340px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]'
-                    : 'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)]'
+                    ? 'relative flex h-full min-h-[340px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]'
+                    : 'relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]'
             }
         >
-            {/* Top Bar inside Map Frame */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5">
-                <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-foreground">
-                        {mapTitle}
-                    </p>
-                    <p className="text-[11.5px] text-muted-foreground">
-                        Kepadatan wilayah &amp; koordinat anonim
-                    </p>
+            {/* Compact Top Bar inside Map Frame */}
+            <div className="flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-foreground">
+                            {mapTitle}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                            Kepadatan kelurahan · koordinat anonim
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={resetView}
+                        aria-label="Pusatkan peta"
+                        title="Pusatkan peta"
+                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[var(--raised)] hover:text-foreground active:scale-[0.96] sm:hidden"
+                    >
+                        <LocateFixed className="size-4" strokeWidth={1.5} />
+                    </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center justify-between gap-2 sm:justify-end">
                     <div
                         role="group"
                         aria-label="Filter program pada peta"
-                        className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
+                        className="inline-flex min-w-0 items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
                     >
                         {(
                             [
                                 { id: 'all', label: 'Semua' },
                                 { id: 'dbd', label: 'DBD' },
                                 { id: 'ghpr', label: 'GHPR' },
+                                { id: 'paghbtb', label: 'PAGHBTB' },
                             ] as const
                         ).map((opt) => (
                             <button
@@ -642,9 +774,9 @@ export default function PublicCaseMapInner({
                                 onClick={() => setActiveLayer(opt.id)}
                                 aria-pressed={activeLayer === opt.id}
                                 className={cn(
-                                    'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
+                                    'h-6 shrink-0 cursor-pointer rounded-[5px] px-2 font-medium whitespace-nowrap transition-colors',
                                     activeLayer === opt.id
-                                        ? 'bg-[var(--accent)] text-[var(--accent-ink)] shadow-2xs'
+                                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                                         : 'text-muted-foreground hover:text-foreground',
                                 )}
                             >
@@ -656,7 +788,7 @@ export default function PublicCaseMapInner({
                     <div
                         role="group"
                         aria-label="Pilih gaya peta dasar"
-                        className="inline-flex rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
+                        className="inline-flex shrink-0 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
                     >
                         <button
                             type="button"
@@ -665,11 +797,11 @@ export default function PublicCaseMapInner({
                             className={cn(
                                 'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
                                 basemap === 'carto'
-                                    ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                    ? 'bg-[var(--surface)] text-foreground'
                                     : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
-                            Monokrom
+                            Mono
                         </button>
                         <button
                             type="button"
@@ -678,7 +810,7 @@ export default function PublicCaseMapInner({
                             className={cn(
                                 'h-6 cursor-pointer rounded-[5px] px-2 font-medium transition-colors',
                                 basemap === 'osm'
-                                    ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                    ? 'bg-[var(--surface)] text-foreground'
                                     : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
@@ -690,7 +822,7 @@ export default function PublicCaseMapInner({
                         onClick={resetView}
                         aria-label="Pusatkan peta"
                         title="Pusatkan peta"
-                        className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[var(--raised)] hover:text-foreground active:scale-[0.96]"
+                        className="hidden size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[var(--raised)] hover:text-foreground active:scale-[0.96] sm:inline-flex"
                     >
                         <LocateFixed className="size-4" strokeWidth={1.5} />
                     </button>
@@ -847,6 +979,15 @@ export default function PublicCaseMapInner({
                                 className="size-2 rounded-full bg-[#0f766e]"
                             />
                             {visibleRcCount} Rabies Center
+                        </span>
+                    )}
+                    {showPaghbtb && (
+                        <span className="inline-flex items-center gap-1.5 text-[#6d28d9] dark:text-[#c4b5fd]">
+                            <span
+                                aria-hidden
+                                className="size-2 rounded-full bg-[#7c3aed] dark:bg-[#a78bfa]"
+                            />
+                            {visiblePaghbtbCount} PAGHBTB
                         </span>
                     )}
                 </div>

@@ -497,14 +497,23 @@ export function GhprFormPdfDocument({
                                     Kategori 2
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.exposureCategory === 'KATEGORI_3'}>
-                                    Kategori 3
+                                <Opt
+                                    selected={
+                                        detail.exposureCategory === 'KATEGORI_3' &&
+                                        !detail.isHighRiskWound
+                                    }
+                                >
+                                    Kategori 3 Tidak Risiko Tinggi
                                 </Opt>
-                                {' ('}
-                                <Opt selected={detail.isHighRiskWound}>Risiko Tinggi</Opt>
                                 {' / '}
-                                <Opt selected={!detail.isHighRiskWound}>Tidak</Opt>
-                                {')'}
+                                <Opt
+                                    selected={
+                                        detail.exposureCategory === 'KATEGORI_3' &&
+                                        detail.isHighRiskWound
+                                    }
+                                >
+                                    Kategori 3 Risiko Tinggi
+                                </Opt>
                             </Text>
                         </View>
                     </View>

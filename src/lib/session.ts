@@ -1,10 +1,24 @@
 import { connection } from 'next/server';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { eq } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { users } from '@/db/schema';
 import { auth } from './auth';
+import { getRolePermissionsMap } from './domain/role-permissions';
+import {
+    defaultHomeForPermissions,
+    hasAnyWritePermission,
+    hasPermission,
+    inferRoleProfile,
+    resolveEffectivePermissions,
+    type PermissionKey,
+    type RoleProfile,
+} from './permissions';
 import {
     canAccessDbd,
     canAccessGhpr,
+    canAccessPaghbtb,
     defaultHomeFor,
     effectiveProgramScope,
     type ProgramScope,
@@ -14,14 +28,39 @@ import {
 export type Actor = {
     userId: string;
     role: Role;
+    roleProfile?: RoleProfile;
+    permissions?: PermissionKey[];
+    isReadOnly?: boolean;
     programScope: ProgramScope;
     institutionId: string | null;
     email: string;
 };
 
+export function getActorPermissions(actor: Actor): PermissionKey[] {
+    if (actor.permissions) return actor.permissions;
+    return resolveEffectivePermissions({
+        role: actor.role,
+        roleProfile: actor.roleProfile,
+        programScope: actor.programScope,
+    });
+}
+
+export function actorHasPermission(
+    actor: Actor,
+    key: PermissionKey,
+): boolean {
+    return hasPermission(getActorPermissions(actor), key);
+}
+
+export function actorIsReadOnly(actor: Actor): boolean {
+    if (actor.isReadOnly !== undefined) return actor.isReadOnly;
+    return !hasAnyWritePermission(getActorPermissions(actor));
+}
+
 /**
- * Resolves the caller from the better-auth session. Roles and program scopes are
- * read from the database, never from a request header.
+ * Resolves the caller from the better-auth session. Roles, role profiles,
+ * permissions, and program scopes are read from the database, never from a
+ * request header.
  *
  * Deliberately renders per request: patient data must never come from a
  * prerendered or cached shell, so every screen that calls this calls
@@ -58,11 +97,41 @@ export async function requireActor(): Promise<Actor> {
     }
 
     const role = (user.role ?? 'PUSKESMAS') as Role;
+    const programScope = effectiveProgramScope(role, user.programScope);
+
+    const [profileRow, templateByProfile] = await Promise.all([
+        getDb()
+            .select({
+                roleProfile: users.roleProfile,
+                customPermissions: users.customPermissions,
+            })
+            .from(users)
+            .where(eq(users.id, user.id))
+            .limit(1)
+            .catch(() => []),
+        getRolePermissionsMap().catch(() => undefined),
+    ]);
+
+    const storedProfile = profileRow[0]?.roleProfile ?? null;
+    const customPermissions = profileRow[0]?.customPermissions ?? null;
+    const roleProfile = inferRoleProfile(role, storedProfile);
+    const permissions = resolveEffectivePermissions({
+        role,
+        roleProfile: storedProfile,
+        programScope,
+        customPermissions,
+        templateByProfile,
+    });
 
     return {
         userId: user.id,
         role,
-        programScope: effectiveProgramScope(role, user.programScope),
+        roleProfile,
+        permissions,
+        isReadOnly:
+            roleProfile === 'DINKES_LINSEK' ||
+            !hasAnyWritePermission(permissions),
+        programScope,
         institutionId: user.institutionId ?? null,
         email: user.email,
     };
@@ -71,9 +140,35 @@ export async function requireActor(): Promise<Actor> {
 export async function requireRole(...allowed: Role[]): Promise<Actor> {
     const actor = await requireActor();
 
-    if (!allowed.includes(actor.role)) {
+    const allowedViaAdminPerm =
+        allowed.includes('ADMIN') &&
+        actorHasPermission(actor, 'admin:view') &&
+        actor.roleProfile === 'DINKES_ADMIN';
+
+    if (!allowed.includes(actor.role) && !allowedViaAdminPerm) {
         redirect(
-            `${defaultHomeFor(actor.role, actor.programScope)}?error=unauthorized`,
+            `${defaultHomeForPermissions(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
+        );
+    }
+
+    return actor;
+}
+
+export async function requirePermission(
+    key: PermissionKey,
+    ...allowedRoles: Role[]
+): Promise<Actor> {
+    const actor = await requireActor();
+
+    if (allowedRoles.length > 0 && !allowedRoles.includes(actor.role)) {
+        redirect(
+            `${defaultHomeForPermissions(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
+        );
+    }
+
+    if (!actorHasPermission(actor, key)) {
+        redirect(
+            `${defaultHomeForPermissions(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
         );
     }
 
@@ -81,28 +176,35 @@ export async function requireRole(...allowed: Role[]): Promise<Actor> {
 }
 
 /**
- * Enforces both role membership (if specified) and program scope (`DBD` vs `GHPR`).
+ * Enforces both role membership (if specified) and program/permission scope
+ * (`DBD`, `GHPR`, or `PAGHBTB`).
  */
 export async function requireProgram(
-    program: 'DBD' | 'GHPR',
+    program: 'DBD' | 'GHPR' | 'PAGHBTB',
     ...allowedRoles: Role[]
 ): Promise<Actor> {
     const actor = await requireActor();
 
     if (allowedRoles.length > 0 && !allowedRoles.includes(actor.role)) {
         redirect(
-            `${defaultHomeFor(actor.role, actor.programScope)}?error=unauthorized`,
+            `${defaultHomeFor(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
         );
     }
 
     const permitted =
         program === 'DBD'
-            ? canAccessDbd(actor.role, actor.programScope)
-            : canAccessGhpr(actor.role, actor.programScope);
+            ? canAccessDbd(actor.role, actor.programScope, actor.permissions)
+            : program === 'GHPR'
+              ? canAccessGhpr(actor.role, actor.programScope, actor.permissions)
+              : canAccessPaghbtb(
+                    actor.role,
+                    actor.programScope,
+                    actor.permissions,
+                );
 
     if (!permitted) {
         redirect(
-            `${defaultHomeFor(actor.role, actor.programScope)}?error=unauthorized`,
+            `${defaultHomeFor(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
         );
     }
 

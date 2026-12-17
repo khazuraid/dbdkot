@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import {
     defaultHomeFor,
     effectiveProgramScope,
@@ -12,7 +12,11 @@ import {
     type Role,
 } from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
-import { Button } from '@/components/ui/button';
+import {
+    ROLE_PROFILE_LABEL,
+    type RoleProfile,
+} from '@/lib/permissions';
+import { NotificationBellButton } from './notification-bell';
 import { UserMenu } from './user-menu';
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -39,6 +43,7 @@ const ROUTE_TITLES: Record<string, string> = {
     panduan: 'Panduan Pemula',
     admin: 'Administrasi',
     pengguna: 'Kelola Pengguna',
+    'hak-akses': 'Role & Hak Akses',
     institusi: 'Fasilitas Kesehatan',
     kelurahan: 'Master Kelurahan',
     'koreksi-wilayah': 'Koreksi Wilayah',
@@ -60,28 +65,33 @@ const DETAIL_PARENT_LABEL: Record<string, string> = {
 
 export function TopBar({
     role,
+    roleProfile,
     programScope = 'ALL',
     actAsDinkes = false,
     name,
     email,
     institution,
     brandTitle,
+    unreadNotifications = 0,
 }: {
     role: Role;
+    roleProfile?: RoleProfile;
     programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     brandTitle?: string;
+    unreadNotifications?: number;
 }) {
     const effScope = effectiveProgramScope(role, programScope);
-    const baseRoleLabel =
-        role === 'ADMIN' && actAsDinkes
-            ? 'Administrator · Dinkes'
-            : (ROLE_LABEL[role] ?? role);
+    const baseRoleLabel = roleProfile
+        ? ROLE_PROFILE_LABEL[roleProfile]
+        : role === 'ADMIN' && actAsDinkes
+          ? 'Administrator · Dinkes'
+          : (ROLE_LABEL[role] ?? role);
     const roleLabel =
-        needsProgramScope(role) && effScope !== 'ALL'
+        !roleProfile && needsProgramScope(role) && effScope !== 'ALL'
             ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
             : baseRoleLabel;
     const homeHref = defaultHomeFor(role, effScope);
@@ -154,20 +164,7 @@ export function TopBar({
                 </button>
 
                 {/* Notification Bell */}
-                <Button
-                    asChild
-                    variant="ghost"
-                    size="icon-sm"
-                    className="relative text-muted-foreground hover:text-foreground"
-                >
-                    <Link href="/notifikasi" aria-label="Lihat notifikasi">
-                        <Bell
-                            className="size-4"
-                            strokeWidth={1.5}
-                            aria-hidden
-                        />
-                    </Link>
-                </Button>
+                <NotificationBellButton initialCount={unreadNotifications} />
 
                 <div className="h-4 w-px bg-[var(--border)]" aria-hidden />
 

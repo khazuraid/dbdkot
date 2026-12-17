@@ -24,6 +24,11 @@ import {
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
+    ROLE_PROFILE_LABEL,
+    type PermissionKey,
+    type RoleProfile,
+} from '@/lib/permissions';
+import {
     defaultHomeFor,
     effectiveProgramScope,
     needsProgramScope,
@@ -33,6 +38,11 @@ import {
 } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import {
+    formatUnreadBadge,
+    NotificationBellButton,
+    useUnreadNotificationCount,
+} from './notification-bell';
 import { isNavActive } from './sidebar';
 import { UserMenu } from './user-menu';
 
@@ -50,31 +60,38 @@ function subscribeOnline(cb: () => void) {
  */
 export function MobileNav({
     role,
+    roleProfile,
+    permissions,
     programScope = 'ALL',
     actAsDinkes = false,
     name,
     email,
     institution,
     branding,
+    unreadNotifications = 0,
 }: {
     role: Role;
+    roleProfile?: RoleProfile;
+    permissions?: PermissionKey[];
     programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
     email: string;
     institution: string | null;
     branding?: { title: string; tagline: string; logoUrl: string | null };
+    unreadNotifications?: number;
 }) {
     const effScope = effectiveProgramScope(role, programScope);
-    const baseRoleLabel =
-        role === 'ADMIN' && actAsDinkes
-            ? 'Administrator · Dinkes'
-            : (ROLE_LABEL[role] ?? role);
+    const baseRoleLabel = roleProfile
+        ? ROLE_PROFILE_LABEL[roleProfile]
+        : role === 'ADMIN' && actAsDinkes
+          ? 'Administrator · Dinkes'
+          : (ROLE_LABEL[role] ?? role);
     const roleLabel =
-        needsProgramScope(role) && effScope !== 'ALL'
+        !roleProfile && needsProgramScope(role) && effScope !== 'ALL'
             ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
             : baseRoleLabel;
-    const homeHref = defaultHomeFor(role, effScope);
+    const homeHref = defaultHomeFor(role, effScope, permissions);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
@@ -85,9 +102,11 @@ export function MobileNav({
         () => true,
     );
     const closeRef = useRef<HTMLButtonElement>(null);
+    const liveUnread = useUnreadNotificationCount(unreadNotifications);
+    const unreadBadge = formatUnreadBadge(liveUnread);
     const groups = useMemo(
-        () => getNavForActor(role, effScope),
-        [role, effScope],
+        () => getNavForActor(role, effScope, permissions),
+        [role, effScope, permissions],
     );
     const allHrefs = useMemo(
         () => groups.flatMap((g) => g.items.map((i) => i.href)),
@@ -172,6 +191,9 @@ export function MobileNav({
                             {online ? 'Online' : 'Offline'}
                         </span>
                     </span>
+                    <NotificationBellButton
+                        initialCount={unreadNotifications}
+                    />
                     <Button
                         type="button"
                         variant="ghost"
@@ -348,6 +370,14 @@ export function MobileNav({
                                         >
                                             <Bell className="size-4 shrink-0" aria-hidden />
                                             <span>Notifikasi</span>
+                                            {unreadBadge ? (
+                                                <span
+                                                    data-numeric
+                                                    className="ml-auto rounded-full bg-[var(--negative)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold text-white tabular-nums"
+                                                >
+                                                    {unreadBadge}
+                                                </span>
+                                            ) : null}
                                         </Link>
                                     </li>
                                     <li>

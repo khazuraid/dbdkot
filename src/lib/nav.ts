@@ -1,3 +1,4 @@
+import { hasPermission, type PermissionKey } from './permissions';
 import {
     canAccessDbd,
     canAccessGhpr,
@@ -214,6 +215,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Master Data & Keamanan',
             items: [
                 { href: '/admin/pengguna', label: 'Pengguna & Hak Akses' },
+                { href: '/admin/hak-akses', label: 'Matriks Role & Ceklis' },
                 {
                     href: '/admin/institusi',
                     label: 'Institusi & Rabies Center',
@@ -253,16 +255,173 @@ const GHPR_GROUP_LABELS = new Set([
     'Surveilans PAGHBTB',
 ]);
 
+function isNavItemPermitted(
+    href: string,
+    perms: readonly PermissionKey[],
+): boolean {
+    switch (href) {
+        case '/dasbor':
+            return (
+                hasPermission(perms, 'dasbor:view') ||
+                hasPermission(perms, 'dbd:view')
+            );
+        case '/laporan':
+        case '/laporan/analitik':
+            return hasPermission(perms, 'dbd:view');
+        case '/laporan/rekap':
+            return (
+                hasPermission(perms, 'dbd:view') &&
+                hasPermission(perms, 'rekap:view')
+            );
+        case '/laporan/baru':
+            return hasPermission(perms, 'dbd:create');
+        case '/admin/koreksi-wilayah':
+            return hasPermission(perms, 'dbd:update');
+        case '/pe':
+            return hasPermission(perms, 'pe:view');
+        case '/abj':
+            return hasPermission(perms, 'abj:view');
+        case '/tindak-lanjut':
+        case '/aset':
+            return hasPermission(perms, 'fogging_aset:view');
+        case '/ghpr':
+            return hasPermission(perms, 'ghpr:view');
+        case '/ghpr/rekap':
+            return (
+                hasPermission(perms, 'ghpr:view') &&
+                hasPermission(perms, 'rekap:view')
+            );
+        case '/ghpr/stok':
+            return hasPermission(perms, 'stok:view');
+        case '/paghbtb':
+            return hasPermission(perms, 'paghbtb:view');
+        case '/paghbtb/rekap':
+            return (
+                hasPermission(perms, 'paghbtb:view') &&
+                hasPermission(perms, 'rekap:view')
+            );
+        case '/admin/institusi':
+        case '/admin/kelurahan':
+            return hasPermission(perms, 'master:view');
+        case '/admin/pengguna':
+        case '/admin/hak-akses':
+        case '/admin/audit-log':
+        case '/admin/berkas':
+            return hasPermission(perms, 'admin:view');
+        case '/pengumuman':
+            return hasPermission(perms, 'pengumuman:view');
+        case '/pesan':
+            return hasPermission(perms, 'pesan:view');
+        case '/panduan':
+            return true;
+        default:
+            return true;
+    }
+}
+
 /**
- * Returns role navigation filtered by the user's `programScope`.
- * - `ADMIN` and `DINKES` always have `ALL` access.
- * - `PUSKESMAS` / `RUMAH_SAKIT` with `DBD` only see DBD groups + shared tools.
- * - `PUSKESMAS` / `RUMAH_SAKIT` with `GHPR` only see GHPR + Komunikasi (`/pesan`, `/panduan`).
+ * Returns role navigation filtered by the user's `programScope` and optional
+ * explicit `permissions` matrix.
+ * - When `permissions` is provided, every menu item is gated by its checked
+ *   permission keys (plus cross-role admin/master items when explicitly granted).
+ * - When `permissions` is omitted, legacy `programScope` filtering is preserved.
  */
 export function getNavForActor(
     role: Role,
     programScope: ProgramScope = 'ALL',
+    permissions?: readonly PermissionKey[],
 ): NavGroup[] {
+    if (permissions) {
+        const baseGroups = NAV[role] ?? [];
+        const hasAdminPerms = hasPermission(permissions, 'admin:view');
+        const hasMasterPerms = hasPermission(permissions, 'master:view');
+
+        const mergedGroups: NavGroup[] = baseGroups.map((g) => ({
+            label: g.label,
+            items: [...g.items],
+        }));
+
+        const existingHrefs = new Set(
+            mergedGroups.flatMap((g) => g.items.map((i) => i.href)),
+        );
+
+        if (hasMasterPerms || hasAdminPerms) {
+            const adminTemplate = NAV.ADMIN.find(
+                (g) => g.label === 'Master Data & Keamanan',
+            );
+            if (adminTemplate) {
+                const extraItems = adminTemplate.items.filter(
+                    (i) => !existingHrefs.has(i.href),
+                );
+                if (extraItems.length > 0) {
+                    const targetGroup = mergedGroups.find(
+                        (g) =>
+                            g.label === 'Master Wilayah & Faskes' ||
+                            g.label === 'Master Data & Keamanan',
+                    );
+                    if (targetGroup) {
+                        targetGroup.items.push(...extraItems);
+                    } else {
+                        mergedGroups.push({
+                            label: 'Master Data & Keamanan',
+                            items: extraItems,
+                        });
+                    }
+                }
+            }
+        }
+
+        if (
+            hasPermission(permissions, 'stok:view') &&
+            !existingHrefs.has('/ghpr/stok')
+        ) {
+            const ghprGroup = mergedGroups.find(
+                (g) => g.label === 'Surveilans Rabies (GHPR)',
+            );
+            if (ghprGroup) {
+                ghprGroup.items.push({
+                    href: '/ghpr/stok',
+                    label: 'Stok SAR, VAR & SABU',
+                });
+            } else {
+                mergedGroups.push({
+                    label: 'Stok & Logistik Serum',
+                    items: [
+                        {
+                            href: '/ghpr/stok',
+                            label: 'Stok SAR, VAR & SABU',
+                        },
+                    ],
+                });
+            }
+        }
+
+        if (
+            hasPermission(permissions, 'dbd:update') &&
+            !existingHrefs.has('/admin/koreksi-wilayah') &&
+            (role === 'DINKES' || role === 'ADMIN')
+        ) {
+            const dbdGroup = mergedGroups.find(
+                (g) => g.label === 'Surveilans DBD',
+            );
+            if (dbdGroup) {
+                dbdGroup.items.push({
+                    href: '/admin/koreksi-wilayah',
+                    label: 'Koreksi & Lintas Wilayah',
+                });
+            }
+        }
+
+        return mergedGroups
+            .map((group) => ({
+                label: group.label,
+                items: group.items.filter((item) =>
+                    isNavItemPermitted(item.href, permissions),
+                ),
+            }))
+            .filter((group) => group.items.length > 0);
+    }
+
     const groups = NAV[role] ?? [];
     const allowDbd = canAccessDbd(role, programScope);
     const allowGhpr = canAccessGhpr(role, programScope);

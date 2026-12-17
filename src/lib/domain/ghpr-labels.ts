@@ -132,6 +132,90 @@ export const GHPR_EXPOSURE_DESC: Record<GhprExposureCategory, string> = {
         'Gigitan/cakaran transdermal (berdarah), multipel, mukosa, atau area risiko tinggi.',
 };
 
+export const GHPR_EXPOSURE_OPTION_KEYS = [
+    'KATEGORI_1',
+    'KATEGORI_2',
+    'KATEGORI_3_NON_HIGH_RISK',
+    'KATEGORI_3_HIGH_RISK',
+] as const;
+export type GhprExposureOptionKey =
+    (typeof GHPR_EXPOSURE_OPTION_KEYS)[number];
+
+export type GhprExposureOption = {
+    key: GhprExposureOptionKey;
+    label: string;
+    description: string;
+    exposureCategory: GhprExposureCategory;
+    isHighRiskWound: boolean;
+    tone: 'neutral' | 'warning' | 'danger';
+};
+
+export const GHPR_EXPOSURE_OPTIONS: readonly GhprExposureOption[] = [
+    {
+        key: 'KATEGORI_1',
+        label: 'Kategori 1',
+        description:
+            'Menyentuh atau memberi makan hewan, jilatan pada kulit utuh (tanpa luka).',
+        exposureCategory: 'KATEGORI_1',
+        isHighRiskWound: false,
+        tone: 'neutral',
+    },
+    {
+        key: 'KATEGORI_2',
+        label: 'Kategori 2',
+        description:
+            'Gigitan atau cakaran superfisial tanpa perdarahan, atau jilatan pada kulit lecet.',
+        exposureCategory: 'KATEGORI_2',
+        isHighRiskWound: false,
+        tone: 'warning',
+    },
+    {
+        key: 'KATEGORI_3_NON_HIGH_RISK',
+        label: 'Kategori 3 Tidak Risiko Tinggi',
+        description:
+            'Gigitan atau cakaran transdermal (berdarah), luka multipel, atau paparan mukosa pada area non-risiko tinggi.',
+        exposureCategory: 'KATEGORI_3',
+        isHighRiskWound: false,
+        tone: 'danger',
+    },
+    {
+        key: 'KATEGORI_3_HIGH_RISK',
+        label: 'Kategori 3 Risiko Tinggi',
+        description:
+            'Luka gigitan/cakaran berdarah atau paparan di area risiko tinggi (kepala, muka, leher, jari, atau genitalia).',
+        exposureCategory: 'KATEGORI_3',
+        isHighRiskWound: true,
+        tone: 'danger',
+    },
+];
+
+export function getGhprExposureOptionKey(
+    exposureCategory: GhprExposureCategory,
+    isHighRiskWound: boolean,
+): GhprExposureOptionKey {
+    if (exposureCategory === 'KATEGORI_1') return 'KATEGORI_1';
+    if (exposureCategory === 'KATEGORI_2') return 'KATEGORI_2';
+    return isHighRiskWound ? 'KATEGORI_3_HIGH_RISK' : 'KATEGORI_3_NON_HIGH_RISK';
+}
+
+export function formatGhprExposureLabel(
+    exposureCategory: GhprExposureCategory | string,
+    isHighRiskWound = false,
+): string {
+    if (exposureCategory === 'KATEGORI_1' || exposureCategory === 'Kategori 1') {
+        return 'Kategori 1';
+    }
+    if (exposureCategory === 'KATEGORI_2' || exposureCategory === 'Kategori 2') {
+        return 'Kategori 2';
+    }
+    if (exposureCategory === 'KATEGORI_3' || exposureCategory === 'Kategori 3') {
+        return isHighRiskWound
+            ? 'Kategori 3 Risiko Tinggi'
+            : 'Kategori 3 Tidak Risiko Tinggi';
+    }
+    return exposureCategory;
+}
+
 export const HIGH_RISK_ANATOMY_TAGS = [
     'KEPALA_MUKA',
     'LEHER',
@@ -348,15 +432,23 @@ export function evaluateGhprClinicalGuidance(input: {
         !recommendedHighRisk;
 
     if (input.exposureCategory === 'KATEGORI_3' || recommendedHighRisk) {
+        const isHighRiskCase =
+            input.exposureCategory === 'KATEGORI_3'
+                ? recommendedHighRisk
+                : true;
         rationale.push(
-            'Kategori 3 / Luka Risiko Tinggi: wajib segera berikan VAR H-0 + infiltrasi SAR (jangan tunda untuk observasi).',
+            isHighRiskCase
+                ? 'Kategori 3 Risiko Tinggi / Luka area berisiko tinggi: wajib segera berikan VAR H-0 + infiltrasi SAR (jangan tunda untuk observasi).'
+                : 'Kategori 3 Tidak Risiko Tinggi (luka transdermal/mukosa): tetap wajib segera berikan VAR H-0 + SAR.',
         );
         return {
-            recommendedHighRisk: true,
+            recommendedHighRisk: isHighRiskCase,
             canConsiderDeferral: false,
             varRecommendation: 'FULL_VAR_AND_SAR',
             sarIndicated: true,
-            headline: 'Kategori 3 / Risiko Tinggi — Segera VAR + SAR',
+            headline: isHighRiskCase
+                ? 'Kategori 3 Risiko Tinggi — Segera VAR + SAR'
+                : 'Kategori 3 Tidak Risiko Tinggi — Segera VAR + SAR',
             rationale,
         };
     }

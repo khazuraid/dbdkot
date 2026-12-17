@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
     evaluateGhprClinicalGuidance,
+    formatGhprExposureLabel,
     generateVarScheduleSlots,
+    getGhprExposureOptionKey,
     getKemenkesAgeGroup,
+    GHPR_EXPOSURE_OPTIONS,
     isAnatomyHighRisk,
 } from '../domain/ghpr-labels';
 
@@ -95,5 +98,60 @@ describe('GHPR Kemenkes RI clinical logic & VAR schedule generator', () => {
         const essen = generateVarScheduleSlots(day0, 'ESSEN_5', true, 'VAR');
         expect(essen.every((s) => s.status === 'SCHEDULED')).toBe(true);
         expect(essen.find((s) => s.dayLabel === 'H21_28')?.dayNumber).toBe(28);
+    });
+
+    it('provides 4 explicit exposure options and distinguishes Kategori 3 risk levels', () => {
+        expect(GHPR_EXPOSURE_OPTIONS.map((o) => o.label)).toEqual([
+            'Kategori 1',
+            'Kategori 2',
+            'Kategori 3 Tidak Risiko Tinggi',
+            'Kategori 3 Risiko Tinggi',
+        ]);
+
+        expect(getGhprExposureOptionKey('KATEGORI_1', false)).toBe('KATEGORI_1');
+        expect(getGhprExposureOptionKey('KATEGORI_2', false)).toBe('KATEGORI_2');
+        expect(getGhprExposureOptionKey('KATEGORI_3', false)).toBe(
+            'KATEGORI_3_NON_HIGH_RISK',
+        );
+        expect(getGhprExposureOptionKey('KATEGORI_3', true)).toBe(
+            'KATEGORI_3_HIGH_RISK',
+        );
+
+        expect(formatGhprExposureLabel('KATEGORI_1', false)).toBe('Kategori 1');
+        expect(formatGhprExposureLabel('KATEGORI_2', false)).toBe('Kategori 2');
+        expect(formatGhprExposureLabel('KATEGORI_3', false)).toBe(
+            'Kategori 3 Tidak Risiko Tinggi',
+        );
+        expect(formatGhprExposureLabel('KATEGORI_3', true)).toBe(
+            'Kategori 3 Risiko Tinggi',
+        );
+
+        const kat3NonHigh = evaluateGhprClinicalGuidance({
+            exposureCategory: 'KATEGORI_3',
+            isHighRiskWound: false,
+            woundBodyAreas: ['LENGAN_BAHU'],
+            deferralAnimalHealthyOwned: false,
+            deferralObservable14d: false,
+            prepStatus: 'BELUM_PERNAH',
+            pepStatus: 'BELUM_PERNAH',
+        });
+        expect(kat3NonHigh.varRecommendation).toBe('FULL_VAR_AND_SAR');
+        expect(kat3NonHigh.sarIndicated).toBe(true);
+        expect(kat3NonHigh.recommendedHighRisk).toBe(false);
+        expect(kat3NonHigh.headline).toContain('Kategori 3 Tidak Risiko Tinggi');
+
+        const kat3High = evaluateGhprClinicalGuidance({
+            exposureCategory: 'KATEGORI_3',
+            isHighRiskWound: true,
+            woundBodyAreas: ['KEPALA_MUKA'],
+            deferralAnimalHealthyOwned: false,
+            deferralObservable14d: false,
+            prepStatus: 'BELUM_PERNAH',
+            pepStatus: 'BELUM_PERNAH',
+        });
+        expect(kat3High.varRecommendation).toBe('FULL_VAR_AND_SAR');
+        expect(kat3High.sarIndicated).toBe(true);
+        expect(kat3High.recommendedHighRisk).toBe(true);
+        expect(kat3High.headline).toContain('Kategori 3 Risiko Tinggi');
     });
 });

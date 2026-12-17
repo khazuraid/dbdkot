@@ -10,7 +10,7 @@ import { PaghbtbFormPdfDocument } from '@/lib/pdf/paghbtb-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessPaghbtb } from '@/lib/roles';
 import { isSafeBrandingUrl, isValidUuid } from '@/lib/security';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 async function resolveSafePdfLogoDataUrl(
     logoUrl: string | null,
@@ -44,9 +44,13 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessPaghbtb(actor.role, actor.programScope)) {
+    if (
+        !canAccessPaghbtb(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'paghbtb:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas GHPR / PAGHBTB.' },
+            { error: 'Akses cetak PDF PAGHBTB tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

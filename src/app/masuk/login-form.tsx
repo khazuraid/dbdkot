@@ -73,18 +73,25 @@ export function LoginForm({
             if (res.error) {
                 const status = res.error.status;
                 const code = (res.error as { code?: string }).code;
+                const rawMsg = res.error.message ?? '';
 
-                if (status === 403 || code === 'FORBIDDEN') {
+                if (
+                    code === 'INVALID_ORIGIN' ||
+                    /invalid origin/i.test(rawMsg)
+                ) {
+                    setError(
+                        'Domain akses tidak dikenali oleh server autentikasi. Muat ulang halaman atau hubungi administrator.',
+                    );
+                } else if (status === 403 || code === 'FORBIDDEN') {
                     setError(
                         `Akun belum dapat digunakan (menunggu verifikasi admin atau dinonaktifkan). Hubungi ${institutionName}.`,
                     );
                 } else if (status === 429 || code === 'TOO_MANY_REQUESTS') {
                     setError(
-                        res.error.message ||
+                        rawMsg ||
                             'Terlalu banyak percobaan masuk yang gagal. Silakan tunggu 15 menit atau atur ulang kata sandi.',
                     );
                 } else {
-                    const rawMsg = res.error.message ?? '';
                     const isBadCreds =
                         status === 401 ||
                         code === 'INVALID_EMAIL_OR_PASSWORD' ||

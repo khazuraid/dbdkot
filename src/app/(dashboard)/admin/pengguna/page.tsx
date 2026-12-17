@@ -2,13 +2,15 @@ import Link from 'next/link';
 import {
     CheckCircle2,
     Clock,
+    KeyRound,
+    Plus,
     Search,
     ShieldCheck,
     UserCheck,
     UserMinus,
     Users,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { isValidUuid } from '@/lib/security';
 import { accountStatusLabel, statusTone } from '@/lib/domain/account-labels';
 import {
@@ -16,11 +18,13 @@ import {
     listManagedAccounts,
     type AccountListFilter,
 } from '@/lib/domain/accounts';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate, formatNumber } from '@/lib/format';
-import { ROLE_LABEL } from '@/lib/nav';
 import {
-    needsProgramScope,
-    PROGRAM_SCOPE_SHORT_LABEL,
+    inferRoleProfile,
+    ROLE_PROFILE_LABEL,
+} from '@/lib/permissions';
+import {
     PROGRAM_SCOPES,
     type ProgramScope,
     type Role,
@@ -97,7 +101,8 @@ export default async function PenggunaPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN');
+    const actor = await requirePermission('admin:view');
+    const canCreate = actorHasPermission(actor, 'admin:create');
     const q = sp.q?.trim() ?? '';
     const institutionId =
         sp.institusi && isValidUuid(sp.institusi) ? sp.institusi : '';
@@ -120,6 +125,7 @@ export default async function PenggunaPage({
     const [
         { rows, page, perPage, total, pending, summary, waiting },
         institutions,
+        rolePermissionsMap,
     ] = await Promise.all([
         listManagedAccounts({
             page: currentPage,
@@ -130,6 +136,7 @@ export default async function PenggunaPage({
             programScope: programFilter || undefined,
         }),
         institutionOptions(),
+        getRolePermissionsMap(),
     ]);
 
     const selectedInstitution = institutionId
@@ -177,11 +184,25 @@ export default async function PenggunaPage({
         <PageBody>
             <PageHeader
                 title="Pengguna"
-                context="Tinjau antrean pendaftar baru secara langsung, pantau verifikasi OTP email, dan kelola akses akun."
-                action={{
-                    href: buildHref({ tambah: true }),
-                    label: 'Tambah akun',
-                }}
+                context="Tinjau antrean pendaftar baru secara langsung, pantau verifikasi OTP email, dan kelola hak akses 7 profil role."
+                aside={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild variant="outline" size="sm">
+                            <Link href="/admin/hak-akses">
+                                <KeyRound className="size-3.5" aria-hidden />
+                                Matriks Role &amp; Ceklis
+                            </Link>
+                        </Button>
+                        {canCreate && (
+                            <Button asChild size="sm">
+                                <Link href={buildHref({ tambah: true })}>
+                                    <Plus className="size-3.5" aria-hidden />
+                                    Tambah akun
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                }
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <AutoFilterForm
@@ -340,12 +361,14 @@ export default async function PenggunaPage({
                                     name={u.name}
                                     email={u.email}
                                     role={u.role as Role}
+                                    roleProfile={u.roleProfile}
                                     programScope={u.programScope}
                                     emailVerified={u.emailVerified}
                                     institutionId={u.institutionId}
                                     institutionName={u.institutionName}
                                     createdAt={u.createdAt}
                                     institutions={institutions}
+                                    rolePermissionsMap={rolePermissionsMap}
                                 />
                             ))}
                         </ul>
@@ -410,53 +433,51 @@ export default async function PenggunaPage({
                             {
                                 key: 'role',
                                 header: 'Peran & Institusi',
-                                cell: (u) => (
-                                    <div className="space-y-1">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Badge
-                                                variant="outline"
-                                                className={roleBadgeClass(
-                                                    u.role,
-                                                )}
-                                            >
-                                                {ROLE_LABEL[u.role as Role] ??
-                                                    u.role}
-                                            </Badge>
-                                            {u.role === 'ADMIN' &&
-                                                u.actAsDinkes && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={roleBadgeClass(
-                                                            'DINKES',
-                                                        )}
-                                                    >
-                                                        + Dinkes
-                                                    </Badge>
-                                                )}
-                                            {needsProgramScope(
-                                                u.role as Role,
-                                            ) && (
+                                cell: (u) => {
+                                    const profile = inferRoleProfile(
+                                        u.role as Role,
+                                        u.roleProfile,
+                                    );
+                                    const hasCustom = Array.isArray(
+                                        u.customPermissions,
+                                    );
+                                    return (
+                                        <div className="space-y-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge
                                                     variant="outline"
-                                                    className={
-                                                        u.programScope === 'GHPR'
-                                                            ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                                            : u.programScope === 'DBD'
-                                                              ? 'border-sky-500/40 bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300'
-                                                              : ''
-                                                    }
+                                                    className={roleBadgeClass(
+                                                        u.role,
+                                                    )}
                                                 >
-                                                    {PROGRAM_SCOPE_SHORT_LABEL[
-                                                        u.programScope
-                                                    ] ?? u.programScope}
+                                                    {ROLE_PROFILE_LABEL[profile]}
                                                 </Badge>
-                                            )}
+                                                {u.role === 'ADMIN' &&
+                                                    u.actAsDinkes && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={roleBadgeClass(
+                                                                'DINKES',
+                                                            )}
+                                                        >
+                                                            + Dinkes
+                                                        </Badge>
+                                                    )}
+                                                {hasCustom && (
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                                    >
+                                                        Akses khusus
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                            <p className="truncate text-[12px] text-muted-foreground max-w-[220px]">
+                                                {u.institutionName ?? <Dash />}
+                                            </p>
                                         </div>
-                                        <p className="truncate text-[12px] text-muted-foreground max-w-[220px]">
-                                            {u.institutionName ?? <Dash />}
-                                        </p>
-                                    </div>
-                                ),
+                                    );
+                                },
                             },
                             {
                                 key: 'emailVerified',
@@ -506,6 +527,9 @@ export default async function PenggunaPage({
                                                 username: u.username,
                                                 email: u.email,
                                                 role: u.role as Role,
+                                                roleProfile: u.roleProfile,
+                                                customPermissions:
+                                                    u.customPermissions,
                                                 programScope: u.programScope,
                                                 status: u.status,
                                                 institutionId: u.institutionId,
@@ -513,6 +537,7 @@ export default async function PenggunaPage({
                                                 actAsDinkes: u.actAsDinkes,
                                             }}
                                             institutions={institutions}
+                                            rolePermissionsMap={rolePermissionsMap}
                                             self={u.id === actor.userId}
                                         />
                                         <AccountToggle
@@ -545,9 +570,10 @@ export default async function PenggunaPage({
             </PageContent>
 
             <CreateAccountDialog
-                open={sp.tambah === '1'}
+                open={sp.tambah === '1' && canCreate}
                 closeHref={buildHref({ tambah: false })}
                 institutions={institutions}
+                rolePermissionsMap={rolePermissionsMap}
             />
         </PageBody>
     );

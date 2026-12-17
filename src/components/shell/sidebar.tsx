@@ -12,6 +12,11 @@ import {
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
+    ROLE_PROFILE_LABEL,
+    type PermissionKey,
+    type RoleProfile,
+} from '@/lib/permissions';
+import {
     defaultHomeFor,
     effectiveProgramScope,
     needsProgramScope,
@@ -29,6 +34,8 @@ type ShellBranding = {
 
 type Props = {
     role: Role;
+    roleProfile?: RoleProfile;
+    permissions?: PermissionKey[];
     programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
@@ -75,21 +82,24 @@ function subscribeCollapse(onChange: () => void) {
  */
 export function Sidebar({
     role,
+    roleProfile,
+    permissions,
     programScope = 'ALL',
     actAsDinkes = false,
     institution,
     branding,
 }: Props) {
     const effScope = effectiveProgramScope(role, programScope);
-    const baseRoleLabel =
-        role === 'ADMIN' && actAsDinkes
-            ? 'Administrator · Dinkes'
-            : (ROLE_LABEL[role] ?? role);
+    const baseRoleLabel = roleProfile
+        ? ROLE_PROFILE_LABEL[roleProfile]
+        : role === 'ADMIN' && actAsDinkes
+          ? 'Administrator · Dinkes'
+          : (ROLE_LABEL[role] ?? role);
     const roleLabel =
-        needsProgramScope(role) && effScope !== 'ALL'
+        !roleProfile && needsProgramScope(role) && effScope !== 'ALL'
             ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
             : baseRoleLabel;
-    const homeHref = defaultHomeFor(role, effScope);
+    const homeHref = defaultHomeFor(role, effScope, permissions);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandTagline =
         branding?.tagline ||
@@ -97,8 +107,8 @@ export function Sidebar({
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
     const groups = useMemo(
-        () => getNavForActor(role, effScope),
-        [role, effScope],
+        () => getNavForActor(role, effScope, permissions),
+        [role, effScope, permissions],
     );
     const allHrefs = useMemo(
         () => groups.flatMap((g) => g.items.map((i) => i.href)),

@@ -840,6 +840,23 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         label: 'announcements_active_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "announcements_active_idx" ON "announcements" ("is_active", "is_pinned", "created_at")`,
     },
+    {
+        label: 'users_role_profile',
+        sqlText: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role_profile" text`,
+    },
+    {
+        label: 'users_custom_permissions',
+        sqlText: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "custom_permissions" text[]`,
+    },
+    {
+        label: 'role_permissions_table',
+        sqlText: `CREATE TABLE IF NOT EXISTS "role_permissions" (
+            "role_profile" text PRIMARY KEY NOT NULL,
+            "permissions" text[] DEFAULT '{}'::text[] NOT NULL,
+            "updated_by_id" uuid REFERENCES "public"."users"("id") ON DELETE SET NULL,
+            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        )`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

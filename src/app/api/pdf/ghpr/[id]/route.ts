@@ -10,7 +10,7 @@ import { GhprFormPdfDocument } from '@/lib/pdf/ghpr-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessGhpr } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 async function resolveSafePdfLogoDataUrl(
     logoUrl: string | null | undefined,
@@ -44,9 +44,13 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessGhpr(actor.role, actor.programScope)) {
+    if (
+        !canAccessGhpr(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'ghpr:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas GHPR.' },
+            { error: 'Akses cetak PDF GHPR tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

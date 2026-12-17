@@ -9,7 +9,7 @@ import {
     verifyAbjSurvey,
     type AbjWriteResult,
 } from '@/lib/domain/abj';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 
 function revalidateAbjPaths(id?: string) {
     revalidatePath('/abj');
@@ -24,7 +24,7 @@ function revalidateAbjPaths(id?: string) {
 export async function createAbjSurveyAction(
     input: unknown,
 ): Promise<AbjWriteResult> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('abj:create');
     const res = await createAbjSurvey(actor, input);
     if (res.ok) revalidateAbjPaths(res.id);
     return res;
@@ -34,7 +34,7 @@ export async function updateAbjSurveyAction(
     id: string,
     input: unknown,
 ): Promise<AbjWriteResult> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('abj:update');
     const res = await updateAbjSurvey(actor, id, input);
     if (res.ok) revalidateAbjPaths(id);
     return res;
@@ -43,7 +43,7 @@ export async function updateAbjSurveyAction(
 export async function submitAbjSurveyAction(
     id: string,
 ): Promise<AbjWriteResult> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('abj:update');
     const res = await submitAbjSurvey(actor, id);
     if (res.ok) revalidateAbjPaths(id);
     return res;
@@ -53,7 +53,7 @@ export async function verifyAbjSurveyAction(
     id: string,
     input: { decision: 'VERIFIED' | 'REJECTED'; notes?: string },
 ): Promise<AbjWriteResult> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('abj:update');
     const res = await verifyAbjSurvey(actor, id, input);
     if (res.ok) revalidateAbjPaths(id);
     return res;
@@ -62,7 +62,7 @@ export async function verifyAbjSurveyAction(
 export async function deleteAbjSurveyAction(
     id: string,
 ): Promise<AbjWriteResult> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('abj:delete');
     const res = await deleteAbjSurvey(actor, id);
     if (res.ok) revalidateAbjPaths(id);
     return res;

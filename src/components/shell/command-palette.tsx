@@ -19,6 +19,10 @@ import {
     type ReportStatus,
 } from '@/lib/domain/report-labels';
 import {
+    hasPermission,
+    type PermissionKey,
+} from '@/lib/permissions';
+import {
     canAccessDbd,
     canAccessGhpr,
     type ProgramScope,
@@ -37,10 +41,12 @@ type QuickReportHit = {
 export function CommandPalette({
     role,
     programScope = 'ALL',
+    permissions,
     brandTitle,
 }: {
     role: Role;
     programScope?: ProgramScope;
+    permissions?: PermissionKey[];
     brandTitle?: string;
 }) {
     const [open, setOpen] = useState(false);
@@ -49,11 +55,20 @@ export function CommandPalette({
     const [searching, setSearching] = useState(false);
     const [searchError, setSearchError] = useState<string | null>(null);
     const router = useRouter();
-    const allowDbd = canAccessDbd(role, programScope);
-    const allowGhpr = canAccessGhpr(role, programScope);
+    const allowDbd = canAccessDbd(role, programScope, permissions);
+    const allowGhpr = canAccessGhpr(role, programScope, permissions);
+    const canCreatePe = permissions
+        ? hasPermission(permissions, 'pe:create')
+        : allowDbd && role !== 'RUMAH_SAKIT';
+    const canCreateAbj = permissions
+        ? hasPermission(permissions, 'abj:create')
+        : allowDbd && role !== 'RUMAH_SAKIT';
+    const canCreateGhpr = permissions
+        ? hasPermission(permissions, 'ghpr:create')
+        : allowGhpr && role !== 'DINKES';
     const groups = useMemo(
-        () => getNavForActor(role, programScope),
-        [role, programScope],
+        () => getNavForActor(role, programScope, permissions),
+        [role, programScope, permissions],
     );
 
     useEffect(() => {
@@ -241,25 +256,25 @@ export function CommandPalette({
                         })()}
                         <span>Pengaturan</span>
                     </CommandItem>
-                    {allowDbd && role !== 'RUMAH_SAKIT' && (
-                        <>
-                            <CommandItem
-                                value="Formulir PE Baru /pe/baru"
-                                onSelect={() => go('/pe/baru')}
-                            >
-                                <Search aria-hidden />
-                                <span>Formulir PE Baru</span>
-                            </CommandItem>
-                            <CommandItem
-                                value="Input Survei ABJ /abj/baru"
-                                onSelect={() => go('/abj/baru')}
-                            >
-                                <Search aria-hidden />
-                                <span>Input Survei ABJ</span>
-                            </CommandItem>
-                        </>
+                    {canCreatePe && (
+                        <CommandItem
+                            value="Formulir PE Baru /pe/baru"
+                            onSelect={() => go('/pe/baru')}
+                        >
+                            <Search aria-hidden />
+                            <span>Formulir PE Baru</span>
+                        </CommandItem>
                     )}
-                    {allowGhpr && role !== 'DINKES' && (
+                    {canCreateAbj && (
+                        <CommandItem
+                            value="Input Survei ABJ /abj/baru"
+                            onSelect={() => go('/abj/baru')}
+                        >
+                            <Search aria-hidden />
+                            <span>Input Survei ABJ</span>
+                        </CommandItem>
+                    )}
+                    {canCreateGhpr && (
                         <CommandItem
                             value="Lapor Kasus GHPR /ghpr/baru"
                             onSelect={() => go('/ghpr/baru')}

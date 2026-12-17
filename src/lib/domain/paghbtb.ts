@@ -2440,3 +2440,65 @@ export async function getPaghbtbRekap(
             .sort((a, b) => a.month.localeCompare(b.month)),
     };
 }
+
+export type PublicPaghbtbSummary = {
+    totalThisMonth: number;
+    hewanBerbisaCount: number;
+    tumbuhanBeracunCount: number;
+    antivenomGivenCount: number;
+    severeCount: number;
+    topKecamatan: { kecamatan: string; count: number }[];
+};
+
+/**
+ * Zero-PII public PAGHBTB summary for `/`.
+ * Returns aggregate counts and top kecamatan only — never patient PII.
+ */
+export async function getPublicPaghbtbSummary(): Promise<PublicPaghbtbSummary> {
+    const db = getDb();
+    try {
+        const [totals] = await db
+            .select({
+                totalThisMonth: sql<number>`count(*) filter (where ${paghbtbReports.status} <> 'DRAFT' and (${paghbtbReports.incidentAt} at time zone 'Asia/Jakarta') >= date_trunc('month', now() at time zone 'Asia/Jakarta'))`,
+                hewanBerbisaCount: sql<number>`count(*) filter (where ${paghbtbReports.status} <> 'DRAFT' and ${paghbtbReports.agentCategory} = 'HEWAN_BERBISA')`,
+                tumbuhanBeracunCount: sql<number>`count(*) filter (where ${paghbtbReports.status} <> 'DRAFT' and ${paghbtbReports.agentCategory} = 'TUMBUHAN_JAMUR_BERACUN')`,
+                antivenomGivenCount: sql<number>`count(*) filter (where ${paghbtbReports.status} <> 'DRAFT' and ${paghbtbReports.antivenomGiven} = true)`,
+                severeCount: sql<number>`count(*) filter (where ${paghbtbReports.status} <> 'DRAFT' and ${paghbtbReports.isSevereAlert} = true)`,
+            })
+            .from(paghbtbReports);
+
+        const topKecamatan = await db
+            .select({
+                kecamatan: paghbtbReports.kecamatan,
+                count: sql<number>`count(*)`,
+            })
+            .from(paghbtbReports)
+            .where(
+                sql`${paghbtbReports.status} <> 'DRAFT' and ${paghbtbReports.kecamatan} is not null and btrim(${paghbtbReports.kecamatan}) <> ''`,
+            )
+            .groupBy(paghbtbReports.kecamatan)
+            .orderBy(sql`count(*) desc`)
+            .limit(5);
+
+        return {
+            totalThisMonth: Number(totals?.totalThisMonth ?? 0),
+            hewanBerbisaCount: Number(totals?.hewanBerbisaCount ?? 0),
+            tumbuhanBeracunCount: Number(totals?.tumbuhanBeracunCount ?? 0),
+            antivenomGivenCount: Number(totals?.antivenomGivenCount ?? 0),
+            severeCount: Number(totals?.severeCount ?? 0),
+            topKecamatan: topKecamatan.map((r) => ({
+                kecamatan: r.kecamatan ?? 'Lainnya',
+                count: Number(r.count),
+            })),
+        };
+    } catch {
+        return {
+            totalThisMonth: 0,
+            hewanBerbisaCount: 0,
+            tumbuhanBeracunCount: 0,
+            antivenomGivenCount: 0,
+            severeCount: 0,
+            topKecamatan: [],
+        };
+    }
+}

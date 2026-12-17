@@ -7,6 +7,10 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { account, session, user, users, verification } from '@/db/schema';
 import {
+    resolveAuthBaseUrl,
+    resolveTrustedOrigins,
+} from './auth-origins';
+import {
     betterAuthRateLimitStorage,
     clearLoginFailures,
     isLoginLocked,
@@ -20,6 +24,7 @@ export const auth = betterAuth({
     // a known default lets anyone forge a cookie in production. Passed
     // explicitly so the value is owned by the deployment, not the library.
     secret: process.env.BETTER_AUTH_SECRET,
+    baseURL: resolveAuthBaseUrl(),
     database: drizzleAdapter(getDb(), {
         provider: 'pg',
         schema: { user, session, account, verification },
@@ -35,15 +40,10 @@ export const auth = betterAuth({
         minPasswordLength: 8,
         requireEmailVerification: false,
     },
-    // Rejects cross-site POSTs with a valid-looking Origin; the cookie is
-    // SameSite anyway, but auth endpoints are the one place worth both.
-    trustedOrigins: [
-        process.env.BETTER_AUTH_URL,
-        process.env.NEXT_PUBLIC_APP_URL,
-        ...(process.env.NODE_ENV !== 'production'
-            ? ['http://localhost:3000']
-            : []),
-    ].filter((v): v is string => Boolean(v)),
+    // Rejects cross-site POSTs with a valid-looking Origin; resolves active
+    // request Host/X-Forwarded-Host dynamically so custom/changed domains work
+    // without cross-site Origin spoofing.
+    trustedOrigins: (request) => resolveTrustedOrigins(request),
     rateLimit: {
         enabled: true,
         window: 60,
@@ -101,6 +101,7 @@ export const auth = betterAuth({
         // IDs come from the Drizzle schema's uuid().defaultRandom(), so
         // better-auth must generate a UUID, not its default 32-char string.
         database: { generateId: 'uuid' },
+        trustedProxyHeaders: process.env.TRUST_PROXY === 'true',
         ipAddress: {
             ipAddressHeaders:
                 process.env.TRUST_PROXY === 'true'

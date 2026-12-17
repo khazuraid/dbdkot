@@ -36,11 +36,10 @@ import {
     GHPR_ANIMAL_OWNERSHIP_LABEL,
     GHPR_ANIMAL_OWNERSHIPS,
     GHPR_ANIMAL_TYPES,
-    GHPR_EXPOSURE_CATEGORIES,
-    GHPR_EXPOSURE_DESC,
-    GHPR_EXPOSURE_LABEL,
+    GHPR_EXPOSURE_OPTIONS,
     GHPR_VAR_REGIMENS,
     GHPR_VAR_REGIMEN_LABEL,
+    getGhprExposureOptionKey,
     isAnatomyHighRisk,
     type GhprAnimalCondition,
     type GhprAnimalOwnership,
@@ -2161,66 +2160,64 @@ export function GhprForm({
                                 </FormField>
                             </div>
 
-                            {/* Kategori Pajanan */}
+                            {/* Kategori Pajanan (4 Pilihan Eksplisit) */}
                             <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <Label className="text-[13px] font-semibold">
                                         Kategori Pajanan &amp; Risiko Luka
                                     </Label>
-                                    <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium">
-                                        <input
-                                            type="checkbox"
-                                            checked={isHighRiskWound}
-                                            onChange={(e) =>
-                                                setIsHighRiskWound(
-                                                    e.target.checked,
-                                                )
-                                            }
-                                            className="size-4 accent-rose-600"
-                                        />
-                                        <span
-                                            className={
-                                                isHighRiskWound
-                                                    ? 'font-semibold text-rose-700 dark:text-rose-300'
-                                                    : 'text-muted-foreground'
-                                            }
-                                        >
-                                            Luka Risiko Tinggi (Kepala/Leher/Jari)
-                                        </span>
-                                    </label>
+                                    <span className="text-[11.5px] text-muted-foreground">
+                                        Pilih salah satu kategori pajanan Kemenkes RI
+                                    </span>
                                 </div>
 
-                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                    {GHPR_EXPOSURE_CATEGORIES.map((cat) => (
-                                        <button
-                                            key={cat}
-                                            type="button"
-                                            aria-pressed={
-                                                exposureCategory === cat
-                                            }
-                                            onClick={() => {
-                                                setExposureCategory(cat);
-                                                if (cat === 'KATEGORI_3') {
-                                                    setSarGiven(true);
-                                                }
-                                            }}
-                                            className={cn(
-                                                'cursor-pointer rounded-lg border p-2.5 text-left transition-colors',
-                                                exposureCategory === cat
-                                                    ? cat === 'KATEGORI_3'
-                                                        ? 'border-rose-600 bg-rose-50 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200'
-                                                        : 'border-[var(--accent)] bg-[var(--active)] text-[var(--accent)]'
-                                                    : 'border-[var(--border)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
-                                            )}
-                                        >
-                                            <div className="text-[12.5px] font-semibold">
-                                                {GHPR_EXPOSURE_LABEL[cat]}
-                                            </div>
-                                            <div className="mt-0.5 line-clamp-2 text-[11px] opacity-80">
-                                                {GHPR_EXPOSURE_DESC[cat]}
-                                            </div>
-                                        </button>
-                                    ))}
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                    {GHPR_EXPOSURE_OPTIONS.map((opt) => {
+                                        const selectedKey =
+                                            getGhprExposureOptionKey(
+                                                exposureCategory,
+                                                isHighRiskWound,
+                                            );
+                                        const active = selectedKey === opt.key;
+                                        return (
+                                            <button
+                                                key={opt.key}
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                    setExposureCategory(
+                                                        opt.exposureCategory,
+                                                    );
+                                                    setIsHighRiskWound(
+                                                        opt.isHighRiskWound,
+                                                    );
+                                                    if (
+                                                        opt.exposureCategory ===
+                                                        'KATEGORI_3'
+                                                    ) {
+                                                        setSarGiven(true);
+                                                    }
+                                                }}
+                                                className={cn(
+                                                    'flex h-full cursor-pointer flex-col justify-start rounded-lg border p-3 text-left transition-colors',
+                                                    active
+                                                        ? opt.tone === 'danger'
+                                                            ? opt.isHighRiskWound
+                                                                ? 'border-rose-600 bg-rose-50 text-rose-950 dark:border-rose-500 dark:bg-rose-950/60 dark:text-rose-100'
+                                                                : 'border-amber-600 bg-amber-50 text-amber-950 dark:border-amber-500 dark:bg-amber-950/50 dark:text-amber-100'
+                                                            : 'border-[var(--accent)] bg-[var(--active)] text-[var(--accent)]'
+                                                        : 'border-[var(--border)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
+                                                )}
+                                            >
+                                                <div className="text-[13px] font-semibold leading-snug">
+                                                    {opt.label}
+                                                </div>
+                                                <div className="mt-1 text-[11.5px] leading-relaxed opacity-85">
+                                                    {opt.description}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
 
@@ -2905,6 +2902,7 @@ export function GhprForm({
                 <GhprFormSummary
                     actorInstitutionName={effectiveFacilityLabel}
                     exposureCategory={exposureCategory}
+                    isHighRiskWound={isHighRiskWound}
                     patientName={patientName}
                     patientGender={patientGender}
                     computedAge={computedAge}

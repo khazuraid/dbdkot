@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
@@ -105,7 +105,13 @@ function roleRecipientCondition(
 ) {
     if (role === 'DINKES') {
         return or(
-            eq(users.role, 'DINKES'),
+            and(
+                eq(users.role, 'DINKES'),
+                or(
+                    isNull(users.roleProfile),
+                    ne(users.roleProfile, 'DINKES_LINSEK'),
+                ),
+            ),
             and(eq(users.role, 'ADMIN'), eq(users.actAsDinkes, true)),
         )!;
     }

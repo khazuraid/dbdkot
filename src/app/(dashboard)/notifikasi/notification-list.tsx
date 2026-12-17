@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCheck, Mail, MailOpen, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { dispatchNotificationsUpdated } from '@/components/shell/notification-bell';
 import { StatusText } from '@/components/shell/status-text';
 import {
     deleteNotificationAction,
@@ -43,6 +44,7 @@ const TYPE_LABEL: Record<string, string> = {
     SLA_BREACH: 'Pelanggaran SLA',
     CLUSTER_ALERT: 'Klaster Kasus',
     MANUAL_ALERT: 'Notifikasi Manual',
+    ANNOUNCEMENT: 'Pengumuman',
     SYSTEM: 'Sistem',
 };
 
@@ -77,6 +79,7 @@ export function NotificationList({
                 return;
             }
             toast.success(success);
+            dispatchNotificationsUpdated();
             router.refresh();
         });
     }

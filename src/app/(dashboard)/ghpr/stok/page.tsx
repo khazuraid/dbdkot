@@ -2,13 +2,13 @@ import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
 import { institutionChoices } from '@/lib/domain/master';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { SerumStockClient } from './serum-stock-client';
 
 export const instant = false;
 
 export default async function GhprStokPage() {
-    const actor = await requireProgram('GHPR', 'ADMIN', 'DINKES');
+    const actor = await requirePermission('stok:view');
 
     const [stockData, institutions] = await Promise.all([
         listGhprSerumStocks(actor),

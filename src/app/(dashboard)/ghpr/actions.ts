@@ -1,8 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { PermissionKey } from '@/lib/permissions';
 import { canAccessGhpr } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 import {
     acceptGhprReport,
     createGhprReport,
@@ -42,19 +43,25 @@ function revalidateGhpr(id?: string) {
     if (id) revalidatePath(`/ghpr/${id}`);
 }
 
-async function requireGhprActor() {
+async function requireGhprActor(requiredPermission?: PermissionKey) {
     const actor = await requireActor();
-    if (!canAccessGhpr(actor.role, actor.programScope)) {
+    if (!canAccessGhpr(actor.role, actor.programScope, actor.permissions)) {
         return {
             ok: false as const,
             error: 'Akses khusus petugas GHPR.',
+        };
+    }
+    if (requiredPermission && !actorHasPermission(actor, requiredPermission)) {
+        return {
+            ok: false as const,
+            error: 'Anda tidak memiliki izin untuk melakukan tindakan ini.',
         };
     }
     return { ok: true as const, actor };
 }
 
 export async function createGhprReportAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:create');
     if (!gate.ok) return gate;
 
     const parsed = createGhprReportSchema.safeParse(raw);
@@ -79,7 +86,7 @@ export async function createGhprReportAction(raw: unknown) {
 }
 
 export async function acceptGhprAction(id: string) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const res = await acceptGhprReport(gate.actor, id);
@@ -88,7 +95,7 @@ export async function acceptGhprAction(id: string) {
 }
 
 export async function rejectGhprAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = rejectGhprSchema.safeParse(raw);
@@ -111,7 +118,7 @@ export async function rejectGhprAction(raw: unknown) {
 }
 
 export async function reassignGhprAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = reassignGhprSchema.safeParse(raw);
@@ -134,7 +141,7 @@ export async function reassignGhprAction(raw: unknown) {
 }
 
 export async function disposeCrossBorderGhprAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = disposeCrossBorderGhprSchema.safeParse(raw);
@@ -157,7 +164,7 @@ export async function disposeCrossBorderGhprAction(raw: unknown) {
 }
 
 export async function initiateGhprVarScheduleAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = initiateGhprVarScheduleSchema.safeParse(raw);
@@ -175,7 +182,7 @@ export async function initiateGhprVarScheduleAction(raw: unknown) {
 }
 
 export async function recordVarDoseAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = recordGhprDoseSchema.safeParse(raw);
@@ -192,7 +199,7 @@ export async function recordVarDoseAction(raw: unknown) {
 }
 
 export async function stopVarHealthyHprAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = stopVarHealthyHprSchema.safeParse(raw);
@@ -210,7 +217,7 @@ export async function stopVarHealthyHprAction(raw: unknown) {
 }
 
 export async function updateObservationAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = updateGhprObservationSchema.safeParse(raw);
@@ -227,7 +234,7 @@ export async function updateObservationAction(raw: unknown) {
 }
 
 export async function verifyGhprAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = verifyGhprSchema.safeParse(raw);
@@ -245,7 +252,7 @@ export async function verifyGhprAction(raw: unknown) {
 }
 
 export async function updateGhprRabiesCenterAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = updateGhprRabiesCenterSchema.safeParse(raw);
@@ -268,7 +275,7 @@ export async function updateGhprRabiesCenterAction(raw: unknown) {
 }
 
 export async function updateGhprReportAction(id: string, raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const parsed = updateGhprReportSchema.safeParse(raw);
@@ -293,7 +300,7 @@ export async function updateGhprReportAction(id: string, raw: unknown) {
 }
 
 export async function submitDraftGhprAction(id: string) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) return gate;
 
     const res = await submitDraftGhprReport(gate.actor, id);
@@ -302,7 +309,7 @@ export async function submitDraftGhprAction(id: string) {
 }
 
 export async function deleteGhprReportAction(id: string) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:delete');
     if (!gate.ok) return gate;
 
     const res = await deleteGhprReport(gate.actor, id);
@@ -311,7 +318,7 @@ export async function deleteGhprReportAction(id: string) {
 }
 
 export async function sendGhprManualNotifyAction(raw: unknown) {
-    const gate = await requireGhprActor();
+    const gate = await requireGhprActor('ghpr:update');
     if (!gate.ok) {
         return { ok: false as const, error: gate.error };
     }

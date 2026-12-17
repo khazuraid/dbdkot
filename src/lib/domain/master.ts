@@ -23,6 +23,7 @@ import {
     users,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
+import { hasPermission } from '@/lib/permissions';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { Role } from '@/lib/roles';
@@ -68,6 +69,13 @@ function pageOf(q: ListQuery, defaultSize = 25) {
 const REGISTRY_EDITORS: Role[] = ['ADMIN', 'DINKES'];
 
 function isAdmin(actor: Actor) {
+    if (actor.permissions) {
+        return (
+            hasPermission(actor.permissions, 'master:create') ||
+            hasPermission(actor.permissions, 'master:update') ||
+            hasPermission(actor.permissions, 'master:delete')
+        );
+    }
     return REGISTRY_EDITORS.includes(actor.role);
 }
 

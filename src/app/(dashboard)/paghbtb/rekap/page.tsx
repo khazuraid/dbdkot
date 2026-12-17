@@ -83,7 +83,7 @@ export default async function PaghbtbRekapPage({
         puskesmasId?: string;
     }>;
 }) {
-    const actor = await requireProgram('GHPR');
+    const actor = await requireProgram('PAGHBTB');
     const sp = await searchParams;
     await ensureDatabaseSchema();
 

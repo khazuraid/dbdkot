@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import {
     deletePe,
     updatePe,
@@ -14,7 +14,7 @@ import {
 import type { PeFormState } from './baru/actions';
 
 export async function deletePeAction(peId: string): Promise<{ ok: boolean; error?: string }> {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('pe:delete');
     const result = await deletePe(actor, peId);
 
     if (result.ok) {
@@ -66,7 +66,7 @@ export async function updatePeAction(
         return { fieldErrors };
     }
 
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('pe:update');
     const result = await updatePe(actor, peId, parsed.data);
 
     if (!result.ok) return { error: result.error };
@@ -90,7 +90,7 @@ export async function updatePeDocumentMetaAction(
     peId: string,
     rawInput: unknown,
 ): Promise<{ ok: boolean; error?: string }> {
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission('pe:update', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const parsed = updatePeDocumentMetaSchema.safeParse(rawInput);
 
     if (!parsed.success) {
@@ -122,7 +122,7 @@ export async function updatePeDocumentMetaAction(
 export async function savePuskesmasPeDefaultsAction(
     rawInput: unknown,
 ): Promise<{ ok: boolean; error?: string }> {
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission('pe:update', 'ADMIN', 'DINKES', 'PUSKESMAS');
     const parsed = savePuskesmasPeDefaultsSchema.safeParse(rawInput);
 
     if (!parsed.success) {

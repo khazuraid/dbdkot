@@ -13,7 +13,7 @@ import {
     SlidersHorizontal,
     User,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { listAuditLogs } from '@/lib/domain/queries';
 import { formatDate, formatTime } from '@/lib/format';
 import {
@@ -63,7 +63,7 @@ export default async function AuditLogPage({
     searchParams: Promise<{ page?: string; q?: string; action?: string }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN');
+    const actor = await requirePermission('admin:view');
     const q = sp.q?.trim() ?? '';
     const action = ACTIONS.includes(sp.action as (typeof ACTIONS)[number])
         ? sp.action

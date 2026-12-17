@@ -15,7 +15,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessGhpr } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 const VALID_TABS = new Set<GhprRekapTab>([
     'rekap',
@@ -34,9 +34,13 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessGhpr(actor.role, actor.programScope)) {
+    if (
+        !canAccessGhpr(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'ghpr:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas GHPR.' },
+            { error: 'Akses ekspor GHPR tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

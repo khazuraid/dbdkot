@@ -6,14 +6,16 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-    needsProgramScope,
-    PROGRAM_SCOPE_LABEL,
-    PROGRAM_SCOPES,
-    ROLES,
-    type ProgramScope,
-    type Role,
-} from '@/lib/roles';
-import { ROLE_LABEL } from '@/lib/nav';
+    DEFAULT_ROLE_PERMISSIONS,
+    ROLE_PROFILE_BASE_ROLE,
+    ROLE_PROFILE_DESC,
+    ROLE_PROFILE_LABEL,
+    ROLE_PROFILES,
+    type PermissionKey,
+    type RoleProfile,
+} from '@/lib/permissions';
+import type { Role } from '@/lib/roles';
+import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,12 +51,22 @@ function generatePassword(length = 12) {
     return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
-function useCreateAccountForm(onSuccess: () => void) {
+function useCreateAccountForm(
+    onSuccess: () => void,
+    rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>,
+) {
     const [name, setName] = useState('');
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
-    const [role, setRole] = useState<Role>('PUSKESMAS');
-    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
+    const [roleProfile, setRoleProfile] =
+        useState<RoleProfile>('SURVEILANS_PUSKESMAS');
+    const [useCustomPermissions, setUseCustomPermissions] = useState(false);
+    const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
+        () => [
+            ...(rolePermissionsMap?.SURVEILANS_PUSKESMAS ??
+                DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS),
+        ],
+    );
     const [institutionId, setInstitutionId] = useState('');
     const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
@@ -63,6 +75,8 @@ function useCreateAccountForm(onSuccess: () => void) {
         createAccountAction,
         initial,
     );
+
+    const role = ROLE_PROFILE_BASE_ROLE[roleProfile];
 
     useEffect(() => {
         if (state.ok) {
@@ -79,18 +93,32 @@ function useCreateAccountForm(onSuccess: () => void) {
         email,
         setEmail,
         role,
-        setRole: (next: Role) => {
-            setRole(next);
+        roleProfile,
+        setRoleProfile: (next: RoleProfile) => {
+            setRoleProfile(next);
             setInstitutionId('');
-            if (!needsProgramScope(next)) {
-                setProgramScope('ALL');
+            if (!useCustomPermissions) {
+                setCustomPermissions([
+                    ...(rolePermissionsMap?.[next] ??
+                        DEFAULT_ROLE_PERMISSIONS[next]),
+                ]);
             }
-            if (next !== 'ADMIN') {
+            if (ROLE_PROFILE_BASE_ROLE[next] !== 'ADMIN') {
                 setActAsDinkes(false);
             }
         },
-        programScope,
-        setProgramScope,
+        useCustomPermissions,
+        setUseCustomPermissions: (checked: boolean) => {
+            setUseCustomPermissions(checked);
+            if (checked) {
+                setCustomPermissions([
+                    ...(rolePermissionsMap?.[roleProfile] ??
+                        DEFAULT_ROLE_PERMISSIONS[roleProfile]),
+                ]);
+            }
+        },
+        customPermissions,
+        setCustomPermissions,
         institutionId,
         setInstitutionId,
         actAsDinkes,
@@ -157,27 +185,46 @@ function CreateAccountFields({
                 hint="Boleh dipakai masuk selain email (3–30 karakter: huruf kecil, angka, titik, _, -)."
             />
 
+            <input type="hidden" name="role" value={form.role} />
+            <input
+                type="hidden"
+                name="useCustomPermissions"
+                value={form.useCustomPermissions ? 'true' : 'false'}
+            />
+            {form.useCustomPermissions && (
+                <input
+                    type="hidden"
+                    name="customPermissions"
+                    value={JSON.stringify(form.customPermissions)}
+                />
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                     <Label
-                        htmlFor={fieldId('role')}
+                        htmlFor={fieldId('roleProfile')}
                         className="text-[13px] font-medium"
                     >
-                        Peran
+                        Peran (Role)
                     </Label>
                     <select
-                        id={fieldId('role')}
-                        name="role"
-                        value={form.role}
-                        onChange={(e) => form.setRole(e.target.value as Role)}
+                        id={fieldId('roleProfile')}
+                        name="roleProfile"
+                        value={form.roleProfile}
+                        onChange={(e) =>
+                            form.setRoleProfile(e.target.value as RoleProfile)
+                        }
                         className={SELECT_CONTROL}
                     >
-                        {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                                {ROLE_LABEL[r]}
+                        {ROLE_PROFILES.map((p) => (
+                            <option key={p} value={p}>
+                                {ROLE_PROFILE_LABEL[p]}
                             </option>
                         ))}
                     </select>
+                    <p className="text-[11.5px] text-muted-foreground">
+                        {ROLE_PROFILE_DESC[form.roleProfile]}
+                    </p>
                 </div>
 
                 {kind && (
@@ -220,35 +267,35 @@ function CreateAccountFields({
                 )}
             </div>
 
-            {needsProgramScope(form.role) && (
-                <div className="space-y-1.5">
-                    <Label
-                        htmlFor={fieldId('programScope')}
-                        className="text-[13px] font-medium"
-                    >
-                        Kategori Petugas
-                    </Label>
-                    <select
-                        id={fieldId('programScope')}
-                        name="programScope"
-                        value={form.programScope}
-                        onChange={(e) =>
-                            form.setProgramScope(e.target.value as ProgramScope)
-                        }
-                        className={SELECT_CONTROL}
-                    >
-                        {PROGRAM_SCOPES.map((s) => (
-                            <option key={s} value={s}>
-                                {PROGRAM_SCOPE_LABEL[s]}
-                            </option>
-                        ))}
-                    </select>
-                    <p className="text-[12px] text-faint">
-                        Menentukan menu dan halaman yang dapat diakses petugas
-                        di fasilitas kesehatan.
-                    </p>
+            <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                        <Label
+                            htmlFor={fieldId('customPermsSwitch')}
+                            className="cursor-pointer text-[13px] font-medium text-foreground"
+                        >
+                            Sesuaikan ceklis hak akses khusus akun ini
+                        </Label>
+                        <p className="text-[11.5px] text-muted-foreground">
+                            {form.useCustomPermissions
+                                ? 'Akun memakai ceklis khusus di bawah ini (mengesampingkan templat bawaan role).'
+                                : 'Mengikuti setelan templat baku untuk role ini di menu Matriks Role.'}
+                        </p>
+                    </div>
+                    <Switch
+                        id={fieldId('customPermsSwitch')}
+                        checked={form.useCustomPermissions}
+                        onCheckedChange={form.setUseCustomPermissions}
+                    />
                 </div>
-            )}
+                {form.useCustomPermissions && (
+                    <PermissionMatrixTable
+                        value={form.customPermissions}
+                        onChange={form.setCustomPermissions}
+                        title="Ceklis Menu Akun"
+                    />
+                )}
+            </div>
 
             {form.role === 'ADMIN' && (
                 <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 px-3.5 py-3">
@@ -349,11 +396,16 @@ function CreateAccountFields({
  */
 export function CreateAccountForm({
     institutions,
+    rolePermissionsMap,
 }: {
     institutions: Institution[];
+    rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>;
 }) {
     const router = useRouter();
-    const form = useCreateAccountForm(() => router.push('/admin/pengguna'));
+    const form = useCreateAccountForm(
+        () => router.push('/admin/pengguna'),
+        rolePermissionsMap,
+    );
 
     return (
         <Panel
@@ -387,10 +439,12 @@ export function CreateAccountDialog({
     open,
     closeHref,
     institutions,
+    rolePermissionsMap,
 }: {
     open: boolean;
     closeHref: string;
     institutions: Institution[];
+    rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>;
 }) {
     const router = useRouter();
     const close = () => router.push(closeHref, { scroll: false });
@@ -405,6 +459,7 @@ export function CreateAccountDialog({
                         router.refresh();
                     }}
                     institutions={institutions}
+                    rolePermissionsMap={rolePermissionsMap}
                 />
             )}
         </Dialog>
@@ -415,15 +470,23 @@ function CreateAccountDialogBody({
     close,
     onCreated,
     institutions,
+    rolePermissionsMap,
 }: {
     close: () => void;
     onCreated: () => void;
     institutions: Institution[];
+    rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>;
 }) {
-    const form = useCreateAccountForm(onCreated);
+    const form = useCreateAccountForm(onCreated, rolePermissionsMap);
 
     return (
-        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[600px]">
+        <DialogContent
+            className={
+                form.useCustomPermissions
+                    ? 'gap-0 overflow-hidden p-0 sm:max-w-[780px]'
+                    : 'gap-0 overflow-hidden p-0 sm:max-w-[600px]'
+            }
+        >
             <DialogHeader className="border-b border-[var(--rule)] px-5 pt-5 pb-3.5">
                 <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">

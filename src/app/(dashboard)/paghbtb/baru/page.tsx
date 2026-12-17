@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { institutionChoices } from '@/lib/domain/master';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,10 @@ import { PaghbtbForm } from './paghbtb-form';
 export const instant = false;
 
 export default async function PaghbtbBaruPage() {
-    const actor = await requireProgram('GHPR');
+    const actor = await requireProgram('PAGHBTB');
+    if (!actorHasPermission(actor, 'paghbtb:create')) {
+        redirect('/paghbtb');
+    }
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
 
     const [facilityOptions, actorInst] = await Promise.all([

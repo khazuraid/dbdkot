@@ -1,0 +1,469 @@
+import type { ProgramScope, Role } from './roles';
+
+export const ROLE_PROFILES = [
+    'DINKES_ADMIN',
+    'DINKES_LINSEK',
+    'SURVEILANS_RS',
+    'SURVEILANS_PUSKESMAS',
+    'ARBOVIROSIS',
+    'ZOONOSIS',
+    'PAGHBTB',
+] as const;
+export type RoleProfile = (typeof ROLE_PROFILES)[number];
+
+export const ROLE_PROFILE_LABEL: Record<RoleProfile, string> = {
+    DINKES_ADMIN: 'Dinkes Admin',
+    DINKES_LINSEK: 'Dinkes Linsek',
+    SURVEILANS_RS: 'Surveilans RS',
+    SURVEILANS_PUSKESMAS: 'Surveilans Puskesmas',
+    ARBOVIROSIS: 'Arbovirosis',
+    ZOONOSIS: 'Zoonosis',
+    PAGHBTB: 'PAGHBTB',
+};
+
+export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
+    DINKES_ADMIN:
+        'Akses penuh lintas program, manajemen pengguna, hak akses, dan audit sistem.',
+    DINKES_LINSEK:
+        'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
+    SURVEILANS_RS:
+        'Pelaporan kasus DBD, GHPR, dan PAGHBTB untuk fasilitas Rumah Sakit terkait.',
+    SURVEILANS_PUSKESMAS:
+        'Penyelidikan Epidemiologi, survei ABJ, fogging, dan surveilans kasus wilayah Puskesmas.',
+    ARBOVIROSIS:
+        'Pengelola program DBD, PE, ABJ, dan vektor tingkat Dinas Kesehatan se-kota.',
+    ZOONOSIS:
+        'Pengelola program GHPR (Rabies) & stok VAR/SAR tingkat Dinas Kesehatan se-kota.',
+    PAGHBTB:
+        'Pengelola program hewan berbisa, tumbuhan beracun & stok SABU tingkat Dinas Kesehatan se-kota.',
+};
+
+export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
+    DINKES_ADMIN: 'ADMIN',
+    DINKES_LINSEK: 'DINKES',
+    SURVEILANS_RS: 'RUMAH_SAKIT',
+    SURVEILANS_PUSKESMAS: 'PUSKESMAS',
+    ARBOVIROSIS: 'DINKES',
+    ZOONOSIS: 'DINKES',
+    PAGHBTB: 'DINKES',
+};
+
+export function roleProfileNeedsInstitution(profile: RoleProfile): boolean {
+    return (
+        profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS'
+    );
+}
+
+export const PERMISSION_ACTIONS = [
+    'view',
+    'create',
+    'export',
+    'update',
+    'delete',
+] as const;
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
+
+export const PERMISSION_ACTION_LABEL: Record<PermissionAction, string> = {
+    view: 'Lihat',
+    create: 'Tambah',
+    export: 'Cetak',
+    update: 'Ubah',
+    delete: 'Hapus',
+};
+
+export const PERMISSION_MENUS = [
+    {
+        id: 'dasbor',
+        label: 'Dasbor & Peta Komando',
+        subtitle: 'Ringkasan kasus, KPI & peta sebaran',
+        actions: ['view', 'export'] as const,
+    },
+    {
+        id: 'dbd',
+        label: 'Kasus DBD (KDRS)',
+        subtitle: 'Daftar, input, koreksi & disposisi wilayah',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'pe',
+        label: 'Penyelidikan Epidemiologi (PE)',
+        subtitle: 'Formulir PE, verifikasi & surat tugas',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'abj',
+        label: 'Surveilans ABJ (SILANTOR)',
+        subtitle: 'Survei jentik, peta zonasi & verifikasi',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'fogging_aset',
+        label: 'Tindak Lanjut, Fogging & Aset',
+        subtitle: 'Siklus fogging 2 tahap & logistik vektor',
+        actions: ['view', 'create', 'update', 'delete'] as const,
+    },
+    {
+        id: 'ghpr',
+        label: 'Surveilans GHPR (Rabies)',
+        subtitle: 'Kasus gigitan HPR, VAR/SAR & observasi 14 hari',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'paghbtb',
+        label: 'Surveilans PAGHBTB',
+        subtitle: 'Hewan berbisa, tumbuhan beracun & SABU',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'stok',
+        label: 'Stok SAR, VAR & SABU',
+        subtitle: 'Inventaris & mutasi stok serum/vaksin',
+        actions: ['view', 'create', 'update', 'delete'] as const,
+    },
+    {
+        id: 'rekap',
+        label: 'Rekap & Analitik',
+        subtitle: 'Rekap Kemenkes DBD, GHPR & PAGHBTB',
+        actions: ['view', 'export'] as const,
+    },
+    {
+        id: 'pengumuman',
+        label: 'Pengumuman Resmi',
+        subtitle: 'Edaran & peringatan surveilans',
+        actions: ['view', 'create', 'update', 'delete'] as const,
+    },
+    {
+        id: 'pesan',
+        label: 'Pesan Lapangan',
+        subtitle: 'Komunikasi lintas fasilitas kesehatan',
+        actions: ['view', 'create', 'delete'] as const,
+    },
+    {
+        id: 'master',
+        label: 'Master Wilayah & Faskes',
+        subtitle: 'Institusi, Rabies Center & kelurahan',
+        actions: ['view', 'create', 'update', 'delete'] as const,
+    },
+    {
+        id: 'admin',
+        label: 'Kelola Pengguna, Hak Akses & Audit',
+        subtitle: 'Akun, matriks role, berkas & audit log',
+        actions: ['view', 'create', 'update', 'delete'] as const,
+    },
+] as const;
+
+export type PermissionMenuId = (typeof PERMISSION_MENUS)[number]['id'];
+export type PermissionKey = `${PermissionMenuId}:${PermissionAction}`;
+
+export const ALL_PERMISSION_KEYS: readonly PermissionKey[] =
+    PERMISSION_MENUS.flatMap((menu) =>
+        menu.actions.map((action) => `${menu.id}:${action}` as PermissionKey),
+    );
+
+const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSION_KEYS);
+
+export function isValidRoleProfile(raw: unknown): raw is RoleProfile {
+    return (
+        typeof raw === 'string' &&
+        (ROLE_PROFILES as readonly string[]).includes(raw)
+    );
+}
+
+export function isValidPermissionKey(raw: string): raw is PermissionKey {
+    return VALID_PERMISSION_SET.has(raw);
+}
+
+export function sanitizePermissions(raw: unknown): PermissionKey[] {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<PermissionKey>();
+    for (const item of raw) {
+        if (typeof item === 'string' && isValidPermissionKey(item)) {
+            seen.add(item);
+        }
+    }
+    return Array.from(seen);
+}
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<
+    RoleProfile,
+    readonly PermissionKey[]
+> = {
+    DINKES_ADMIN: [...ALL_PERMISSION_KEYS],
+    DINKES_LINSEK: [
+        'dasbor:view',
+        'dasbor:export',
+        'dbd:view',
+        'dbd:export',
+        'ghpr:view',
+        'ghpr:export',
+        'paghbtb:view',
+        'paghbtb:export',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+    ],
+    SURVEILANS_RS: [
+        'dasbor:view',
+        'dbd:view',
+        'dbd:create',
+        'dbd:export',
+        'dbd:update',
+        'dbd:delete',
+        'ghpr:view',
+        'ghpr:create',
+        'ghpr:export',
+        'ghpr:update',
+        'ghpr:delete',
+        'paghbtb:view',
+        'paghbtb:create',
+        'paghbtb:export',
+        'paghbtb:update',
+        'paghbtb:delete',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+        'pesan:view',
+        'pesan:create',
+    ],
+    SURVEILANS_PUSKESMAS: [
+        'dasbor:view',
+        'dbd:view',
+        'dbd:create',
+        'dbd:export',
+        'dbd:update',
+        'dbd:delete',
+        'pe:view',
+        'pe:create',
+        'pe:export',
+        'pe:update',
+        'pe:delete',
+        'abj:view',
+        'abj:create',
+        'abj:export',
+        'abj:update',
+        'abj:delete',
+        'fogging_aset:view',
+        'fogging_aset:create',
+        'fogging_aset:update',
+        'ghpr:view',
+        'ghpr:create',
+        'ghpr:export',
+        'ghpr:update',
+        'ghpr:delete',
+        'paghbtb:view',
+        'paghbtb:create',
+        'paghbtb:export',
+        'paghbtb:update',
+        'paghbtb:delete',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+        'pesan:view',
+        'pesan:create',
+    ],
+    ARBOVIROSIS: [
+        'dasbor:view',
+        'dasbor:export',
+        'dbd:view',
+        'dbd:export',
+        'dbd:update',
+        'dbd:delete',
+        'pe:view',
+        'pe:export',
+        'pe:update',
+        'pe:delete',
+        'abj:view',
+        'abj:export',
+        'abj:update',
+        'fogging_aset:view',
+        'fogging_aset:create',
+        'fogging_aset:update',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+        'pengumuman:create',
+        'pengumuman:update',
+        'pengumuman:delete',
+        'pesan:view',
+        'pesan:create',
+        'master:view',
+        'master:create',
+        'master:update',
+    ],
+    ZOONOSIS: [
+        'dasbor:view',
+        'dasbor:export',
+        'ghpr:view',
+        'ghpr:export',
+        'ghpr:update',
+        'ghpr:delete',
+        'stok:view',
+        'stok:create',
+        'stok:update',
+        'stok:delete',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+        'pengumuman:create',
+        'pengumuman:update',
+        'pengumuman:delete',
+        'pesan:view',
+        'pesan:create',
+        'master:view',
+        'master:create',
+        'master:update',
+    ],
+    PAGHBTB: [
+        'dasbor:view',
+        'dasbor:export',
+        'paghbtb:view',
+        'paghbtb:create',
+        'paghbtb:export',
+        'paghbtb:update',
+        'paghbtb:delete',
+        'stok:view',
+        'stok:create',
+        'stok:update',
+        'stok:delete',
+        'rekap:view',
+        'rekap:export',
+        'pengumuman:view',
+        'pengumuman:create',
+        'pengumuman:update',
+        'pengumuman:delete',
+        'pesan:view',
+        'pesan:create',
+    ],
+};
+
+/**
+ * Legacy `DINKES` accounts created before `role_profile` keep full multi-program
+ * Dinkes access (without `admin:*`) unless explicitly assigned a specialized
+ * `role_profile` or `custom_permissions`.
+ */
+const LEGACY_DINKES_PERMISSIONS: readonly PermissionKey[] =
+    ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:'));
+
+export function inferRoleProfile(
+    role: Role,
+    storedProfile?: string | null,
+): RoleProfile {
+    if (isValidRoleProfile(storedProfile)) return storedProfile;
+    if (role === 'ADMIN') return 'DINKES_ADMIN';
+    if (role === 'RUMAH_SAKIT') return 'SURVEILANS_RS';
+    if (role === 'PUSKESMAS') return 'SURVEILANS_PUSKESMAS';
+    return 'ARBOVIROSIS';
+}
+
+export function resolveEffectivePermissions(opts: {
+    role: Role;
+    roleProfile?: string | null;
+    programScope?: ProgramScope | null;
+    customPermissions?: readonly string[] | null;
+    templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>;
+}): PermissionKey[] {
+    if (Array.isArray(opts.customPermissions)) {
+        return sanitizePermissions(opts.customPermissions);
+    }
+
+    if (opts.role === 'DINKES' && !isValidRoleProfile(opts.roleProfile)) {
+        return [...LEGACY_DINKES_PERMISSIONS];
+    }
+
+    const profile = inferRoleProfile(opts.role, opts.roleProfile);
+    const base = [
+        ...(opts.templateByProfile?.[profile] ??
+            DEFAULT_ROLE_PERMISSIONS[profile]),
+    ];
+
+    if (
+        !isValidRoleProfile(opts.roleProfile) &&
+        (opts.role === 'RUMAH_SAKIT' || opts.role === 'PUSKESMAS')
+    ) {
+        if (opts.programScope === 'DBD') {
+            return base.filter(
+                (k) => !k.startsWith('ghpr:') && !k.startsWith('paghbtb:'),
+            );
+        }
+        if (opts.programScope === 'GHPR') {
+            return base.filter(
+                (k) =>
+                    !k.startsWith('dbd:') &&
+                    !k.startsWith('pe:') &&
+                    !k.startsWith('abj:') &&
+                    !k.startsWith('fogging_aset:') &&
+                    k !== 'dasbor:view' &&
+                    k !== 'dasbor:export',
+            );
+        }
+    }
+
+    return base;
+}
+
+export function deriveProgramScopeFromPermissions(
+    role: Role,
+    perms: readonly PermissionKey[],
+): ProgramScope {
+    if (role === 'ADMIN' || role === 'DINKES') return 'ALL';
+    const hasDbd = perms.includes('dbd:view');
+    const hasZoonosis =
+        perms.includes('ghpr:view') || perms.includes('paghbtb:view');
+    if (hasDbd && hasZoonosis) return 'ALL';
+    if (hasDbd) return 'DBD';
+    if (hasZoonosis) return 'GHPR';
+    return 'ALL';
+}
+
+export function hasPermission(
+    permissions: readonly PermissionKey[] | undefined,
+    key: PermissionKey,
+): boolean {
+    if (!permissions) return false;
+    return permissions.includes(key);
+}
+
+export function hasAnyWritePermission(
+    permissions: readonly PermissionKey[] | undefined,
+): boolean {
+    if (!permissions) return false;
+    return permissions.some(
+        (k) =>
+            k.endsWith(':create') ||
+            k.endsWith(':update') ||
+            k.endsWith(':delete'),
+    );
+}
+
+export function countActiveMenus(
+    permissions: readonly PermissionKey[],
+): number {
+    const activeMenus = new Set<string>();
+    for (const p of permissions) {
+        const [menu] = p.split(':');
+        if (menu) activeMenus.add(menu);
+    }
+    return activeMenus.size;
+}
+
+export function defaultHomeForPermissions(
+    role: Role,
+    programScope: ProgramScope,
+    permissions?: readonly PermissionKey[],
+): string {
+    if (!permissions) {
+        if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
+            return programScope === 'GHPR' ? '/ghpr' : '/dasbor';
+        }
+        return '/dasbor';
+    }
+    if (permissions.includes('dbd:view')) return '/dasbor';
+    if (permissions.includes('ghpr:view')) return '/ghpr';
+    if (permissions.includes('paghbtb:view')) return '/paghbtb';
+    if (permissions.includes('dasbor:view')) return '/dasbor';
+    if (permissions.includes('pe:view')) return '/pe';
+    if (permissions.includes('abj:view')) return '/abj';
+    if (permissions.includes('stok:view')) return '/ghpr/stok';
+    if (permissions.includes('admin:view')) return '/admin/pengguna';
+    return '/pengumuman';
+}

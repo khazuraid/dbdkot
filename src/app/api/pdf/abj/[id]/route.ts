@@ -9,7 +9,7 @@ import { AbjSurveyDetailPdfDocument } from '@/lib/pdf/abj-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 export async function GET(
     _req: Request,
@@ -22,9 +22,14 @@ export async function GET(
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessAbjModule(actor.role) || !canAccessDbd(actor.role, actor.programScope)) {
+    if (
+        !canAccessAbjModule(actor.role) ||
+        !canAccessDbd(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'abj:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas DBD.' },
+            { error: 'Akses cetak PDF ABJ tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

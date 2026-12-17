@@ -63,6 +63,7 @@ export async function toggleNotificationAction(
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/notifikasi');
+    revalidatePath('/', 'layout');
     return { ok: true };
 }
 
@@ -75,6 +76,7 @@ export async function markAllReadAction(): Promise<ActionState> {
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/notifikasi');
+    revalidatePath('/', 'layout');
     return { ok: true };
 }
 
@@ -89,6 +91,7 @@ export async function deleteNotificationAction(
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/notifikasi');
+    revalidatePath('/', 'layout');
     return { ok: true };
 }
 

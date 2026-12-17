@@ -10,9 +10,9 @@ import { Panel } from '@/components/shell/page';
 import { Badge } from '@/components/ui/badge';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import {
+    formatGhprExposureLabel,
     generateVarScheduleSlots,
     GHPR_DOSE_DAY_DISPLAY,
-    GHPR_EXPOSURE_LABEL,
     type GhprClinicalGuidance,
     type GhprExposureCategory,
     type GhprVarRegimen,
@@ -29,6 +29,7 @@ export type ChecklistItem = {
 export function GhprFormSummary({
     actorInstitutionName,
     exposureCategory,
+    isHighRiskWound = false,
     patientName,
     patientGender,
     computedAge,
@@ -41,6 +42,7 @@ export function GhprFormSummary({
 }: {
     actorInstitutionName: string;
     exposureCategory: GhprExposureCategory;
+    isHighRiskWound?: boolean;
     patientName: string;
     patientGender: 'L' | 'P';
     computedAge: number | null;
@@ -77,7 +79,10 @@ export function GhprFormSummary({
                                     }
                                     className="shrink-0 text-[10px]"
                                 >
-                                    {GHPR_EXPOSURE_LABEL[exposureCategory]}
+                                    {formatGhprExposureLabel(
+                                        exposureCategory,
+                                        isHighRiskWound,
+                                    )}
                                 </Badge>
                             </div>
                             <p className="truncate text-[13.5px] font-semibold text-foreground">

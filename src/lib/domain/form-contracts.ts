@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+    ROLE_PROFILE_BASE_ROLE,
+    ROLE_PROFILES,
+    roleProfileNeedsInstitution,
+} from '../permissions';
 import { PROGRAM_SCOPES } from '../roles';
 import {
     boundaryGeoJsonSchema,
@@ -2184,16 +2189,24 @@ const optionalUsername = z.preprocess(
         .optional(),
 );
 
+const optionalCustomPermissions = z
+    .union([z.array(z.string()), z.null()])
+    .optional();
+
 export const createAccountSchema = z
     .object({
         name: z.string().trim().min(3, 'Nama minimal 3 karakter'),
         username: optionalUsername,
         email: z.email('Email tidak valid').toLowerCase(),
         password: z.string().min(10, 'Password minimal 10 karakter'),
-        role: z.enum(['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'], {
-            error: 'Peran wajib dipilih',
-        }),
+        role: z
+            .enum(['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'], {
+                error: 'Peran wajib dipilih',
+            })
+            .optional(),
+        roleProfile: z.enum(ROLE_PROFILES).optional(),
         programScope: z.enum(PROGRAM_SCOPES).optional(),
+        customPermissions: optionalCustomPermissions,
         // FormData omits the field for ADMIN/DINKES (`null`), so null and ''
         // both mean "no institution".
         institutionId: z.preprocess(
@@ -2203,7 +2216,21 @@ export const createAccountSchema = z
         actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-        if (needsInstitution(v.role) && !v.institutionId) {
+        if (!v.role && !v.roleProfile) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['roleProfile'],
+                message: 'Peran wajib dipilih',
+            });
+            return;
+        }
+        const resolvedRole = v.roleProfile
+            ? ROLE_PROFILE_BASE_ROLE[v.roleProfile]
+            : v.role!;
+        const needsInst = v.roleProfile
+            ? roleProfileNeedsInstitution(v.roleProfile)
+            : needsInstitution(resolvedRole);
+        if (needsInst && !v.institutionId) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['institutionId'],
@@ -2229,7 +2256,9 @@ export const updateAccountSchema = z
                 error: 'Peran wajib dipilih',
             })
             .optional(),
+        roleProfile: z.enum(ROLE_PROFILES).optional(),
         programScope: z.enum(PROGRAM_SCOPES).optional(),
+        customPermissions: optionalCustomPermissions,
         institutionId: z.preprocess(
             (v) => (v === '' || v === null || v === undefined ? undefined : v),
             z.uuid({ error: 'Institusi tidak valid' }).optional(),
@@ -2237,7 +2266,12 @@ export const updateAccountSchema = z
         actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-        if (v.role && needsInstitution(v.role) && !v.institutionId) {
+        const needsInst = v.roleProfile
+            ? roleProfileNeedsInstitution(v.roleProfile)
+            : v.role
+              ? needsInstitution(v.role)
+              : false;
+        if (needsInst && !v.institutionId) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['institutionId'],

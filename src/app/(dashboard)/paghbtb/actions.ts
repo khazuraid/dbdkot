@@ -15,14 +15,20 @@ import {
     verifyPaghbtbReport,
 } from '@/lib/domain/paghbtb';
 import { sendPaghbtbManualNotifySchema } from '@/lib/domain/paghbtb-contracts';
+import type { PermissionKey } from '@/lib/permissions';
 import { canAccessPaghbtb } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
-async function requirePaghbtbActor() {
+async function requirePaghbtbActor(requiredPermission?: PermissionKey) {
     const actor = await requireActor();
-    if (!canAccessPaghbtb(actor.role, actor.programScope)) {
+    if (!canAccessPaghbtb(actor.role, actor.programScope, actor.permissions)) {
         throw new Error(
-            'Akses ditolak. Akun Anda tidak memiliki hak akses modul Zoonosis (GHPR & PAGHBTB).',
+            'Akses ditolak. Akun Anda tidak memiliki hak akses modul PAGHBTB.',
+        );
+    }
+    if (requiredPermission && !actorHasPermission(actor, requiredPermission)) {
+        throw new Error(
+            'Anda tidak memiliki izin untuk melakukan tindakan ini pada modul PAGHBTB.',
         );
     }
     return actor;
@@ -39,7 +45,7 @@ function revalidatePaghbtbPaths(id?: string) {
 
 export async function createPaghbtbAction(input: unknown) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:create');
         const created = await createPaghbtbReport(actor, input);
         revalidatePaghbtbPaths(created.id);
         return { ok: true as const, data: created };
@@ -56,7 +62,7 @@ export async function createPaghbtbAction(input: unknown) {
 
 export async function updatePaghbtbAction(id: string, input: unknown) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await updatePaghbtbReport(actor, id, input);
         revalidatePaghbtbPaths(id);
         return { ok: true as const, data: updated };
@@ -73,7 +79,7 @@ export async function updatePaghbtbAction(id: string, input: unknown) {
 
 export async function submitDraftPaghbtbAction(id: string) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await submitDraftPaghbtbReport(actor, id);
         revalidatePaghbtbPaths(id);
         return { ok: true as const, data: updated };
@@ -90,7 +96,7 @@ export async function submitDraftPaghbtbAction(id: string) {
 
 export async function deletePaghbtbAction(id: string) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:delete');
         const result = await deletePaghbtbReport(actor, id);
         revalidatePaghbtbPaths(id);
         return { ok: true as const, data: result };
@@ -107,7 +113,7 @@ export async function deletePaghbtbAction(id: string) {
 
 export async function acceptPaghbtbAction(id: string) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await acceptPaghbtbReport(actor, id);
         revalidatePaghbtbPaths(id);
         return { ok: true as const, data: updated };
@@ -126,7 +132,7 @@ export async function rejectPaghbtbAction(input: {
     category?: 'OUT_OF_AREA' | 'WRONG_DATA' | 'OTHER';
 }) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await rejectPaghbtbReport(actor, input);
         revalidatePaghbtbPaths(input.id);
         return { ok: true as const, data: updated };
@@ -146,7 +152,7 @@ export async function reassignPaghbtbAction(input: {
     puskesmasId: string;
 }) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await reassignPaghbtbReport(actor, input);
         revalidatePaghbtbPaths(input.id);
         return { ok: true as const, data: updated };
@@ -167,7 +173,7 @@ export async function disposeCrossBorderPaghbtbAction(input: {
     targetCity?: string;
 }) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await disposeCrossBorderPaghbtb(actor, input);
         revalidatePaghbtbPaths(input.id);
         return { ok: true as const, data: updated };
@@ -184,7 +190,7 @@ export async function disposeCrossBorderPaghbtbAction(input: {
 
 export async function updatePaghbtbClinicalAction(input: unknown) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await updatePaghbtbClinical(actor, input);
         revalidatePaghbtbPaths(updated.id);
         return { ok: true as const, data: updated };
@@ -205,7 +211,7 @@ export async function verifyPaghbtbAction(input: {
     notes?: string;
 }) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await verifyPaghbtbReport(actor, input);
         revalidatePaghbtbPaths(input.id);
         return { ok: true as const, data: updated };
@@ -222,7 +228,7 @@ export async function verifyPaghbtbAction(input: {
 
 export async function sendPaghbtbManualNotificationAction(input: unknown) {
     try {
-        const actor = await requirePaghbtbActor();
+        const actor = await requirePaghbtbActor('paghbtb:update');
         const parsed = sendPaghbtbManualNotifySchema.safeParse(input);
         if (!parsed.success) {
             return {

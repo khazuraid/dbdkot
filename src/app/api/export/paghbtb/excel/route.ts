@@ -17,7 +17,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessPaghbtb } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 const VALID_TABS = new Set<PaghbtbRekapTab>([
     'rekap',
@@ -36,9 +36,13 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessPaghbtb(actor.role, actor.programScope)) {
+    if (
+        !canAccessPaghbtb(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'paghbtb:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas GHPR / PAGHBTB.' },
+            { error: 'Akses ekspor PAGHBTB tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

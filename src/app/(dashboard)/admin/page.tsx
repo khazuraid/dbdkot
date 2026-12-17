@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import {
     ArrowRight,
     Building2,
     FolderOpen,
+    KeyRound,
     Lock,
     MapPin,
     Radio,
@@ -11,7 +13,8 @@ import {
     Sliders,
     Users,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { defaultHomeForPermissions } from '@/lib/permissions';
+import { actorHasPermission, requireActor } from '@/lib/session';
 import { getDb } from '@/db';
 import {
     institutions,
@@ -35,10 +38,15 @@ import { cn } from '@/lib/utils';
 export const instant = false;
 
 export default async function AdminHubPage() {
-    const actor = await requireRole('ADMIN', 'DINKES');
+    const actor = await requireActor();
+    const canViewMaster = actorHasPermission(actor, 'master:view');
+    const isAdmin = actorHasPermission(actor, 'admin:view');
+    if (!canViewMaster && !isAdmin) {
+        redirect(
+            `${defaultHomeForPermissions(actor.role, actor.programScope, actor.permissions)}?error=unauthorized`,
+        );
+    }
     const db = getDb();
-
-    const isAdmin = actor.role === 'ADMIN';
 
     const [
         [instStats],
@@ -103,10 +111,22 @@ export default async function AdminHubPage() {
         {
             title: 'Manajemen Pengguna',
             description:
-                'Kelola akun operator Dinkes, surveilans Puskesmas, petugas RS, dan hak akses RBAC.',
+                'Kelola akun operator Dinkes, surveilans Puskesmas, petugas RS, dan hak akses per akun.',
             href: '/admin/pengguna',
             icon: Users,
             stat: isAdmin ? `${userStats.total} Akun` : 'Terkunci',
+            roles: ['ADMIN'],
+            badge: 'Admin Only',
+            tone: 'brand',
+            allowed: isAdmin,
+        },
+        {
+            title: 'Matriks Role & Hak Akses',
+            description:
+                'Atur ceklis Lihat, Tambah, Cetak, Ubah, dan Hapus untuk 7 profil role sistem.',
+            href: '/admin/hak-akses',
+            icon: KeyRound,
+            stat: isAdmin ? '7 Role' : 'Terkunci',
             roles: ['ADMIN'],
             badge: 'Admin Only',
             tone: 'brand',
@@ -120,9 +140,9 @@ export default async function AdminHubPage() {
             icon: Building2,
             stat: `${activeFaskes} Faskes Aktif`,
             roles: ['ADMIN', 'DINKES'],
-            badge: 'Admin & Dinkes',
+            badge: 'Master Data',
             tone: 'good',
-            allowed: true,
+            allowed: canViewMaster,
         },
         {
             title: 'Master Kelurahan & Zonasi Wilayah',
@@ -132,9 +152,9 @@ export default async function AdminHubPage() {
             icon: MapPin,
             stat: `${kelCount.value} Kelurahan`,
             roles: ['ADMIN', 'DINKES'],
-            badge: 'Admin & Dinkes',
+            badge: 'Master Data',
             tone: 'good',
-            allowed: true,
+            allowed: canViewMaster,
         },
         {
             title: 'Koreksi Wilayah & Pelaporan Silang',

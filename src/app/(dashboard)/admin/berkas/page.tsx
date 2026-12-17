@@ -7,7 +7,7 @@ import {
     Search,
     ShieldCheck,
 } from 'lucide-react';
-import { requireRole } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import {
     listAllUploadedFiles,
     type AdminUploadedFileRow,
@@ -48,7 +48,7 @@ export default async function AdminUploadedFilesPage({
 }: {
     searchParams: Promise<{ page?: string; q?: string; kind?: string }>;
 }) {
-    const actor = await requireRole('ADMIN');
+    const actor = await requirePermission('admin:view');
     const sp = await searchParams;
     const q = sp.q?.trim() ?? '';
     const kind =

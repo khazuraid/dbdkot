@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { sanitizeWorkbookStrings } from '@/lib/security';
@@ -23,9 +23,13 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessDbd(actor.role, actor.programScope)) {
+    if (
+        !canAccessDbd(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'dbd:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas DBD.' },
+            { error: 'Akses ekspor data DBD tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

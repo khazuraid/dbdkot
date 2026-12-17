@@ -3,6 +3,7 @@ import {
     announcementInputSchema,
     canManageAnnouncements,
 } from '../domain/announcement-contracts';
+import { formatUnreadBadge } from '../notification-badge';
 
 describe('announcements contracts & RBAC', () => {
     it('allows only ADMIN and DINKES to manage announcements', () => {
@@ -36,5 +37,15 @@ describe('announcements contracts & RBAC', () => {
             content: 'Abc',
         });
         expect(invalidShortContent.success).toBe(false);
+    });
+});
+
+describe('notification bell badge formatting', () => {
+    it('hides badge at zero or negative and caps above 99', () => {
+        expect(formatUnreadBadge(0)).toBeNull();
+        expect(formatUnreadBadge(-3)).toBeNull();
+        expect(formatUnreadBadge(1)).toBe('1');
+        expect(formatUnreadBadge(99)).toBe('99');
+        expect(formatUnreadBadge(100)).toBe('99+');
     });
 });

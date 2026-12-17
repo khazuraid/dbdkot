@@ -7,7 +7,7 @@ import {
     Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
-import { requireRole } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     getInstitutionRowById,
     listInstitutionsPaged,
@@ -82,8 +82,11 @@ export default async function InstitusiPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES');
-    const isAdmin = actor.role === 'ADMIN';
+    const actor = await requirePermission('master:view');
+    const isAdmin =
+        actor.role === 'ADMIN' ||
+        actorHasPermission(actor, 'master:create') ||
+        actorHasPermission(actor, 'master:update');
     const q = sp.q?.trim() ?? '';
     const type: InstitutionTypeFilter | undefined =
         sp.type === 'PUSKESMAS' ||

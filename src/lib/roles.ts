@@ -1,3 +1,5 @@
+import type { PermissionKey } from './permissions';
+
 export const ROLES = ['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -36,7 +38,11 @@ export function effectiveProgramScope(
 export function canAccessDbd(
     role: Role,
     scope?: ProgramScope | string | null,
+    permissions?: readonly PermissionKey[],
 ): boolean {
+    if (permissions) {
+        return permissions.includes('dbd:view');
+    }
     const eff = effectiveProgramScope(role, scope);
     return eff === 'ALL' || eff === 'DBD';
 }
@@ -44,16 +50,38 @@ export function canAccessDbd(
 export function canAccessGhpr(
     role: Role,
     scope?: ProgramScope | string | null,
+    permissions?: readonly PermissionKey[],
 ): boolean {
+    if (permissions) {
+        return permissions.includes('ghpr:view');
+    }
     const eff = effectiveProgramScope(role, scope);
     return eff === 'ALL' || eff === 'GHPR';
 }
 
-export const canAccessPaghbtb = canAccessGhpr;
+export function canAccessPaghbtb(
+    role: Role,
+    scope?: ProgramScope | string | null,
+    permissions?: readonly PermissionKey[],
+): boolean {
+    if (permissions) {
+        return permissions.includes('paghbtb:view');
+    }
+    const eff = effectiveProgramScope(role, scope);
+    return eff === 'ALL' || eff === 'GHPR';
+}
 
 export function defaultHomeFor(
     role: Role,
     scope?: ProgramScope | string | null,
+    permissions?: readonly PermissionKey[],
 ): string {
+    if (permissions) {
+        if (permissions.includes('dbd:view')) return '/dasbor';
+        if (permissions.includes('ghpr:view')) return '/ghpr';
+        if (permissions.includes('paghbtb:view')) return '/paghbtb';
+        if (permissions.includes('dasbor:view')) return '/dasbor';
+        return '/pengumuman';
+    }
     return effectiveProgramScope(role, scope) === 'GHPR' ? '/ghpr' : '/dasbor';
 }

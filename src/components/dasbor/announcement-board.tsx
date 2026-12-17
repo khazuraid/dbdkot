@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createAnnouncementAction } from '@/app/(dashboard)/pengumuman/actions';
+import { dispatchNotificationsUpdated } from '@/components/shell/notification-bell';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import {
@@ -76,12 +77,14 @@ const PRIORITY_BORDER: Record<AnnouncementPriority, string> = {
 export function AnnouncementBoard({
     announcements,
     role,
+    canManage: canManageProp,
 }: {
     announcements: AnnouncementItem[];
     role: Role;
+    canManage?: boolean;
 }) {
     const router = useRouter();
-    const canManage = canManageAnnouncements(role);
+    const canManage = canManageProp ?? canManageAnnouncements(role);
     const dismissedRaw = useSyncExternalStore(
         subscribeDismissed,
         getDismissedSnapshot,
@@ -121,6 +124,17 @@ export function AnnouncementBoard({
         }
     }
 
+    function handleRestoreDismissed() {
+        const activeIds = new Set(announcements.map((a) => a.id));
+        const next = dismissedIds.filter((id) => !activeIds.has(id));
+        try {
+            sessionStorage.setItem(DISMISS_STORAGE_KEY, JSON.stringify(next));
+            window.dispatchEvent(new Event(DISMISS_EVENT));
+        } catch {
+            // ignore storage access issues
+        }
+    }
+
     function toggleRole(r: AnnouncementTargetRole) {
         setTargetRoles((prev) =>
             prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r],
@@ -145,6 +159,9 @@ export function AnnouncementBoard({
                 return;
             }
             toast.success('Pengumuman berhasil diterbitkan.');
+            if (notifyInApp) {
+                dispatchNotificationsUpdated();
+            }
             setOpenCreate(false);
             setTitle('');
             setContent('');
@@ -161,10 +178,6 @@ export function AnnouncementBoard({
         (a) => a.priority === 'DARURAT' || !dismissedIds.includes(a.id),
     );
     const shown = expanded ? visible : visible.slice(0, 2);
-
-    if (visible.length === 0 && !canManage) {
-        return null;
-    }
 
     return (
         <>
@@ -233,10 +246,29 @@ export function AnnouncementBoard({
 
                 {shown.length === 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-dashed border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px] text-muted-foreground">
-                        <span>
-                            Belum ada pengumuman aktif saat ini. Terbitkan
-                            informasi atau edaran cepat untuk RS dan Puskesmas.
-                        </span>
+                        {announcements.length > 0 ? (
+                            <>
+                                <span>
+                                    Semua pengumuman aktif (
+                                    {announcements.length}) sedang
+                                    disembunyikan sementara.
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={handleRestoreDismissed}
+                                >
+                                    Tampilkan kembali
+                                </Button>
+                            </>
+                        ) : (
+                            <span>
+                                {canManage
+                                    ? 'Belum ada pengumuman aktif saat ini. Terbitkan informasi atau edaran cepat untuk RS dan Puskesmas.'
+                                    : 'Belum ada pengumuman aktif dari Dinas Kesehatan saat ini.'}
+                            </span>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-2">

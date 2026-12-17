@@ -107,7 +107,7 @@ export async function listActiveAnnouncementsForActor(
                     isNull(announcements.expiresAt),
                     gt(announcements.expiresAt, now),
                 ),
-                sql`(cardinality(${announcements.targetRoles}) = 0 or ${actor.role} = ANY(${announcements.targetRoles}))`,
+                sql`(coalesce(cardinality(${announcements.targetRoles}), 0) = 0 or ${actor.role} = ANY(${announcements.targetRoles}))`,
             ),
         )
         .orderBy(desc(announcements.isPinned), desc(announcements.createdAt))

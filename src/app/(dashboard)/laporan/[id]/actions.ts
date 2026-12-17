@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import {
     deleteDraftReport,
     submitDraftReport,
@@ -36,7 +36,7 @@ export async function reportAction(
         return { ok: false as const, error: 'Permintaan tidak valid.' };
     }
 
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('dbd:update');
     const result = await transitionReport(
         actor,
         parsed.data.id,
@@ -58,7 +58,7 @@ export async function reportAction(
 }
 
 export async function deleteDraftReportAction(id: string) {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('dbd:delete');
     const result = await deleteDraftReport(actor, id);
 
     if (result.ok) {
@@ -71,7 +71,7 @@ export async function deleteDraftReportAction(id: string) {
 }
 
 export async function submitDraftReportAction(id: string) {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('dbd:update');
     const result = await submitDraftReport(actor, id);
 
     if (result.ok) {
@@ -85,7 +85,7 @@ export async function submitDraftReportAction(id: string) {
 }
 
 export async function updateDraftReportAction(id: string, formData: FormData) {
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('dbd:update');
     const entries = Object.fromEntries(formData);
     const clearedFields = new Set<string>();
     for (const [k, v] of Object.entries(entries)) {

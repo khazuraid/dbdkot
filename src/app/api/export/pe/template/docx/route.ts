@@ -8,7 +8,7 @@ import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 
 const DOCX_CONTENT_TYPE =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -21,9 +21,14 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (actor.role === 'RUMAH_SAKIT' || !canAccessDbd(actor.role, actor.programScope)) {
+    if (
+        actor.role === 'RUMAH_SAKIT' ||
+        !canAccessDbd(actor.role, actor.programScope, actor.permissions) ||
+        (!actorHasPermission(actor, 'pe:export') &&
+            !actorHasPermission(actor, 'rekap:export'))
+    ) {
         return NextResponse.json(
-            { error: 'Akses ditolak.' },
+            { error: 'Akses ekspor templat PE tidak aktif untuk akun ini.' },
             { status: 403 },
         );
     }

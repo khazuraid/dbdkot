@@ -7,7 +7,7 @@ import {
     Search,
 } from 'lucide-react';
 import Link from 'next/link';
-import { requireRole } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     getKelurahanRowById,
     listKelurahanPaged,
@@ -57,8 +57,11 @@ export default async function KelurahanPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireRole('ADMIN', 'DINKES');
-    const isAdmin = actor.role === 'ADMIN';
+    const actor = await requirePermission('master:view');
+    const isAdmin =
+        actor.role === 'ADMIN' ||
+        actorHasPermission(actor, 'master:create') ||
+        actorHasPermission(actor, 'master:update');
     const q = sp.q?.trim() ?? '';
     const [{ rows, page, perPage, total, summary }, zoneOptions] =
         await Promise.all([

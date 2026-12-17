@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { createPe, createPeSchema } from '@/lib/domain/pe';
 
 export type PeFormState = {
@@ -47,7 +47,7 @@ export async function submitPe(
         return { fieldErrors };
     }
 
-    const actor = await requireProgram('DBD');
+    const actor = await requirePermission('pe:create');
     const result = await createPe(actor, parsed.data);
 
     if (!result.ok) return { error: result.error };
