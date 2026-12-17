@@ -7,7 +7,9 @@ import {
     isFacilityOnlyProfiles,
     resolveEffectivePermissions,
     resolveOnboardingInstitutionUpdate,
+    roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
+    roleProfilesRequireInstitution,
 } from '../permissions';
 import { canAccessDbd, canAccessGhpr, canAccessPaghbtb } from '../roles';
 
@@ -116,7 +118,7 @@ describe('isFacilityOnlyProfiles', () => {
 });
 
 describe('institution selection & onboarding helpers', () => {
-    it('roleProfilesInstitutionFilter preserves institution picker for facility, mixed, and Dinkes/program roles', () => {
+    it('roleProfilesInstitutionFilter maps every role strictly to its institution type', () => {
         expect(roleProfilesInstitutionFilter(['SURVEILANS_PUSKESMAS'])).toBe(
             'PUSKESMAS',
         );
@@ -126,18 +128,44 @@ describe('institution selection & onboarding helpers', () => {
                 'ARBOVIROSIS',
             ]),
         ).toBe('PUSKESMAS');
+        expect(roleProfilesInstitutionFilter(['ARBOVIROSIS'])).toBe(
+            'PUSKESMAS',
+        );
+        expect(roleProfilesInstitutionFilter(['ZOONOSIS'])).toBe('PUSKESMAS');
+        expect(roleProfilesInstitutionFilter(['PAGHBTB'])).toBe('PUSKESMAS');
         expect(roleProfilesInstitutionFilter(['SURVEILANS_RS'])).toBe(
             'RUMAH_SAKIT',
         );
-        expect(roleProfilesInstitutionFilter(['ARBOVIROSIS'])).toBe('ANY');
-        expect(roleProfilesInstitutionFilter(['ZOONOSIS'])).toBe('ANY');
-        expect(roleProfilesInstitutionFilter(['PAGHBTB'])).toBe('ANY');
-        expect(roleProfilesInstitutionFilter(['DINKES'])).toBe('ANY');
-        expect(roleProfilesInstitutionFilter(['DINKES_LINSEK'])).toBe('ANY');
+        expect(roleProfilesInstitutionFilter(['DINKES'])).toBeNull();
+        expect(roleProfilesInstitutionFilter(['DINKES_LINSEK'])).toBeNull();
         expect(roleProfilesInstitutionFilter(['SUPER_ADMIN'])).toBeNull();
         expect(
             roleProfilesInstitutionFilter(['SUPER_ADMIN', 'DINKES']),
         ).toBeNull();
+    });
+
+    it('roleProfilesRequireInstitution and roleProfilesAutoDinkesInstitution distinguish picker vs auto-Dinkes', () => {
+        expect(roleProfilesRequireInstitution(['SURVEILANS_PUSKESMAS'])).toBe(
+            true,
+        );
+        expect(roleProfilesRequireInstitution(['SURVEILANS_RS'])).toBe(true);
+        expect(roleProfilesRequireInstitution(['ARBOVIROSIS'])).toBe(true);
+        expect(roleProfilesRequireInstitution(['ZOONOSIS'])).toBe(true);
+        expect(roleProfilesRequireInstitution(['PAGHBTB'])).toBe(true);
+        expect(roleProfilesRequireInstitution(['DINKES'])).toBe(false);
+        expect(roleProfilesRequireInstitution(['DINKES_LINSEK'])).toBe(false);
+        expect(roleProfilesRequireInstitution(['SUPER_ADMIN'])).toBe(false);
+
+        expect(roleProfilesAutoDinkesInstitution(['DINKES'])).toBe(true);
+        expect(roleProfilesAutoDinkesInstitution(['DINKES_LINSEK'])).toBe(true);
+        expect(
+            roleProfilesAutoDinkesInstitution(['DINKES', 'ARBOVIROSIS']),
+        ).toBe(true);
+        expect(roleProfilesAutoDinkesInstitution(['ARBOVIROSIS'])).toBe(false);
+        expect(
+            roleProfilesAutoDinkesInstitution(['SURVEILANS_PUSKESMAS']),
+        ).toBe(false);
+        expect(roleProfilesAutoDinkesInstitution(['SUPER_ADMIN'])).toBe(false);
     });
 
     it('accountNeedsInstitutionSelection requires institution only when missing on facility or program profiles', () => {
@@ -207,7 +235,7 @@ describe('institution selection & onboarding helpers', () => {
         ).toBe(false);
     });
 
-    it('allowedInstitutionTypesForOnboarding restricts facility roles to matching type and allows all for program profiles', () => {
+    it('allowedInstitutionTypesForOnboarding restricts each role to its matching institution type', () => {
         expect(
             allowedInstitutionTypesForOnboarding({
                 role: 'PUSKESMAS',
@@ -225,10 +253,16 @@ describe('institution selection & onboarding helpers', () => {
                 role: 'DINKES',
                 roleProfiles: ['ARBOVIROSIS'],
             }),
-        ).toEqual(['PUSKESMAS', 'RUMAH_SAKIT', 'DINAS_KESEHATAN']);
+        ).toEqual(['PUSKESMAS']);
+        expect(
+            allowedInstitutionTypesForOnboarding({
+                role: 'DINKES',
+                roleProfiles: ['ZOONOSIS'],
+            }),
+        ).toEqual(['PUSKESMAS']);
     });
 
-    it('resolveOnboardingInstitutionUpdate binds facility or converts program officers safely', () => {
+    it('resolveOnboardingInstitutionUpdate binds Puskesmas/RS and rejects mismatched types', () => {
         expect(
             resolveOnboardingInstitutionUpdate({
                 currentRole: 'PUSKESMAS',
@@ -276,16 +310,26 @@ describe('institution selection & onboarding helpers', () => {
                 currentRole: 'DINKES',
                 currentRoleProfiles: ['ZOONOSIS'],
                 currentProgramScope: 'ALL',
+                institutionId: 'pkm-2',
+                institutionType: 'PUSKESMAS',
+            }),
+        ).toEqual({
+            role: 'PUSKESMAS',
+            roleProfile: 'SURVEILANS_PUSKESMAS',
+            roleProfiles: ['SURVEILANS_PUSKESMAS'],
+            programScope: 'GHPR',
+            institutionId: 'pkm-2',
+        });
+
+        expect(
+            resolveOnboardingInstitutionUpdate({
+                currentRole: 'DINKES',
+                currentRoleProfiles: ['ARBOVIROSIS'],
+                currentProgramScope: 'ALL',
                 institutionId: 'rs-1',
                 institutionType: 'RUMAH_SAKIT',
             }),
-        ).toEqual({
-            role: 'RUMAH_SAKIT',
-            roleProfile: 'SURVEILANS_RS',
-            roleProfiles: ['SURVEILANS_RS'],
-            programScope: 'GHPR',
-            institutionId: 'rs-1',
-        });
+        ).toBeNull();
 
         expect(
             resolveOnboardingInstitutionUpdate({
@@ -295,12 +339,6 @@ describe('institution selection & onboarding helpers', () => {
                 institutionId: 'dk-1',
                 institutionType: 'DINAS_KESEHATAN',
             }),
-        ).toEqual({
-            role: 'DINKES',
-            roleProfile: 'ARBOVIROSIS',
-            roleProfiles: ['ARBOVIROSIS'],
-            programScope: 'ALL',
-            institutionId: 'dk-1',
-        });
+        ).toBeNull();
     });
 });

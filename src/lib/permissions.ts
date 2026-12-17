@@ -428,17 +428,44 @@ export function roleProfilesNeedInstitution(
 }
 
 export type InstitutionType = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINAS_KESEHATAN';
-export type InstitutionFilterMode = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'ANY' | null;
+export type InstitutionFilterMode = 'PUSKESMAS' | 'RUMAH_SAKIT' | null;
 
 export function roleProfilesInstitutionFilter(
     profiles: readonly RoleProfile[],
 ): InstitutionFilterMode {
+    if (profiles.length === 0 || profiles.includes('SUPER_ADMIN')) {
+        return null;
+    }
     if (profiles.includes('SURVEILANS_PUSKESMAS')) return 'PUSKESMAS';
     if (profiles.includes('SURVEILANS_RS')) return 'RUMAH_SAKIT';
-    if (profiles.length > 0 && !profiles.includes('SUPER_ADMIN')) {
-        return 'ANY';
+    if (profiles.includes('DINKES') || profiles.includes('DINKES_LINSEK')) {
+        return null;
+    }
+    if (
+        profiles.some(
+            (p) => p === 'ARBOVIROSIS' || p === 'ZOONOSIS' || p === 'PAGHBTB',
+        )
+    ) {
+        return 'PUSKESMAS';
     }
     return null;
+}
+
+export function roleProfilesRequireInstitution(
+    profiles: readonly RoleProfile[],
+): boolean {
+    return roleProfilesInstitutionFilter(profiles) !== null;
+}
+
+export function roleProfilesAutoDinkesInstitution(
+    profiles: readonly RoleProfile[],
+): boolean {
+    return (
+        !profiles.includes('SUPER_ADMIN') &&
+        !profiles.includes('SURVEILANS_PUSKESMAS') &&
+        !profiles.includes('SURVEILANS_RS') &&
+        (profiles.includes('DINKES') || profiles.includes('DINKES_LINSEK'))
+    );
 }
 
 export function accountNeedsInstitutionSelection(input: {
@@ -473,19 +500,17 @@ export function allowedInstitutionTypesForOnboarding(input: {
     role: Role;
     roleProfiles: readonly RoleProfile[];
 }): InstitutionType[] {
-    if (
-        input.roleProfiles.includes('SURVEILANS_PUSKESMAS') ||
-        input.role === 'PUSKESMAS'
-    ) {
+    const mode = roleProfilesInstitutionFilter(input.roleProfiles);
+    if (mode !== null) {
+        return [mode];
+    }
+    if (input.role === 'PUSKESMAS') {
         return ['PUSKESMAS'];
     }
-    if (
-        input.roleProfiles.includes('SURVEILANS_RS') ||
-        input.role === 'RUMAH_SAKIT'
-    ) {
+    if (input.role === 'RUMAH_SAKIT') {
         return ['RUMAH_SAKIT'];
     }
-    return ['PUSKESMAS', 'RUMAH_SAKIT', 'DINAS_KESEHATAN'];
+    return [];
 }
 
 export function resolveOnboardingInstitutionUpdate(input: {

@@ -4,8 +4,7 @@ import {
     hasConflictingFacilityRoles,
     ROLE_PROFILE_BASE_ROLE,
     ROLE_PROFILES,
-    roleProfileNeedsInstitution,
-    roleProfilesNeedInstitution,
+    roleProfilesRequireInstitution,
 } from '../permissions';
 import { PROGRAM_SCOPES } from '../roles';
 import {
@@ -2247,9 +2246,9 @@ export const createAccountSchema = z
               ? ROLE_PROFILE_BASE_ROLE[v.roleProfile]
               : v.role!;
         const needsInst = hasProfiles
-            ? roleProfilesNeedInstitution(v.roleProfiles!)
+            ? roleProfilesRequireInstitution(v.roleProfiles!)
             : v.roleProfile
-              ? roleProfileNeedsInstitution(v.roleProfile)
+              ? roleProfilesRequireInstitution([v.roleProfile])
               : needsInstitution(resolvedRole);
         if (needsInst && !v.institutionId) {
             ctx.addIssue({
@@ -2302,9 +2301,9 @@ export const updateAccountSchema = z
         }
         const hasProfiles = Boolean(v.roleProfiles && v.roleProfiles.length > 0);
         const needsInst = hasProfiles
-            ? roleProfilesNeedInstitution(v.roleProfiles!)
+            ? roleProfilesRequireInstitution(v.roleProfiles!)
             : v.roleProfile
-              ? roleProfileNeedsInstitution(v.roleProfile)
+              ? roleProfilesRequireInstitution([v.roleProfile])
               : v.role
                 ? needsInstitution(v.role)
                 : false;

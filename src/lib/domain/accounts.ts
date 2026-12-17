@@ -46,11 +46,14 @@ import {
     isValidRoleProfile,
     resolveEffectivePermissions,
     ROLE_PROFILE_BASE_ROLE,
+    roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
+    roleProfilesRequireInstitution,
     sanitizePermissions,
     sanitizeRoleProfiles,
     type RoleProfile,
 } from '@/lib/permissions';
+import { ensureDinkesInstitution } from './master';
 import {
     effectiveProgramScope,
     PROGRAM_SCOPES,
@@ -162,27 +165,36 @@ export async function createAccount(
             ? deriveBaseRoleFromProfiles(resolvedProfiles)
             : (input.role ?? 'PUSKESMAS');
     const instFilter = roleProfilesInstitutionFilter(resolvedProfiles);
-    const resolvedInstId =
-        instFilter !== null && input.institutionId ? input.institutionId : null;
+    const requireInst =
+        explicitProfiles.length > 0 || input.roleProfile
+            ? roleProfilesRequireInstitution(resolvedProfiles)
+            : needsInstitution(resolvedRole);
+    const autoDinkes = roleProfilesAutoDinkesInstitution(resolvedProfiles);
 
-    if (needsInstitution(resolvedRole) && !resolvedInstId) {
-        return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
-    }
-    if (resolvedInstId) {
-        const [inst] = await db
-            .select({ id: institutions.id, type: institutions.type })
-            .from(institutions)
-            .where(eq(institutions.id, resolvedInstId))
-            .limit(1);
-        if (
-            !inst ||
-            ((instFilter === 'PUSKESMAS' || instFilter === 'RUMAH_SAKIT') &&
-                inst.type !== instFilter)
-        ) {
+    let resolvedInstId: string | null = null;
+    if (autoDinkes) {
+        const dinkesInst = await ensureDinkesInstitution();
+        resolvedInstId = dinkesInst.id;
+    } else if (instFilter !== null) {
+        resolvedInstId = input.institutionId || null;
+        if (requireInst && !resolvedInstId) {
             return {
                 ok: false,
-                error: 'Institusi tidak sesuai dengan peran yang dipilih.',
+                error: 'Institusi wajib dipilih untuk peran ini',
             };
+        }
+        if (resolvedInstId) {
+            const [inst] = await db
+                .select({ id: institutions.id, type: institutions.type })
+                .from(institutions)
+                .where(eq(institutions.id, resolvedInstId))
+                .limit(1);
+            if (!inst || inst.type !== instFilter) {
+                return {
+                    ok: false,
+                    error: 'Institusi tidak sesuai dengan peran yang dipilih.',
+                };
+            }
         }
     }
 
@@ -418,10 +430,21 @@ export async function approveAccount(
                 : sanitizePermissions(customPermissions)
             : before.customPermissions;
     const instFilter = roleProfilesInstitutionFilter(resolvedProfiles);
+    const requireInst =
+        explicitProfiles.length > 0 || roleProfile
+            ? roleProfilesRequireInstitution(resolvedProfiles)
+            : needsInstitution(resolvedRole);
+    const autoDinkes = roleProfilesAutoDinkesInstitution(resolvedProfiles);
     const rawInstitutionId =
         institutionId !== undefined ? institutionId : before.institutionId;
-    const resolvedInstitutionId =
-        instFilter !== null ? (rawInstitutionId ?? null) : null;
+
+    let resolvedInstitutionId: string | null = null;
+    if (autoDinkes) {
+        const dinkesInst = await ensureDinkesInstitution();
+        resolvedInstitutionId = dinkesInst.id;
+    } else if (instFilter !== null) {
+        resolvedInstitutionId = rawInstitutionId ?? null;
+    }
 
     const templateByProfile = await getRolePermissionsMap();
     const effectivePerms = resolveEffectivePermissions({
@@ -440,21 +463,17 @@ export async function approveAccount(
             ? effectiveProgramScope(resolvedRole, programScope)
             : deriveProgramScopeFromPermissions(resolvedRole, effectivePerms);
 
-    if (needsInstitution(resolvedRole) && !resolvedInstitutionId) {
+    if (requireInst && !resolvedInstitutionId) {
         return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
     }
 
-    if (resolvedInstitutionId) {
+    if (instFilter !== null && resolvedInstitutionId) {
         const [inst] = await db
             .select({ id: institutions.id, type: institutions.type })
             .from(institutions)
             .where(eq(institutions.id, resolvedInstitutionId))
             .limit(1);
-        if (
-            !inst ||
-            ((instFilter === 'PUSKESMAS' || instFilter === 'RUMAH_SAKIT') &&
-                inst.type !== instFilter)
-        ) {
+        if (!inst || inst.type !== instFilter) {
             return {
                 ok: false,
                 error: 'Institusi tidak sesuai dengan peran yang dipilih.',
@@ -706,26 +725,34 @@ export async function updateAccount(
 
         const effectiveInstFilter =
             roleProfilesInstitutionFilter(nextRoleProfiles);
+        const requireInst =
+            roleProfilesRequireInstitution(nextRoleProfiles) ||
+            needsInstitution(nextRole);
+        const autoDinkes = roleProfilesAutoDinkesInstitution(nextRoleProfiles);
 
-        if (needsInstitution(nextRole) && !nextInstitutionId) {
+        if (autoDinkes) {
+            const dinkesInst = await ensureDinkesInstitution();
+            nextInstitutionId = dinkesInst.id;
+        } else if (effectiveInstFilter === null) {
+            nextInstitutionId = null;
+        } else if (isSelf) {
+            nextInstitutionId = input.institutionId ?? before.institutionId;
+        }
+
+        if (requireInst && !nextInstitutionId) {
             return {
                 ok: false,
                 error: 'Institusi wajib dipilih untuk peran ini',
             };
         }
 
-        if (nextInstitutionId) {
+        if (effectiveInstFilter !== null && nextInstitutionId) {
             const [inst] = await db
                 .select({ id: institutions.id, type: institutions.type })
                 .from(institutions)
                 .where(eq(institutions.id, nextInstitutionId))
                 .limit(1);
-            if (
-                !inst ||
-                ((effectiveInstFilter === 'PUSKESMAS' ||
-                    effectiveInstFilter === 'RUMAH_SAKIT') &&
-                    inst.type !== effectiveInstFilter)
-            ) {
+            if (!inst || inst.type !== effectiveInstFilter) {
                 return {
                     ok: false,
                     error: 'Institusi tidak sesuai dengan peran yang dipilih.',

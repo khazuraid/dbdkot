@@ -16,7 +16,9 @@ import {
     countActiveMenus,
     deriveBaseRoleFromProfiles,
     resolveUnionTemplatePermissions,
+    roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
+    roleProfilesRequireInstitution,
     type InstitutionFilterMode,
     type PermissionKey,
     type RoleProfile,
@@ -50,7 +52,6 @@ function filterInstitutionsForMode(
     mode: InstitutionFilterMode,
 ): Institution[] {
     if (!mode) return [];
-    if (mode === 'ANY') return institutions;
     return institutions.filter((i) => i.type === mode);
 }
 
@@ -121,7 +122,7 @@ function useCreateAccountForm(
             setRoleProfiles(next);
             if (nextFilter === null) {
                 setInstitutionId('');
-            } else if (nextFilter !== 'ANY') {
+            } else {
                 const current = institutions.find(
                     (i) => i.id === institutionId,
                 );
@@ -176,8 +177,10 @@ function CreateAccountFields({
     idPrefix?: string;
 }) {
     const instFilter = roleProfilesInstitutionFilter(form.roleProfiles);
-    const institutionRequired =
-        form.role === 'PUSKESMAS' || form.role === 'RUMAH_SAKIT';
+    const institutionRequired = roleProfilesRequireInstitution(
+        form.roleProfiles,
+    );
+    const autoDinkes = roleProfilesAutoDinkesInstitution(form.roleProfiles);
     const options = filterInstitutionsForMode(institutions, instFilter);
     const fieldId = (field: string) => `${idPrefix}${field}`;
 
@@ -251,15 +254,23 @@ function CreateAccountFields({
                     />
                 </div>
 
-                {instFilter !== null && (
+                {instFilter !== null ? (
                     <div className="space-y-1.5">
                         <Label
                             htmlFor={fieldId('institutionId')}
-                            className="text-[13px] font-medium"
+                            className="flex items-center gap-1 text-[13px] font-medium"
                         >
-                            {institutionRequired
-                                ? 'Institusi'
-                                : 'Institusi / Faskes (Opsional)'}
+                            {instFilter === 'PUSKESMAS'
+                                ? 'Puskesmas'
+                                : 'Rumah Sakit'}
+                            {institutionRequired && (
+                                <span
+                                    aria-hidden
+                                    className="text-[var(--negative)]"
+                                >
+                                    *
+                                </span>
+                            )}
                         </Label>
                         <div className="relative">
                             <Building2
@@ -280,76 +291,47 @@ function CreateAccountFields({
                                     value=""
                                     disabled={institutionRequired}
                                 >
-                                    {institutionRequired
-                                        ? `Pilih ${instFilter === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}`
-                                        : '-- Tanpa instansi (Tingkat Kota) --'}
+                                    Pilih{' '}
+                                    {instFilter === 'PUSKESMAS'
+                                        ? 'puskesmas'
+                                        : 'rumah sakit'}
                                 </option>
-                                {instFilter === 'ANY' ? (
-                                    <>
-                                        {(
-                                            [
-                                                {
-                                                    type: 'PUSKESMAS',
-                                                    label: 'Puskesmas',
-                                                },
-                                                {
-                                                    type: 'RUMAH_SAKIT',
-                                                    label: 'Rumah Sakit',
-                                                },
-                                                {
-                                                    type: 'DINAS_KESEHATAN',
-                                                    label: 'Dinas Kesehatan',
-                                                },
-                                            ] as const
-                                        ).map((g) => {
-                                            const items = options.filter(
-                                                (i) => i.type === g.type,
-                                            );
-                                            if (items.length === 0) return null;
-                                            return (
-                                                <optgroup
-                                                    key={g.type}
-                                                    label={g.label}
-                                                >
-                                                    {items.map((i) => (
-                                                        <option
-                                                            key={i.id}
-                                                            value={i.id}
-                                                        >
-                                                            {i.name}
-                                                        </option>
-                                                    ))}
-                                                </optgroup>
-                                            );
-                                        })}
-                                    </>
-                                ) : (
-                                    options.map((i) => (
-                                        <option key={i.id} value={i.id}>
-                                            {i.name}
-                                        </option>
-                                    ))
-                                )}
+                                {options.map((i) => (
+                                    <option key={i.id} value={i.id}>
+                                        {i.name}
+                                    </option>
+                                ))}
                             </select>
                             <ChevronDown
                                 aria-hidden
                                 className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                             />
                         </div>
-                        {!institutionRequired && (
-                            <p className="text-[11.5px] text-muted-foreground">
-                                Pilih Puskesmas/RS bila petugas faskes, atau
-                                Dinas Kesehatan untuk petugas tingkat kota.
-                            </p>
-                        )}
                         {options.length === 0 && (
                             <p className="text-[12px] text-[var(--warning)]">
-                                Belum ada institusi jenis ini. Tambahkan lebih
-                                dulu di menu Institusi.
+                                Belum ada{' '}
+                                {instFilter === 'PUSKESMAS'
+                                    ? 'puskesmas'
+                                    : 'rumah sakit'}
+                                . Tambahkan lebih dulu di menu Institusi.
                             </p>
                         )}
                     </div>
-                )}
+                ) : autoDinkes ? (
+                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/45 px-3 py-2.5 text-[12px] text-muted-foreground">
+                        <Building2
+                            className="size-3.5 shrink-0 text-[var(--accent)]"
+                            aria-hidden
+                        />
+                        <span>
+                            Instansi otomatis terhubung ke{' '}
+                            <strong className="font-medium text-foreground">
+                                Dinas Kesehatan
+                            </strong>
+                            .
+                        </span>
+                    </div>
+                ) : null}
             </div>
 
             <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">

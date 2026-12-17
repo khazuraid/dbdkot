@@ -10,12 +10,14 @@ import {
     verifyRegisterOtpSchema,
     type RegisterInput,
 } from '@/lib/auth-schemas';
+import { ensureDinkesInstitution } from '@/lib/domain/master';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { sendOtpEmail } from '@/lib/email';
 import {
     deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
     resolveEffectivePermissions,
+    roleProfilesAutoDinkesInstitution,
     roleProfilesNeedInstitution,
     sanitizeRoleProfiles,
 } from '@/lib/permissions';
@@ -304,6 +306,15 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
                           effectivePerms,
                       );
 
+            const autoDinkes =
+                roleProfilesAutoDinkesInstitution(resolvedProfiles);
+            const resolvedInstitutionId = needsInst
+                ? (institutionId ?? null)
+                : autoDinkes
+                  ? ((await ensureDinkesInstitution().catch(() => null))?.id ??
+                    null)
+                  : null;
+
             await db
                 .update(users)
                 .set({
@@ -313,7 +324,7 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
                     roleProfile: primaryProfile,
                     roleProfiles: resolvedProfiles,
                     programScope: resolvedScope,
-                    institutionId: needsInst ? (institutionId ?? null) : null,
+                    institutionId: resolvedInstitutionId,
                     status: 'PENDING',
                     isActive: false,
                     emailVerified: true,

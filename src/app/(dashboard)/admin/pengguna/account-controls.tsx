@@ -30,7 +30,9 @@ import {
     inferRoleProfiles,
     resolveUnionTemplatePermissions,
     ROLE_PROFILE_LABEL,
+    roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
+    roleProfilesRequireInstitution,
     sanitizePermissions,
     type InstitutionFilterMode,
     type PermissionKey,
@@ -69,49 +71,21 @@ function filterInstitutionsForMode(
     mode: InstitutionFilterMode,
 ): Institution[] {
     if (!mode) return [];
-    if (mode === 'ANY') return institutions;
     return institutions.filter((i) => i.type === mode);
 }
 
 function InstitutionSelectOptions({
     institutions,
-    mode,
 }: {
     institutions: Institution[];
-    mode: Exclude<InstitutionFilterMode, null>;
 }) {
-    if (mode !== 'ANY') {
-        return (
-            <>
-                {institutions.map((i) => (
-                    <option key={i.id} value={i.id}>
-                        {i.name}
-                    </option>
-                ))}
-            </>
-        );
-    }
-
-    const groups: { type: string; label: string }[] = [
-        { type: 'PUSKESMAS', label: 'Puskesmas' },
-        { type: 'RUMAH_SAKIT', label: 'Rumah Sakit' },
-        { type: 'DINAS_KESEHATAN', label: 'Dinas Kesehatan' },
-    ];
     return (
         <>
-            {groups.map((g) => {
-                const items = institutions.filter((i) => i.type === g.type);
-                if (items.length === 0) return null;
-                return (
-                    <optgroup key={g.type} label={g.label}>
-                        {items.map((i) => (
-                            <option key={i.id} value={i.id}>
-                                {i.name}
-                            </option>
-                        ))}
-                    </optgroup>
-                );
-            })}
+            {institutions.map((i) => (
+                <option key={i.id} value={i.id}>
+                    {i.name}
+                </option>
+            ))}
         </>
     );
 }
@@ -204,6 +178,7 @@ export function ApprovalRow({
     }, [state.ok, rejectState.ok, router]);
 
     const instFilter = roleProfilesInstitutionFilter(selectedProfiles);
+    const autoDinkes = roleProfilesAutoDinkesInstitution(selectedProfiles);
     const options = filterInstitutionsForMode(institutions, instFilter);
 
     return (
@@ -398,32 +373,36 @@ export function ApprovalRow({
                                     setSelectedInstitutionId('');
                                     return;
                                 }
-                                if (nextFilter !== 'ANY') {
-                                    const current = institutions.find(
-                                        (i) => i.id === selectedInstitutionId,
+                                const current = institutions.find(
+                                    (i) => i.id === selectedInstitutionId,
+                                );
+                                if (!current || current.type !== nextFilter) {
+                                    const first = institutions.find(
+                                        (i) => i.type === nextFilter,
                                     );
-                                    if (!current || current.type !== nextFilter) {
-                                        const first = institutions.find(
-                                            (i) => i.type === nextFilter,
-                                        );
-                                        setSelectedInstitutionId(
-                                            first ? first.id : '',
-                                        );
-                                    }
+                                    setSelectedInstitutionId(
+                                        first ? first.id : '',
+                                    );
                                 }
                             }}
                         />
                     </div>
 
-                    {instFilter !== null && (
+                    {instFilter !== null ? (
                         <div className="space-y-1.5">
                             <Label
                                 htmlFor={`inst-${userId}`}
                                 className="text-[12px] font-medium text-muted-foreground"
                             >
-                                {instFilter === 'ANY'
-                                    ? 'Institusi / Faskes (Opsional)'
-                                    : 'Ubah Institusi / Faskes (Opsional)'}
+                                {instFilter === 'PUSKESMAS'
+                                    ? 'Puskesmas'
+                                    : 'Rumah Sakit'}{' '}
+                                <span
+                                    aria-hidden
+                                    className="text-[var(--negative)]"
+                                >
+                                    *
+                                </span>
                             </Label>
                             <div className="relative">
                                 <Building2
@@ -439,13 +418,13 @@ export function ApprovalRow({
                                     className={`${SELECT_CONTROL} pl-9`}
                                 >
                                     <option value="">
-                                        {instFilter === 'ANY'
-                                            ? '-- Tanpa instansi (Tingkat Kota) --'
-                                            : 'Gunakan faskes terdaftar'}
+                                        Pilih{' '}
+                                        {instFilter === 'PUSKESMAS'
+                                            ? 'puskesmas'
+                                            : 'rumah sakit'}
                                     </option>
                                     <InstitutionSelectOptions
                                         institutions={options}
-                                        mode={instFilter}
                                     />
                                 </select>
                                 <ChevronDown
@@ -453,14 +432,22 @@ export function ApprovalRow({
                                     className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                 />
                             </div>
-                            {instFilter === 'ANY' && (
-                                <p className="text-[11px] text-muted-foreground">
-                                    Pilih Puskesmas/RS bila petugas faskes, atau
-                                    Dinas Kesehatan untuk petugas tingkat kota.
-                                </p>
-                            )}
                         </div>
-                    )}
+                    ) : autoDinkes ? (
+                        <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-muted-foreground">
+                            <Building2
+                                className="size-3.5 shrink-0 text-[var(--accent)]"
+                                aria-hidden
+                            />
+                            <span>
+                                Instansi otomatis terhubung ke{' '}
+                                <strong className="font-medium text-foreground">
+                                    Dinas Kesehatan
+                                </strong>
+                                .
+                            </span>
+                        </div>
+                    ) : null}
 
                     <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
                         <div className="space-y-0.5">
@@ -506,9 +493,7 @@ export function ApprovalRow({
                             Belum ada{' '}
                             {instFilter === 'PUSKESMAS'
                                 ? 'puskesmas'
-                                : instFilter === 'RUMAH_SAKIT'
-                                  ? 'rumah sakit'
-                                  : 'institusi'}{' '}
+                                : 'rumah sakit'}{' '}
                             aktif.
                         </p>
                     )}
@@ -922,8 +907,8 @@ function EditAccountDialogBody({
 
     const canEditRole = account.status === 'APPROVED' && !self;
     const instFilter = roleProfilesInstitutionFilter(roleProfiles);
-    const institutionRequired =
-        role === 'PUSKESMAS' || role === 'RUMAH_SAKIT';
+    const institutionRequired = roleProfilesRequireInstitution(roleProfiles);
+    const autoDinkes = roleProfilesAutoDinkesInstitution(roleProfiles);
     const filteredOptions = filterInstitutionsForMode(institutions, instFilter);
     const options =
         instFilter !== null &&
@@ -935,10 +920,7 @@ function EditAccountDialogBody({
                   {
                       id: account.institutionId,
                       name: `${account.institutionName ?? 'Institusi saat ini'} (Nonaktif)`,
-                      type:
-                          instFilter === 'ANY'
-                              ? 'PUSKESMAS'
-                              : instFilter,
+                      type: instFilter,
                   },
               ]
             : filteredOptions;
@@ -1102,7 +1084,7 @@ function EditAccountDialogBody({
                                         setRoleProfiles(nextProfiles);
                                         if (nextFilter === null) {
                                             setInstitutionId('');
-                                        } else if (nextFilter !== 'ANY') {
+                                        } else {
                                             const current = institutions.find(
                                                 (i) => i.id === institutionId,
                                             );
@@ -1128,7 +1110,7 @@ function EditAccountDialogBody({
                                 />
                             </div>
 
-                            {instFilter !== null && (
+                            {instFilter !== null ? (
                                 <div
                                     className={
                                         accountNeedsInstitutionSelection({
@@ -1144,9 +1126,9 @@ function EditAccountDialogBody({
                                         htmlFor={fieldId('institution')}
                                         className="flex items-center gap-1 text-[12.5px] font-medium text-foreground"
                                     >
-                                        {institutionRequired
-                                            ? 'Institusi'
-                                            : 'Institusi / Faskes (Opsional)'}
+                                        {instFilter === 'PUSKESMAS'
+                                            ? 'Puskesmas'
+                                            : 'Rumah Sakit'}
                                         {institutionRequired && (
                                             <span
                                                 aria-hidden
@@ -1163,9 +1145,13 @@ function EditAccountDialogBody({
                                     }) && (
                                         <p className="text-[11.5px] font-medium text-amber-800 dark:text-amber-300">
                                             Akun ini belum terhubung ke instansi.
-                                            Pilih Puskesmas/RS di bawah agar nama
-                                            instansi tampil dan akun dapat
-                                            langsung mengakses portal.
+                                            Pilih{' '}
+                                            {instFilter === 'PUSKESMAS'
+                                                ? 'Puskesmas'
+                                                : 'Rumah Sakit'}{' '}
+                                            di bawah agar nama instansi tampil
+                                            dan akun dapat langsung mengakses
+                                            portal.
                                         </p>
                                     )}
                                     <div className="relative">
@@ -1184,13 +1170,13 @@ function EditAccountDialogBody({
                                             className={`${SELECT_CONTROL} pl-9`}
                                         >
                                             <option value="">
-                                                {institutionRequired
-                                                    ? `Pilih ${instFilter === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}`
-                                                    : '-- Tanpa instansi (Tingkat Kota) --'}
+                                                Pilih{' '}
+                                                {instFilter === 'PUSKESMAS'
+                                                    ? 'puskesmas'
+                                                    : 'rumah sakit'}
                                             </option>
                                             <InstitutionSelectOptions
                                                 institutions={options}
-                                                mode={instFilter}
                                             />
                                         </select>
                                         <ChevronDown
@@ -1198,21 +1184,31 @@ function EditAccountDialogBody({
                                             className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                         />
                                     </div>
-                                    {!institutionRequired && (
-                                        <p className="text-[11.5px] text-muted-foreground">
-                                            Pilih Puskesmas/RS bila petugas
-                                            faskes, atau Dinas Kesehatan untuk
-                                            petugas tingkat kota.
-                                        </p>
-                                    )}
                                     {options.length === 0 && (
                                         <p className="text-[12px] text-[var(--warning)]">
-                                            Belum ada institusi jenis ini di
-                                            menu Institusi.
+                                            Belum ada{' '}
+                                            {instFilter === 'PUSKESMAS'
+                                                ? 'puskesmas'
+                                                : 'rumah sakit'}{' '}
+                                            di menu Institusi.
                                         </p>
                                     )}
                                 </div>
-                            )}
+                            ) : autoDinkes ? (
+                                <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/45 px-3 py-2.5 text-[12px] text-muted-foreground">
+                                    <Building2
+                                        className="size-3.5 shrink-0 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                    <span>
+                                        Instansi otomatis terhubung ke{' '}
+                                        <strong className="font-medium text-foreground">
+                                            Dinas Kesehatan
+                                        </strong>
+                                        .
+                                    </span>
+                                </div>
+                            ) : null}
                         </div>
                     ) : (
                         <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/50 px-3 py-2.5 text-[12.5px] text-muted-foreground">

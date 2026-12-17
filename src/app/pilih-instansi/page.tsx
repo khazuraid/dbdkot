@@ -6,7 +6,6 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
 import { auth } from '@/lib/auth';
-import { ensureDinkesInstitution } from '@/lib/domain/master';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import {
     accountNeedsInstitutionSelection,
@@ -103,25 +102,31 @@ export default async function PilihInstansiPage() {
         roleProfiles,
     });
 
-    if (allowedTypes.includes('DINAS_KESEHATAN')) {
-        await ensureDinkesInstitution().catch(() => null);
-    }
+    const instList =
+        allowedTypes.length > 0
+            ? await db
+                  .select({
+                      id: institutions.id,
+                      name: institutions.name,
+                      type: institutions.type,
+                      city: institutions.city,
+                  })
+                  .from(institutions)
+                  .where(
+                      and(
+                          eq(institutions.isActive, true),
+                          inArray(institutions.type, allowedTypes),
+                      ),
+                  )
+                  .orderBy(asc(institutions.type), asc(institutions.name))
+            : [];
 
-    const instList = await db
-        .select({
-            id: institutions.id,
-            name: institutions.name,
-            type: institutions.type,
-            city: institutions.city,
-        })
-        .from(institutions)
-        .where(
-            and(
-                eq(institutions.isActive, true),
-                inArray(institutions.type, allowedTypes),
-            ),
-        )
-        .orderBy(asc(institutions.type), asc(institutions.name));
+    const subtitle =
+        allowedTypes.length === 1 && allowedTypes[0] === 'PUSKESMAS'
+            ? 'Pilih Puskesmas tempat Anda bertugas agar akun terhubung ke wilayah kerja yang tepat.'
+            : allowedTypes.length === 1 && allowedTypes[0] === 'RUMAH_SAKIT'
+              ? 'Pilih Rumah Sakit tempat Anda bertugas agar akun terhubung ke fasilitas yang tepat.'
+              : 'Hubungkan akun Anda dengan Puskesmas atau Rumah Sakit agar dapat mengakses ruang kerja surveilans.';
 
     return (
         <FadeIn className="w-full">
@@ -131,9 +136,7 @@ export default async function PilihInstansiPage() {
                         Pilih instansi bertugas
                     </h1>
                     <p className="mt-1.5 max-w-[52ch] text-[13.5px] leading-relaxed text-muted-foreground">
-                        Hubungkan akun Anda dengan Puskesmas, Rumah Sakit, atau
-                        Dinas Kesehatan agar dapat mengakses ruang kerja
-                        surveilans.
+                        {subtitle}
                     </p>
                 </header>
 
