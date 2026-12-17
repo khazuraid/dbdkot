@@ -21,7 +21,7 @@ import {
     isNonResidentialCategory,
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
@@ -41,25 +41,35 @@ export default async function AbjSurveyDetailPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireProgram('DBD', 'PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requirePermission(
+        'abj:view',
+        'PUSKESMAS',
+        'DINKES',
+        'ADMIN',
+    );
     const { id } = await params;
 
     const survey = await getAbjSurveyDetail(actor, id);
     if (!survey) notFound();
 
-    const canEdit = canManageAbjSurveyRow({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        surveyInstitutionId: survey.institutionId,
-        status: survey.status,
-    });
-    const canSubmit = canSubmitAbjSurveyRow({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        surveyInstitutionId: survey.institutionId,
-        status: survey.status,
-    });
-    const canVerify = canVerifyAbjSurvey(actor.role);
+    const canUpdateAbj = actorHasPermission(actor, 'abj:update');
+    const canEdit =
+        canUpdateAbj &&
+        canManageAbjSurveyRow({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            surveyInstitutionId: survey.institutionId,
+            status: survey.status,
+        });
+    const canSubmit =
+        canUpdateAbj &&
+        canSubmitAbjSurveyRow({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            surveyInstitutionId: survey.institutionId,
+            status: survey.status,
+        });
+    const canVerify = canUpdateAbj && canVerifyAbjSurvey(actor.role);
     const isNonRes = isNonResidentialCategory(survey.category);
     const locationDetail = formatAbjLocationDetail(survey);
 

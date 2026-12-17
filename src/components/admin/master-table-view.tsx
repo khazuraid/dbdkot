@@ -49,6 +49,8 @@ export function MasterTableView<T extends Row>({
     columns,
     empty,
     preservedQuery,
+    canUpdate = true,
+    canDelete = true,
 }: {
     singular: string;
     pathname: string;
@@ -56,6 +58,8 @@ export function MasterTableView<T extends Row>({
     columns: TableColumn<T>[];
     empty: React.ReactNode;
     preservedQuery?: Record<string, string | undefined>;
+    canUpdate?: boolean;
+    canDelete?: boolean;
 }) {
     if (rows.length === 0) {
         return (
@@ -89,56 +93,64 @@ export function MasterTableView<T extends Row>({
             className: c.className,
             cell: c.cell,
         })),
-        {
-            key: 'aksi',
-            header: 'Aksi',
-            align: 'right',
-            sortable: false,
-            cell: (row) => (
-                <div className="flex justify-end gap-1">
-                    <Button
-                        asChild
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
-                    >
-                        <Link
-                            href={buildActionHref(
-                                pathname,
-                                preservedQuery,
-                                'ubah',
-                                row.id,
-                            )}
-                            scroll={false}
-                            title={`Ubah ${String(row.name ?? row.id)}`}
-                            aria-label={`Ubah ${String(row.name ?? row.id)}`}
-                        >
-                            <PencilIcon className="size-3.5" />
-                        </Link>
-                    </Button>
-                    <Button
-                        asChild
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
-                    >
-                        <Link
-                            href={buildActionHref(
-                                pathname,
-                                preservedQuery,
-                                'hapus',
-                                row.id,
-                            )}
-                            scroll={false}
-                            title={`Hapus ${String(row.name ?? row.id)}`}
-                            aria-label={`Hapus ${String(row.name ?? row.id)}`}
-                        >
-                            <Trash2Icon className="size-3.5" />
-                        </Link>
-                    </Button>
-                </div>
-            ),
-        },
+        ...(canUpdate || canDelete
+            ? [
+                  {
+                      key: 'aksi',
+                      header: 'Aksi',
+                      align: 'right' as const,
+                      sortable: false,
+                      cell: (row: T) => (
+                          <div className="flex justify-end gap-1">
+                              {canUpdate && (
+                                  <Button
+                                      asChild
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="text-muted-foreground hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                                  >
+                                      <Link
+                                          href={buildActionHref(
+                                              pathname,
+                                              preservedQuery,
+                                              'ubah',
+                                              row.id,
+                                          )}
+                                          scroll={false}
+                                          title={`Ubah ${String(row.name ?? row.id)}`}
+                                          aria-label={`Ubah ${String(row.name ?? row.id)}`}
+                                      >
+                                          <PencilIcon className="size-3.5" />
+                                      </Link>
+                                  </Button>
+                              )}
+                              {canDelete && (
+                                  <Button
+                                      asChild
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="text-muted-foreground hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
+                                  >
+                                      <Link
+                                          href={buildActionHref(
+                                              pathname,
+                                              preservedQuery,
+                                              'hapus',
+                                              row.id,
+                                          )}
+                                          scroll={false}
+                                          title={`Hapus ${String(row.name ?? row.id)}`}
+                                          aria-label={`Hapus ${String(row.name ?? row.id)}`}
+                                      >
+                                          <Trash2Icon className="size-3.5" />
+                                      </Link>
+                                  </Button>
+                              )}
+                          </div>
+                      ),
+                  },
+              ]
+            : []),
     ];
 
     return (

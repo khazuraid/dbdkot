@@ -1,5 +1,15 @@
 import { z } from 'zod';
+import {
+    deriveBaseRoleFromProfiles,
+    hasConflictingFacilityRoles,
+    inferRoleProfile,
+    roleProfilesNeedInstitution,
+    SELF_REGISTER_ROLE_PROFILES,
+    type RoleProfile,
+} from './permissions';
 import { PROGRAM_SCOPES } from './roles';
+
+export { SELF_REGISTER_ROLE_PROFILES };
 
 export const USERNAME_REGEX = /^[a-z0-9._-]{3,30}$/;
 
@@ -32,6 +42,19 @@ export const loginSchema = z.object({
     password: z.string().min(1, 'Password wajib diisi'),
 });
 
+export function resolveRegisterRoleProfiles(input: {
+    roleProfiles?: readonly RoleProfile[];
+    role?: 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES';
+}): RoleProfile[] {
+    if (input.roleProfiles && input.roleProfiles.length > 0) {
+        return [...input.roleProfiles];
+    }
+    if (input.role) {
+        return [inferRoleProfile(input.role, null)];
+    }
+    return ['SURVEILANS_PUSKESMAS'];
+}
+
 export const registerSchema = z
     .object({
         name: z
@@ -53,9 +76,15 @@ export const registerSchema = z
             .trim()
             .min(1, 'Email wajib diisi')
             .email('Format email tidak valid (contoh: nama@instansi.go.id)'),
-        role: z.enum(['PUSKESMAS', 'RUMAH_SAKIT', 'DINKES'], {
-            message: 'Pilih peran instansi yang sesuai',
-        }),
+        role: z
+            .enum(['PUSKESMAS', 'RUMAH_SAKIT', 'DINKES'], {
+                message: 'Pilih peran instansi yang sesuai',
+            })
+            .optional(),
+        roleProfiles: z
+            .array(z.enum(SELF_REGISTER_ROLE_PROFILES))
+            .min(1, 'Pilih minimal satu peran instansi')
+            .optional(),
         programScope: z.enum(PROGRAM_SCOPES).optional(),
         institutionId: z.string().optional().nullable(),
         password: z
@@ -68,26 +97,64 @@ export const registerSchema = z
             .max(100, 'Password maksimal 100 karakter'),
         confirm: z.string().min(1, 'Konfirmasi password wajib diisi'),
     })
-    .refine((data) => data.password === data.confirm, {
-        message: 'Password dan konfirmasi tidak sama',
-        path: ['confirm'],
-    })
-    .refine(
-        (data) => {
-            if (data.role === 'PUSKESMAS' || data.role === 'RUMAH_SAKIT') {
-                return Boolean(
-                    data.institutionId && data.institutionId.trim().length > 0,
-                );
-            }
-            return true;
-        },
-        {
-            message: 'Pilih fasilitas kesehatan / instansi Anda',
-            path: ['institutionId'],
-        },
-    );
+    .superRefine((data, ctx) => {
+        if (data.password !== data.confirm) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Password dan konfirmasi tidak sama',
+                path: ['confirm'],
+            });
+        }
+        const hasProfiles = Boolean(
+            data.roleProfiles && data.roleProfiles.length > 0,
+        );
+        if (!hasProfiles && !data.role) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Pilih minimal satu peran instansi',
+                path: ['roleProfiles'],
+            });
+            return;
+        }
+        if (data.roleProfiles && hasConflictingFacilityRoles(data.roleProfiles)) {
+            ctx.addIssue({
+                code: 'custom',
+                message:
+                    'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun',
+                path: ['roleProfiles'],
+            });
+            return;
+        }
+        const resolvedProfiles = resolveRegisterRoleProfiles({
+            roleProfiles: data.roleProfiles,
+            role: data.role,
+        });
+        const needsInst = roleProfilesNeedInstitution(resolvedProfiles);
+        const derivedRole = deriveBaseRoleFromProfiles(resolvedProfiles);
+        if (
+            (needsInst ||
+                derivedRole === 'PUSKESMAS' ||
+                derivedRole === 'RUMAH_SAKIT') &&
+            (!data.institutionId || data.institutionId.trim().length === 0)
+        ) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Pilih fasilitas kesehatan / instansi Anda',
+                path: ['institutionId'],
+            });
+        }
+    });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const verifyRegisterOtpSchema = registerSchema.and(
+    z.object({
+        otp: z
+            .string()
+            .trim()
+            .regex(/^\d{6}$/, 'Kode OTP harus berupa 6 digit angka'),
+    }),
+);
 
 export const requestResetSchema = z.object({
     email: z

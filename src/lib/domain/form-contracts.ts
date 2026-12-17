@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import {
+    deriveBaseRoleFromProfiles,
+    hasConflictingFacilityRoles,
     ROLE_PROFILE_BASE_ROLE,
     ROLE_PROFILES,
     roleProfileNeedsInstitution,
+    roleProfilesNeedInstitution,
 } from '../permissions';
 import { PROGRAM_SCOPES } from '../roles';
 import {
@@ -2205,6 +2208,10 @@ export const createAccountSchema = z
             })
             .optional(),
         roleProfile: z.enum(ROLE_PROFILES).optional(),
+        roleProfiles: z
+            .array(z.enum(ROLE_PROFILES))
+            .min(1, 'Pilih minimal satu peran')
+            .optional(),
         programScope: z.enum(PROGRAM_SCOPES).optional(),
         customPermissions: optionalCustomPermissions,
         // FormData omits the field for ADMIN/DINKES (`null`), so null and ''
@@ -2216,20 +2223,34 @@ export const createAccountSchema = z
         actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-        if (!v.role && !v.roleProfile) {
+        const hasProfiles = Boolean(v.roleProfiles && v.roleProfiles.length > 0);
+        if (!v.role && !v.roleProfile && !hasProfiles) {
             ctx.addIssue({
                 code: 'custom',
-                path: ['roleProfile'],
-                message: 'Peran wajib dipilih',
+                path: ['roleProfiles'],
+                message: 'Pilih minimal satu peran',
             });
             return;
         }
-        const resolvedRole = v.roleProfile
-            ? ROLE_PROFILE_BASE_ROLE[v.roleProfile]
-            : v.role!;
-        const needsInst = v.roleProfile
-            ? roleProfileNeedsInstitution(v.roleProfile)
-            : needsInstitution(resolvedRole);
+        if (v.roleProfiles && hasConflictingFacilityRoles(v.roleProfiles)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['roleProfiles'],
+                message:
+                    'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun',
+            });
+            return;
+        }
+        const resolvedRole = hasProfiles
+            ? deriveBaseRoleFromProfiles(v.roleProfiles!)
+            : v.roleProfile
+              ? ROLE_PROFILE_BASE_ROLE[v.roleProfile]
+              : v.role!;
+        const needsInst = hasProfiles
+            ? roleProfilesNeedInstitution(v.roleProfiles!)
+            : v.roleProfile
+              ? roleProfileNeedsInstitution(v.roleProfile)
+              : needsInstitution(resolvedRole);
         if (needsInst && !v.institutionId) {
             ctx.addIssue({
                 code: 'custom',
@@ -2257,6 +2278,10 @@ export const updateAccountSchema = z
             })
             .optional(),
         roleProfile: z.enum(ROLE_PROFILES).optional(),
+        roleProfiles: z
+            .array(z.enum(ROLE_PROFILES))
+            .min(1, 'Pilih minimal satu peran')
+            .optional(),
         programScope: z.enum(PROGRAM_SCOPES).optional(),
         customPermissions: optionalCustomPermissions,
         institutionId: z.preprocess(
@@ -2266,11 +2291,23 @@ export const updateAccountSchema = z
         actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-        const needsInst = v.roleProfile
-            ? roleProfileNeedsInstitution(v.roleProfile)
-            : v.role
-              ? needsInstitution(v.role)
-              : false;
+        if (v.roleProfiles && hasConflictingFacilityRoles(v.roleProfiles)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['roleProfiles'],
+                message:
+                    'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun',
+            });
+            return;
+        }
+        const hasProfiles = Boolean(v.roleProfiles && v.roleProfiles.length > 0);
+        const needsInst = hasProfiles
+            ? roleProfilesNeedInstitution(v.roleProfiles!)
+            : v.roleProfile
+              ? roleProfileNeedsInstitution(v.roleProfile)
+              : v.role
+                ? needsInstitution(v.role)
+                : false;
         if (needsInst && !v.institutionId) {
             ctx.addIssue({
                 code: 'custom',

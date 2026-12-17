@@ -31,6 +31,7 @@ import {
     insertNotifications,
     type NotifyTarget,
 } from './notify';
+import { resolveNewCaseWaTargets } from './wa-routing';
 import {
     createPaghbtbReportSchema,
     disposeCrossBorderPaghbtbSchema,
@@ -359,6 +360,7 @@ async function dispatchPaghbtbEventNotification(params: {
 async function dispatchPaghbtbSubmissionSideEffects(params: {
     reportId: string;
     reportNumber: string;
+    reporterRole?: Role;
     status: PaghbtbReportStatus;
     assignedPuskesmasId: string | null;
     isSevereAlert: boolean;
@@ -381,7 +383,15 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
     antivenomTotalVials: number | null;
     sourceFacilityName: string | null;
 }): Promise<void> {
-    if (params.status === 'CROSS_BORDER_PENDING') {
+    const effectiveReporterRole: Role = params.reporterRole ?? 'RUMAH_SAKIT';
+    const isCrossBorder = params.status === 'CROSS_BORDER_PENDING';
+    const waTargets = resolveNewCaseWaTargets(effectiveReporterRole, {
+        hasAssignedPuskesmas: Boolean(params.assignedPuskesmasId),
+        isCrossBorder,
+    });
+    let dinkesWaSent = false;
+
+    if (isCrossBorder) {
         await dispatchPaghbtbEventNotification({
             ...params,
             eventKind: 'PAGHBTB_CROSS_BORDER',
@@ -391,20 +401,37 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
             inAppTitle: `PAGHBTB Lintas Wilayah · ${params.reportNumber}`,
             inAppMessage: `Kasus PAGHBTB di luar wilayah (${params.kota ?? '-'}) menunggu disposisi Dinkes.`,
         });
+        dinkesWaSent = true;
     } else if (params.status === 'ASSIGNED' && params.assignedPuskesmasId) {
-        await dispatchPaghbtbEventNotification({
-            ...params,
-            eventKind: 'PAGHBTB_ASSIGNED',
-            notifyTarget: {
-                kind: 'INSTITUTION',
-                institutionId: params.assignedPuskesmasId,
-            },
-            waRole: 'PUSKESMAS',
-            waInstitutionId: params.assignedPuskesmasId,
-            inAppTitle: `Penugasan Kasus PAGHBTB · ${params.reportNumber}`,
-            inAppMessage: `Kasus PAGHBTB baru (${getPaghbtbAgentLabel(params.agentType)}) di Kel. ${params.kelurahan ?? '-'} menunggu konfirmasi Puskesmas.`,
-            includeReplyInstructions: true,
-        });
+        if (waTargets.notifyPuskesmasWa) {
+            await dispatchPaghbtbEventNotification({
+                ...params,
+                eventKind: 'PAGHBTB_ASSIGNED',
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: params.assignedPuskesmasId,
+                },
+                waRole: 'PUSKESMAS',
+                waInstitutionId: params.assignedPuskesmasId,
+                inAppTitle: `Penugasan Kasus PAGHBTB · ${params.reportNumber}`,
+                inAppMessage: `Kasus PAGHBTB baru (${getPaghbtbAgentLabel(params.agentType)}) di Kel. ${params.kelurahan ?? '-'} menunggu konfirmasi Puskesmas.`,
+                includeReplyInstructions: true,
+            });
+        } else if (effectiveReporterRole !== 'PUSKESMAS') {
+            await insertNotifications(
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: params.assignedPuskesmasId,
+                },
+                {
+                    title: `Penugasan Kasus PAGHBTB · ${params.reportNumber}`,
+                    message: `Kasus PAGHBTB baru (${getPaghbtbAgentLabel(params.agentType)}) di Kel. ${params.kelurahan ?? '-'} menunggu konfirmasi Puskesmas.`,
+                    type: 'PAGHBTB_ASSIGNED',
+                    entityType: 'PAGHBTB_REPORT',
+                    entityId: params.reportId,
+                },
+            );
+        }
     } else if (params.status === 'SUBMITTED') {
         await dispatchPaghbtbEventNotification({
             ...params,
@@ -414,6 +441,20 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
             waInstitutionId: null,
             inAppTitle: `Kasus PAGHBTB Baru · ${params.reportNumber}`,
             inAppMessage: `Laporan PAGHBTB baru di Kel. ${params.kelurahan ?? '-'} perlu penetapan Puskesmas oleh Dinkes.`,
+        });
+        dinkesWaSent = true;
+    }
+
+    if (waTargets.notifyDinkesWa && !dinkesWaSent) {
+        await dispatchPaghbtbEventNotification({
+            ...params,
+            eventKind: 'PAGHBTB_ASSIGNED',
+            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+            inAppTitle: `Kasus PAGHBTB Baru · ${params.reportNumber}`,
+            inAppMessage: `Laporan PAGHBTB baru (${getPaghbtbAgentLabel(params.agentType)}) dari ${params.sourceFacilityName ?? 'Faskes'} di Kel. ${params.kelurahan ?? '-'}.`,
+            includeReplyInstructions: false,
         });
     }
 
@@ -626,6 +667,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
         await dispatchPaghbtbSubmissionSideEffects({
             reportId: created.id,
             reportNumber: created.reportNumber,
+            reporterRole: actor.role,
             status: created.status,
             assignedPuskesmasId: created.assignedPuskesmasId,
             isSevereAlert: created.isSevereAlert,
@@ -882,6 +924,7 @@ export async function updatePaghbtbReport(
         await dispatchPaghbtbSubmissionSideEffects({
             reportId: updated.id,
             reportNumber: updated.reportNumber,
+            reporterRole: actor.role,
             status: updated.status,
             assignedPuskesmasId: updated.assignedPuskesmasId,
             isSevereAlert: updated.isSevereAlert,
@@ -1031,6 +1074,7 @@ export async function submitDraftPaghbtbReport(actor: Actor, reportId: string) {
     await dispatchPaghbtbSubmissionSideEffects({
         reportId: updated.id,
         reportNumber: updated.reportNumber,
+        reporterRole: actor.role,
         status: updated.status,
         assignedPuskesmasId: updated.assignedPuskesmasId,
         isSevereAlert: updated.isSevereAlert,
@@ -1545,19 +1589,28 @@ export async function getPaghbtbReportDetail(
             : Promise.resolve([]),
     ]);
 
-    const canManage = canManagePaghbtbReport({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: r.institutionId,
-        assignedPuskesmasId: r.assignedPuskesmasId,
-    });
-    const canEditOrDelete = canEditOrDeletePaghbtbReport({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: r.institutionId,
-        status: r.status,
-    });
-    const canVerify = canVerifyPaghbtbReport(actor.role);
+    const canUpdatePerm =
+        !actor.permissions || actor.permissions.includes('paghbtb:update');
+    const canDeletePerm =
+        !actor.permissions || actor.permissions.includes('paghbtb:delete');
+
+    const canManage =
+        canUpdatePerm &&
+        canManagePaghbtbReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: r.institutionId,
+            assignedPuskesmasId: r.assignedPuskesmasId,
+        });
+    const canEditOrDelete =
+        (canUpdatePerm || canDeletePerm) &&
+        canEditOrDeletePaghbtbReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: r.institutionId,
+            status: r.status,
+        });
+    const canVerify = canUpdatePerm && canVerifyPaghbtbReport(actor.role);
 
     const isAssignedPkm =
         actor.role === 'PUSKESMAS' &&

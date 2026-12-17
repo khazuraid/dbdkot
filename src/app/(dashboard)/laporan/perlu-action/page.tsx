@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -18,7 +18,7 @@ export default async function PerluActionRedirectPage({
     const actor = await requireProgram('DBD');
     const sp = await searchParams;
 
-    if (actor.role === 'DINKES') {
+    if (actor.role === 'DINKES' && actorHasPermission(actor, 'pe:view')) {
         redirect('/pe?tab=verifikasi');
     }
 

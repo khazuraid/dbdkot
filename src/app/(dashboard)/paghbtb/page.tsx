@@ -172,7 +172,11 @@ export default async function PaghbtbWorkspacePage({
                     ) : null
                 }
             >
-                <PaghbtbModuleNav active="kasus" role={actor.role} />
+                <PaghbtbModuleNav
+                    active="kasus"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
 
             <PageContent className="space-y-5">
@@ -478,6 +482,10 @@ export default async function PaghbtbWorkspacePage({
                                 align: 'right',
                                 cell: (r) => {
                                     const canEdit =
+                                        actorHasPermission(
+                                            actor,
+                                            'paghbtb:update',
+                                        ) &&
                                         canEditOrDeletePaghbtbReport({
                                             actorRole: actor.role,
                                             actorInstitutionId:

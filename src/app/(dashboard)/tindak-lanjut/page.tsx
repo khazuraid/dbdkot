@@ -1,4 +1,4 @@
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { listFoggingQueue } from '@/lib/domain/fogging';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getOrCreateShortPath } from '@/lib/short-links';
@@ -16,7 +16,12 @@ import { FoggingCard } from './fogging-card';
 export const instant = false;
 
 export default async function TindakLanjutPage() {
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'fogging_aset:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
     const [items, foggingShortPath] = await Promise.all([
         listFoggingQueue(actor),
         getOrCreateShortPath('/tindak-lanjut'),
@@ -28,9 +33,10 @@ export default async function TindakLanjutPage() {
     );
 
     const canExecute =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        actor.role === 'PUSKESMAS';
+        actorHasPermission(actor, 'fogging_aset:create') &&
+        (actor.role === 'ADMIN' ||
+            actor.role === 'DINKES' ||
+            actor.role === 'PUSKESMAS');
 
     const isItemCompleted = (item: (typeof items)[number]) => {
         if (item.status === 'CLOSED' || item.status === 'SIKLUS_2_DONE') {

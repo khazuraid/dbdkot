@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     title: 'Ajukan akun',
 };
 
-async function DaftarFormSection() {
+async function RegisterFormContainer() {
     await connection();
     const db = getDb();
     const [instList, branding] = await Promise.all([
@@ -44,30 +44,27 @@ async function DaftarFormSection() {
 export default function DaftarPage() {
     return (
         <FadeIn className="w-full">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
+            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_46px_-22px_rgba(15,23,42,0.22)]">
+                <div className="h-1 w-full bg-gradient-to-r from-[#0E7467] via-teal-500 to-emerald-500" />
                 <AuthCardHeader
                     icon="register"
                     eyebrow="Permohonan Akun"
                     title="Ajukan Akun Instansi"
-                    description="Pilih peran fasilitas (Puskesmas, RS, atau Dinkes). Kode OTP akan dikirimkan ke email untuk verifikasi awal."
+                    description="Pilih satu atau beberapa profil peran petugas (Puskesmas, Rumah Sakit, Dinkes, Arbovirosis, Zoonosis, PAGHBTB, atau Linsek). Kode OTP akan dikirim ke email untuk verifikasi."
                 />
+
                 <div className="px-6 py-5">
                     <Suspense
                         fallback={
-                            <div className="space-y-4 py-2" aria-busy="true">
-                                <div className="grid grid-cols-3 gap-2">
-                                    <Skeleton className="h-16 rounded-xl" />
-                                    <Skeleton className="h-16 rounded-xl" />
-                                    <Skeleton className="h-16 rounded-xl" />
-                                </div>
-                                <Skeleton className="h-10 w-full rounded-xl" />
-                                <Skeleton className="h-10 w-full rounded-xl" />
-                                <Skeleton className="h-10 w-full rounded-xl" />
-                                <Skeleton className="h-10 w-full rounded-xl" />
+                            <div className="space-y-3 py-4">
+                                <Skeleton className="h-24 w-full rounded-xl" />
+                                <Skeleton className="h-10 w-full rounded-lg" />
+                                <Skeleton className="h-10 w-full rounded-lg" />
+                                <Skeleton className="h-10 w-full rounded-lg" />
                             </div>
                         }
                     >
-                        <DaftarFormSection />
+                        <RegisterFormContainer />
                     </Suspense>
                 </div>
             </div>

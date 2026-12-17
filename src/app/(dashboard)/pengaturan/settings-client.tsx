@@ -36,6 +36,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Panel } from '@/components/shell/page';
 import { ROLE_LABEL } from '@/lib/nav';
+import { formatRoleProfilesLabel, type RoleProfile } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { changeUserPasswordAction, updateUserProfileAction } from './actions';
@@ -59,6 +60,7 @@ type UserProfileData = {
     name: string;
     email: string;
     role: Role;
+    roleProfiles?: RoleProfile[];
     actAsDinkes?: boolean;
     status: string;
     institution: string | null;
@@ -375,7 +377,12 @@ export function SettingsClient({
                                 <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--raised)] px-2.5 py-1 text-[11.5px] font-medium">
                                     <span className="size-2 rounded-full bg-[var(--positive)]" />
                                     <span>
-                                        {ROLE_LABEL[user.role] ?? user.role}
+                                        {user.roleProfiles?.length
+                                            ? formatRoleProfilesLabel(
+                                                  user.roleProfiles,
+                                              )
+                                            : (ROLE_LABEL[user.role] ??
+                                              user.role)}
                                     </span>
                                 </div>
                             </div>
@@ -398,7 +405,9 @@ export function SettingsClient({
                                 <div className="flex items-center justify-between text-muted-foreground">
                                     <span>Otorisasi:</span>
                                     <span className="font-mono text-[11.5px] text-foreground">
-                                        {user.role}
+                                        {user.roleProfiles?.length
+                                            ? user.roleProfiles.join(', ')
+                                            : user.role}
                                     </span>
                                 </div>
                             </div>
@@ -477,9 +486,14 @@ export function SettingsClient({
                                             value={
                                                 user.role === 'ADMIN' &&
                                                 actAsDinkes
-                                                    ? 'Administrator · Rangkap Dinkes'
-                                                    : (ROLE_LABEL[user.role] ??
-                                                      user.role)
+                                                    ? 'Super Admin · Rangkap Dinkes'
+                                                    : user.roleProfiles?.length
+                                                      ? formatRoleProfilesLabel(
+                                                            user.roleProfiles,
+                                                        )
+                                                      : (ROLE_LABEL[
+                                                            user.role
+                                                        ] ?? user.role)
                                             }
                                             readOnly
                                             aria-readonly="true"

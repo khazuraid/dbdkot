@@ -25,12 +25,18 @@ import {
 } from '../roles';
 import {
     DEFAULT_ROLE_PERMISSIONS,
+    deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
+    formatRoleProfilesLabel,
     hasAnyWritePermission,
+    hasConflictingFacilityRoles,
     hasPermission,
     inferRoleProfile,
+    inferRoleProfiles,
+    normalizeRoleProfile,
     PERMISSION_MENUS,
     resolveEffectivePermissions,
+    roleProfilesNeedInstitution,
     ROLE_PROFILES,
 } from '../permissions';
 
@@ -421,22 +427,41 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(pkmDbdHrefs).not.toContain('/ghpr/rekap');
     });
 
-    it('supports all 7 role profiles with checkbox permission matrix & custom overrides', () => {
-        expect(ROLE_PROFILES).toHaveLength(7);
+    it('supports all 8 role profiles (Super Admin + Dinkes split) and multi-role union', () => {
+        expect(ROLE_PROFILES).toHaveLength(8);
         expect(PERMISSION_MENUS).toHaveLength(13);
 
-        // 1. DINKES_ADMIN has all permissions including admin:*
-        const adminPerms = resolveEffectivePermissions({
-            role: 'ADMIN',
-            roleProfile: 'DINKES_ADMIN',
-        });
-        expect(hasPermission(adminPerms, 'admin:view')).toBe(true);
-        expect(hasPermission(adminPerms, 'admin:update')).toBe(true);
-        expect(hasPermission(adminPerms, 'dbd:view')).toBe(true);
-        expect(hasPermission(adminPerms, 'ghpr:view')).toBe(true);
-        expect(hasPermission(adminPerms, 'paghbtb:view')).toBe(true);
+        // Legacy DINKES_ADMIN normalizes cleanly to SUPER_ADMIN
+        expect(normalizeRoleProfile('DINKES_ADMIN')).toBe('SUPER_ADMIN');
+        expect(inferRoleProfile('ADMIN', 'DINKES_ADMIN')).toBe('SUPER_ADMIN');
+        expect(inferRoleProfile('ADMIN', null)).toBe('SUPER_ADMIN');
+        expect(inferRoleProfile('DINKES', null)).toBe('DINKES');
 
-        // 2. DINKES_LINSEK is strictly read-only (view + export only, no mutations)
+        // 1. SUPER_ADMIN has all permissions including admin:*
+        const superAdminPerms = resolveEffectivePermissions({
+            role: 'ADMIN',
+            roleProfile: 'SUPER_ADMIN',
+        });
+        expect(hasPermission(superAdminPerms, 'admin:view')).toBe(true);
+        expect(hasPermission(superAdminPerms, 'admin:update')).toBe(true);
+        expect(hasPermission(superAdminPerms, 'dbd:view')).toBe(true);
+        expect(hasPermission(superAdminPerms, 'ghpr:view')).toBe(true);
+        expect(hasPermission(superAdminPerms, 'paghbtb:view')).toBe(true);
+
+        // 2. DINKES has full operational access across DBD/GHPR/PAGHBTB/Stok/Master, without admin:*
+        const dinkesPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'DINKES',
+        });
+        expect(hasPermission(dinkesPerms, 'admin:view')).toBe(false);
+        expect(hasPermission(dinkesPerms, 'admin:update')).toBe(false);
+        expect(hasPermission(dinkesPerms, 'dbd:update')).toBe(true);
+        expect(hasPermission(dinkesPerms, 'ghpr:update')).toBe(true);
+        expect(hasPermission(dinkesPerms, 'paghbtb:update')).toBe(true);
+        expect(hasPermission(dinkesPerms, 'stok:update')).toBe(true);
+        expect(hasPermission(dinkesPerms, 'master:update')).toBe(true);
+
+        // 3. DINKES_LINSEK is strictly read-only (view + export only, no mutations)
         const linsekPerms = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfile: 'DINKES_LINSEK',
@@ -449,7 +474,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(linsekPerms, 'ghpr:update')).toBe(false);
         expect(hasPermission(linsekPerms, 'paghbtb:update')).toBe(false);
 
-        // 3. ARBOVIROSIS covers DBD/PE/ABJ/Fogging and excludes GHPR/PAGHBTB/Stok
+        // 4. ARBOVIROSIS covers DBD/PE/ABJ/Fogging and excludes GHPR/PAGHBTB/Stok
         const arboPerms = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfile: 'ARBOVIROSIS',
@@ -461,7 +486,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(arboPerms, 'abj:update')).toBe(true);
         expect(hasPermission(arboPerms, 'stok:view')).toBe(false);
 
-        // 4. ZOONOSIS covers GHPR + Stok and excludes DBD & PAGHBTB
+        // 5. ZOONOSIS covers GHPR + Stok and excludes DBD & PAGHBTB
         const zooPerms = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfile: 'ZOONOSIS',
@@ -471,7 +496,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canAccessPaghbtb('DINKES', 'ALL', zooPerms)).toBe(false);
         expect(hasPermission(zooPerms, 'stok:view')).toBe(true);
 
-        // 5. PAGHBTB covers PAGHBTB + Stok and is decoupled from GHPR & DBD
+        // 6. PAGHBTB covers PAGHBTB + Stok and is decoupled from GHPR & DBD
         const pagPerms = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfile: 'PAGHBTB',
@@ -481,10 +506,55 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canAccessDbd('DINKES', 'ALL', pagPerms)).toBe(false);
         expect(hasPermission(pagPerms, 'stok:view')).toBe(true);
 
-        // 6. Custom checkbox overrides win over role defaults
+        // 7. Multi-role union combines permissions across selected profiles
+        const arboZooPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfiles: ['ARBOVIROSIS', 'ZOONOSIS'],
+        });
+        expect(canAccessDbd('DINKES', 'ALL', arboZooPerms)).toBe(true);
+        expect(canAccessGhpr('DINKES', 'ALL', arboZooPerms)).toBe(true);
+        expect(canAccessPaghbtb('DINKES', 'ALL', arboZooPerms)).toBe(false);
+        expect(hasPermission(arboZooPerms, 'pe:update')).toBe(true);
+        expect(hasPermission(arboZooPerms, 'stok:update')).toBe(true);
+        expect(hasPermission(arboZooPerms, 'admin:view')).toBe(false);
+
+        const zooPagPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfiles: ['ZOONOSIS', 'PAGHBTB'],
+        });
+        expect(canAccessGhpr('DINKES', 'ALL', zooPagPerms)).toBe(true);
+        expect(canAccessPaghbtb('DINKES', 'ALL', zooPagPerms)).toBe(true);
+        expect(canAccessDbd('DINKES', 'ALL', zooPagPerms)).toBe(false);
+
+        const linsekArboPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfiles: ['DINKES_LINSEK', 'ARBOVIROSIS'],
+        });
+        expect(hasAnyWritePermission(linsekArboPerms)).toBe(true);
+        expect(canAccessGhpr('DINKES', 'ALL', linsekArboPerms)).toBe(true);
+        expect(hasPermission(linsekArboPerms, 'ghpr:update')).toBe(false);
+        expect(hasPermission(linsekArboPerms, 'pe:update')).toBe(true);
+
+        // Base role derivation, conflict guards & labels for multi-role
+        expect(deriveBaseRoleFromProfiles(['SUPER_ADMIN', 'DINKES'])).toBe('ADMIN');
+        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe('DINKES');
+        expect(deriveBaseRoleFromProfiles(['SURVEILANS_RS'])).toBe('RUMAH_SAKIT');
+        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS'])).toBe(true);
+        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS', 'ARBOVIROSIS'])).toBe(false);
+        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'SURVEILANS_PUSKESMAS'])).toBe(true);
+        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'ZOONOSIS'])).toBe(false);
+        expect(inferRoleProfiles('DINKES', null, 'DINKES_ADMIN')).toEqual(['SUPER_ADMIN']);
+        expect(formatRoleProfilesLabel(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(
+            'Arbovirosis + Zoonosis',
+        );
+        expect(formatRoleProfilesLabel(['SUPER_ADMIN', 'DINKES', 'ZOONOSIS'], true)).toBe(
+            'Super Admin +2',
+        );
+
+        // 8. Custom checkbox overrides win over role defaults & multi-role union
         const customOverride = resolveEffectivePermissions({
             role: 'RUMAH_SAKIT',
-            roleProfile: 'SURVEILANS_RS',
+            roleProfiles: ['SURVEILANS_RS', 'ZOONOSIS'],
             customPermissions: ['dbd:view', 'dbd:create', 'paghbtb:view'],
         });
         expect(canAccessDbd('RUMAH_SAKIT', 'ALL', customOverride)).toBe(true);
@@ -503,6 +573,5 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
         expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['dbd:view'])).toBe('DBD');
         expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view'])).toBe('GHPR');
-        expect(inferRoleProfile('ADMIN', null)).toBe('DINKES_ADMIN');
     });
 });

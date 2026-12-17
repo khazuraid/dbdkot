@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import {
     Activity,
     AlertCircle,
@@ -93,32 +93,42 @@ export default async function LaporanDetailPage({
             ? report.institutionName
             : null;
 
+    const canUpdateDbd = actorHasPermission(actor, 'dbd:update');
+    const canCreatePe = actorHasPermission(actor, 'pe:create');
+    const canUpdatePe = actorHasPermission(actor, 'pe:update');
+
     const canReview =
+        canUpdateDbd &&
         report.status === 'ASSIGNED' &&
         Boolean(report.assignedPuskesmasId) &&
         (actor.role === 'ADMIN' ||
             (actor.role === 'PUSKESMAS' &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canStartPe =
+        canCreatePe &&
         report.status === 'ASSIGNED_ACCEPTED' &&
         (actor.role === 'ADMIN' ||
             (actor.role === 'PUSKESMAS' &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canRevertToAssigned =
+        canUpdateDbd &&
         actor.role === 'ADMIN' &&
         (report.status === 'ASSIGNED_ACCEPTED' ||
             report.status === 'PE_IN_PROGRESS') &&
         Boolean(report.assignedPuskesmasId);
     const canVerify =
+        canUpdatePe &&
         (actor.role === 'ADMIN' || actor.role === 'DINKES') &&
         report.status === 'PE_COMPLETED';
     const canClose =
+        canUpdateDbd &&
         (report.status === 'VERIFIED' || report.status === 'SIKLUS_2_DONE') &&
         (actor.role === 'ADMIN' ||
             actor.role === 'DINKES' ||
             (actor.role === 'PUSKESMAS' &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canReassign =
+        canUpdateDbd &&
         (actor.role === 'DINKES' || actor.role === 'ADMIN') &&
         (report.status === 'SUBMITTED' ||
             report.status === 'PUSKESMAS_REJECTED' ||
@@ -132,12 +142,14 @@ export default async function LaporanDetailPage({
         : [];
 
     const isDraft = report.status === 'DRAFT';
-    const canManageReport = canManageFacilityReport({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: report.institutionId,
-        reportStatus: report.status,
-    });
+    const canManageReport =
+        canUpdateDbd &&
+        canManageFacilityReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: report.institutionId,
+            reportStatus: report.status,
+        });
 
     const fallbackPuskesmas = report.assignedPuskesmasId
         ? null
@@ -169,14 +181,15 @@ export default async function LaporanDetailPage({
               puskesmasName: resolvedPuskesmasName,
           })
         : null;
-    const canEditPeMeta = report.pe
-        ? canEditPeDocumentMeta({
-              actorRole: actor.role,
-              actorInstitutionId: actor.institutionId,
-              peInstitutionId: report.pe.institutionId,
-              assignedPuskesmasId: report.assignedPuskesmasId,
-          })
-        : false;
+    const canEditPeMeta =
+        canUpdatePe && report.pe
+            ? canEditPeDocumentMeta({
+                  actorRole: actor.role,
+                  actorInstitutionId: actor.institutionId,
+                  peInstitutionId: report.pe.institutionId,
+                  assignedPuskesmasId: report.assignedPuskesmasId,
+              })
+            : false;
     const puskesmasOfficers = resolvedPuskesmasId
         ? (officersByPkm[resolvedPuskesmasId] ?? [])
         : [];
@@ -1124,15 +1137,18 @@ export default async function LaporanDetailPage({
                                         peId={report.pe.id}
                                         reportNumber={report.reportNumber}
                                         showDetail={true}
-                                        canManage={canManagePeRow({
-                                            actorRole: actor.role,
-                                            actorInstitutionId:
-                                                actor.institutionId,
-                                            peInstitutionId:
-                                                report.assignedPuskesmasId,
-                                            peStatus: report.pe.status,
-                                            reportStatus: report.status,
-                                        })}
+                                        canManage={
+                                            canUpdatePe &&
+                                            canManagePeRow({
+                                                actorRole: actor.role,
+                                                actorInstitutionId:
+                                                    actor.institutionId,
+                                                peInstitutionId:
+                                                    report.assignedPuskesmasId,
+                                                peStatus: report.pe.status,
+                                                reportStatus: report.status,
+                                            })
+                                        }
                                     />
                                 )}
                                 <ManualNotifyButton

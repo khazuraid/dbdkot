@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     getPuskesmasPeDefaults,
     peDetail,
@@ -33,17 +33,25 @@ export default async function PeCaseCustomSuratPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();
 
-    const canEdit = canEditPeDocumentMeta({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        peInstitutionId: detail.pe.institutionId,
-        assignedPuskesmasId: detail.assignedPuskesmasId,
-    });
+    const canEdit =
+        (actorHasPermission(actor, 'pe:update') ||
+            actorHasPermission(actor, 'pe:create')) &&
+        canEditPeDocumentMeta({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            peInstitutionId: detail.pe.institutionId,
+            assignedPuskesmasId: detail.assignedPuskesmasId,
+        });
     if (!canEdit) {
         redirect(`/pe/${id}`);
     }

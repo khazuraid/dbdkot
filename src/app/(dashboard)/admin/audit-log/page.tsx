@@ -1,19 +1,12 @@
 import Link from 'next/link';
 import {
     Activity,
-    AlertTriangle,
-    Database,
-    Eye,
-    Globe,
-    Lock,
     Search,
     Shield,
     ShieldAlert,
     ShieldCheck,
-    SlidersHorizontal,
-    User,
 } from 'lucide-react';
-import { requirePermission } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { listAuditLogs } from '@/lib/domain/queries';
 import { formatDate, formatTime } from '@/lib/format';
 import {
@@ -23,7 +16,7 @@ import {
     Panel,
 } from '@/components/shell/page';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
+import { DataTable } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { Stat, StatRow } from '@/components/shell/stat';
 import { Badge } from '@/components/ui/badge';
@@ -34,7 +27,7 @@ import {
     InputGroupInput,
 } from '@/components/ui/input-group';
 import { PurgeButton } from './purge-button';
-import { AuditLogRowAction, type AuditLogEntry } from './audit-inspector';
+import { AuditLogRowAction } from './audit-inspector';
 import { ROLE_LABEL } from '@/lib/nav';
 import type { Role } from '@/lib/roles';
 
@@ -90,7 +83,12 @@ export default async function AuditLogPage({
                 context="Perekaman otomatis setiap mutasi entitas, tindakan administratif, dan inspeksi data pribadi terlindungi (AES-256-GCM)."
             >
                 <div className="flex flex-wrap items-center gap-2">
-                    <PurgeButton isAdmin={actor.role === 'ADMIN'} />
+                    <PurgeButton
+                        isAdmin={
+                            actor.role === 'ADMIN' &&
+                            actorHasPermission(actor, 'admin:delete')
+                        }
+                    />
                 </div>
             </PageHeader>
 

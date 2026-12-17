@@ -26,12 +26,17 @@ import {
 import { auth } from '@/lib/auth';
 import { audit } from '@/lib/audit';
 import {
+    deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
+    hasConflictingFacilityRoles,
+    hasOperationalDinkesProfile,
     hasPermission,
     inferRoleProfile,
+    inferRoleProfiles,
     resolveEffectivePermissions,
     ROLE_PROFILE_BASE_ROLE,
     sanitizePermissions,
+    sanitizeRoleProfiles,
     type RoleProfile,
 } from '@/lib/permissions';
 import {
@@ -182,11 +187,25 @@ export async function createAccount(
             throw new Error('signUpEmail selesai tetapi user tidak ditemukan.');
         }
 
-        const resolvedRole: Role = input.roleProfile
-            ? ROLE_PROFILE_BASE_ROLE[input.roleProfile]
-            : (input.role ?? 'PUSKESMAS');
-        const resolvedProfile: RoleProfile =
-            input.roleProfile ?? inferRoleProfile(resolvedRole);
+        const explicitProfiles = sanitizeRoleProfiles(input.roleProfiles);
+        const resolvedProfiles: RoleProfile[] =
+            explicitProfiles.length > 0
+                ? explicitProfiles
+                : [
+                      input.roleProfile ??
+                          inferRoleProfile(input.role ?? 'PUSKESMAS'),
+                  ];
+        if (hasConflictingFacilityRoles(resolvedProfiles)) {
+            return {
+                ok: false,
+                error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+            };
+        }
+        const resolvedProfile: RoleProfile = resolvedProfiles[0];
+        const resolvedRole: Role =
+            explicitProfiles.length > 0 || input.roleProfile
+                ? deriveBaseRoleFromProfiles(resolvedProfiles)
+                : (input.role ?? 'PUSKESMAS');
         const resolvedCustomPermissions =
             input.customPermissions === undefined ||
             input.customPermissions === null
@@ -197,14 +216,21 @@ export async function createAccount(
         const effectivePerms = resolveEffectivePermissions({
             role: resolvedRole,
             roleProfile: resolvedProfile,
+            roleProfiles: resolvedProfiles,
             programScope: input.programScope ?? 'ALL',
             customPermissions: resolvedCustomPermissions,
             templateByProfile,
         });
 
         const actAsDinkes =
-            resolvedRole === 'ADMIN' ? Boolean(input.actAsDinkes) : false;
+            resolvedRole === 'ADMIN'
+                ? Boolean(
+                      input.actAsDinkes ||
+                          hasOperationalDinkesProfile(resolvedProfiles),
+                  )
+                : false;
         const resolvedScope =
+            explicitProfiles.length === 0 &&
             !input.roleProfile &&
             !resolvedCustomPermissions &&
             input.programScope
@@ -221,6 +247,7 @@ export async function createAccount(
                 displayUsername: input.username ?? null,
                 role: resolvedRole,
                 roleProfile: resolvedProfile,
+                roleProfiles: resolvedProfiles,
                 customPermissions: resolvedCustomPermissions,
                 programScope: resolvedScope,
                 institutionId:
@@ -243,6 +270,7 @@ export async function createAccount(
                 email: { from: null, to: input.email },
                 role: { from: null, to: resolvedRole },
                 roleProfile: { from: null, to: resolvedProfile },
+                roleProfiles: { from: null, to: resolvedProfiles },
                 ...(resolvedCustomPermissions
                     ? {
                           customPermissionsCount: {
@@ -291,6 +319,7 @@ export async function approveAccount(
     programScope?: ProgramScope | null,
     roleProfile?: RoleProfile | null,
     customPermissions?: readonly string[] | null,
+    roleProfiles?: readonly RoleProfile[] | null,
 ): Promise<AccountResult> {
     if (!canManageAccounts(actor, 'update')) {
         return { ok: false, error: 'FORBIDDEN' };
@@ -302,6 +331,7 @@ export async function approveAccount(
             status: users.status,
             role: users.role,
             roleProfile: users.roleProfile,
+            roleProfiles: users.roleProfiles,
             customPermissions: users.customPermissions,
             programScope: users.programScope,
             institutionId: users.institutionId,
@@ -321,11 +351,32 @@ export async function approveAccount(
         };
     }
 
-    const resolvedRole: Role = roleProfile
-        ? ROLE_PROFILE_BASE_ROLE[roleProfile]
-        : role || before.role;
-    const resolvedProfile: RoleProfile =
-        roleProfile ?? inferRoleProfile(resolvedRole, before.roleProfile);
+    const explicitProfiles = sanitizeRoleProfiles(roleProfiles);
+    const resolvedProfiles: RoleProfile[] =
+        explicitProfiles.length > 0
+            ? explicitProfiles
+            : roleProfile
+              ? [roleProfile]
+              : role
+                ? [inferRoleProfile(role, role === before.role ? before.roleProfile : null)]
+                : inferRoleProfiles(
+                      before.role,
+                      before.roleProfiles,
+                      before.roleProfile,
+                  );
+
+    if (hasConflictingFacilityRoles(resolvedProfiles)) {
+        return {
+            ok: false,
+            error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+        };
+    }
+
+    const resolvedProfile: RoleProfile = resolvedProfiles[0];
+    const resolvedRole: Role =
+        explicitProfiles.length > 0 || roleProfile
+            ? deriveBaseRoleFromProfiles(resolvedProfiles)
+            : role || before.role;
     const resolvedCustomPermissions =
         customPermissions !== undefined
             ? customPermissions === null
@@ -339,12 +390,16 @@ export async function approveAccount(
     const effectivePerms = resolveEffectivePermissions({
         role: resolvedRole,
         roleProfile: resolvedProfile,
+        roleProfiles: resolvedProfiles,
         programScope: programScope ?? before.programScope,
         customPermissions: resolvedCustomPermissions,
         templateByProfile,
     });
     const resolvedScope =
-        !roleProfile && !resolvedCustomPermissions && programScope
+        explicitProfiles.length === 0 &&
+        !roleProfile &&
+        !resolvedCustomPermissions &&
+        programScope
             ? effectiveProgramScope(resolvedRole, programScope)
             : deriveProgramScopeFromPermissions(resolvedRole, effectivePerms);
 
@@ -359,6 +414,7 @@ export async function approveAccount(
             isActive: true,
             role: resolvedRole,
             roleProfile: resolvedProfile,
+            roleProfiles: resolvedProfiles,
             customPermissions: resolvedCustomPermissions,
             programScope: resolvedScope,
             institutionId: needsInstitution(resolvedRole)
@@ -376,6 +432,7 @@ export async function approveAccount(
             status: { from: before.status, to: 'APPROVED' },
             role: { from: before.role, to: resolvedRole },
             roleProfile: { from: before.roleProfile, to: resolvedProfile },
+            roleProfiles: { from: before.roleProfiles, to: resolvedProfiles },
             programScope: { from: before.programScope, to: resolvedScope },
         },
     });
@@ -502,6 +559,7 @@ export async function updateAccount(
             email: users.email,
             role: users.role,
             roleProfile: users.roleProfile,
+            roleProfiles: users.roleProfiles,
             customPermissions: users.customPermissions,
             programScope: users.programScope,
             institutionId: users.institutionId,
@@ -528,17 +586,27 @@ export async function updateAccount(
     }
 
     const isSelf = input.userId === actor.userId;
-    let nextRole: Role = before.role;
-    let nextRoleProfile: RoleProfile = inferRoleProfile(
+    const beforeProfiles = inferRoleProfiles(
         before.role,
+        before.roleProfiles,
         before.roleProfile,
     );
+    let nextRole: Role = before.role;
+    let nextRoleProfiles: RoleProfile[] = beforeProfiles;
+    let nextRoleProfile: RoleProfile = beforeProfiles[0];
     let nextInstitutionId: string | null = before.institutionId;
 
     if (before.status === 'APPROVED') {
+        const inputProfiles = sanitizeRoleProfiles(input.roleProfiles);
         if (isSelf) {
-            const requestedRole = input.roleProfile
-                ? ROLE_PROFILE_BASE_ROLE[input.roleProfile]
+            const requestedProfiles =
+                inputProfiles.length > 0
+                    ? inputProfiles
+                    : input.roleProfile
+                      ? [input.roleProfile]
+                      : null;
+            const requestedRole = requestedProfiles
+                ? deriveBaseRoleFromProfiles(requestedProfiles)
                 : input.role;
             if (requestedRole && requestedRole !== before.role) {
                 return {
@@ -547,19 +615,32 @@ export async function updateAccount(
                 };
             }
             nextRole = before.role;
+            nextRoleProfiles = beforeProfiles;
+            nextRoleProfile = beforeProfiles[0];
             nextInstitutionId = needsInstitution(before.role)
                 ? (input.institutionId ?? before.institutionId)
                 : null;
         } else {
-            if (input.roleProfile) {
+            if (inputProfiles.length > 0) {
+                if (hasConflictingFacilityRoles(inputProfiles)) {
+                    return {
+                        ok: false,
+                        error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+                    };
+                }
+                nextRoleProfiles = inputProfiles;
+                nextRoleProfile = inputProfiles[0];
+                nextRole = deriveBaseRoleFromProfiles(inputProfiles);
+            } else if (input.roleProfile) {
+                nextRoleProfiles = [input.roleProfile];
                 nextRoleProfile = input.roleProfile;
                 nextRole = ROLE_PROFILE_BASE_ROLE[input.roleProfile];
             } else if (input.role) {
                 nextRole = input.role;
-                nextRoleProfile = inferRoleProfile(
-                    input.role,
-                    input.role === before.role ? before.roleProfile : null,
-                );
+                if (input.role !== before.role) {
+                    nextRoleProfile = inferRoleProfile(input.role, null);
+                    nextRoleProfiles = [nextRoleProfile];
+                }
             }
             nextInstitutionId = needsInstitution(nextRole)
                 ? (input.institutionId ?? null)
@@ -609,7 +690,10 @@ export async function updateAccount(
 
     const nextActAsDinkes =
         nextRole === 'ADMIN'
-            ? (input.actAsDinkes ?? before.actAsDinkes)
+            ? Boolean(
+                  (input.actAsDinkes ?? before.actAsDinkes) ||
+                      hasOperationalDinkesProfile(nextRoleProfiles),
+              )
             : false;
 
     const nextCustomPermissions = isSelf
@@ -624,6 +708,7 @@ export async function updateAccount(
     const effectivePerms = resolveEffectivePermissions({
         role: nextRole,
         roleProfile: nextRoleProfile,
+        roleProfiles: nextRoleProfiles,
         programScope:
             before.status === 'APPROVED' && !isSelf
                 ? (input.programScope ?? before.programScope)
@@ -634,7 +719,8 @@ export async function updateAccount(
 
     const nextProgramScope =
         before.status === 'APPROVED' && !isSelf
-            ? !input.roleProfile &&
+            ? (!input.roleProfiles || input.roleProfiles.length === 0) &&
+              !input.roleProfile &&
               !nextCustomPermissions &&
               input.programScope
                 ? effectiveProgramScope(nextRole, input.programScope)
@@ -651,6 +737,7 @@ export async function updateAccount(
                 email: input.email,
                 role: nextRole,
                 roleProfile: nextRoleProfile,
+                roleProfiles: nextRoleProfiles,
                 customPermissions: nextCustomPermissions,
                 programScope: nextProgramScope,
                 institutionId: nextInstitutionId,
@@ -685,9 +772,14 @@ export async function updateAccount(
             JSON.stringify(nextCustomPermissions ?? null) !==
             JSON.stringify(before.customPermissions ?? null);
 
+        const roleProfilesChanged =
+            JSON.stringify(nextRoleProfiles) !==
+            JSON.stringify(before.roleProfiles ?? null);
+
         const privilegeChanged =
             nextRole !== before.role ||
             nextRoleProfile !== before.roleProfile ||
+            roleProfilesChanged ||
             customPermsChanged ||
             nextProgramScope !== before.programScope ||
             nextInstitutionId !== before.institutionId;
@@ -710,6 +802,12 @@ export async function updateAccount(
             changes.roleProfile = {
                 from: before.roleProfile,
                 to: nextRoleProfile,
+            };
+        }
+        if (roleProfilesChanged) {
+            changes.roleProfiles = {
+                from: before.roleProfiles,
+                to: nextRoleProfiles,
             };
         }
         if (customPermsChanged) {
@@ -1001,6 +1099,7 @@ export async function listManagedAccounts(
                 email: users.email,
                 role: users.role,
                 roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
                 programScope: users.programScope,
                 actAsDinkes: users.actAsDinkes,
@@ -1045,6 +1144,7 @@ export async function listManagedAccounts(
                 email: users.email,
                 role: users.role,
                 roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
                 programScope: users.programScope,
                 emailVerified: users.emailVerified,

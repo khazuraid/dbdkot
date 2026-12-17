@@ -1026,6 +1026,7 @@ export async function submitDraftReport(
         isCrossBorder,
         isPuskesmasPoli,
         isDirectlyAccepted: isDirectSelfAccept,
+        reporterRole: actor.role,
         sourceFacilityName: row.sourceFacilityName,
         hasCoordinates: row.latitude !== null && row.longitude !== null,
     });
@@ -1378,6 +1379,7 @@ export async function updateReport(
             rt: nextRt,
             rw: nextRw,
             admissionDate: effectiveAdmissionDate,
+            reporterRole: actor.role,
             ...promotedSubmission,
         });
     }

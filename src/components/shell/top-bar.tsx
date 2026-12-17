@@ -13,7 +13,7 @@ import {
 } from '@/lib/roles';
 import { ROLE_LABEL } from '@/lib/nav';
 import {
-    ROLE_PROFILE_LABEL,
+    formatRoleProfilesLabel,
     type RoleProfile,
 } from '@/lib/permissions';
 import { NotificationBellButton } from './notification-bell';
@@ -66,6 +66,7 @@ const DETAIL_PARENT_LABEL: Record<string, string> = {
 export function TopBar({
     role,
     roleProfile,
+    roleProfiles,
     programScope = 'ALL',
     actAsDinkes = false,
     name,
@@ -76,6 +77,7 @@ export function TopBar({
 }: {
     role: Role;
     roleProfile?: RoleProfile;
+    roleProfiles?: RoleProfile[];
     programScope?: ProgramScope;
     actAsDinkes?: boolean;
     name: string;
@@ -85,13 +87,22 @@ export function TopBar({
     unreadNotifications?: number;
 }) {
     const effScope = effectiveProgramScope(role, programScope);
-    const baseRoleLabel = roleProfile
-        ? ROLE_PROFILE_LABEL[roleProfile]
-        : role === 'ADMIN' && actAsDinkes
-          ? 'Administrator · Dinkes'
-          : (ROLE_LABEL[role] ?? role);
+    const activeProfiles =
+        roleProfiles && roleProfiles.length > 0
+            ? roleProfiles
+            : roleProfile
+              ? [roleProfile]
+              : [];
+    const baseRoleLabel =
+        activeProfiles.length > 0
+            ? formatRoleProfilesLabel(activeProfiles, true)
+            : role === 'ADMIN' && actAsDinkes
+              ? 'Administrator · Dinkes'
+              : (ROLE_LABEL[role] ?? role);
     const roleLabel =
-        !roleProfile && needsProgramScope(role) && effScope !== 'ALL'
+        activeProfiles.length === 0 &&
+        needsProgramScope(role) &&
+        effScope !== 'ALL'
             ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
             : baseRoleLabel;
     const homeHref = defaultHomeFor(role, effScope);

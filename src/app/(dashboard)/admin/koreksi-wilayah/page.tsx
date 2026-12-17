@@ -8,7 +8,7 @@ import {
     Search,
     Stethoscope,
 } from 'lucide-react';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import {
     getReassignQueueStats,
     listReassignQueue,
@@ -70,6 +70,9 @@ export default async function KoreksiWilayahPage({
 }) {
     const sp = await searchParams;
     const actor = await requireProgram('DBD', 'ADMIN', 'DINKES');
+    if (!actorHasPermission(actor, 'dbd:update')) {
+        redirect('/laporan?error=unauthorized');
+    }
     const requestedPage = readPage(sp.page);
     const tab = parseTab(sp.tab);
     const q = sp.q?.trim() ?? '';

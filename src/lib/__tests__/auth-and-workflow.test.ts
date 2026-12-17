@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { isValidUsername, loginSchema, registerSchema } from '../auth-schemas';
+import {
+    isValidUsername,
+    loginSchema,
+    registerSchema,
+    SELF_REGISTER_ROLE_PROFILES,
+    verifyRegisterOtpSchema,
+} from '../auth-schemas';
 import {
     buildDefaultManualNotifyMessage,
     buildManualNotifyTargets,
@@ -244,5 +250,92 @@ describe('manual notification targets & default messages', () => {
         expect(normalizeKelurahanLookup('  Kesenden ')).toBe('kesenden');
         expect(normalizeKelurahanLookup('')).toBe('');
         expect(normalizeKelurahanLookup(null)).toBe('');
+    });
+});
+
+describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
+    const baseValid = {
+        name: 'dr. Sari Wulandari',
+        username: 'sari.surveilans',
+        email: 'sari@dinkes.go.id',
+        password: 'Password!23',
+        confirm: 'Password!23',
+    };
+
+    it('accepts multiple Dinkes/program roles without requiring institutionId', () => {
+        const res = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['DINKES', 'ARBOVIROSIS', 'ZOONOSIS'],
+        });
+        expect(res.success).toBe(true);
+    });
+
+    it('rejects combining SURVEILANS_RS and SURVEILANS_PUSKESMAS in one account', () => {
+        const res = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SURVEILANS_RS', 'SURVEILANS_PUSKESMAS'],
+            institutionId: 'inst-1',
+        });
+        expect(res.success).toBe(false);
+        if (!res.success) {
+            expect(res.error.issues.some((i) => i.path[0] === 'roleProfiles')).toBe(true);
+        }
+    });
+
+    it('requires institutionId when facility-only roles are chosen', () => {
+        const rsRes = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SURVEILANS_RS'],
+        });
+        expect(rsRes.success).toBe(false);
+        if (!rsRes.success) {
+            expect(
+                rsRes.error.issues.some((i) => i.path[0] === 'institutionId'),
+            ).toBe(true);
+        }
+
+        const pkmRes = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SURVEILANS_PUSKESMAS'],
+        });
+        expect(pkmRes.success).toBe(false);
+        if (!pkmRes.success) {
+            expect(
+                pkmRes.error.issues.some((i) => i.path[0] === 'institutionId'),
+            ).toBe(true);
+        }
+
+        const promotedToDinkesRes = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SURVEILANS_RS', 'ARBOVIROSIS'],
+        });
+        expect(promotedToDinkesRes.success).toBe(true);
+    });
+
+    it('excludes SUPER_ADMIN from SELF_REGISTER_ROLE_PROFILES', () => {
+        expect(SELF_REGISTER_ROLE_PROFILES as readonly string[]).not.toContain(
+            'SUPER_ADMIN',
+        );
+        const res = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SUPER_ADMIN'],
+        });
+        expect(res.success).toBe(false);
+    });
+
+    it('validates 6-digit OTP in verifyRegisterOtpSchema', () => {
+        const invalidOtp = verifyRegisterOtpSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['PAGHBTB'],
+            otp: '123',
+        });
+        expect(invalidOtp.success).toBe(false);
+
+        const validOtp = verifyRegisterOtpSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['PAGHBTB', 'DINKES_LINSEK'],
+            otp: '654321',
+        });
+        expect(validOtp.success).toBe(true);
     });
 });

@@ -30,6 +30,8 @@ import {
     type WaEventKind,
 } from '@/lib/whatsapp';
 import { buildRecipientMessageVariant } from '@/lib/openwa-webhook';
+import type { Role } from '@/lib/roles';
+import { resolveNewCaseWaTargets } from './wa-routing';
 import {
     assignReportByKelurahan,
     findPuskesmasByKelurahan,
@@ -487,12 +489,18 @@ export async function notifySubmittedReport(params: {
     isCrossBorder: boolean;
     isPuskesmasPoli: boolean;
     isDirectlyAccepted?: boolean;
+    reporterRole?: Role;
     sourceFacilityName?: string | null;
     hasCoordinates: boolean;
 }): Promise<void> {
     const kelLabel = params.kelurahan ?? '-';
     const kecLabel = params.kecamatan ?? '-';
     const directAccepted = params.isDirectlyAccepted ?? params.isPuskesmasPoli;
+    const effectiveReporterRole: Role =
+        params.reporterRole ??
+        (directAccepted || params.isPuskesmasPoli
+            ? 'PUSKESMAS'
+            : 'RUMAH_SAKIT');
     const waIdentity = {
         reportId: params.reportId,
         reportNumber: params.reportNumber,
@@ -533,39 +541,13 @@ export async function notifySubmittedReport(params: {
             }),
         });
     } else if (!directAccepted) {
-        const dispatchPuskesmasAssignmentNotice = async (puskesmasId: string) => {
-            await insertNotifications(
-                {
-                    kind: 'INSTITUTION',
-                    institutionId: puskesmasId,
-                },
-                {
-                    title: 'Laporan kasus baru masuk',
-                    message: `Laporan ${params.reportNumber} (${params.caseType}) di Kel. ${kelLabel} menunggu verifikasi Puskesmas (SLA 24 jam).`,
-                    type: 'ASSIGNMENT',
-                    entityType: 'REPORT_RS',
-                    entityId: params.reportId,
-                },
-            );
-            await enqueueWaSafe({
-                recipientPhone: '',
-                recipientRole: 'PUSKESMAS',
-                institutionId: puskesmasId,
-                reportRSId: params.reportId,
-                eventKind: 'ASSIGNMENT',
-                message: buildWaReportMessage({
-                    ...waIdentity,
-                    eventKind: 'ASSIGNMENT',
-                    statusOrSla:
-                        'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
-                }),
-            });
-        };
+        let assignedPuskesmasId: string | null = null;
+        let dinkesWaSent = false;
 
         try {
             const assignRes = await assignReportByKelurahan(params.reportId);
             if (assignRes.assigned) {
-                await dispatchPuskesmasAssignmentNotice(assignRes.puskesmasId);
+                assignedPuskesmasId = assignRes.puskesmasId;
             } else if (assignRes.reason === 'ALREADY_ASSIGNED') {
                 const [existingRow] = await getDb()
                     .select({
@@ -574,17 +556,52 @@ export async function notifySubmittedReport(params: {
                     .from(reportsRS)
                     .where(eq(reportsRS.id, params.reportId))
                     .limit(1);
-                if (existingRow?.assignedPuskesmasId) {
-                    await dispatchPuskesmasAssignmentNotice(
-                        existingRow.assignedPuskesmasId,
-                    );
+                assignedPuskesmasId = existingRow?.assignedPuskesmasId ?? null;
+            }
+
+            const waTargets = resolveNewCaseWaTargets(effectiveReporterRole, {
+                hasAssignedPuskesmas: Boolean(assignedPuskesmasId),
+                isCrossBorder: false,
+            });
+
+            if (assignedPuskesmasId) {
+                await insertNotifications(
+                    {
+                        kind: 'INSTITUTION',
+                        institutionId: assignedPuskesmasId,
+                    },
+                    {
+                        title: 'Laporan kasus baru masuk',
+                        message: `Laporan ${params.reportNumber} (${params.caseType}) di Kel. ${kelLabel} menunggu verifikasi Puskesmas (SLA 24 jam).`,
+                        type: 'ASSIGNMENT',
+                        entityType: 'REPORT_RS',
+                        entityId: params.reportId,
+                    },
+                );
+                if (waTargets.notifyPuskesmasWa) {
+                    await enqueueWaSafe({
+                        recipientPhone: '',
+                        recipientRole: 'PUSKESMAS',
+                        institutionId: assignedPuskesmasId,
+                        reportRSId: params.reportId,
+                        eventKind: 'ASSIGNMENT',
+                        message: buildWaReportMessage({
+                            ...waIdentity,
+                            eventKind: 'ASSIGNMENT',
+                            statusOrSla:
+                                'Ditugaskan ke Puskesmas — mohon verifikasi sebelum batas SLA 24 jam',
+                        }),
+                    });
                 }
             } else {
+                const reasonLabel = assignRes.assigned
+                    ? 'UNMAPPED'
+                    : assignRes.reason;
                 await insertNotifications(
                     { kind: 'ROLE', role: 'DINKES' },
                     {
                         title: 'Laporan perlu disposisi manual',
-                        message: `Laporan ${params.reportNumber} di Kel. ${kelLabel} belum terpetakan ke Puskesmas aktif (${assignRes.reason}).`,
+                        message: `Laporan ${params.reportNumber} di Kel. ${kelLabel} belum terpetakan ke Puskesmas aktif (${reasonLabel}).`,
                         type: 'ASSIGNMENT',
                         entityType: 'REPORT_RS',
                         entityId: params.reportId,
@@ -604,10 +621,19 @@ export async function notifySubmittedReport(params: {
                         pathOverride: '/admin/koreksi-wilayah',
                     }),
                 });
+                dinkesWaSent = true;
             }
         } catch (err) {
             console.error('[laporan] auto-assign inline error:', err);
         }
+
+        const postAssignWaTargets = resolveNewCaseWaTargets(
+            effectiveReporterRole,
+            {
+                hasAssignedPuskesmas: Boolean(assignedPuskesmasId),
+                isCrossBorder: false,
+            },
+        );
 
         try {
             await insertNotifications(
@@ -620,6 +646,20 @@ export async function notifySubmittedReport(params: {
                     entityId: params.reportId,
                 },
             );
+            if (postAssignWaTargets.notifyDinkesWa && !dinkesWaSent) {
+                await enqueueWaSafe({
+                    recipientPhone: '',
+                    recipientRole: 'DINKES',
+                    reportRSId: params.reportId,
+                    eventKind: 'NEW_REPORT',
+                    message: buildWaReportMessage({
+                        ...waIdentity,
+                        eventKind: 'NEW_REPORT',
+                        includeReplyInstructions: false,
+                        statusOrSla: `Kasus DBD baru dari ${params.sourceFacilityName ?? 'Faskes'} (Kel. ${kelLabel})`,
+                    }),
+                });
+            }
         } catch (err) {
             console.error('[laporan] dinkes notification error:', err);
         }

@@ -7,7 +7,7 @@ import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { users } from '@/db/schema';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import {
-    inferRoleProfile,
+    inferRoleProfiles,
     ROLE_PROFILES,
     type RoleProfile,
 } from '@/lib/permissions';
@@ -26,12 +26,14 @@ export default async function HakAksesPage() {
             .select({
                 role: users.role,
                 roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
             })
             .from(users),
     ]);
 
     const counts: Record<RoleProfile, number> = {
-        DINKES_ADMIN: 0,
+        SUPER_ADMIN: 0,
+        DINKES: 0,
         DINKES_LINSEK: 0,
         SURVEILANS_RS: 0,
         SURVEILANS_PUSKESMAS: 0,
@@ -41,9 +43,15 @@ export default async function HakAksesPage() {
     };
 
     for (const row of accountRows) {
-        const prof = inferRoleProfile(row.role, row.roleProfile);
-        if ((ROLE_PROFILES as readonly string[]).includes(prof)) {
-            counts[prof] += 1;
+        const profiles = inferRoleProfiles(
+            row.role,
+            row.roleProfiles,
+            row.roleProfile,
+        );
+        for (const prof of profiles) {
+            if ((ROLE_PROFILES as readonly string[]).includes(prof)) {
+                counts[prof] += 1;
+            }
         }
     }
 
@@ -53,7 +61,7 @@ export default async function HakAksesPage() {
         <PageBody>
             <PageHeader
                 title="Matriks Role & Hak Akses"
-                context="Atur akses Lihat, Tambah, Cetak, Ubah, dan Hapus untuk ke-7 profil role sistem."
+                context="Atur akses Lihat, Tambah, Cetak, Ubah, dan Hapus untuk ke-8 profil role sistem."
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild variant="outline" size="sm">

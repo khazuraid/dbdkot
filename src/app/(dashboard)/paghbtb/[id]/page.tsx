@@ -19,7 +19,7 @@ import {
     PAGHBTB_STATUS_LABEL,
     PAGHBTB_STATUS_TONE,
 } from '@/lib/domain/paghbtb-labels';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import {
     getWhatsAppGatewaySummary,
@@ -148,7 +148,11 @@ export default async function PaghbtbDetailPage({
                     </div>
                 }
             >
-                <PaghbtbModuleNav active="kasus" role={actor.role} />
+                <PaghbtbModuleNav
+                    active="kasus"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
 
             <PageContent>

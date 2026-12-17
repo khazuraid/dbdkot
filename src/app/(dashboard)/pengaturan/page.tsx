@@ -120,6 +120,7 @@ export default async function PengaturanPage({
                         name: me?.name ?? 'Petugas Surveilans',
                         email: actor.email,
                         role: actor.role,
+                        roleProfiles: actor.roleProfiles,
                         actAsDinkes: me?.actAsDinkes ?? false,
                         status: me?.status ?? 'APPROVED',
                         institution: institutionName,

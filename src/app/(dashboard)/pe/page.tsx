@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     listPendingVerifications,
     listPeTasks,
@@ -101,9 +101,17 @@ export default async function PePage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const canCreatePe = actor.role === 'PUSKESMAS' || actor.role === 'ADMIN';
+    const canCreatePe =
+        (actor.role === 'PUSKESMAS' || actor.role === 'ADMIN') &&
+        actorHasPermission(actor, 'pe:create');
+    const canUpdatePe = actorHasPermission(actor, 'pe:update');
 
     const allowedTabs: Array<{ key: PeTab; label: string }> =
         actor.role === 'PUSKESMAS'
@@ -114,13 +122,17 @@ export default async function PePage({
             : actor.role === 'DINKES'
               ? [
                     { key: 'riwayat', label: 'Monitoring PE' },
-                    { key: 'verifikasi', label: 'Verifikasi PE' },
+                    ...(canUpdatePe
+                        ? [{ key: 'verifikasi' as const, label: 'Verifikasi PE' }]
+                        : []),
                     { key: 'analitik', label: 'Analitik Entomologi' },
                 ]
               : [
                     { key: 'riwayat', label: 'Laporan PE' },
                     { key: 'tugas', label: 'Tugas PE Aktif' },
-                    { key: 'verifikasi', label: 'Verifikasi PE' },
+                    ...(canUpdatePe
+                        ? [{ key: 'verifikasi' as const, label: 'Verifikasi PE' }]
+                        : []),
                     { key: 'analitik', label: 'Analitik Entomologi' },
                 ];
 
@@ -164,12 +176,14 @@ export default async function PePage({
     const headerAside = (
         <div className="flex flex-wrap items-center gap-2">
             <PeOfflineToolbar puskesmasId={activePuskesmasId} />
-            <Button asChild variant="outline" size="sm">
-                <Link href="/pe/surat">
-                    <FilePenLine className="size-3.5" aria-hidden />
-                    Custom Surat &amp; Kop
-                </Link>
-            </Button>
+            {(canUpdatePe || canCreatePe) && (
+                <Button asChild variant="outline" size="sm">
+                    <Link href="/pe/surat">
+                        <FilePenLine className="size-3.5" aria-hidden />
+                        Custom Surat &amp; Kop
+                    </Link>
+                </Button>
+            )}
             {canCreatePe && (
                 <Button asChild size="sm">
                     <Link href="/pe/baru">
@@ -964,14 +978,19 @@ export default async function PePage({
                                             reportNumber={r.reportNumber}
                                             showDetail={true}
                                             compactLabels={true}
-                                            canManage={canManagePeRow({
-                                                actorRole: actor.role,
-                                                actorInstitutionId:
-                                                    actor.institutionId,
-                                                peInstitutionId: r.institutionId,
-                                                peStatus: r.status,
-                                                reportStatus: r.reportStatus,
-                                            })}
+                                            canManage={
+                                                canUpdatePe &&
+                                                canManagePeRow({
+                                                    actorRole: actor.role,
+                                                    actorInstitutionId:
+                                                        actor.institutionId,
+                                                    peInstitutionId:
+                                                        r.institutionId,
+                                                    peStatus: r.status,
+                                                    reportStatus:
+                                                        r.reportStatus,
+                                                })
+                                            }
                                         />
                                     </div>
                                 ),

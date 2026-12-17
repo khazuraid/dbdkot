@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 
 export const instant = false;
 
@@ -8,6 +8,6 @@ export const instant = false;
  * Kept as a permanent redirect for existing bookmarks.
  */
 export default async function LogistikRedirectPage() {
-    await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    await requirePermission('fogging_aset:view', 'ADMIN', 'DINKES', 'PUSKESMAS');
     redirect('/aset');
 }

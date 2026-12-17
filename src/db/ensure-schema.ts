@@ -857,6 +857,26 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             "updated_at" timestamp with time zone DEFAULT now() NOT NULL
         )`,
     },
+    {
+        label: 'users_role_profiles',
+        sqlText: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role_profiles" text[]`,
+    },
+    {
+        label: 'migrate_dinkes_admin_users',
+        sqlText: `UPDATE "users" SET "role_profile" = 'SUPER_ADMIN' WHERE "role_profile" = 'DINKES_ADMIN'`,
+    },
+    {
+        label: 'migrate_dinkes_admin_role_permissions',
+        sqlText: `UPDATE "role_permissions" SET "role_profile" = 'SUPER_ADMIN' WHERE "role_profile" = 'DINKES_ADMIN' AND NOT EXISTS (SELECT 1 FROM "role_permissions" WHERE "role_profile" = 'SUPER_ADMIN')`,
+    },
+    {
+        label: 'cleanup_dinkes_admin_role_permissions',
+        sqlText: `DELETE FROM "role_permissions" WHERE "role_profile" = 'DINKES_ADMIN'`,
+    },
+    {
+        label: 'backfill_users_role_profiles',
+        sqlText: `UPDATE "users" SET "role_profiles" = ARRAY["role_profile"] WHERE "role_profiles" IS NULL AND "role_profile" IS NOT NULL`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

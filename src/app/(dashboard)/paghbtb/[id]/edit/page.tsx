@@ -81,7 +81,11 @@ export default async function PaghbtbEditPage({
                     </Button>
                 }
             >
-                <PaghbtbModuleNav active="kasus" role={actor.role} />
+                <PaghbtbModuleNav
+                    active="kasus"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
 
             <PageContent>

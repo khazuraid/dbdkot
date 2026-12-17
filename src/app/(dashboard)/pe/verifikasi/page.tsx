@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 
 export const instant = false;
 
@@ -8,7 +8,7 @@ export default async function VerifikasiPeRedirectPage({
 }: {
     searchParams: Promise<{ page?: string }>;
 }) {
-    await requireProgram('DBD', 'DINKES', 'ADMIN');
+    await requirePermission('pe:update', 'DINKES', 'ADMIN');
     const sp = await searchParams;
     const params = new URLSearchParams({ tab: 'verifikasi' });
     if (sp.page && sp.page !== '1') params.set('page', sp.page);

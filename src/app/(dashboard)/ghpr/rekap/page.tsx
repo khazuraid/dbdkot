@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { and, asc, eq } from 'drizzle-orm';
 import { Plus } from 'lucide-react';
 import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
@@ -26,7 +27,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import type { WilayahScope } from '@/lib/domain/surveillance-types';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -79,6 +80,9 @@ export default async function GhprRekapPage({
     }>;
 }) {
     const actor = await requireProgram('GHPR');
+    if (!actorHasPermission(actor, 'rekap:view')) {
+        redirect('/ghpr?error=unauthorized');
+    }
     const sp = await searchParams;
     await ensureDatabaseSchema();
 
@@ -185,7 +189,7 @@ export default async function GhprRekapPage({
                 title={headerTitle}
                 context={headerContext}
                 aside={
-                    actor.role !== 'DINKES' ? (
+                    actorHasPermission(actor, 'ghpr:create') ? (
                         <Button asChild size="sm">
                             <Link href="/ghpr/baru">
                                 <Plus className="size-3.5" aria-hidden />
@@ -195,7 +199,11 @@ export default async function GhprRekapPage({
                     ) : undefined
                 }
             >
-                <GhprModuleNav active="rekap" role={actor.role} />
+                <GhprModuleNav
+                    active="rekap"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <GhprRekapView

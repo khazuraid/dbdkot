@@ -50,10 +50,10 @@ export function LandingHeader({
 
     return (
         <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
-            <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+            <div className="mx-auto flex min-h-14 max-w-[1280px] items-center justify-between gap-3 px-4 py-1.5 sm:min-h-16 sm:px-6 lg:px-8">
                 <Link
                     href="/"
-                    className="flex min-w-0 max-w-[260px] items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85 sm:max-w-[320px]"
+                    className="flex min-w-0 shrink-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
                 >
                     <span
                         className={cn(
@@ -85,13 +85,13 @@ export function LandingHeader({
                     <span className="min-w-0 leading-tight">
                         <span
                             title={title}
-                            className="block truncate text-[14px] font-semibold tracking-[-0.015em] text-foreground sm:text-[14.5px]"
+                            className="block text-[14px] font-semibold tracking-[-0.015em] text-foreground sm:text-[14.5px]"
                         >
                             {title}
                         </span>
                         <span
                             title={tagline}
-                            className="block truncate text-[11px] text-muted-foreground"
+                            className="block text-[11px] leading-snug text-muted-foreground lg:whitespace-nowrap"
                         >
                             {tagline}
                         </span>
@@ -106,7 +106,7 @@ export function LandingHeader({
                         <a
                             key={item.href}
                             href={item.href}
-                            className="inline-flex h-9 items-center rounded-[var(--radius-control)] px-3 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-[var(--raised)] hover:text-foreground"
+                            className="inline-flex h-9 items-center rounded-[var(--radius-control)] px-2.5 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-[var(--raised)] hover:text-foreground"
                         >
                             {item.label}
                         </a>

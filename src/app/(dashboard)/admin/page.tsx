@@ -123,10 +123,10 @@ export default async function AdminHubPage() {
         {
             title: 'Matriks Role & Hak Akses',
             description:
-                'Atur ceklis Lihat, Tambah, Cetak, Ubah, dan Hapus untuk 7 profil role sistem.',
+                'Atur ceklis Lihat, Tambah, Cetak, Ubah, dan Hapus untuk 8 profil role sistem & multi-role.',
             href: '/admin/hak-akses',
             icon: KeyRound,
-            stat: isAdmin ? '7 Role' : 'Terkunci',
+            stat: isAdmin ? '8 Role' : 'Terkunci',
             roles: ['ADMIN'],
             badge: 'Admin Only',
             tone: 'brand',

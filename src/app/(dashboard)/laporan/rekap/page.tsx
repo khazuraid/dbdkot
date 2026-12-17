@@ -1,5 +1,6 @@
+import { redirect } from 'next/navigation';
 import { eq, and, asc } from 'drizzle-orm';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions } from '@/db/schema';
@@ -213,6 +214,9 @@ export default async function RekapLaporanPage({
     }>;
 }) {
     const actor = await requireProgram('DBD');
+    if (!actorHasPermission(actor, 'rekap:view')) {
+        redirect('/laporan?error=unauthorized');
+    }
     const sp = await searchParams;
     await ensureDatabaseSchema();
 

@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import {
     isValidRoleProfile,
+    normalizeRoleProfile,
     sanitizePermissions,
+    sanitizeRoleProfiles,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
@@ -54,7 +56,22 @@ function parseRoleProfile(
 ): RoleProfile | undefined {
     if (value === null) return undefined;
     const raw = String(value).trim();
-    return isValidRoleProfile(raw) ? raw : undefined;
+    const normalized = normalizeRoleProfile(raw);
+    return normalized ?? (isValidRoleProfile(raw) ? raw : undefined);
+}
+
+function parseRoleProfiles(
+    value: FormDataEntryValue | null,
+): RoleProfile[] | undefined {
+    if (value === null) return undefined;
+    try {
+        const parsed = JSON.parse(String(value));
+        if (!Array.isArray(parsed)) return undefined;
+        const sanitized = sanitizeRoleProfiles(parsed);
+        return sanitized.length > 0 ? sanitized : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function parseCustomPermissions(
@@ -93,6 +110,7 @@ export async function approveAccountAction(
     const roleInput = formData.get('role');
     const role = roleInput ? (String(roleInput) as Role) : undefined;
     const roleProfile = parseRoleProfile(formData.get('roleProfile'));
+    const roleProfiles = parseRoleProfiles(formData.get('roleProfiles'));
     const customPermissions = parseCustomPermissions(
         formData.get('useCustomPermissions'),
         formData.get('customPermissions'),
@@ -112,6 +130,7 @@ export async function approveAccountAction(
         programScope,
         roleProfile,
         customPermissions,
+        roleProfiles,
     );
     if (!result.ok) return { ok: false, error: result.error };
 
@@ -170,6 +189,7 @@ export async function createAccountAction(
     if (!actor) return { ok: false, error };
 
     const roleProfile = parseRoleProfile(formData.get('roleProfile'));
+    const roleProfiles = parseRoleProfiles(formData.get('roleProfiles'));
     const customPermissions = parseCustomPermissions(
         formData.get('useCustomPermissions'),
         formData.get('customPermissions'),
@@ -182,6 +202,7 @@ export async function createAccountAction(
         password: formData.get('password'),
         role: formData.get('role') || undefined,
         roleProfile,
+        roleProfiles,
         programScope: parseProgramScope(formData.get('programScope')),
         customPermissions,
         institutionId: formData.get('institutionId') || undefined,
@@ -212,6 +233,7 @@ export async function updateAccountAction(
     if (!actor) return { ok: false, error };
 
     const roleProfile = parseRoleProfile(formData.get('roleProfile'));
+    const roleProfiles = parseRoleProfiles(formData.get('roleProfiles'));
     const customPermissions = parseCustomPermissions(
         formData.get('useCustomPermissions'),
         formData.get('customPermissions'),
@@ -225,6 +247,7 @@ export async function updateAccountAction(
         password: formData.get('password') || undefined,
         role: formData.get('role') || undefined,
         roleProfile,
+        roleProfiles,
         programScope: parseProgramScope(formData.get('programScope')),
         customPermissions,
         institutionId: formData.get('institutionId') || undefined,

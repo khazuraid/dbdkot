@@ -24,7 +24,7 @@ import {
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
-    ROLE_PROFILE_LABEL,
+    formatRoleProfilesLabel,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
@@ -61,6 +61,7 @@ function subscribeOnline(cb: () => void) {
 export function MobileNav({
     role,
     roleProfile,
+    roleProfiles,
     permissions,
     programScope = 'ALL',
     actAsDinkes = false,
@@ -72,6 +73,7 @@ export function MobileNav({
 }: {
     role: Role;
     roleProfile?: RoleProfile;
+    roleProfiles?: RoleProfile[];
     permissions?: PermissionKey[];
     programScope?: ProgramScope;
     actAsDinkes?: boolean;
@@ -82,13 +84,22 @@ export function MobileNav({
     unreadNotifications?: number;
 }) {
     const effScope = effectiveProgramScope(role, programScope);
-    const baseRoleLabel = roleProfile
-        ? ROLE_PROFILE_LABEL[roleProfile]
-        : role === 'ADMIN' && actAsDinkes
-          ? 'Administrator · Dinkes'
-          : (ROLE_LABEL[role] ?? role);
+    const activeProfiles =
+        roleProfiles && roleProfiles.length > 0
+            ? roleProfiles
+            : roleProfile
+              ? [roleProfile]
+              : [];
+    const baseRoleLabel =
+        activeProfiles.length > 0
+            ? formatRoleProfilesLabel(activeProfiles, true)
+            : role === 'ADMIN' && actAsDinkes
+              ? 'Administrator · Dinkes'
+              : (ROLE_LABEL[role] ?? role);
     const roleLabel =
-        !roleProfile && needsProgramScope(role) && effScope !== 'ALL'
+        activeProfiles.length === 0 &&
+        needsProgramScope(role) &&
+        effScope !== 'ALL'
             ? `${baseRoleLabel} · Petugas ${PROGRAM_SCOPE_SHORT_LABEL[effScope]}`
             : baseRoleLabel;
     const homeHref = defaultHomeFor(role, effScope, permissions);

@@ -8,11 +8,13 @@ export type GhprModuleTab = 'kasus' | 'rekap' | 'stok';
 export function GhprModuleNav({
     active,
     role,
+    canViewStock,
 }: {
     active: GhprModuleTab;
     role: Role;
+    canViewStock?: boolean;
 }) {
-    const canViewStock = role === 'ADMIN' || role === 'DINKES';
+    const showStock = canViewStock ?? (role === 'ADMIN' || role === 'DINKES');
     const items: Array<{
         key: GhprModuleTab;
         href: string;
@@ -31,7 +33,7 @@ export function GhprModuleNav({
             label: 'Rekap & Excel',
             icon: FileSpreadsheet,
         },
-        ...(canViewStock
+        ...(showStock
             ? [
                   {
                       key: 'stok' as const,

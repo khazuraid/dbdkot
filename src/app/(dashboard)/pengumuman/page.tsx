@@ -1,16 +1,16 @@
-import {
-    canManageAnnouncements,
-    listAllAnnouncements,
-} from '@/lib/domain/announcements';
-import { requireActor } from '@/lib/session';
+import { listAllAnnouncements } from '@/lib/domain/announcements';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { AnnouncementManager } from './announcement-manager';
 
 export const instant = false;
 
 export default async function PengumumanPage() {
-    const actor = await requireActor();
-    const canManage = canManageAnnouncements(actor.role);
+    const actor = await requirePermission('pengumuman:view');
+    const canManage =
+        actorHasPermission(actor, 'pengumuman:create') ||
+        actorHasPermission(actor, 'pengumuman:update') ||
+        actorHasPermission(actor, 'pengumuman:delete');
     const items = await listAllAnnouncements(actor);
 
     return (

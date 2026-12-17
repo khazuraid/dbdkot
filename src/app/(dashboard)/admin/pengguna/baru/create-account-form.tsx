@@ -6,16 +6,15 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-    DEFAULT_ROLE_PERMISSIONS,
-    ROLE_PROFILE_BASE_ROLE,
-    ROLE_PROFILE_DESC,
-    ROLE_PROFILE_LABEL,
-    ROLE_PROFILES,
+    countActiveMenus,
+    deriveBaseRoleFromProfiles,
+    resolveUnionTemplatePermissions,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
+import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,14 +57,16 @@ function useCreateAccountForm(
     const [name, setName] = useState('');
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
-    const [roleProfile, setRoleProfile] =
-        useState<RoleProfile>('SURVEILANS_PUSKESMAS');
+    const [roleProfiles, setRoleProfiles] = useState<RoleProfile[]>([
+        'SURVEILANS_PUSKESMAS',
+    ]);
     const [useCustomPermissions, setUseCustomPermissions] = useState(false);
     const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
-        () => [
-            ...(rolePermissionsMap?.SURVEILANS_PUSKESMAS ??
-                DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS),
-        ],
+        () =>
+            resolveUnionTemplatePermissions(
+                ['SURVEILANS_PUSKESMAS'],
+                rolePermissionsMap,
+            ),
     );
     const [institutionId, setInstitutionId] = useState('');
     const [actAsDinkes, setActAsDinkes] = useState(false);
@@ -76,7 +77,12 @@ function useCreateAccountForm(
         initial,
     );
 
-    const role = ROLE_PROFILE_BASE_ROLE[roleProfile];
+    const roleProfile = roleProfiles[0] ?? 'SURVEILANS_PUSKESMAS';
+    const role = deriveBaseRoleFromProfiles(roleProfiles);
+    const templatePreview = resolveUnionTemplatePermissions(
+        roleProfiles,
+        rolePermissionsMap,
+    );
 
     useEffect(() => {
         if (state.ok) {
@@ -94,16 +100,25 @@ function useCreateAccountForm(
         setEmail,
         role,
         roleProfile,
-        setRoleProfile: (next: RoleProfile) => {
-            setRoleProfile(next);
-            setInstitutionId('');
-            if (!useCustomPermissions) {
-                setCustomPermissions([
-                    ...(rolePermissionsMap?.[next] ??
-                        DEFAULT_ROLE_PERMISSIONS[next]),
-                ]);
+        roleProfiles,
+        templatePreview,
+        setRoleProfiles: (next: RoleProfile[]) => {
+            if (next.length === 0) return;
+            const prevKind = institutionKind(
+                deriveBaseRoleFromProfiles(roleProfiles),
+            );
+            const nextRole = deriveBaseRoleFromProfiles(next);
+            const nextKind = institutionKind(nextRole);
+            setRoleProfiles(next);
+            if (prevKind !== nextKind) {
+                setInstitutionId('');
             }
-            if (ROLE_PROFILE_BASE_ROLE[next] !== 'ADMIN') {
+            if (!useCustomPermissions) {
+                setCustomPermissions(
+                    resolveUnionTemplatePermissions(next, rolePermissionsMap),
+                );
+            }
+            if (nextRole !== 'ADMIN') {
                 setActAsDinkes(false);
             }
         },
@@ -111,10 +126,12 @@ function useCreateAccountForm(
         setUseCustomPermissions: (checked: boolean) => {
             setUseCustomPermissions(checked);
             if (checked) {
-                setCustomPermissions([
-                    ...(rolePermissionsMap?.[roleProfile] ??
-                        DEFAULT_ROLE_PERMISSIONS[roleProfile]),
-                ]);
+                setCustomPermissions(
+                    resolveUnionTemplatePermissions(
+                        roleProfiles,
+                        rolePermissionsMap,
+                    ),
+                );
             }
         },
         customPermissions,
@@ -186,6 +203,12 @@ function CreateAccountFields({
             />
 
             <input type="hidden" name="role" value={form.role} />
+            <input type="hidden" name="roleProfile" value={form.roleProfile} />
+            <input
+                type="hidden"
+                name="roleProfiles"
+                value={JSON.stringify(form.roleProfiles)}
+            />
             <input
                 type="hidden"
                 name="useCustomPermissions"
@@ -199,32 +222,15 @@ function CreateAccountFields({
                 />
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-3">
                 <div className="space-y-1.5">
-                    <Label
-                        htmlFor={fieldId('roleProfile')}
-                        className="text-[13px] font-medium"
-                    >
-                        Peran (Role)
+                    <Label className="text-[13px] font-medium">
+                        Peran / Multi-Role Akun
                     </Label>
-                    <select
-                        id={fieldId('roleProfile')}
-                        name="roleProfile"
-                        value={form.roleProfile}
-                        onChange={(e) =>
-                            form.setRoleProfile(e.target.value as RoleProfile)
-                        }
-                        className={SELECT_CONTROL}
-                    >
-                        {ROLE_PROFILES.map((p) => (
-                            <option key={p} value={p}>
-                                {ROLE_PROFILE_LABEL[p]}
-                            </option>
-                        ))}
-                    </select>
-                    <p className="text-[11.5px] text-muted-foreground">
-                        {ROLE_PROFILE_DESC[form.roleProfile]}
-                    </p>
+                    <RoleProfileMultiSelect
+                        value={form.roleProfiles}
+                        onChange={form.setRoleProfiles}
+                    />
                 </div>
 
                 {kind && (
@@ -278,8 +284,8 @@ function CreateAccountFields({
                         </Label>
                         <p className="text-[11.5px] text-muted-foreground">
                             {form.useCustomPermissions
-                                ? 'Akun memakai ceklis khusus di bawah ini (mengesampingkan templat bawaan role).'
-                                : 'Mengikuti setelan templat baku untuk role ini di menu Matriks Role.'}
+                                ? 'Akun memakai ceklis khusus di bawah ini (mengesampingkan gabungan templat role).'
+                                : `Mengikuti gabungan ${form.roleProfiles.length} role (${countActiveMenus(form.templatePreview)} menu aktif).`}
                         </p>
                     </div>
                     <Switch

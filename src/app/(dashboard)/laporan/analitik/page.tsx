@@ -1,4 +1,4 @@
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { caseCounts, dailySeries, reportCounts } from '@/lib/domain/reports';
 import { CASE_TYPE_LABEL } from '@/lib/domain/report-labels';
 import { formatNumber } from '@/lib/format';
@@ -136,7 +136,8 @@ export default async function AnalitikPage({
         filterOptions.totalKelurahanCount - filterOptions.mappedKelurahanCount,
     );
     const canManageBoundaries =
-        actor.role === 'ADMIN' || actor.role === 'DINKES';
+        (actor.role === 'ADMIN' || actor.role === 'DINKES') &&
+        actorHasPermission(actor, 'master:update');
 
     return (
         <PageBody>

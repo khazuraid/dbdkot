@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { users } from '@/db/schema';
-import { requireActor } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import {
     canReadConversation,
     getConversationHeader,
@@ -23,7 +23,7 @@ export default async function ThreadPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireActor();
+    const actor = await requirePermission('pesan:view');
     await ensureDatabaseSchema();
 
     if (!(await canReadConversation(actor, id))) notFound();

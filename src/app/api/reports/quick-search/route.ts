@@ -15,7 +15,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!canAccessDbd(actor.role, actor.programScope)) {
+    if (!canAccessDbd(actor.role, actor.programScope, actor.permissions)) {
         return NextResponse.json(
             { error: 'Akses khusus petugas DBD.' },
             { status: 403 },

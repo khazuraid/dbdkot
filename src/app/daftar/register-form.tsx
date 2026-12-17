@@ -7,15 +7,16 @@ import { toast } from 'sonner';
 import {
     ArrowLeft,
     ArrowRight,
+    AtSign,
     Building2,
     CheckCircle2,
+    Clock,
     Eye,
     EyeOff,
-    Hospital,
     Loader2,
-    Mail,
-    Stethoscope,
-    User,
+    MailCheck,
+    RefreshCw,
+    ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,12 +27,19 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
-import { registerSchema, type RegisterInput } from '@/lib/auth-schemas';
 import {
-    PROGRAM_SCOPE_LABEL,
-    PROGRAM_SCOPES,
-    type ProgramScope,
-} from '@/lib/roles';
+    registerSchema,
+    SELF_REGISTER_ROLE_PROFILES,
+    verifyRegisterOtpSchema,
+    type RegisterInput,
+} from '@/lib/auth-schemas';
+import {
+    deriveBaseRoleFromProfiles,
+    ROLE_PROFILE_LABEL,
+    roleProfilesNeedInstitution,
+    type RoleProfile,
+} from '@/lib/permissions';
+import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import {
     sendRegisterOtpAction,
     verifyAndRegisterAction,
@@ -44,40 +52,19 @@ import {
     PasswordRequirements,
 } from '@/components/auth/auth-ui';
 
-type InstitutionItem = {
+interface Inst {
     id: string;
     name: string;
-    type: string;
-    city?: string | null;
-};
+    type: 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINAS_KESEHATAN';
+    city: string | null;
+}
 
-type Props = {
-    institutions?: InstitutionItem[];
+interface Props {
+    institutions?: Inst[];
     institutionName?: string;
-};
+}
 
-const ROLE_OPTIONS = [
-    {
-        id: 'PUSKESMAS' as const,
-        title: 'Puskesmas',
-        desc: 'Fasilitas primer & penyelidikan lapangan',
-        icon: Stethoscope,
-    },
-    {
-        id: 'RUMAH_SAKIT' as const,
-        title: 'Rumah Sakit',
-        desc: 'Fasilitas rujukan & laporan bangsal DBD',
-        icon: Hospital,
-    },
-    {
-        id: 'DINKES' as const,
-        title: 'Dinkes',
-        desc: 'Pengelola surveilans kota & koordinator PE',
-        icon: Building2,
-    },
-];
-
-const STEPS = ['Profil Instansi', 'Verifikasi OTP', 'Selesai'];
+const STEPS = ['Data Instansi', 'Verifikasi OTP', 'Selesai'] as const;
 
 export function RegisterForm({
     institutions = [],
@@ -86,8 +73,9 @@ export function RegisterForm({
     const router = useRouter();
 
     const [step, setStep] = useState<'FORM' | 'OTP' | 'SUCCESS'>('FORM');
-    const [role, setRole] = useState<'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES'>('PUSKESMAS');
-    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
+    const [roleProfiles, setRoleProfiles] = useState<RoleProfile[]>([
+        'SURVEILANS_PUSKESMAS',
+    ]);
     const [institutionId, setInstitutionId] = useState<string>(
         () => institutions.find((i) => i.type === 'PUSKESMAS')?.id || '',
     );
@@ -98,69 +86,96 @@ export function RegisterForm({
     const [password, setPassword] = useState('');
     const [confirm, setConfirm] = useState('');
     const [otp, setOtp] = useState('');
-
     const [showPassword, setShowPassword] = useState(false);
-    const [showConfirm, setShowConfirm] = useState(false);
 
     const [pending, setPending] = useState(false);
+    const [countdown, setCountdown] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-    const [resendTimer, setResendTimer] = useState(0);
 
-    // Filter institutions matching the active role
-    const filteredInstitutions = institutions.filter((i) => i.type === role);
+    const derivedRole = deriveBaseRoleFromProfiles(roleProfiles);
+    const needsInstitution = roleProfilesNeedInstitution(roleProfiles);
+    const filteredInstitutions = needsInstitution
+        ? institutions.filter((inst) => inst.type === derivedRole)
+        : [];
 
-    // Resend OTP countdown
     useEffect(() => {
-        if (resendTimer <= 0) return;
-        const interval = setInterval(() => {
-            setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
+        if (countdown <= 0) return;
+        const timer = setInterval(() => {
+            setCountdown((c) => Math.max(0, c - 1));
         }, 1000);
-        return () => clearInterval(interval);
-    }, [resendTimer]);
+        return () => clearInterval(timer);
+    }, [countdown]);
 
-    const handleRoleChange = (newRole: 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES') => {
-        setRole(newRole);
-        if (newRole === 'DINKES') {
-            setInstitutionId('');
-            setProgramScope('ALL');
-        } else {
-            const first = institutions.find((i) => i.type === newRole);
-            setInstitutionId(first ? first.id : '');
-        }
-        setFieldErrors((prev) => ({ ...prev, role: '', institutionId: '' }));
+    const clearFieldError = (key: string) => {
+        setFieldErrors((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
     };
 
-    // Step 1: Send registration OTP
+    const handleRoleProfilesChange = (nextProfiles: RoleProfile[]) => {
+        const sanitized = nextProfiles.filter((profile) =>
+            (SELF_REGISTER_ROLE_PROFILES as readonly string[]).includes(profile),
+        );
+        setRoleProfiles(sanitized);
+
+        const nextNeedsInst = roleProfilesNeedInstitution(sanitized);
+        const nextBaseRole = deriveBaseRoleFromProfiles(sanitized);
+        if (!nextNeedsInst) {
+            setInstitutionId('');
+        } else {
+            const matching = institutions.filter((i) => i.type === nextBaseRole);
+            const stillValid = matching.some((i) => i.id === institutionId);
+            if (!stillValid) {
+                setInstitutionId(matching[0]?.id || '');
+            }
+        }
+        setError(null);
+        setFieldErrors((prev) => ({
+            ...prev,
+            roleProfiles: '',
+            institutionId: '',
+        }));
+    };
+
+    const buildRegistrationPayload = (): RegisterInput => ({
+        name,
+        username: username.trim().toLowerCase(),
+        email,
+        role: derivedRole === 'ADMIN' ? 'DINKES' : derivedRole,
+        roleProfiles: roleProfiles as RegisterInput['roleProfiles'],
+        institutionId: needsInstitution ? institutionId : undefined,
+        password,
+        confirm,
+    });
+
+    const mapZodIssues = (
+        issues: { path: PropertyKey[]; message: string }[],
+    ): Record<string, string> => {
+        const errs: Record<string, string> = {};
+        for (const issue of issues) {
+            const key = String(issue.path[0] || 'form');
+            if (!errs[key]) errs[key] = issue.message;
+        }
+        return errs;
+    };
+
     const handleSendOtp = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
         setFieldErrors({});
 
-        if (password !== confirm) {
-            setFieldErrors({ confirm: 'Konfirmasi kata sandi tidak cocok' });
-            return;
-        }
-
-        const payload: RegisterInput = {
-            name: name.trim(),
-            username: username.trim().toLowerCase() || undefined,
-            email: email.trim(),
-            password,
-            confirm,
-            role,
-            programScope: role === 'DINKES' ? 'ALL' : programScope,
-            institutionId: role === 'DINKES' ? undefined : institutionId,
-        };
-
+        const payload = buildRegistrationPayload();
         const parsed = registerSchema.safeParse(payload);
         if (!parsed.success) {
-            const errs: Record<string, string> = {};
-            for (const issue of parsed.error.issues) {
-                const k = String(issue.path[0]);
-                if (k && !errs[k]) errs[k] = issue.message;
-            }
-            setFieldErrors(errs);
+            setFieldErrors(mapZodIssues(parsed.error.issues));
+            setError(
+                parsed.error.issues[0]?.message ||
+                    'Periksa kembali kolom formulir yang masih belum sesuai.',
+            );
             return;
         }
 
@@ -168,190 +183,225 @@ export function RegisterForm({
         try {
             const res = await sendRegisterOtpAction(parsed.data);
             if (!res.ok) {
-                setError(res.error || 'Gagal mengirim kode verifikasi OTP.');
+                setError(res.error || 'Gagal mengirim OTP');
                 if (res.fieldErrors) setFieldErrors(res.fieldErrors);
                 setPending(false);
                 return;
             }
-
-            toast.success(`Kode OTP 6-digit telah dikirim ke ${email}`);
+            toast.success('Kode OTP 6 digit telah dikirim ke email Anda!');
             setStep('OTP');
-            setResendTimer(60);
-        } catch (err: unknown) {
+            setCountdown(60);
+        } catch (err) {
             console.error('sendRegisterOtpAction exception:', err);
-            setError('Terjadi kendala jaringan saat mengirim kode OTP.');
+            setError('Terjadi kendala saat menghubungi server.');
         } finally {
             setPending(false);
         }
     };
 
-    // Resend OTP
     const handleResendOtp = async () => {
-        if (resendTimer > 0 || pending) return;
+        if (countdown > 0 || pending) return;
         setError(null);
-        setPending(true);
-
-        const payload: RegisterInput = {
-            name: name.trim(),
-            username: username.trim().toLowerCase() || undefined,
-            email: email.trim(),
-            password,
-            confirm,
-            role,
-            programScope: role === 'DINKES' ? 'ALL' : programScope,
-            institutionId: role === 'DINKES' ? undefined : institutionId,
-        };
-
-        try {
-            const res = await sendRegisterOtpAction(payload);
-            if (!res.ok) {
-                setError(res.error || 'Gagal mengirim ulang OTP.');
-                return;
-            }
-            toast.success('Kode OTP baru telah dikirimkan ke email Anda.');
-            setResendTimer(60);
-        } catch {
-            setError('Kendala jaringan saat meminta ulang kode OTP.');
-        } finally {
-            setPending(false);
-        }
-    };
-
-    // Step 2: Verify OTP and create user
-    const handleVerifyAndRegister = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setError(null);
-
-        if (!otp || otp.length !== 6) {
-            setError('Masukkan 6 digit kode OTP yang dikirimkan.');
+        const parsed = registerSchema.safeParse(buildRegistrationPayload());
+        if (!parsed.success) {
+            setFieldErrors(mapZodIssues(parsed.error.issues));
+            setError(
+                parsed.error.issues[0]?.message || 'Data pendaftaran belum valid.',
+            );
             return;
         }
 
         setPending(true);
         try {
-            const payload = {
-                name: name.trim(),
-                username: username.trim().toLowerCase() || undefined,
-                email: email.trim(),
-                password,
-                confirm,
-                role,
-                programScope: role === 'DINKES' ? 'ALL' : programScope,
-                institutionId: role === 'DINKES' ? undefined : institutionId,
-                otp: otp.trim(),
-            };
-
-            const res = await verifyAndRegisterAction(payload);
+            const res = await sendRegisterOtpAction(parsed.data);
             if (!res.ok) {
-                setError(res.error || 'Verifikasi OTP gagal.');
+                setError(res.error || 'Gagal mengirim ulang OTP');
+            } else {
+                toast.success('Kode OTP baru dikirim ulang ke email.');
+                setCountdown(60);
+            }
+        } catch {
+            setError('Gagal mengirim ulang OTP.');
+        } finally {
+            setPending(false);
+        }
+    };
+
+    const handleVerifyAndRegister = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError(null);
+        setFieldErrors({});
+
+        const parsedOtp = verifyRegisterOtpSchema.safeParse({
+            ...buildRegistrationPayload(),
+            otp: otp.trim(),
+        });
+        if (!parsedOtp.success) {
+            const errs = mapZodIssues(parsedOtp.error.issues);
+            setFieldErrors(errs);
+            setError(
+                errs.otp ||
+                    parsedOtp.error.issues[0]?.message ||
+                    'Kode OTP harus terdiri dari 6 digit angka.',
+            );
+            return;
+        }
+
+        setPending(true);
+        try {
+            const res = await verifyAndRegisterAction(parsedOtp.data);
+            if (!res.ok) {
+                setError(res.error || 'Verifikasi gagal');
                 setPending(false);
                 return;
             }
-
-            toast.success('Pendaftaran akun berhasil!');
+            toast.success('Email terverifikasi! Permohonan akun terkirim.');
             setStep('SUCCESS');
-        } catch (err: unknown) {
+        } catch (err) {
             console.error('verifyAndRegisterAction exception:', err);
-            setError('Terjadi kesalahan saat memverifikasi kode OTP.');
+            setError('Gagal menyelesaikan verifikasi pendaftaran.');
         } finally {
             setPending(false);
         }
     };
 
     const currentStepIndex = step === 'FORM' ? 0 : step === 'OTP' ? 1 : 2;
+    const selectedInstitution = institutions.find((i) => i.id === institutionId);
 
     if (step === 'SUCCESS') {
         return (
-            <div className="space-y-5 py-2 text-center">
+            <div className="space-y-4">
                 <AuthSteps steps={STEPS} currentIndex={2} />
+                <div className="space-y-4 py-3 text-center">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 ring-1 ring-emerald-500/25 dark:text-emerald-400">
+                        <CheckCircle2 className="size-7" />
+                    </div>
+                    <div className="space-y-1.5">
+                        <h3 className="text-[17px] font-bold tracking-tight text-foreground">
+                            Email Terverifikasi & Permohonan Terkirim
+                        </h3>
+                        <p className="mx-auto max-w-sm text-[12.5px] leading-relaxed text-muted-foreground">
+                            Akun{' '}
+                            <strong className="font-medium text-foreground">
+                                {email}
+                            </strong>{' '}
+                            telah tercatat dan menunggu persetujuan{' '}
+                            {institutionName} sebelum dapat login ke portal.
+                        </p>
+                    </div>
 
-                <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-[var(--positive)]/30 bg-[var(--pill-positive-bg)] text-[var(--positive)] shadow-xs">
-                    <CheckCircle2 className="size-8" />
+                    <div className="mx-auto max-w-sm space-y-2 rounded-xl border border-[var(--border)] bg-[var(--ground)] px-4 py-3 text-left text-[12px]">
+                        <div className="flex flex-wrap gap-1">
+                            {roleProfiles.map((profile) => (
+                                <span
+                                    key={profile}
+                                    className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]"
+                                >
+                                    {ROLE_PROFILE_LABEL[profile]}
+                                </span>
+                            ))}
+                        </div>
+                        {selectedInstitution && (
+                            <div className="text-[11.5px] text-muted-foreground">
+                                Instansi:{' '}
+                                <span className="font-medium text-foreground">
+                                    {selectedInstitution.name}
+                                </span>
+                            </div>
+                        )}
+                        <div className="flex items-start gap-2.5 border-t border-[var(--rule)] pt-2">
+                            <Clock className="mt-0.5 size-4 shrink-0 text-amber-500" />
+                            <span>
+                                Anda akan menerima notifikasi email saat akun
+                                disetujui oleh administrator.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="pt-2">
+                        <Button
+                            onClick={() => router.push('/masuk')}
+                            className="h-11 w-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)]"
+                        >
+                            Kembali ke Halaman Masuk
+                            <ArrowRight className="ml-1.5 size-4" />
+                        </Button>
+                    </div>
                 </div>
-
-                <div className="space-y-2">
-                    <h3 className="text-[19px] font-semibold tracking-tight text-foreground">
-                        Pengajuan Akun Terkirim
-                    </h3>
-                    <p className="mx-auto max-w-[36ch] text-[13px] leading-relaxed text-muted-foreground">
-                        Email <strong className="font-medium text-foreground">{email}</strong> telah
-                        terverifikasi. Akun Anda sedang ditinjau administrator {institutionName}.
-                    </p>
-                </div>
-
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--raised)]/60 p-3.5 text-left text-[12.5px] leading-relaxed text-muted-foreground">
-                    <p className="font-semibold text-foreground">Langkah Selanjutnya:</p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                        <li>Administrator memeriksa kesesuaian data instansi.</li>
-                        <li>Notifikasi pengaktifan akun akan dikirimkan via email.</li>
-                        <li>Setelah disetujui, Anda dapat langsung masuk ke ruang kerja.</li>
-                    </ul>
-                </div>
-
-                <Button
-                    onClick={() => router.push('/masuk')}
-                    className="h-10 w-full rounded-xl bg-[var(--accent)] font-semibold text-[var(--accent-ink)] hover:opacity-95"
-                >
-                    Kembali ke Halaman Masuk
-                </Button>
             </div>
         );
     }
 
     if (step === 'OTP') {
         return (
-            <form onSubmit={handleVerifyAndRegister} className="space-y-5">
+            <form
+                onSubmit={handleVerifyAndRegister}
+                noValidate
+                className="space-y-4"
+            >
                 <AuthSteps steps={STEPS} currentIndex={1} />
                 <AuthErrorAlert message={error} />
 
-                <div className="space-y-1.5 text-center">
-                    <div className="mx-auto flex size-10 items-center justify-center rounded-xl border border-[var(--accent)]/20 bg-[var(--accent-soft)] text-[var(--accent)]">
-                        <Mail className="size-5" />
+                <div className="flex items-start gap-3 rounded-xl border border-[var(--accent)]/25 bg-[var(--accent-soft)]/50 px-3.5 py-3 text-[12.5px]">
+                    <MailCheck className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" />
+                    <div className="min-w-0">
+                        <div className="font-semibold text-foreground">
+                            Kode OTP 6 digit telah dikirim
+                        </div>
+                        <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
+                            Periksa kotak masuk atau folder spam{' '}
+                            <strong className="font-medium text-foreground">
+                                {email}
+                            </strong>
+                            . Kode berlaku 10 menit.
+                        </p>
                     </div>
-                    <h3 className="text-[17px] font-semibold text-foreground">
-                        Masukkan 6-Digit Kode OTP
-                    </h3>
-                    <p className="text-[12.5px] text-muted-foreground">
-                        Kode verifikasi telah dikirim ke{' '}
-                        <strong className="font-medium text-foreground">{email}</strong>
-                    </p>
                 </div>
 
-                <Field className="space-y-2">
-                    <FieldLabel htmlFor="register-otp" className="sr-only">
-                        Kode OTP 6 Digit
+                <Field data-invalid={!!fieldErrors.otp || undefined}>
+                    <FieldLabel
+                        htmlFor="otp"
+                        className="justify-center text-center"
+                    >
+                        Masukkan Kode OTP Verifikasi
                     </FieldLabel>
                     <OtpCodeInput
-                        id="register-otp"
+                        id="otp"
                         value={otp}
-                        onChange={setOtp}
+                        onChange={(next) => {
+                            setOtp(next);
+                            clearFieldError('otp');
+                        }}
                         disabled={pending}
+                        invalid={!!fieldErrors.otp || undefined}
                     />
-                    <p className="text-center text-[11.5px] text-muted-foreground">
-                        Masa berlaku kode 10 menit. Maksimal 5 kali percobaan.
-                    </p>
+                    {fieldErrors.otp && (
+                        <FieldError className="text-center">
+                            {fieldErrors.otp}
+                        </FieldError>
+                    )}
                 </Field>
 
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2 pt-1">
                     <Button
                         type="submit"
                         disabled={pending || otp.length !== 6}
-                        className="h-10 w-full rounded-xl bg-[var(--accent)] font-semibold text-[var(--accent-ink)] hover:opacity-95"
+                        className="h-11 w-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)]"
                     >
                         {pending ? (
-                            <span className="inline-flex items-center gap-2">
-                                <Loader2 className="size-4 animate-spin" />
-                                <span>Memverifikasi OTP...</span>
-                            </span>
+                            <>
+                                <Loader2 className="mr-2 size-4 animate-spin" />
+                                Memverifikasi OTP...
+                            </>
                         ) : (
-                            <span className="inline-flex items-center gap-2">
-                                <span>Verifikasi & Ajukan Akun</span>
-                                <ArrowRight className="size-4" />
-                            </span>
+                            <>
+                                <ShieldCheck className="mr-1.5 size-4" />
+                                Verifikasi & Ajukan Akun
+                            </>
                         )}
                     </Button>
 
-                    <div className="flex items-center justify-between pt-1 text-[12.5px]">
+                    <div className="flex items-center justify-between pt-1 text-[12px]">
                         <button
                             type="button"
                             onClick={() => {
@@ -362,21 +412,24 @@ export function RegisterForm({
                             className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft className="size-3.5" />
-                            <span>Ubah Data</span>
+                            Ubah Data
                         </button>
 
                         <button
                             type="button"
                             onClick={handleResendOtp}
-                            disabled={resendTimer > 0 || pending}
+                            disabled={countdown > 0 || pending}
                             className={cn(
-                                'font-medium transition-colors',
-                                resendTimer > 0 || pending
-                                    ? 'cursor-not-allowed text-muted-foreground/60'
+                                'inline-flex items-center gap-1.5 font-semibold transition-colors',
+                                countdown > 0
+                                    ? 'cursor-not-allowed text-muted-foreground'
                                     : 'text-[var(--accent)] hover:underline',
                             )}
                         >
-                            {resendTimer > 0 ? `Kirim ulang (${resendTimer}s)` : 'Kirim Ulang OTP'}
+                            <RefreshCw className="size-3" />
+                            {countdown > 0
+                                ? `Kirim ulang (${countdown}d)`
+                                : 'Kirim Ulang OTP'}
                         </button>
                     </div>
                 </div>
@@ -385,229 +438,207 @@ export function RegisterForm({
     }
 
     return (
-        <form onSubmit={handleSendOtp} className="space-y-4">
+        <form onSubmit={handleSendOtp} noValidate className="space-y-4">
             <AuthSteps steps={STEPS} currentIndex={currentStepIndex} />
             <AuthErrorAlert message={error} />
 
-            {/* Peran Instansi */}
-            <div className="space-y-1.5">
-                <label className="text-[12.5px] font-medium text-foreground">
-                    Peran Fasilitas Kesehatan
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                    {ROLE_OPTIONS.map((opt) => {
-                        const Icon = opt.icon;
-                        const active = role === opt.id;
-                        return (
-                            <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => handleRoleChange(opt.id)}
-                                className={cn(
-                                    'group relative flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-all',
-                                    active
-                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60 text-[var(--accent)] shadow-2xs'
-                                        : 'border-[var(--border)] bg-[var(--raised)]/40 text-muted-foreground hover:border-[var(--accent)]/40 hover:text-foreground',
-                                )}
-                            >
-                                <Icon
-                                    className={cn(
-                                        'size-4.5 transition-transform group-hover:scale-105',
-                                        active ? 'text-[var(--accent)]' : 'text-muted-foreground',
-                                    )}
-                                />
-                                <span className="text-[12px] font-semibold leading-tight text-foreground">
-                                    {opt.title}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-                {fieldErrors.role && <FieldError className="text-[11.5px]">{fieldErrors.role}</FieldError>}
-            </div>
+            {/* Multi-role selector replacing legacy 3-role + programScope */}
+            <Field data-invalid={!!fieldErrors.roleProfiles || undefined}>
+                <FieldLabel>
+                    Peran & Program Kerja <span className="text-rose-500">*</span>
+                </FieldLabel>
+                <RoleProfileMultiSelect
+                    value={roleProfiles}
+                    onChange={handleRoleProfilesChange}
+                    allowedProfiles={SELF_REGISTER_ROLE_PROFILES}
+                    disabled={pending}
+                />
+                {fieldErrors.roleProfiles && (
+                    <FieldError>{fieldErrors.roleProfiles}</FieldError>
+                )}
+            </Field>
 
-            {/* Pemilihan Instansi (Puskesmas / RS) */}
-            {role !== 'DINKES' && (
-                <Field className="space-y-1.5">
-                    <FieldLabel htmlFor="institution-select" className="text-[12.5px] font-medium text-foreground">
-                        Nama {role === 'PUSKESMAS' ? 'Puskesmas' : 'Rumah Sakit'}
+            {/* Facility picker rendered only for Puskesmas or RS profiles */}
+            {needsInstitution && (
+                <Field data-invalid={!!fieldErrors.institutionId || undefined}>
+                    <FieldLabel htmlFor="institutionId">
+                        {derivedRole === 'RUMAH_SAKIT'
+                            ? 'Nama Rumah Sakit'
+                            : 'Nama Puskesmas'}{' '}
+                        <span className="text-rose-500">*</span>
                     </FieldLabel>
-                    <select
-                        id="institution-select"
-                        value={institutionId}
-                        onChange={(e) => setInstitutionId(e.target.value)}
-                        disabled={pending}
-                        aria-invalid={Boolean(fieldErrors.institutionId)}
-                        className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--ground)] px-3 text-[13px] text-foreground transition-colors focus:border-[var(--accent)] focus:outline-hidden"
-                    >
-                        {filteredInstitutions.length === 0 ? (
-                            <option value="">Tidak ada instansi terdaftar</option>
-                        ) : (
-                            filteredInstitutions.map((inst) => (
+                    <div className="relative">
+                        <Building2 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <select
+                            id="institutionId"
+                            value={institutionId}
+                            onChange={(e) => {
+                                setInstitutionId(e.target.value);
+                                clearFieldError('institutionId');
+                            }}
+                            disabled={pending}
+                            aria-invalid={!!fieldErrors.institutionId || undefined}
+                            className="h-10.5 w-full rounded-lg border border-[var(--border)] bg-[var(--ground)] pr-3 pl-10 text-[13px] font-medium text-foreground focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 focus:outline-none"
+                        >
+                            <option value="">
+                                -- Pilih{' '}
+                                {derivedRole === 'RUMAH_SAKIT'
+                                    ? 'Rumah Sakit'
+                                    : 'Puskesmas'}{' '}
+                                --
+                            </option>
+                            {filteredInstitutions.map((inst) => (
                                 <option key={inst.id} value={inst.id}>
-                                    {inst.name} {inst.city ? `(${inst.city})` : ''}
+                                    {inst.name}
+                                    {inst.city ? ` (${inst.city})` : ''}
                                 </option>
-                            ))
-                        )}
-                    </select>
+                            ))}
+                        </select>
+                    </div>
                     {fieldErrors.institutionId && (
-                        <FieldError className="text-[11.5px]">{fieldErrors.institutionId}</FieldError>
+                        <FieldError>{fieldErrors.institutionId}</FieldError>
                     )}
                 </Field>
             )}
 
-            {/* Kategori Petugas (Khusus Puskesmas / RS) */}
-            {role !== 'DINKES' && (
-                <Field className="space-y-1.5">
-                    <FieldLabel htmlFor="program-scope-select" className="text-[12.5px] font-medium text-foreground">
-                        Kategori Petugas
-                    </FieldLabel>
-                    <select
-                        id="program-scope-select"
-                        value={programScope}
-                        onChange={(e) =>
-                            setProgramScope(e.target.value as ProgramScope)
-                        }
-                        disabled={pending}
-                        className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--ground)] px-3 text-[13px] text-foreground transition-colors focus:border-[var(--accent)] focus:outline-hidden"
-                    >
-                        {PROGRAM_SCOPES.map((s) => (
-                            <option key={s} value={s}>
-                                {PROGRAM_SCOPE_LABEL[s]}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-            )}
-
-            {/* Nama Pemohon & Email */}
-            <FieldGroup className="space-y-3">
-                <Field className="space-y-1">
-                    <FieldLabel htmlFor="name" className="text-[12.5px] font-medium text-foreground">
-                        Nama Lengkap Petugas
-                    </FieldLabel>
-                    <div className="relative">
+            <FieldGroup className="gap-3.5">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <Field data-invalid={!!fieldErrors.name || undefined}>
+                        <FieldLabel htmlFor="name">
+                            Nama Lengkap <span className="text-rose-500">*</span>
+                        </FieldLabel>
                         <Input
                             id="name"
                             value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            placeholder="dr. Ahmad Fauzi / Siti Rahma, S.Kep"
+                            onChange={(e) => {
+                                setName(e.target.value);
+                                clearFieldError('name');
+                            }}
+                            placeholder="dr. Sari Wulandari"
                             disabled={pending}
-                            aria-invalid={Boolean(fieldErrors.name)}
-                            className="h-10 bg-[var(--ground)] pr-10 text-[13px]"
+                            aria-invalid={!!fieldErrors.name || undefined}
+                            className="h-10.5 bg-[var(--ground)]"
                         />
-                        <User className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground/60" />
-                    </div>
-                    {fieldErrors.name && <FieldError className="text-[11.5px]">{fieldErrors.name}</FieldError>}
-                </Field>
+                        {fieldErrors.name && (
+                            <FieldError>{fieldErrors.name}</FieldError>
+                        )}
+                    </Field>
 
-                <Field className="space-y-1">
-                    <FieldLabel htmlFor="username" className="text-[12.5px] font-medium text-foreground">
-                        Username <span className="font-normal text-muted-foreground">(opsional, untuk masuk cepat)</span>
+                    <Field data-invalid={!!fieldErrors.username || undefined}>
+                        <FieldLabel htmlFor="username">
+                            Username{' '}
+                            <span className="text-[11px] font-normal text-muted-foreground">
+                                (opsional)
+                            </span>
+                        </FieldLabel>
+                        <div className="relative">
+                            <AtSign className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                id="username"
+                                value={username}
+                                onChange={(e) => {
+                                    setUsername(e.target.value.toLowerCase());
+                                    clearFieldError('username');
+                                }}
+                                placeholder="sari.surveilans"
+                                disabled={pending}
+                                aria-invalid={!!fieldErrors.username || undefined}
+                                className="h-10.5 bg-[var(--ground)] pl-8.5 font-mono text-[12.5px]"
+                            />
+                        </div>
+                        {fieldErrors.username && (
+                            <FieldError>{fieldErrors.username}</FieldError>
+                        )}
+                    </Field>
+                </div>
+
+                <Field data-invalid={!!fieldErrors.email || undefined}>
+                    <FieldLabel htmlFor="email">
+                        Email Instansi Aktif{' '}
+                        <span className="text-rose-500">*</span>
                     </FieldLabel>
                     <Input
-                        id="username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        placeholder="contoh: petugas.pkm01"
-                        autoCapitalize="none"
-                        spellCheck={false}
+                        id="email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => {
+                            setEmail(e.target.value);
+                            clearFieldError('email');
+                        }}
+                        placeholder="nama@instansi.go.id"
                         disabled={pending}
-                        aria-invalid={Boolean(fieldErrors.username)}
-                        className="h-10 bg-[var(--ground)] text-[13px]"
+                        aria-invalid={!!fieldErrors.email || undefined}
+                        className="h-10.5 bg-[var(--ground)]"
                     />
-                    {fieldErrors.username && (
-                        <FieldError className="text-[11.5px]">{fieldErrors.username}</FieldError>
+                    {fieldErrors.email && (
+                        <FieldError>{fieldErrors.email}</FieldError>
                     )}
                 </Field>
 
-                <Field className="space-y-1">
-                    <FieldLabel htmlFor="email" className="text-[12.5px] font-medium text-foreground">
-                        Alamat Email Dinas / Instansi
+                <Field data-invalid={!!fieldErrors.password || undefined}>
+                    <FieldLabel htmlFor="password">
+                        Kata Sandi <span className="text-rose-500">*</span>
                     </FieldLabel>
-                    <div className="relative">
-                        <Input
-                            id="email"
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="nama@puskesmas.go.id"
-                            disabled={pending}
-                            aria-invalid={Boolean(fieldErrors.email)}
-                            className="h-10 bg-[var(--ground)] pr-10 text-[13px]"
-                        />
-                        <Mail className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground/60" />
-                    </div>
-                    {fieldErrors.email && <FieldError className="text-[11.5px]">{fieldErrors.email}</FieldError>}
-                </Field>
-
-                {/* Password & Confirm */}
-                <Field className="space-y-1">
-                    <FieldLabel htmlFor="password" className="text-[12.5px] font-medium text-foreground">
-                        Kata Sandi Baru
-                    </FieldLabel>
-                    <PasswordRequirements id="password-rules" password={password} />
                     <div className="relative">
                         <Input
                             id="password"
                             type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                                setPassword(e.target.value);
+                                clearFieldError('password');
+                            }}
                             placeholder="Minimal 8 karakter + simbol"
                             disabled={pending}
-                            aria-invalid={Boolean(fieldErrors.password)}
-                            aria-describedby={
-                                fieldErrors.password
-                                    ? 'password-rules password-error'
-                                    : 'password-rules'
-                            }
-                            className="h-10 bg-[var(--ground)] pr-10 text-base sm:text-[13px]"
+                            aria-invalid={!!fieldErrors.password || undefined}
+                            aria-describedby="password-rules password-error"
+                            className="h-10.5 bg-[var(--ground)] pr-11"
                         />
                         <button
                             type="button"
-                            onClick={() => setShowPassword((p) => !p)}
-                            disabled={pending}
-                            aria-controls="password"
-                            aria-pressed={showPassword}
-                            aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
-                            className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={
+                                showPassword
+                                    ? 'Sembunyikan kata sandi'
+                                    : 'Tampilkan kata sandi'
+                            }
+                            className="absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--raised)] hover:text-foreground"
                         >
-                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            {showPassword ? (
+                                <EyeOff className="size-4" />
+                            ) : (
+                                <Eye className="size-4" />
+                            )}
                         </button>
                     </div>
+                    <PasswordRequirements id="password-rules" password={password} />
                     {fieldErrors.password && (
-                        <FieldError id="password-error" className="text-[11.5px]">{fieldErrors.password}</FieldError>
+                        <FieldError id="password-error">
+                            {fieldErrors.password}
+                        </FieldError>
                     )}
                 </Field>
 
-                <Field className="space-y-1">
-                    <FieldLabel htmlFor="confirm" className="text-[12.5px] font-medium text-foreground">
-                        Konfirmasi Kata Sandi
+                <Field data-invalid={!!fieldErrors.confirm || undefined}>
+                    <FieldLabel htmlFor="confirm">
+                        Konfirmasi Kata Sandi{' '}
+                        <span className="text-rose-500">*</span>
                     </FieldLabel>
-                    <div className="relative">
-                        <Input
-                            id="confirm"
-                            type={showConfirm ? 'text' : 'password'}
-                            value={confirm}
-                            onChange={(e) => setConfirm(e.target.value)}
-                            placeholder="Ulangi kata sandi"
-                            disabled={pending}
-                            aria-invalid={Boolean(fieldErrors.confirm)}
-                            className="h-10 bg-[var(--ground)] pr-10 text-[13px]"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => setShowConfirm((p) => !p)}
-                            disabled={pending}
-                            aria-label={showConfirm ? 'Sembunyikan sandi' : 'Lihat sandi'}
-                            className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
-                        >
-                            {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </button>
-                    </div>
+                    <Input
+                        id="confirm"
+                        type={showPassword ? 'text' : 'password'}
+                        value={confirm}
+                        onChange={(e) => {
+                            setConfirm(e.target.value);
+                            clearFieldError('confirm');
+                        }}
+                        placeholder="Ulangi kata sandi"
+                        disabled={pending}
+                        aria-invalid={!!fieldErrors.confirm || undefined}
+                        className="h-10.5 bg-[var(--ground)]"
+                    />
                     {fieldErrors.confirm && (
-                        <FieldError className="text-[11.5px]">{fieldErrors.confirm}</FieldError>
+                        <FieldError>{fieldErrors.confirm}</FieldError>
                     )}
                 </Field>
             </FieldGroup>
@@ -615,32 +646,34 @@ export function RegisterForm({
             <Button
                 type="submit"
                 disabled={pending}
-                className="mt-2 h-10 w-full rounded-xl bg-[var(--accent)] font-semibold text-[var(--accent-ink)] hover:opacity-95"
+                className="h-11 w-full bg-[var(--accent)] text-[14px] font-semibold text-[var(--accent-ink)] shadow-xs transition-all hover:opacity-95"
             >
                 {pending ? (
-                    <span className="inline-flex items-center gap-2">
-                        <Loader2 className="size-4 animate-spin" />
-                        <span>Mengirim Kode OTP...</span>
-                    </span>
+                    <>
+                        <Loader2 className="mr-2 size-4 animate-spin" />
+                        Mengirim OTP ke email...
+                    </>
                 ) : (
-                    <span className="inline-flex items-center gap-2">
-                        <span>Lanjut ke Verifikasi OTP</span>
-                        <ArrowRight className="size-4" />
-                    </span>
+                    <>
+                        Kirim Kode OTP Verifikasi
+                        <ArrowRight className="ml-1.5 size-4" />
+                    </>
                 )}
             </Button>
 
-            <AuthCardFooter>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>Sudah memiliki akun terdaftar?</span>
-                    <Link
-                        href="/masuk"
-                        className="font-semibold text-[var(--accent)] hover:underline"
-                    >
-                        Masuk ruang kerja
-                    </Link>
-                </div>
-            </AuthCardFooter>
+            <div className="-mx-6 -mb-5 pt-1">
+                <AuthCardFooter>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>Sudah memiliki akun aktif?</span>
+                        <Link
+                            href="/masuk"
+                            className="font-semibold text-[var(--accent)] hover:underline"
+                        >
+                            Masuk ke ruang kerja
+                        </Link>
+                    </div>
+                </AuthCardFooter>
+            </div>
         </form>
     );
 }

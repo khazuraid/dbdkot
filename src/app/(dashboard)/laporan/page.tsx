@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     buildLaporanQuery,
@@ -168,16 +168,24 @@ export default async function LaporanPage({
               ? 'Lapor KDRS Baru'
               : 'Lapor Kasus Baru';
 
+    const canCreateDbd = actorHasPermission(actor, 'dbd:create');
+    const canUpdateDbd = actorHasPermission(actor, 'dbd:update');
+    const canViewPe = actorHasPermission(actor, 'pe:view');
+
     return (
         <PageBody>
             <PageHeader
                 aside={<LiveData since={renderedAt} />}
                 title="Daftar Kasus & Laporan"
                 context={`${formatNumber(total)} laporan terdaftar${status ? `, status: ${STATUS_LABEL[status]}` : ''}${search ? `, pencarian: “${search}”` : ''}`}
-                action={{
-                    href: '/laporan/baru',
-                    label: actionLabel,
-                }}
+                action={
+                    canCreateDbd
+                        ? {
+                              href: '/laporan/baru',
+                              label: actionLabel,
+                          }
+                        : undefined
+                }
             />
 
             <PageContent>
@@ -193,23 +201,24 @@ export default async function LaporanPage({
                     aside={
                         <div className="flex items-center gap-4">
                             {(actor.role === 'DINKES' ||
-                                actor.role === 'ADMIN') && (
-                                <Link
-                                    href="/admin/koreksi-wilayah"
-                                    className="text-[12.5px] font-medium text-[var(--warning)] underline-offset-4 hover:underline"
-                                >
-                                    Koreksi &amp; lintas wilayah
-                                </Link>
-                            )}
+                                actor.role === 'ADMIN') &&
+                                canUpdateDbd && (
+                                    <Link
+                                        href="/admin/koreksi-wilayah"
+                                        className="text-[12.5px] font-medium text-[var(--warning)] underline-offset-4 hover:underline"
+                                    >
+                                        Koreksi &amp; lintas wilayah
+                                    </Link>
+                                )}
                             <Link
                                 href={
-                                    actor.role === 'DINKES'
+                                    actor.role === 'DINKES' && canViewPe
                                         ? '/pe?tab=verifikasi'
                                         : buildStageHref('action')
                                 }
                                 className="text-[12.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
                             >
-                                {actor.role === 'DINKES'
+                                {actor.role === 'DINKES' && canViewPe
                                     ? 'Verifikasi PE'
                                     : 'Perlu tindakan'}
                             </Link>

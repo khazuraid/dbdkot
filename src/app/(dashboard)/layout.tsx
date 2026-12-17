@@ -14,7 +14,7 @@ import { getPortalBranding } from '@/lib/branding';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { unreadNotifications } from '@/lib/domain/queries';
 import {
-    inferRoleProfile,
+    inferRoleProfiles,
     resolveEffectivePermissions,
 } from '@/lib/permissions';
 import { Sidebar } from '@/components/shell/sidebar';
@@ -82,6 +82,7 @@ export default async function DashboardLayout({
             .select({
                 actAsDinkes: users.actAsDinkes,
                 roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
             })
             .from(users)
@@ -96,11 +97,18 @@ export default async function DashboardLayout({
     const actAsDinkes =
         role === 'ADMIN' && Boolean(userProfileRow[0]?.actAsDinkes);
     const storedRoleProfile = userProfileRow[0]?.roleProfile ?? null;
+    const storedRoleProfiles = userProfileRow[0]?.roleProfiles ?? null;
     const customPermissions = userProfileRow[0]?.customPermissions ?? null;
-    const roleProfile = inferRoleProfile(role, storedRoleProfile);
+    const roleProfiles = inferRoleProfiles(
+        role,
+        storedRoleProfiles,
+        storedRoleProfile,
+    );
+    const roleProfile = roleProfiles[0];
     const permissions = resolveEffectivePermissions({
         role,
         roleProfile: storedRoleProfile,
+        roleProfiles: storedRoleProfiles,
         programScope,
         customPermissions,
         templateByProfile: roleTemplates,
@@ -123,6 +131,7 @@ export default async function DashboardLayout({
             <MobileNav
                 role={role}
                 roleProfile={roleProfile}
+                roleProfiles={roleProfiles}
                 permissions={permissions}
                 programScope={programScope}
                 actAsDinkes={actAsDinkes}
@@ -137,6 +146,7 @@ export default async function DashboardLayout({
                 <Sidebar
                     role={role}
                     roleProfile={roleProfile}
+                    roleProfiles={roleProfiles}
                     permissions={permissions}
                     programScope={programScope}
                     actAsDinkes={actAsDinkes}
@@ -152,6 +162,7 @@ export default async function DashboardLayout({
                 <TopBar
                     role={role}
                     roleProfile={roleProfile}
+                    roleProfiles={roleProfiles}
                     programScope={programScope}
                     actAsDinkes={actAsDinkes}
                     name={name}

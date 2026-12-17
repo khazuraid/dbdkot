@@ -8,11 +8,13 @@ export type PaghbtbModuleTab = 'kasus' | 'rekap' | 'stok';
 export function PaghbtbModuleNav({
     active,
     role,
+    canViewStock,
 }: {
     active: PaghbtbModuleTab;
     role: Role;
+    canViewStock?: boolean;
 }) {
-    const canViewStock = role === 'ADMIN' || role === 'DINKES';
+    const showStock = canViewStock ?? (role === 'ADMIN' || role === 'DINKES');
     const items: Array<{
         key: PaghbtbModuleTab;
         href: string;
@@ -31,7 +33,7 @@ export function PaghbtbModuleNav({
             label: 'Rekap & Excel',
             icon: FileSpreadsheet,
         },
-        ...(canViewStock
+        ...(showStock
             ? [
                   {
                       key: 'stok' as const,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
@@ -9,7 +10,7 @@ import {
     listHospitalOptions,
     listKelurahanOptions,
 } from '@/lib/domain/master';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { GhprForm } from './ghpr-form';
@@ -24,6 +25,9 @@ export default async function GhprBaruPage() {
         'DINKES',
         'ADMIN',
     );
+    if (!actorHasPermission(actor, 'ghpr:create')) {
+        redirect('/ghpr?error=unauthorized');
+    }
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const [

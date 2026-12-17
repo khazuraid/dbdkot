@@ -1,6 +1,6 @@
 import { Search, PlusIcon } from 'lucide-react';
 import Link from 'next/link';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     getAssetRowById,
     institutionChoices,
@@ -47,7 +47,15 @@ export default async function AsetPage({
     }>;
 }) {
     const sp = await searchParams;
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'fogging_aset:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
+    const canCreateAsset = actorHasPermission(actor, 'fogging_aset:create');
+    const canUpdateAsset = actorHasPermission(actor, 'fogging_aset:update');
+    const canDeleteAsset = actorHasPermission(actor, 'fogging_aset:delete');
     const q = sp.q?.trim() ?? '';
     const [{ rows, page, perPage, total }, allInstitutions] = await Promise.all(
         [
@@ -215,11 +223,13 @@ export default async function AsetPage({
                 <Panel
                     title={`${formatNumber(total)} jenis aset${q ? ` · “${q}”` : ''}`}
                     aside={
-                        <Button asChild size="sm">
-                            <Link href={addHref} scroll={false}>
-                                <PlusIcon aria-hidden /> Tambah aset
-                            </Link>
-                        </Button>
+                        canCreateAsset ? (
+                            <Button asChild size="sm">
+                                <Link href={addHref} scroll={false}>
+                                    <PlusIcon aria-hidden /> Tambah aset
+                                </Link>
+                            </Button>
+                        ) : undefined
                     }
                 >
                     <MasterTableView<Row>
@@ -228,6 +238,8 @@ export default async function AsetPage({
                         rows={rows}
                         columns={columns}
                         preservedQuery={preservedQuery}
+                        canUpdate={canUpdateAsset}
+                        canDelete={canDeleteAsset}
                         empty={
                             <span className="text-[13px] normal-case">
                                 Belum ada aset terdaftar untuk institusi
@@ -239,8 +251,14 @@ export default async function AsetPage({
                     <MasterTable<Row>
                         singular="Aset"
                         rows={rows}
-                        editId={sp.ubah ?? (sp.tambah ? 'tambah' : null)}
-                        deleteId={sp.hapus}
+                        editId={
+                            canUpdateAsset && sp.ubah
+                                ? sp.ubah
+                                : canCreateAsset && sp.tambah
+                                  ? 'tambah'
+                                  : null
+                        }
+                        deleteId={canDeleteAsset ? sp.hapus : null}
                         preservedQuery={preservedQuery}
                         fallbackRow={fallbackRow}
                         fields={[

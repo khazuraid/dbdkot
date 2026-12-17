@@ -21,8 +21,9 @@ import {
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate, formatNumber } from '@/lib/format';
 import {
-    inferRoleProfile,
+    inferRoleProfiles,
     ROLE_PROFILE_LABEL,
+    type RoleProfile,
 } from '@/lib/permissions';
 import {
     PROGRAM_SCOPES,
@@ -83,6 +84,24 @@ function roleBadgeClass(role: string) {
         return 'border-[var(--border)] bg-[var(--accent-soft)] text-[var(--accent)]';
     }
     if (role === 'DINKES') {
+        return 'border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]';
+    }
+    return 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]';
+}
+
+function profileBadgeClass(profile: RoleProfile) {
+    if (profile === 'SUPER_ADMIN') {
+        return 'border-[var(--border)] bg-[var(--accent-soft)] text-[var(--accent)]';
+    }
+    if (profile === 'DINKES_LINSEK') {
+        return 'border-slate-500/35 bg-slate-50 text-slate-700 dark:bg-slate-900/50 dark:text-slate-300';
+    }
+    if (
+        profile === 'DINKES' ||
+        profile === 'ARBOVIROSIS' ||
+        profile === 'ZOONOSIS' ||
+        profile === 'PAGHBTB'
+    ) {
         return 'border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]';
     }
     return 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]';
@@ -184,7 +203,7 @@ export default async function PenggunaPage({
         <PageBody>
             <PageHeader
                 title="Pengguna"
-                context="Tinjau antrean pendaftar baru secara langsung, pantau verifikasi OTP email, dan kelola hak akses 7 profil role."
+                context="Tinjau antrean pendaftar baru secara langsung, pantau verifikasi OTP email, dan kelola hak akses 8 profil role & multi-role."
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild variant="outline" size="sm">
@@ -362,6 +381,7 @@ export default async function PenggunaPage({
                                     email={u.email}
                                     role={u.role as Role}
                                     roleProfile={u.roleProfile}
+                                    roleProfiles={u.roleProfiles}
                                     programScope={u.programScope}
                                     emailVerified={u.emailVerified}
                                     institutionId={u.institutionId}
@@ -434,8 +454,9 @@ export default async function PenggunaPage({
                                 key: 'role',
                                 header: 'Peran & Institusi',
                                 cell: (u) => {
-                                    const profile = inferRoleProfile(
+                                    const profiles = inferRoleProfiles(
                                         u.role as Role,
+                                        u.roleProfiles,
                                         u.roleProfile,
                                     );
                                     const hasCustom = Array.isArray(
@@ -444,14 +465,21 @@ export default async function PenggunaPage({
                                     return (
                                         <div className="space-y-1">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <Badge
-                                                    variant="outline"
-                                                    className={roleBadgeClass(
-                                                        u.role,
-                                                    )}
-                                                >
-                                                    {ROLE_PROFILE_LABEL[profile]}
-                                                </Badge>
+                                                {profiles.map((prof) => (
+                                                    <Badge
+                                                        key={prof}
+                                                        variant="outline"
+                                                        className={profileBadgeClass(
+                                                            prof,
+                                                        )}
+                                                    >
+                                                        {
+                                                            ROLE_PROFILE_LABEL[
+                                                                prof
+                                                            ]
+                                                        }
+                                                    </Badge>
+                                                ))}
                                                 {u.role === 'ADMIN' &&
                                                     u.actAsDinkes && (
                                                         <Badge
@@ -528,6 +556,7 @@ export default async function PenggunaPage({
                                                 email: u.email,
                                                 role: u.role as Role,
                                                 roleProfile: u.roleProfile,
+                                                roleProfiles: u.roleProfiles,
                                                 customPermissions:
                                                     u.customPermissions,
                                                 programScope: u.programScope,

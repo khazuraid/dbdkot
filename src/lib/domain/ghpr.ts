@@ -17,6 +17,7 @@ import {
     enqueueGhprVarReminder,
 } from '@/lib/queue';
 import { escapeLike, isValidUuid } from '@/lib/security';
+import type { Role } from '@/lib/roles';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
 import { ensureDinkesInstitution } from './master';
@@ -31,10 +32,10 @@ import {
     canRecordGhprDose,
     canReferGhprRabiesCenter,
     canVerifyGhprReport,
+    formatGhprExposureLabel,
     generateVarScheduleSlots,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
-    GHPR_EXPOSURE_LABEL,
     GHPR_NEED_ACTION_STATUSES,
     type GhprAnimalType,
     type GhprDoseDayLabel,
@@ -48,6 +49,7 @@ import {
 import type { CreateGhprReportInput } from './ghpr-contracts';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { isCityCrossBorder } from './report-create';
+import { resolveNewCaseWaTargets } from './wa-routing';
 import { buildWaGhprMessage } from './wa-templates';
 
 function decryptPiiSafe(ciphertext: string | null | undefined): string {
@@ -417,6 +419,7 @@ async function resolveGhprSource(
 async function dispatchGhprSubmissionSideEffects(params: {
     reportId: string;
     reportNumber: string;
+    reporterRole?: Role;
     status: GhprReportStatus;
     assignedPuskesmasId: string | null;
     rabiesCenterInstitutionId: string | null;
@@ -449,6 +452,7 @@ async function dispatchGhprSubmissionSideEffects(params: {
     }>;
 }) {
     const db = getDb();
+    const effectiveReporterRole: Role = params.reporterRole ?? 'RUMAH_SAKIT';
     const waIdentity = {
         ghprReportId: params.reportId,
         reportNumber: params.reportNumber,
@@ -461,7 +465,10 @@ async function dispatchGhprSubmissionSideEffects(params: {
         kecamatan: params.kecamatan,
         kota: params.kota,
         animalInfo: `${GHPR_ANIMAL_LABEL[params.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[params.animalOwnership]})`,
-        exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[params.exposureCategory]}${params.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+        exposureCategoryLabel: formatGhprExposureLabel(
+            params.exposureCategory,
+            params.isHighRiskWound,
+        ),
         treatmentDate: params.treatmentDate,
         incidentAt: params.incidentAt,
         varSummary: params.varGiven
@@ -470,7 +477,13 @@ async function dispatchGhprSubmissionSideEffects(params: {
         sourceFacilityName: params.sourceFacilityName,
     };
 
-    if (params.status === 'CROSS_BORDER_PENDING') {
+    const isCrossBorder = params.status === 'CROSS_BORDER_PENDING';
+    const waTargets = resolveNewCaseWaTargets(effectiveReporterRole, {
+        hasAssignedPuskesmas: Boolean(params.assignedPuskesmasId),
+        isCrossBorder,
+    });
+
+    if (isCrossBorder) {
         await insertNotifications(
             { kind: 'ROLE', role: 'DINKES' },
             {
@@ -495,27 +508,56 @@ async function dispatchGhprSubmissionSideEffects(params: {
     }
 
     if (params.assignedPuskesmasId) {
-        await insertNotifications(
-            { kind: 'INSTITUTION', institutionId: params.assignedPuskesmasId },
-            {
-                title: 'Kasus GHPR Baru Ditugaskan',
-                message: `Laporan GHPR ${params.reportNumber} (Kel. ${params.kelurahan ?? '-'}) menunggu penerimaan Puskesmas (SLA 24 jam).`,
-                type: 'GHPR_ASSIGNMENT',
-                entityType: 'GHPR_REPORT',
-                entityId: params.reportId,
-            },
-        );
-        await enqueueWaSafe({
-            recipientPhone: '',
-            recipientRole: 'PUSKESMAS',
-            institutionId: params.assignedPuskesmasId,
-            ghprReportId: params.reportId,
-            eventKind: 'GHPR_ASSIGNMENT',
-            message: buildWaGhprMessage({
+        if (effectiveReporterRole !== 'PUSKESMAS') {
+            await insertNotifications(
+                { kind: 'INSTITUTION', institutionId: params.assignedPuskesmasId },
+                {
+                    title: 'Kasus GHPR Baru Ditugaskan',
+                    message: `Laporan GHPR ${params.reportNumber} (Kel. ${params.kelurahan ?? '-'}) menunggu penerimaan Puskesmas (SLA 24 jam).`,
+                    type: 'GHPR_ASSIGNMENT',
+                    entityType: 'GHPR_REPORT',
+                    entityId: params.reportId,
+                },
+            );
+        }
+        if (waTargets.notifyPuskesmasWa) {
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: params.assignedPuskesmasId,
+                ghprReportId: params.reportId,
                 eventKind: 'GHPR_ASSIGNMENT',
-                ...waIdentity,
-            }),
-        });
+                message: buildWaGhprMessage({
+                    eventKind: 'GHPR_ASSIGNMENT',
+                    ...waIdentity,
+                }),
+            });
+        }
+
+        if (waTargets.notifyDinkesWa) {
+            await insertNotifications(
+                { kind: 'ROLE', role: 'DINKES' },
+                {
+                    title: 'Laporan Kasus GHPR Baru',
+                    message: `Laporan GHPR ${params.reportNumber} dari ${params.sourceFacilityName} (Kel. ${params.kelurahan ?? '-'}).`,
+                    type: 'GHPR_ASSIGNMENT',
+                    entityType: 'GHPR_REPORT',
+                    entityId: params.reportId,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'DINKES',
+                ghprReportId: params.reportId,
+                eventKind: 'GHPR_ASSIGNMENT',
+                message: buildWaGhprMessage({
+                    eventKind: 'GHPR_ASSIGNMENT',
+                    includeReplyInstructions: false,
+                    statusOrSla: `Kasus GHPR baru dicatat oleh ${params.sourceFacilityName}`,
+                    ...waIdentity,
+                }),
+            });
+        }
 
         if (
             params.rabiesCenterInstitutionId &&
@@ -922,6 +964,7 @@ export async function createGhprReport(
         await dispatchGhprSubmissionSideEffects({
             reportId: created.id,
             reportNumber: created.reportNumber,
+            reporterRole: actor.role,
             status,
             assignedPuskesmasId,
             rabiesCenterInstitutionId:
@@ -1299,6 +1342,7 @@ export async function updateGhprReport(
         await dispatchGhprSubmissionSideEffects({
             reportId: existing.id,
             reportNumber: existing.reportNumber,
+            reporterRole: actor.role,
             status: nextStatus,
             assignedPuskesmasId,
             rabiesCenterInstitutionId: nextRcId,
@@ -1457,6 +1501,7 @@ export async function submitDraftGhprReport(
     await dispatchGhprSubmissionSideEffects({
         reportId: report.id,
         reportNumber: report.reportNumber,
+        reporterRole: actor.role,
         status,
         assignedPuskesmasId,
         rabiesCenterInstitutionId: nextRcId,
@@ -2357,7 +2402,10 @@ export async function updateGhprRabiesCenter(
                 kecamatan: row.kecamatan,
                 kota: row.kota,
                 animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
-                exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+                exposureCategoryLabel: formatGhprExposureLabel(
+                    row.exposureCategory,
+                    row.isHighRiskWound,
+                ),
                 treatmentDate: row.treatmentDate,
                 incidentAt: row.incidentAt,
                 sourceFacilityName: row.sourceFacilityName,

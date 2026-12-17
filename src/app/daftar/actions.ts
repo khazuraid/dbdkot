@@ -4,8 +4,21 @@ import { and, eq, gt } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users, verifications } from '@/db/schema';
 import { auth } from '@/lib/auth';
-import { registerSchema, type RegisterInput } from '@/lib/auth-schemas';
+import {
+    registerSchema,
+    resolveRegisterRoleProfiles,
+    verifyRegisterOtpSchema,
+    type RegisterInput,
+} from '@/lib/auth-schemas';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { sendOtpEmail } from '@/lib/email';
+import {
+    deriveBaseRoleFromProfiles,
+    deriveProgramScopeFromPermissions,
+    resolveEffectivePermissions,
+    roleProfilesNeedInstitution,
+    sanitizeRoleProfiles,
+} from '@/lib/permissions';
 import {
     checkOtpSendRateLimit,
     clearOtpVerifyAttempts,
@@ -14,7 +27,7 @@ import {
     recordOtpVerifyAttempt,
 } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
-import { effectiveProgramScope, type Role } from '@/lib/roles';
+import { effectiveProgramScope } from '@/lib/roles';
 
 /**
  * Step 1: Validate registration details and send a 6-digit OTP code to applicant email.
@@ -33,7 +46,12 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
         };
     }
 
-    const { email, username, role, institutionId } = parsed.data;
+    const { email, username, role, roleProfiles, institutionId } = parsed.data;
+    const resolvedProfiles = sanitizeRoleProfiles(
+        resolveRegisterRoleProfiles({ roleProfiles, role }),
+    );
+    const derivedRole = deriveBaseRoleFromProfiles(resolvedProfiles);
+    const needsInst = roleProfilesNeedInstitution(resolvedProfiles);
     const db = getDb();
     const normalizedEmail = email.toLowerCase().trim();
     const normalizedUsername = username?.trim().toLowerCase() || null;
@@ -78,8 +96,8 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
         };
     }
 
-    // Verify institution exists if role is PUSKESMAS / RUMAH_SAKIT
-    if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
+    // Verify institution exists if resolved profiles require a facility
+    if (needsInst) {
         if (!institutionId || !isValidUuid(institutionId)) {
             return {
                 ok: false as const,
@@ -92,7 +110,7 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
             .where(eq(institutions.id, institutionId))
             .limit(1);
 
-        if (!inst || inst.type !== role) {
+        if (!inst || inst.type !== derivedRole) {
             return {
                 ok: false as const,
                 error: 'Fasilitas kesehatan tidak valid atau tidak cocok dengan peran yang dipilih.',
@@ -132,17 +150,12 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
  * Step 2: Verify the 6-digit OTP and create the pending user account.
  */
 export async function verifyAndRegisterAction(input: RegisterInput & { otp: string }) {
-    const parsed = registerSchema.safeParse(input);
+    const parsed = verifyRegisterOtpSchema.safeParse(input);
     if (!parsed.success) {
         return {
             ok: false as const,
             error: parsed.error.issues[0]?.message || 'Data registrasi tidak valid',
         };
-    }
-
-    const otpCode = input.otp?.trim();
-    if (!otpCode || otpCode.length !== 6) {
-        return { ok: false as const, error: 'Kode OTP harus berupa 6 digit angka' };
     }
 
     const {
@@ -151,16 +164,25 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
         email,
         password,
         role,
+        roleProfiles,
         programScope,
         institutionId,
+        otp: otpCode,
     } = parsed.data;
+    const resolvedProfiles = sanitizeRoleProfiles(
+        resolveRegisterRoleProfiles({ roleProfiles, role }),
+    );
+    const derivedRole = deriveBaseRoleFromProfiles(resolvedProfiles);
+    const primaryProfile = resolvedProfiles[0];
+    const needsInst = roleProfilesNeedInstitution(resolvedProfiles);
+
     const db = getDb();
     const normalizedEmail = email.toLowerCase().trim();
     const normalizedUsername = username?.trim().toLowerCase() || null;
     const identifier = `register-otp:${normalizedEmail}`;
 
     // Re-validate institution & username server-side BEFORE consuming OTP (CWE-840)
-    if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
+    if (needsInst) {
         if (!institutionId || !isValidUuid(institutionId)) {
             return {
                 ok: false as const,
@@ -172,7 +194,7 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
             .from(institutions)
             .where(eq(institutions.id, institutionId))
             .limit(1);
-        if (!inst || inst.type !== role) {
+        if (!inst || inst.type !== derivedRole) {
             return {
                 ok: false as const,
                 error: 'Fasilitas kesehatan tidak valid atau tidak cocok dengan peran yang dipilih.',
@@ -266,17 +288,32 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
 
     if (createdUser) {
         try {
+            const templateByProfile = await getRolePermissionsMap();
+            const effectivePerms = resolveEffectivePermissions({
+                role: derivedRole,
+                roleProfile: primaryProfile,
+                roleProfiles: resolvedProfiles,
+                programScope: programScope ?? 'ALL',
+                templateByProfile,
+            });
+            const resolvedScope =
+                !parsed.data.roleProfiles && programScope
+                    ? effectiveProgramScope(derivedRole, programScope)
+                    : deriveProgramScopeFromPermissions(
+                          derivedRole,
+                          effectivePerms,
+                      );
+
             await db
                 .update(users)
                 .set({
                     username: normalizedUsername,
                     displayUsername: normalizedUsername,
-                    role: role as Role,
-                    programScope: effectiveProgramScope(
-                        role as Role,
-                        programScope,
-                    ),
-                    institutionId: role === 'DINKES' ? null : institutionId,
+                    role: derivedRole,
+                    roleProfile: primaryProfile,
+                    roleProfiles: resolvedProfiles,
+                    programScope: resolvedScope,
+                    institutionId: needsInst ? (institutionId ?? null) : null,
                     status: 'PENDING',
                     isActive: false,
                     emailVerified: true,

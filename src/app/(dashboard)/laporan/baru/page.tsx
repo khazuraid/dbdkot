@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import {
     getPuskesmasRtRwStatus,
     listHospitalOptions,
@@ -25,6 +25,9 @@ export default async function LaporanBaruPage() {
         'DINKES',
         'ADMIN',
     );
+    if (!actorHasPermission(actor, 'dbd:create')) {
+        redirect('/laporan?error=unauthorized');
+    }
 
     const isPuskesmas = actor.role === 'PUSKESMAS';
     const isDinkes = actor.role === 'DINKES' || actor.role === 'ADMIN';

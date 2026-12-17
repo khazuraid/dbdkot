@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { and, asc, eq } from 'drizzle-orm';
 import { Plus } from 'lucide-react';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
@@ -28,7 +29,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import type { WilayahScope } from '@/lib/domain/surveillance-types';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -84,6 +85,9 @@ export default async function PaghbtbRekapPage({
     }>;
 }) {
     const actor = await requireProgram('PAGHBTB');
+    if (!actorHasPermission(actor, 'rekap:view')) {
+        redirect('/paghbtb?error=unauthorized');
+    }
     const sp = await searchParams;
     await ensureDatabaseSchema();
 
@@ -198,7 +202,7 @@ export default async function PaghbtbRekapPage({
                 title={headerTitle}
                 context={headerContext}
                 aside={
-                    actor.role !== 'DINKES' ? (
+                    actorHasPermission(actor, 'paghbtb:create') ? (
                         <Button asChild size="sm">
                             <Link href="/paghbtb/baru">
                                 <Plus className="size-3.5" aria-hidden />
@@ -208,7 +212,11 @@ export default async function PaghbtbRekapPage({
                     ) : undefined
                 }
             >
-                <PaghbtbModuleNav active="rekap" role={actor.role} />
+                <PaghbtbModuleNav
+                    active="rekap"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <PaghbtbRekapView

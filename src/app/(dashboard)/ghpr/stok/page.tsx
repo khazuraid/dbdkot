@@ -1,8 +1,9 @@
 import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
+import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
 import { institutionChoices } from '@/lib/domain/master';
-import { requirePermission } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { SerumStockClient } from './serum-stock-client';
 
 export const instant = false;
@@ -27,7 +28,15 @@ export default async function GhprStokPage() {
                 title="Stok Serum (SAR, VAR & SABU)"
                 context="Kelola persediaan SAR/VAR (GHPR) & SABU Anti Bisa Ular (PAGHBTB), mutasi, dan kedaluwarsa per gudang."
             >
-                <GhprModuleNav active="stok" role={actor.role} />
+                {actorHasPermission(actor, 'ghpr:view') ? (
+                    <GhprModuleNav active="stok" role={actor.role} canViewStock />
+                ) : actorHasPermission(actor, 'paghbtb:view') ? (
+                    <PaghbtbModuleNav
+                        active="stok"
+                        role={actor.role}
+                        canViewStock
+                    />
+                ) : null}
             </PageHeader>
 
             <PageContent>

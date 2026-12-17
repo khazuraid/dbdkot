@@ -11,8 +11,6 @@ export const metadata: Metadata = {
     title: 'Masuk',
 };
 
-export const instant = false;
-
 export default async function MasukPage({
     searchParams,
 }: {
@@ -28,12 +26,13 @@ export default async function MasukPage({
 
     return (
         <FadeIn className="w-full">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
+            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_46px_-22px_rgba(15,23,42,0.22)]">
+                <div className="h-1 w-full bg-gradient-to-r from-[#0E7467] via-teal-500 to-emerald-500" />
                 <AuthCardHeader
                     icon="login"
                     eyebrow="Akses Terverifikasi"
                     title="Masuk Ruang Kerja"
-                    description="Gunakan email atau username instansi kesehatan terdaftar untuk mengakses pelaporan dan penyelidikan epidemiologi."
+                    description="Gunakan email atau username instansi kesehatan terdaftar untuk mengakses pelaporan kasus DBD, GHPR, PAGHBTB, serta penyelidikan epidemiologi."
                 />
                 <div className="px-6 py-5">
                     <LoginForm

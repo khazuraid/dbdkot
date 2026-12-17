@@ -42,7 +42,7 @@ export function RoleMatrixEditor({
 }) {
     const router = useRouter();
     const [selectedRole, setSelectedRole] =
-        useState<RoleProfile>('DINKES_ADMIN');
+        useState<RoleProfile>('SUPER_ADMIN');
     const [savedMatrix, setSavedMatrix] = useState<
         Record<RoleProfile, PermissionKey[]>
     >(() => initialMatrix);
@@ -128,7 +128,7 @@ export function RoleMatrixEditor({
             <div
                 role="tablist"
                 aria-label="Pilih role pengguna"
-                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7"
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
             >
                 {ROLE_PROFILES.map((profile) => {
                     const active = profile === selectedRole;

@@ -1,4 +1,4 @@
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import {
     getAbjAnalytics,
     getAbjFormOptions,
@@ -55,7 +55,12 @@ export default async function AbjPage({
         page?: string;
     }>;
 }) {
-    const actor = await requireProgram('DBD', 'PUSKESMAS', 'DINKES', 'ADMIN');
+    const actor = await requirePermission(
+        'abj:view',
+        'PUSKESMAS',
+        'DINKES',
+        'ADMIN',
+    );
     const sp = await searchParams;
     const period = parsePeriodParams(sp);
     const page = readPage(sp.page);
@@ -72,7 +77,10 @@ export default async function AbjPage({
     const kecamatan = (sp.kec ?? '').trim();
     const puskesmasId = (sp.pk ?? '').trim();
     const q = (sp.q ?? '').trim();
-    const isCityVerifier = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const canCreate = actorHasPermission(actor, 'abj:create');
+    const canUpdate = actorHasPermission(actor, 'abj:update');
+    const isCityVerifier =
+        (actor.role === 'DINKES' || actor.role === 'ADMIN') && canUpdate;
     const initialTab =
         sp.tab &&
         VALID_TABS.has(sp.tab) &&
@@ -118,6 +126,9 @@ export default async function AbjPage({
         <AbjWorkspace
             role={actor.role}
             institutionId={actor.institutionId}
+            canCreate={canCreate}
+            canEdit={canUpdate}
+            canVerify={isCityVerifier}
             period={period}
             initialTab={initialTab}
             filters={{

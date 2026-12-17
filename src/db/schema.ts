@@ -355,6 +355,7 @@ export const users = pgTable(
         image: text('image'),
         role: userRole('role').notNull().default('PUSKESMAS'),
         roleProfile: text('role_profile'),
+        roleProfiles: text('role_profiles').array(),
         customPermissions: text('custom_permissions').array(),
         programScope: programScope('program_scope').notNull().default('ALL'),
         institutionId: uuid('institution_id').references(

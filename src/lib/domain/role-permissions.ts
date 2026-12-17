@@ -6,7 +6,7 @@ import { audit } from '@/lib/audit';
 import {
     DEFAULT_ROLE_PERMISSIONS,
     hasPermission,
-    isValidRoleProfile,
+    normalizeRoleProfile,
     ROLE_PROFILES,
     sanitizePermissions,
     type PermissionKey,
@@ -18,7 +18,8 @@ export type RolePermissionsMap = Record<RoleProfile, PermissionKey[]>;
 
 function buildDefaultRolePermissionsMap(): RolePermissionsMap {
     return {
-        DINKES_ADMIN: [...DEFAULT_ROLE_PERMISSIONS.DINKES_ADMIN],
+        SUPER_ADMIN: [...DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN],
+        DINKES: [...DEFAULT_ROLE_PERMISSIONS.DINKES],
         DINKES_LINSEK: [...DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK],
         SURVEILANS_RS: [...DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS],
         SURVEILANS_PUSKESMAS: [
@@ -42,8 +43,9 @@ export async function getRolePermissionsMap(): Promise<RolePermissionsMap> {
             .from(rolePermissions);
 
         for (const row of rows) {
-            if (isValidRoleProfile(row.roleProfile)) {
-                map[row.roleProfile] = sanitizePermissions(row.permissions);
+            const normalized = normalizeRoleProfile(row.roleProfile);
+            if (normalized) {
+                map[normalized] = sanitizePermissions(row.permissions);
             }
         }
     } catch {
@@ -67,19 +69,20 @@ export async function saveRolePermissions(
         };
     }
 
-    if (!isValidRoleProfile(roleProfileInput)) {
+    const normalizedProfile = normalizeRoleProfile(roleProfileInput);
+    if (!normalizedProfile) {
         return { ok: false, error: 'Role tidak dikenal.' };
     }
 
     const sanitized = sanitizePermissions(rawPermissions);
     if (
-        roleProfileInput === 'DINKES_ADMIN' &&
+        normalizedProfile === 'SUPER_ADMIN' &&
         (!sanitized.includes('admin:view') ||
             !sanitized.includes('admin:update'))
     ) {
         return {
             ok: false,
-            error: 'Dinkes Admin harus tetap memiliki izin Lihat dan Ubah pada menu Kelola Pengguna & Hak Akses.',
+            error: 'Super Admin harus tetap memiliki izin Lihat dan Ubah pada menu Kelola Pengguna & Hak Akses.',
         };
     }
 
@@ -88,17 +91,17 @@ export async function saveRolePermissions(
     const [existing] = await db
         .select({ permissions: rolePermissions.permissions })
         .from(rolePermissions)
-        .where(eq(rolePermissions.roleProfile, roleProfileInput))
+        .where(eq(rolePermissions.roleProfile, normalizedProfile))
         .limit(1);
 
     const previous = existing
         ? sanitizePermissions(existing.permissions)
-        : [...DEFAULT_ROLE_PERMISSIONS[roleProfileInput]];
+        : [...DEFAULT_ROLE_PERMISSIONS[normalizedProfile]];
 
     await db
         .insert(rolePermissions)
         .values({
-            roleProfile: roleProfileInput,
+            roleProfile: normalizedProfile,
             permissions: sanitized,
             updatedById: actor.userId,
         })
@@ -117,7 +120,7 @@ export async function saveRolePermissions(
         entityType: 'USER',
         entityId: actor.userId,
         changes: {
-            roleProfile: { from: roleProfileInput, to: roleProfileInput },
+            roleProfile: { from: normalizedProfile, to: normalizedProfile },
             permissions: { from: previous, to: sanitized },
         },
     });
@@ -139,7 +142,8 @@ export async function resetRolePermissions(
         };
     }
 
-    if (!isValidRoleProfile(roleProfileInput)) {
+    const normalizedProfile = normalizeRoleProfile(roleProfileInput);
+    if (!normalizedProfile) {
         return { ok: false, error: 'Role tidak dikenal.' };
     }
 
@@ -147,7 +151,7 @@ export async function resetRolePermissions(
     const db = getDb();
     await db
         .delete(rolePermissions)
-        .where(eq(rolePermissions.roleProfile, roleProfileInput));
+        .where(eq(rolePermissions.roleProfile, normalizedProfile));
 
     await audit({
         actor,
@@ -156,8 +160,8 @@ export async function resetRolePermissions(
         entityId: actor.userId,
         changes: {
             resetRolePermissions: {
-                from: roleProfileInput,
-                to: [...DEFAULT_ROLE_PERMISSIONS[roleProfileInput]],
+                from: normalizedProfile,
+                to: [...DEFAULT_ROLE_PERMISSIONS[normalizedProfile]],
             },
         },
     });

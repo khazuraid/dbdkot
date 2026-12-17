@@ -1,18 +1,32 @@
 import type { ProgramScope, Role } from './roles';
 
 export const ROLE_PROFILES = [
-    'DINKES_ADMIN',
-    'DINKES_LINSEK',
-    'SURVEILANS_RS',
-    'SURVEILANS_PUSKESMAS',
+    'SUPER_ADMIN',
+    'DINKES',
     'ARBOVIROSIS',
     'ZOONOSIS',
     'PAGHBTB',
+    'DINKES_LINSEK',
+    'SURVEILANS_PUSKESMAS',
+    'SURVEILANS_RS',
 ] as const;
 export type RoleProfile = (typeof ROLE_PROFILES)[number];
 
+export const SELF_REGISTER_ROLE_PROFILES = [
+    'SURVEILANS_PUSKESMAS',
+    'SURVEILANS_RS',
+    'DINKES',
+    'ARBOVIROSIS',
+    'ZOONOSIS',
+    'PAGHBTB',
+    'DINKES_LINSEK',
+] as const;
+export type SelfRegisterRoleProfile =
+    (typeof SELF_REGISTER_ROLE_PROFILES)[number];
+
 export const ROLE_PROFILE_LABEL: Record<RoleProfile, string> = {
-    DINKES_ADMIN: 'Dinkes Admin',
+    SUPER_ADMIN: 'Super Admin',
+    DINKES: 'Dinkes',
     DINKES_LINSEK: 'Dinkes Linsek',
     SURVEILANS_RS: 'Surveilans RS',
     SURVEILANS_PUSKESMAS: 'Surveilans Puskesmas',
@@ -22,8 +36,10 @@ export const ROLE_PROFILE_LABEL: Record<RoleProfile, string> = {
 };
 
 export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
-    DINKES_ADMIN:
-        'Akses penuh lintas program, manajemen pengguna, hak akses, dan audit sistem.',
+    SUPER_ADMIN:
+        'Akses penuh seluruh modul sistem, manajemen pengguna, matriks role, berkas, dan audit log.',
+    DINKES:
+        'Pengelola operasional Dinas Kesehatan lintas program (DBD, GHPR, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
     DINKES_LINSEK:
         'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
     SURVEILANS_RS:
@@ -39,7 +55,8 @@ export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
 };
 
 export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
-    DINKES_ADMIN: 'ADMIN',
+    SUPER_ADMIN: 'ADMIN',
+    DINKES: 'DINKES',
     DINKES_LINSEK: 'DINKES',
     SURVEILANS_RS: 'RUMAH_SAKIT',
     SURVEILANS_PUSKESMAS: 'PUSKESMAS',
@@ -169,6 +186,27 @@ export function isValidRoleProfile(raw: unknown): raw is RoleProfile {
     );
 }
 
+export function normalizeRoleProfile(
+    raw?: string | null,
+): RoleProfile | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (trimmed === 'DINKES_ADMIN') return 'SUPER_ADMIN';
+    return isValidRoleProfile(trimmed) ? trimmed : null;
+}
+
+export function sanitizeRoleProfiles(raw: unknown): RoleProfile[] {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<RoleProfile>();
+    for (const item of raw) {
+        if (typeof item === 'string') {
+            const normalized = normalizeRoleProfile(item);
+            if (normalized) seen.add(normalized);
+        }
+    }
+    return ROLE_PROFILES.filter((p) => seen.has(p));
+}
+
 export function isValidPermissionKey(raw: string): raw is PermissionKey {
     return VALID_PERMISSION_SET.has(raw);
 }
@@ -188,7 +226,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     RoleProfile,
     readonly PermissionKey[]
 > = {
-    DINKES_ADMIN: [...ALL_PERMISSION_KEYS],
+    SUPER_ADMIN: [...ALL_PERMISSION_KEYS],
+    DINKES: ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:')),
     DINKES_LINSEK: [
         'dasbor:view',
         'dasbor:export',
@@ -337,9 +376,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
 };
 
 /**
- * Legacy `DINKES` accounts created before `role_profile` keep full multi-program
- * Dinkes access (without `admin:*`) unless explicitly assigned a specialized
- * `role_profile` or `custom_permissions`.
+ * Legacy `DINKES` accounts created before `role_profile` / `role_profiles` keep
+ * full multi-program Dinkes access (without `admin:*`).
  */
 const LEGACY_DINKES_PERMISSIONS: readonly PermissionKey[] =
     ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:'));
@@ -348,16 +386,107 @@ export function inferRoleProfile(
     role: Role,
     storedProfile?: string | null,
 ): RoleProfile {
-    if (isValidRoleProfile(storedProfile)) return storedProfile;
-    if (role === 'ADMIN') return 'DINKES_ADMIN';
+    const normalized = normalizeRoleProfile(storedProfile);
+    if (normalized) return normalized;
+    if (role === 'ADMIN') return 'SUPER_ADMIN';
     if (role === 'RUMAH_SAKIT') return 'SURVEILANS_RS';
     if (role === 'PUSKESMAS') return 'SURVEILANS_PUSKESMAS';
-    return 'ARBOVIROSIS';
+    return 'DINKES';
+}
+
+export function inferRoleProfiles(
+    role: Role,
+    storedProfiles?: readonly string[] | null,
+    storedPrimary?: string | null,
+): RoleProfile[] {
+    const sanitized = sanitizeRoleProfiles(storedProfiles);
+    if (sanitized.length > 0) return sanitized;
+    return [inferRoleProfile(role, storedPrimary)];
+}
+
+export function deriveBaseRoleFromProfiles(
+    profiles: readonly RoleProfile[],
+): Role {
+    if (profiles.includes('SUPER_ADMIN')) return 'ADMIN';
+    if (
+        profiles.some(
+            (p) =>
+                p === 'DINKES' ||
+                p === 'ARBOVIROSIS' ||
+                p === 'ZOONOSIS' ||
+                p === 'PAGHBTB' ||
+                p === 'DINKES_LINSEK',
+        )
+    ) {
+        return 'DINKES';
+    }
+    if (profiles.includes('SURVEILANS_PUSKESMAS')) return 'PUSKESMAS';
+    if (profiles.includes('SURVEILANS_RS')) return 'RUMAH_SAKIT';
+    return 'PUSKESMAS';
+}
+
+export function roleProfilesNeedInstitution(
+    profiles: readonly RoleProfile[],
+): boolean {
+    const base = deriveBaseRoleFromProfiles(profiles);
+    return base === 'PUSKESMAS' || base === 'RUMAH_SAKIT';
+}
+
+export function hasConflictingFacilityRoles(
+    profiles: readonly RoleProfile[],
+): boolean {
+    return (
+        profiles.includes('SURVEILANS_RS') &&
+        profiles.includes('SURVEILANS_PUSKESMAS')
+    );
+}
+
+export function hasOperationalDinkesProfile(
+    profiles: readonly RoleProfile[],
+): boolean {
+    return profiles.some(
+        (p) =>
+            p === 'DINKES' ||
+            p === 'ARBOVIROSIS' ||
+            p === 'ZOONOSIS' ||
+            p === 'PAGHBTB',
+    );
+}
+
+export function resolveUnionTemplatePermissions(
+    profiles: readonly RoleProfile[],
+    templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>,
+): PermissionKey[] {
+    const merged = new Set<PermissionKey>();
+    for (const profile of profiles) {
+        const list =
+            templateByProfile?.[profile] ?? DEFAULT_ROLE_PERMISSIONS[profile];
+        for (const perm of list) {
+            merged.add(perm);
+        }
+    }
+    return ALL_PERMISSION_KEYS.filter((k) => merged.has(k));
+}
+
+export function formatRoleProfilesLabel(
+    profiles: readonly RoleProfile[],
+    compact = false,
+): string {
+    if (profiles.length === 0) return '';
+    if (profiles.length === 1) return ROLE_PROFILE_LABEL[profiles[0]];
+    if (compact) {
+        return `${ROLE_PROFILE_LABEL[profiles[0]]} +${profiles.length - 1}`;
+    }
+    if (profiles.length === 2) {
+        return `${ROLE_PROFILE_LABEL[profiles[0]]} + ${ROLE_PROFILE_LABEL[profiles[1]]}`;
+    }
+    return `${ROLE_PROFILE_LABEL[profiles[0]]} +${profiles.length - 1} role`;
 }
 
 export function resolveEffectivePermissions(opts: {
     role: Role;
     roleProfile?: string | null;
+    roleProfiles?: readonly string[] | null;
     programScope?: ProgramScope | null;
     customPermissions?: readonly string[] | null;
     templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>;
@@ -366,18 +495,30 @@ export function resolveEffectivePermissions(opts: {
         return sanitizePermissions(opts.customPermissions);
     }
 
-    if (opts.role === 'DINKES' && !isValidRoleProfile(opts.roleProfile)) {
+    const explicitProfiles = sanitizeRoleProfiles(opts.roleProfiles);
+    const normalizedPrimary = normalizeRoleProfile(opts.roleProfile);
+
+    if (
+        opts.role === 'DINKES' &&
+        explicitProfiles.length === 0 &&
+        !normalizedPrimary
+    ) {
         return [...LEGACY_DINKES_PERMISSIONS];
     }
 
-    const profile = inferRoleProfile(opts.role, opts.roleProfile);
-    const base = [
-        ...(opts.templateByProfile?.[profile] ??
-            DEFAULT_ROLE_PERMISSIONS[profile]),
-    ];
+    const profiles =
+        explicitProfiles.length > 0
+            ? explicitProfiles
+            : [inferRoleProfile(opts.role, opts.roleProfile)];
+
+    const base = resolveUnionTemplatePermissions(
+        profiles,
+        opts.templateByProfile,
+    );
 
     if (
-        !isValidRoleProfile(opts.roleProfile) &&
+        explicitProfiles.length === 0 &&
+        !normalizedPrimary &&
         (opts.role === 'RUMAH_SAKIT' || opts.role === 'PUSKESMAS')
     ) {
         if (opts.programScope === 'DBD') {

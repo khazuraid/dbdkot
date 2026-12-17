@@ -23,24 +23,19 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-    DEFAULT_ROLE_PERMISSIONS,
-    inferRoleProfile,
-    ROLE_PROFILE_BASE_ROLE,
-    ROLE_PROFILE_DESC,
+    countActiveMenus,
+    deriveBaseRoleFromProfiles,
+    formatRoleProfilesLabel,
+    inferRoleProfiles,
+    resolveUnionTemplatePermissions,
     ROLE_PROFILE_LABEL,
-    ROLE_PROFILES,
     sanitizePermissions,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
-import {
-    needsProgramScope,
-    PROGRAM_SCOPE_SHORT_LABEL,
-    type ProgramScope,
-    type Role,
-} from '@/lib/roles';
-import { ROLE_LABEL } from '@/lib/nav';
+import { type ProgramScope, type Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
+import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -101,7 +96,7 @@ export function ApprovalRow({
     email,
     role,
     roleProfile,
-    programScope = 'ALL',
+    roleProfiles,
     emailVerified,
     institutionId,
     institutionName,
@@ -114,6 +109,7 @@ export function ApprovalRow({
     email: string;
     role: Role;
     roleProfile?: string | null;
+    roleProfiles?: readonly string[] | null;
     programScope?: ProgramScope;
     emailVerified?: boolean;
     institutionId?: string | null;
@@ -123,23 +119,24 @@ export function ApprovalRow({
     rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>;
 }) {
     const router = useRouter();
-    const initialProfile = inferRoleProfile(role, roleProfile);
+    const initialProfiles = inferRoleProfiles(role, roleProfiles, roleProfile);
     const [editRole, setEditRole] = useState(false);
-    const [selectedProfile, setSelectedProfile] =
-        useState<RoleProfile>(initialProfile);
+    const [selectedProfiles, setSelectedProfiles] =
+        useState<RoleProfile[]>(initialProfiles);
     const [selectedInstitutionId, setSelectedInstitutionId] = useState(
         institutionId ?? '',
     );
     const [useCustomPermissions, setUseCustomPermissions] = useState(false);
     const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
-        () => [
-            ...(rolePermissionsMap?.[initialProfile] ??
-                DEFAULT_ROLE_PERMISSIONS[initialProfile]),
-        ],
+        () => resolveUnionTemplatePermissions(initialProfiles, rolePermissionsMap),
     );
     const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
 
-    const selectedRole = ROLE_PROFILE_BASE_ROLE[selectedProfile];
+    const selectedRole = deriveBaseRoleFromProfiles(selectedProfiles);
+    const templatePreview = resolveUnionTemplatePermissions(
+        selectedProfiles,
+        rolePermissionsMap,
+    );
 
     const [state, action, pending] = useActionState(
         approveAccountAction,
@@ -198,15 +195,14 @@ export function ApprovalRow({
                             {email}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11.5px]">
-                            <span className="inline-flex items-center rounded-md border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]">
-                                {ROLE_LABEL[role] ?? role}
-                            </span>
-                            {needsProgramScope(role) && (
-                                <span className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-medium text-foreground">
-                                    {PROGRAM_SCOPE_SHORT_LABEL[programScope] ??
-                                        programScope}
+                            {initialProfiles.map((prof) => (
+                                <span
+                                    key={prof}
+                                    className="inline-flex items-center rounded-md border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]"
+                                >
+                                    {ROLE_PROFILE_LABEL[prof]}
                                 </span>
-                            )}
+                            ))}
                             {institutionName && (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 text-muted-foreground">
                                     <Building2 className="size-3 shrink-0" aria-hidden />
@@ -263,7 +259,12 @@ export function ApprovalRow({
                                 <input
                                     type="hidden"
                                     name="roleProfile"
-                                    value={selectedProfile}
+                                    value={selectedProfiles[0]}
+                                />
+                                <input
+                                    type="hidden"
+                                    name="roleProfiles"
+                                    value={JSON.stringify(selectedProfiles)}
                                 />
                                 <input
                                     type="hidden"
@@ -307,50 +308,58 @@ export function ApprovalRow({
 
             {editRole && (
                 <div className="mt-3 space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/55 p-3.5">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                        <Label className="text-[12px] font-medium text-muted-foreground">
+                            Pilih Role Profil / Multi-Role (Opsional)
+                        </Label>
+                        <RoleProfileMultiSelect
+                            value={selectedProfiles}
+                            onChange={(nextProfiles) => {
+                                setSelectedProfiles(nextProfiles);
+                                const nextRole =
+                                    deriveBaseRoleFromProfiles(nextProfiles);
+                                if (!useCustomPermissions) {
+                                    setCustomPermissions(
+                                        resolveUnionTemplatePermissions(
+                                            nextProfiles,
+                                            rolePermissionsMap,
+                                        ),
+                                    );
+                                }
+                                const nextKind = institutionKind(nextRole);
+                                const first = nextKind
+                                    ? institutions.find(
+                                          (i) => i.type === nextKind,
+                                      )
+                                    : null;
+                                setSelectedInstitutionId(first ? first.id : '');
+                            }}
+                        />
+                    </div>
+
+                    {kind && (
                         <div className="space-y-1.5">
                             <Label
-                                htmlFor={`role-${userId}`}
+                                htmlFor={`inst-${userId}`}
                                 className="text-[12px] font-medium text-muted-foreground"
                             >
-                                Pilih Role Profil (Opsional)
+                                Ubah Institusi / Faskes (Opsional)
                             </Label>
                             <div className="relative">
                                 <select
-                                    id={`role-${userId}`}
-                                    value={selectedProfile}
-                                    onChange={(e) => {
-                                        const nextProfile = e.target
-                                            .value as RoleProfile;
-                                        setSelectedProfile(nextProfile);
-                                        const nextRole =
-                                            ROLE_PROFILE_BASE_ROLE[nextProfile];
-                                        if (!useCustomPermissions) {
-                                            setCustomPermissions([
-                                                ...(rolePermissionsMap?.[
-                                                    nextProfile
-                                                ] ??
-                                                    DEFAULT_ROLE_PERMISSIONS[
-                                                        nextProfile
-                                                    ]),
-                                            ]);
-                                        }
-                                        const nextKind =
-                                            institutionKind(nextRole);
-                                        const first = nextKind
-                                            ? institutions.find(
-                                                  (i) => i.type === nextKind,
-                                              )
-                                            : null;
-                                        setSelectedInstitutionId(
-                                            first ? first.id : '',
-                                        );
-                                    }}
+                                    id={`inst-${userId}`}
+                                    value={selectedInstitutionId}
+                                    onChange={(e) =>
+                                        setSelectedInstitutionId(e.target.value)
+                                    }
                                     className={SELECT_CONTROL}
                                 >
-                                    {ROLE_PROFILES.map((p) => (
-                                        <option key={p} value={p}>
-                                            {ROLE_PROFILE_LABEL[p]}
+                                    <option value="">
+                                        Gunakan faskes terdaftar
+                                    </option>
+                                    {options.map((i) => (
+                                        <option key={i.id} value={i.id}>
+                                            {i.name}
                                         </option>
                                     ))}
                                 </select>
@@ -360,43 +369,7 @@ export function ApprovalRow({
                                 />
                             </div>
                         </div>
-
-                        {kind && (
-                            <div className="space-y-1.5">
-                                <Label
-                                    htmlFor={`inst-${userId}`}
-                                    className="text-[12px] font-medium text-muted-foreground"
-                                >
-                                    Ubah Institusi / Faskes (Opsional)
-                                </Label>
-                                <div className="relative">
-                                    <select
-                                        id={`inst-${userId}`}
-                                        value={selectedInstitutionId}
-                                        onChange={(e) =>
-                                            setSelectedInstitutionId(
-                                                e.target.value,
-                                            )
-                                        }
-                                        className={SELECT_CONTROL}
-                                    >
-                                        <option value="">
-                                            Gunakan faskes terdaftar
-                                        </option>
-                                        {options.map((i) => (
-                                            <option key={i.id} value={i.id}>
-                                                {i.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown
-                                        aria-hidden
-                                        className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                                    />
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
                         <div className="space-y-0.5">
@@ -407,7 +380,9 @@ export function ApprovalRow({
                                 Sesuaikan ceklis hak akses khusus akun ini
                             </Label>
                             <p className="text-[11px] text-muted-foreground">
-                                {ROLE_PROFILE_DESC[selectedProfile]}
+                                {useCustomPermissions
+                                    ? 'Aktif: memakai ceklis khusus di bawah.'
+                                    : `Gabungan ${selectedProfiles.length} role (${countActiveMenus(templatePreview)} menu aktif).`}
                             </p>
                         </div>
                         <Switch
@@ -416,14 +391,12 @@ export function ApprovalRow({
                             onCheckedChange={(checked) => {
                                 setUseCustomPermissions(checked);
                                 if (checked) {
-                                    setCustomPermissions([
-                                        ...(rolePermissionsMap?.[
-                                            selectedProfile
-                                        ] ??
-                                            DEFAULT_ROLE_PERMISSIONS[
-                                                selectedProfile
-                                            ]),
-                                    ]);
+                                    setCustomPermissions(
+                                        resolveUnionTemplatePermissions(
+                                            selectedProfiles,
+                                            rolePermissionsMap,
+                                        ),
+                                    );
                                 }
                             }}
                         />
@@ -704,6 +677,7 @@ export type EditableAccount = {
     email: string;
     role: Role;
     roleProfile?: string | null;
+    roleProfiles?: readonly string[] | null;
     customPermissions?: string[] | null;
     programScope?: ProgramScope;
     status: string;
@@ -749,7 +723,7 @@ export function EditAccountButton({
             <Dialog open={open} onOpenChange={setOpen}>
                 {open && (
                     <EditAccountDialogBody
-                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.roleProfile ?? ''}-${account.customPermissions?.length ?? 'tpl'}-${account.programScope ?? 'ALL'}-${account.institutionId ?? ''}-${account.actAsDinkes ? '1' : '0'}`}
+                        key={`${account.id}-${account.name}-${account.username ?? ''}-${account.email}-${account.role}-${account.roleProfile ?? ''}-${account.roleProfiles?.join(',') ?? ''}-${account.customPermissions?.length ?? 'tpl'}-${account.programScope ?? 'ALL'}-${account.institutionId ?? ''}-${account.actAsDinkes ? '1' : '0'}`}
                         account={account}
                         institutions={institutions}
                         rolePermissionsMap={rolePermissionsMap}
@@ -778,24 +752,28 @@ function EditAccountDialogBody({
     onClose: () => void;
     onSaved: () => void;
 }) {
-    const initialProfile = inferRoleProfile(account.role, account.roleProfile);
+    const initialProfiles = inferRoleProfiles(
+        account.role,
+        account.roleProfiles,
+        account.roleProfile,
+    );
     const hasExistingCustom = Array.isArray(account.customPermissions);
 
     const [name, setName] = useState(account.name);
     const [username, setUsername] = useState(account.username ?? '');
     const [email, setEmail] = useState(account.email);
-    const [roleProfile, setRoleProfile] =
-        useState<RoleProfile>(initialProfile);
+    const [roleProfiles, setRoleProfiles] =
+        useState<RoleProfile[]>(initialProfiles);
     const [useCustomPermissions, setUseCustomPermissions] =
         useState<boolean>(hasExistingCustom);
     const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
         () =>
             hasExistingCustom
                 ? sanitizePermissions(account.customPermissions)
-                : [
-                      ...(rolePermissionsMap?.[initialProfile] ??
-                          DEFAULT_ROLE_PERMISSIONS[initialProfile]),
-                  ],
+                : resolveUnionTemplatePermissions(
+                      initialProfiles,
+                      rolePermissionsMap,
+                  ),
     );
     const [institutionId, setInstitutionId] = useState(
         account.institutionId ?? '',
@@ -811,7 +789,11 @@ function EditAccountDialogBody({
         initial,
     );
 
-    const role = self ? account.role : ROLE_PROFILE_BASE_ROLE[roleProfile];
+    const role = self ? account.role : deriveBaseRoleFromProfiles(roleProfiles);
+    const templatePreview = resolveUnionTemplatePermissions(
+        roleProfiles,
+        rolePermissionsMap,
+    );
 
     useEffect(() => {
         if (state.ok) {
@@ -870,7 +852,7 @@ function EditAccountDialogBody({
                         </DialogTitle>
                         <DialogDescription className="truncate text-[12.5px]">
                             {account.email} ·{' '}
-                            {ROLE_PROFILE_LABEL[initialProfile]}
+                            {formatRoleProfilesLabel(initialProfiles)}
                         </DialogDescription>
                     </div>
                 </div>
@@ -881,6 +863,16 @@ function EditAccountDialogBody({
                 {canEditRole && (
                     <>
                         <input type="hidden" name="role" value={role} />
+                        <input
+                            type="hidden"
+                            name="roleProfile"
+                            value={roleProfiles[0]}
+                        />
+                        <input
+                            type="hidden"
+                            name="roleProfiles"
+                            value={JSON.stringify(roleProfiles)}
+                        />
                         <input
                             type="hidden"
                             name="useCustomPermissions"
@@ -965,13 +957,10 @@ function EditAccountDialogBody({
                     </div>
 
                     {canEditRole ? (
-                        <div className="grid gap-3.5 sm:grid-cols-2">
+                        <div className="space-y-3">
                             <div className="space-y-1.5">
-                                <Label
-                                    htmlFor={fieldId('roleProfile')}
-                                    className="flex items-center gap-1 text-[12.5px] font-medium text-foreground"
-                                >
-                                    Peran (Role)
+                                <Label className="flex items-center gap-1 text-[12.5px] font-medium text-foreground">
+                                    Peran / Multi-Role Akun
                                     <span
                                         aria-hidden
                                         className="text-[var(--negative)]"
@@ -979,50 +968,37 @@ function EditAccountDialogBody({
                                         *
                                     </span>
                                 </Label>
-                                <div className="relative">
-                                    <select
-                                        id={fieldId('roleProfile')}
-                                        name="roleProfile"
-                                        value={roleProfile}
-                                        onChange={(e) => {
-                                            const nextProfile = e.target
-                                                .value as RoleProfile;
-                                            setRoleProfile(nextProfile);
-                                            const nextRole =
-                                                ROLE_PROFILE_BASE_ROLE[
-                                                    nextProfile
-                                                ];
+                                <RoleProfileMultiSelect
+                                    value={roleProfiles}
+                                    onChange={(nextProfiles) => {
+                                        const prevKind = institutionKind(
+                                            deriveBaseRoleFromProfiles(
+                                                roleProfiles,
+                                            ),
+                                        );
+                                        const nextRole =
+                                            deriveBaseRoleFromProfiles(
+                                                nextProfiles,
+                                            );
+                                        const nextKind =
+                                            institutionKind(nextRole);
+                                        setRoleProfiles(nextProfiles);
+                                        if (prevKind !== nextKind) {
                                             setInstitutionId('');
-                                            if (!useCustomPermissions) {
-                                                setCustomPermissions([
-                                                    ...(rolePermissionsMap?.[
-                                                        nextProfile
-                                                    ] ??
-                                                        DEFAULT_ROLE_PERMISSIONS[
-                                                            nextProfile
-                                                        ]),
-                                                ]);
-                                            }
-                                            if (nextRole !== 'ADMIN') {
-                                                setActAsDinkes(false);
-                                            }
-                                        }}
-                                        className={SELECT_CONTROL}
-                                    >
-                                        {ROLE_PROFILES.map((p) => (
-                                            <option key={p} value={p}>
-                                                {ROLE_PROFILE_LABEL[p]}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown
-                                        aria-hidden
-                                        className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                                    />
-                                </div>
-                                <p className="text-[11px] text-muted-foreground">
-                                    {ROLE_PROFILE_DESC[roleProfile]}
-                                </p>
+                                        }
+                                        if (!useCustomPermissions) {
+                                            setCustomPermissions(
+                                                resolveUnionTemplatePermissions(
+                                                    nextProfiles,
+                                                    rolePermissionsMap,
+                                                ),
+                                            );
+                                        }
+                                        if (nextRole !== 'ADMIN') {
+                                            setActAsDinkes(false);
+                                        }
+                                    }}
+                                />
                             </div>
 
                             {kind !== null && (
@@ -1084,7 +1060,7 @@ function EditAccountDialogBody({
                             />
                             <span>
                                 {self
-                                    ? `Peran (${ROLE_LABEL[account.role]}) tidak dapat diubah dari akun sendiri.`
+                                    ? `Peran (${formatRoleProfilesLabel(roleProfiles)}) tidak dapat diubah dari akun sendiri.`
                                     : 'Peran dan institusi ditetapkan saat pendaftaran disetujui.'}
                             </span>
                         </div>
@@ -1103,7 +1079,7 @@ function EditAccountDialogBody({
                                     <p className="text-[11.5px] text-muted-foreground">
                                         {useCustomPermissions
                                             ? 'Aktif: akses akun ini mengikuti ceklis di bawah.'
-                                            : 'Nonaktif: mengikuti templat baku role di Matriks Hak Akses.'}
+                                            : `Nonaktif: mengikuti gabungan ${roleProfiles.length} role (${countActiveMenus(templatePreview)} menu aktif).`}
                                     </p>
                                 </div>
                                 <Switch
@@ -1112,14 +1088,12 @@ function EditAccountDialogBody({
                                     onCheckedChange={(checked) => {
                                         setUseCustomPermissions(checked);
                                         if (checked && !hasExistingCustom) {
-                                            setCustomPermissions([
-                                                ...(rolePermissionsMap?.[
-                                                    roleProfile
-                                                ] ??
-                                                    DEFAULT_ROLE_PERMISSIONS[
-                                                        roleProfile
-                                                    ]),
-                                            ]);
+                                            setCustomPermissions(
+                                                resolveUnionTemplatePermissions(
+                                                    roleProfiles,
+                                                    rolePermissionsMap,
+                                                ),
+                                            );
                                         }
                                     }}
                                 />

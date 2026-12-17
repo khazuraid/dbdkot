@@ -2,10 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import {
-    Building2,
-    CheckCircle2,
     Globe,
-    HelpCircle,
     Image as ImageIcon,
     Mail,
     PhoneCall,
@@ -116,6 +113,7 @@ export function BrandingSettings({ settings, canManage }: Props) {
                                 }
                             >
                                 {isSafeBrandingUrl(logoUrl) && logoUrl.trim() ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
                                     <img
                                         src={logoUrl.trim()}
                                         alt="Logo Preview"

@@ -1,24 +1,19 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-    Activity,
-    AlertCircle,
     ArrowLeft,
     CheckCircle2,
     FileDown,
     FileEdit,
     FileSpreadsheet,
     FileText,
-    HeartPulse,
     Home,
-    MapPin,
     ShieldAlert,
     ShieldCheck,
     Stethoscope,
-    TestTube,
     User,
 } from 'lucide-react';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
     canEditPeDocumentMeta,
@@ -82,7 +77,12 @@ export default async function PeDetailPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();
@@ -109,13 +109,16 @@ export default async function PeDetailPage({
         actionPlan?: string;
     };
 
-    const canManage = canManagePeRow({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        peInstitutionId: pe.institutionId,
-        peStatus: pe.status,
-        reportStatus: detail.reportStatus,
-    });
+    const canUpdatePe = actorHasPermission(actor, 'pe:update');
+    const canManage =
+        canUpdatePe &&
+        canManagePeRow({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            peInstitutionId: pe.institutionId,
+            peStatus: pe.status,
+            reportStatus: detail.reportStatus,
+        });
 
     const choices = await institutionChoices();
     const instNameById = new Map(choices.map((c) => [c.id, c.name]));
@@ -147,12 +150,14 @@ export default async function PeDetailPage({
         kota: detail.kota,
         puskesmasName: resolvedPuskesmasName,
     });
-    const canEditDocMeta = canEditPeDocumentMeta({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        peInstitutionId: pe.institutionId,
-        assignedPuskesmasId: detail.assignedPuskesmasId,
-    });
+    const canEditDocMeta =
+        canUpdatePe &&
+        canEditPeDocumentMeta({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            peInstitutionId: pe.institutionId,
+            assignedPuskesmasId: detail.assignedPuskesmasId,
+        });
     const peNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,

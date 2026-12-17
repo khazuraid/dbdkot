@@ -12,7 +12,7 @@ import {
     listHospitalOptions,
     listKelurahanOptions,
 } from '@/lib/domain/master';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { GhprForm } from '../../baru/ghpr-form';
@@ -26,6 +26,10 @@ export default async function GhprEditPage({
 }) {
     const actor = await requireProgram('GHPR');
     const { id } = await params;
+
+    if (!actorHasPermission(actor, 'ghpr:update')) {
+        redirect(`/ghpr/${id}`);
+    }
 
     const detail = await getGhprReportDetail(actor, id);
     if (!detail) {

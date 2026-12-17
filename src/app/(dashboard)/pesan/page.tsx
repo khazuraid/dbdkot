@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { users } from '@/db/schema';
-import { requireActor } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { listConversations, messagePeers } from '@/lib/domain/actions';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { ChatWorkspace } from '@/components/messages/chat-workspace';
@@ -11,7 +11,7 @@ import { ChatWorkspace } from '@/components/messages/chat-workspace';
 export const instant = false;
 
 export default async function PesanPage() {
-    const actor = await requireActor();
+    const actor = await requirePermission('pesan:view');
     await ensureDatabaseSchema();
 
     const [{ rows }, peers, meRows] = await Promise.all([

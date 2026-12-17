@@ -424,7 +424,7 @@ export function PeForm({
         const autoRw = activeReport.rw || extractRw(activeReport.patientAddress) || '';
         if (autoRt) setValue('rt', autoRt);
         if (autoRw) setValue('rw', autoRw);
-    }, [activeReport, setValue]);
+    }, [activeReport, initialPe, setValue]);
 
     const surveys = useMemo(
         () => buildEntomologySurveyRows(watchedHouseholds ?? []),

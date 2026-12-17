@@ -160,7 +160,11 @@ export default async function GhprWorkspacePage({
                     ) : undefined
                 }
             >
-                <GhprModuleNav active="kasus" role={actor.role} />
+                <GhprModuleNav
+                    active="kasus"
+                    role={actor.role}
+                    canViewStock={actorHasPermission(actor, 'stok:view')}
+                />
             </PageHeader>
 
             <PageContent className="space-y-5">
@@ -449,12 +453,18 @@ export default async function GhprWorkspacePage({
                                 header: 'Status',
                                 align: 'right',
                                 cell: (r) => {
-                                    const canEdit = canEditOrDeleteGhprReport({
-                                        actorRole: actor.role,
-                                        actorInstitutionId: actor.institutionId,
-                                        reportInstitutionId: r.institutionId,
-                                        status: r.status,
-                                    });
+                                    const canEdit =
+                                        actorHasPermission(
+                                            actor,
+                                            'ghpr:update',
+                                        ) &&
+                                        canEditOrDeleteGhprReport({
+                                            actorRole: actor.role,
+                                            actorInstitutionId:
+                                                actor.institutionId,
+                                            reportInstitutionId: r.institutionId,
+                                            status: r.status,
+                                        });
                                     return (
                                         <div className="flex items-center justify-end gap-2">
                                             <StatusText

@@ -99,6 +99,9 @@ const SELECT_CLS =
 export function AbjWorkspace({
     role,
     institutionId,
+    canCreate: canCreateOverride,
+    canEdit: canEditOverride,
+    canVerify: canVerifyOverride,
     period,
     initialTab,
     filters,
@@ -110,6 +113,9 @@ export function AbjWorkspace({
 }: {
     role: Role;
     institutionId: string | null;
+    canCreate?: boolean;
+    canEdit?: boolean;
+    canVerify?: boolean;
     period: ResolvedPeriod;
     initialTab: WorkspaceTab;
     filters: {
@@ -179,8 +185,10 @@ export function AbjWorkspace({
     const pdfUrl = `/api/pdf/abj/rekap?${exportQuery}`;
 
     const s = analytics.summary;
-    const isCityRole = canVerifyAbjSurvey(role);
-    const canCreate = canCreateAbjSurvey(role);
+    const isCityRole = canVerifyOverride ?? canVerifyAbjSurvey(role);
+    const showPuskesmasFilter =
+        role === 'DINKES' || role === 'ADMIN' || isCityRole;
+    const canCreate = canCreateOverride ?? canCreateAbjSurvey(role);
     const currentYear = new Date().getFullYear();
     const years = [
         currentYear + 1,
@@ -350,7 +358,7 @@ export function AbjWorkspace({
                         ) : null}
 
                         {/* Puskesmas (Dinkes / Admin) */}
-                        {isCityRole ? (
+                        {showPuskesmasFilter ? (
                             <select
                                 aria-label="Filter Puskesmas"
                                 className={SELECT_CLS}
@@ -790,20 +798,26 @@ export function AbjWorkspace({
                                     align: 'right',
                                     sortable: false,
                                     cell: (row) => {
-                                        const canEdit = canManageAbjSurveyRow({
-                                            actorRole: role,
-                                            actorInstitutionId: institutionId,
-                                            surveyInstitutionId:
-                                                row.institutionId,
-                                            status: row.status,
-                                        });
-                                        const canSubmit = canSubmitAbjSurveyRow({
-                                            actorRole: role,
-                                            actorInstitutionId: institutionId,
-                                            surveyInstitutionId:
-                                                row.institutionId,
-                                            status: row.status,
-                                        });
+                                        const canEdit =
+                                            (canEditOverride ?? true) &&
+                                            canManageAbjSurveyRow({
+                                                actorRole: role,
+                                                actorInstitutionId:
+                                                    institutionId,
+                                                surveyInstitutionId:
+                                                    row.institutionId,
+                                                status: row.status,
+                                            });
+                                        const canSubmit =
+                                            (canEditOverride ?? true) &&
+                                            canSubmitAbjSurveyRow({
+                                                actorRole: role,
+                                                actorInstitutionId:
+                                                    institutionId,
+                                                surveyInstitutionId:
+                                                    row.institutionId,
+                                                status: row.status,
+                                            });
                                         return (
                                             <div className="inline-flex items-center gap-1">
                                                 <Button

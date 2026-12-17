@@ -10,7 +10,7 @@ import {
     defaultHomeForPermissions,
     hasAnyWritePermission,
     hasPermission,
-    inferRoleProfile,
+    inferRoleProfiles,
     resolveEffectivePermissions,
     type PermissionKey,
     type RoleProfile,
@@ -29,6 +29,7 @@ export type Actor = {
     userId: string;
     role: Role;
     roleProfile?: RoleProfile;
+    roleProfiles?: RoleProfile[];
     permissions?: PermissionKey[];
     isReadOnly?: boolean;
     programScope: ProgramScope;
@@ -41,6 +42,7 @@ export function getActorPermissions(actor: Actor): PermissionKey[] {
     return resolveEffectivePermissions({
         role: actor.role,
         roleProfile: actor.roleProfile,
+        roleProfiles: actor.roleProfiles,
         programScope: actor.programScope,
     });
 }
@@ -103,6 +105,7 @@ export async function requireActor(): Promise<Actor> {
         getDb()
             .select({
                 roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
             })
             .from(users)
@@ -113,11 +116,18 @@ export async function requireActor(): Promise<Actor> {
     ]);
 
     const storedProfile = profileRow[0]?.roleProfile ?? null;
+    const storedProfiles = profileRow[0]?.roleProfiles ?? null;
     const customPermissions = profileRow[0]?.customPermissions ?? null;
-    const roleProfile = inferRoleProfile(role, storedProfile);
+    const roleProfiles = inferRoleProfiles(
+        role,
+        storedProfiles,
+        storedProfile,
+    );
+    const roleProfile = roleProfiles[0];
     const permissions = resolveEffectivePermissions({
         role,
         roleProfile: storedProfile,
+        roleProfiles: storedProfiles,
         programScope,
         customPermissions,
         templateByProfile,
@@ -127,10 +137,9 @@ export async function requireActor(): Promise<Actor> {
         userId: user.id,
         role,
         roleProfile,
+        roleProfiles,
         permissions,
-        isReadOnly:
-            roleProfile === 'DINKES_LINSEK' ||
-            !hasAnyWritePermission(permissions),
+        isReadOnly: !hasAnyWritePermission(permissions),
         programScope,
         institutionId: user.institutionId ?? null,
         email: user.email,
@@ -143,7 +152,10 @@ export async function requireRole(...allowed: Role[]): Promise<Actor> {
     const allowedViaAdminPerm =
         allowed.includes('ADMIN') &&
         actorHasPermission(actor, 'admin:view') &&
-        actor.roleProfile === 'DINKES_ADMIN';
+        Boolean(
+            actor.roleProfiles?.includes('SUPER_ADMIN') ||
+                actor.roleProfile === 'SUPER_ADMIN',
+        );
 
     if (!allowed.includes(actor.role) && !allowedViaAdminPerm) {
         redirect(

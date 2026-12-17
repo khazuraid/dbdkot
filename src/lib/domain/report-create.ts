@@ -444,6 +444,7 @@ export async function createReport(
             isCrossBorder,
             isPuskesmasPoli: sourceType === 'PUSKESMAS_POLI',
             isDirectlyAccepted: isDirectSelfAccept,
+            reporterRole: actor.role,
             sourceFacilityName,
             hasCoordinates:
                 input.latitude !== undefined && input.longitude !== undefined,

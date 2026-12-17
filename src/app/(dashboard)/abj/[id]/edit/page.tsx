@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { getAbjFormOptions, getAbjSurveyDetail } from '@/lib/domain/abj';
 import { canManageAbjSurveyRow } from '@/lib/domain/abj-labels';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { AbjSurveyForm } from '@/components/abj/abj-survey-form';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ export default async function EditAbjSurveyPage({
 }: {
     params: Promise<{ id: string }>;
 }) {
-    const actor = await requireProgram('DBD', 'PUSKESMAS', 'ADMIN');
+    const actor = await requirePermission('abj:update', 'PUSKESMAS', 'ADMIN');
     const { id } = await params;
 
     const [survey, options] = await Promise.all([

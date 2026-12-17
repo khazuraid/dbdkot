@@ -611,6 +611,7 @@ export function AttachmentDropzone({
                                                     className="group relative size-11 shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-muted/40 cursor-pointer"
                                                     title="Klik untuk melihat foto"
                                                 >
+                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
                                                     <img
                                                         src={inlineUrl}
                                                         alt={u.fileName}
@@ -777,6 +778,7 @@ export function AttachmentDropzone({
                             <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-muted/20">
                                 {previewItem.fileType.startsWith('image/') ? (
                                     <div className="flex max-h-[72vh] items-center justify-center p-2 bg-black/5 dark:bg-black/20">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                             src={`${previewItem.href}&inline=true`}
                                             alt={previewItem.fileName}

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
-import { requireProgram } from '@/lib/session';
+import { requirePermission } from '@/lib/session';
 import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults, peCandidates, peDetail } from '@/lib/domain/pe';
 import { canManagePeRow } from '@/lib/domain/report-labels';
@@ -25,7 +25,12 @@ export default async function EditPePage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
-    const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:update',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
 
     const detail = await peDetail(actor, id);
     if (!detail) notFound();

@@ -21,7 +21,7 @@ import { listActiveRabiesCenters } from '@/lib/domain/master';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { maskPhone } from '@/lib/security';
 import { getOrCreateShortPath } from '@/lib/short-links';
-import { requireProgram } from '@/lib/session';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import {
     extractWaErrorSummary,
     getWhatsAppGatewaySummary,
@@ -48,6 +48,10 @@ export default async function GhprDetailPage({
 }) {
     const actor = await requireProgram('GHPR');
     const { id } = await params;
+    const canUpdateGhpr = actorHasPermission(actor, 'ghpr:update');
+    const canDeleteGhpr = actorHasPermission(actor, 'ghpr:delete');
+    const canVerifyGhpr =
+        canUpdateGhpr && canVerifyGhprReport(actor.role);
 
     const [detail, actorRows, actorInstRows, puskesmasOptions, rabiesCenters] =
         await Promise.all([
@@ -64,7 +68,7 @@ export default async function GhprDetailPage({
                       .where(eq(institutions.id, actor.institutionId))
                       .limit(1)
                 : Promise.resolve([]),
-            canVerifyGhprReport(actor.role)
+            canVerifyGhpr
                 ? getDb()
                       .select({ id: institutions.id, name: institutions.name })
                       .from(institutions)
@@ -85,34 +89,41 @@ export default async function GhprDetailPage({
         notFound();
     }
 
-    const canRecordDose = canRecordGhprDose({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: detail.institutionId,
-        assignedPuskesmasId: detail.assignedPuskesmasId,
-        rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
-    });
+    const canRecordDose =
+        canUpdateGhpr &&
+        canRecordGhprDose({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: detail.institutionId,
+            assignedPuskesmasId: detail.assignedPuskesmasId,
+            rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
+        });
 
-    const canReferRabiesCenter = canReferGhprRabiesCenter({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: detail.institutionId,
-        assignedPuskesmasId: detail.assignedPuskesmasId,
-        rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
-        status: detail.status,
-    });
+    const canReferRabiesCenter =
+        canUpdateGhpr &&
+        canReferGhprRabiesCenter({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: detail.institutionId,
+            assignedPuskesmasId: detail.assignedPuskesmasId,
+            rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
+            status: detail.status,
+        });
 
     const canAcceptOrReject =
-        (actor.role === 'PUSKESMAS' &&
+        canUpdateGhpr &&
+        ((actor.role === 'PUSKESMAS' &&
             actor.institutionId === detail.assignedPuskesmasId) ||
-        actor.role === 'ADMIN';
+            actor.role === 'ADMIN');
 
     const canManageObservation =
-        actor.role === 'ADMIN' ||
-        actor.role === 'DINKES' ||
-        (actor.role === 'PUSKESMAS' &&
-            (actor.institutionId === detail.assignedPuskesmasId ||
-                actor.institutionId === detail.rabiesCenterInstitutionId));
+        canUpdateGhpr &&
+        (actor.role === 'ADMIN' ||
+            actor.role === 'DINKES' ||
+            (actor.role === 'PUSKESMAS' &&
+                (actor.institutionId === detail.assignedPuskesmasId ||
+                    actor.institutionId ===
+                        detail.rabiesCenterInstitutionId)));
 
     const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
         getWhatsAppGatewaySummary(),
@@ -157,12 +168,14 @@ export default async function GhprDetailPage({
         ? (puskesmasOfficersMap[detail.assignedPuskesmasId] ?? [])
         : [];
 
-    const canEditOrDelete = canEditOrDeleteGhprReport({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: detail.institutionId,
-        status: detail.status,
-    });
+    const canEditOrDelete =
+        (canUpdateGhpr || canDeleteGhpr) &&
+        canEditOrDeleteGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: detail.institutionId,
+            status: detail.status,
+        });
 
     const notifyTargets = buildGhprManualNotifyTargets({
         actorRole: actor.role,
@@ -283,7 +296,7 @@ export default async function GhprDetailPage({
                     canRecordDose={canRecordDose}
                     canReferRabiesCenter={canReferRabiesCenter}
                     canManageObservation={canManageObservation}
-                    canVerify={canVerifyGhprReport(actor.role)}
+                    canVerify={canVerifyGhpr}
                 />
 
                 <Panel
