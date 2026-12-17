@@ -6,14 +6,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@/app/map.css';
 import type { GeoJsonObject } from 'geojson';
-import {
-    Check,
-    Loader2,
-    MapPin,
-    Search,
-    Trash2,
-    X,
-} from 'lucide-react';
+import { Check, Loader2, MapPin, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { KelurahanZoneOption } from '@/lib/domain/master';
 import type { BoundaryCandidate } from '@/lib/geo/boundary';
@@ -61,7 +54,9 @@ const SAVED_ZONE_STYLE: L.PathOptions = {
     fillOpacity: 0.78,
 };
 
-function mergeBounds(boxes: (LatLngBoundsPair | null)[]): LatLngBoundsPair | null {
+function mergeBounds(
+    boxes: (LatLngBoundsPair | null)[],
+): LatLngBoundsPair | null {
     let minLat = Infinity;
     let maxLat = -Infinity;
     let minLng = Infinity;
@@ -121,7 +116,8 @@ export function BoundaryPreviewMap({
         mapRef.current = map;
 
         L.tileLayer('/api/tiles/{z}/{x}/{y}', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            attribution:
+                '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
             maxZoom: 19,
         }).addTo(map);
 
@@ -144,7 +140,10 @@ export function BoundaryPreviewMap({
                 } catch {}
                 mapRef.current = null;
             }
-            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            if (
+                el &&
+                (el as unknown as { _leaflet_id?: unknown })._leaflet_id
+            ) {
                 delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
@@ -194,8 +193,11 @@ export default function KelurahanZoneMap({
     const savedZones = useMemo(
         () =>
             zones.filter(
-                (z): z is KelurahanZoneOption & { boundaryGeojson: BoundaryGeoJson } =>
-                    z.boundaryGeojson !== null,
+                (
+                    z,
+                ): z is KelurahanZoneOption & {
+                    boundaryGeojson: BoundaryGeoJson;
+                } => z.boundaryGeojson !== null,
             ),
         [zones],
     );
@@ -266,7 +268,10 @@ export default function KelurahanZoneMap({
                 mapRef.current = null;
             }
             layersGroupRef.current = null;
-            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            if (
+                el &&
+                (el as unknown as { _leaflet_id?: unknown })._leaflet_id
+            ) {
                 delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
@@ -282,7 +287,9 @@ export default function KelurahanZoneMap({
 
         savedZones.forEach((z) => {
             const highlighted = !activeCandidate && z.id === selectedZoneId;
-            const baseStyle = highlighted ? ACTIVE_ZONE_STYLE : SAVED_ZONE_STYLE;
+            const baseStyle = highlighted
+                ? ACTIVE_ZONE_STYLE
+                : SAVED_ZONE_STYLE;
             const geoLayer = L.geoJSON(
                 z.boundaryGeojson as unknown as GeoJsonObject,
                 {
@@ -345,7 +352,11 @@ export default function KelurahanZoneMap({
 
         if (activeBounds) {
             try {
-                map.fitBounds(activeBounds, { padding: [24, 24], maxZoom: 15, animate: false });
+                map.fitBounds(activeBounds, {
+                    padding: [24, 24],
+                    maxZoom: 15,
+                    animate: false,
+                });
             } catch {}
         }
     }, [savedZones, selectedZoneId, activeCandidate, activeBounds]);
@@ -451,7 +462,10 @@ export default function KelurahanZoneMap({
                 >
                     <InputGroup className="h-9 flex-1">
                         <InputGroupAddon>
-                            <Search className="size-4 text-muted-foreground" aria-hidden />
+                            <Search
+                                className="size-4 text-muted-foreground"
+                                aria-hidden
+                            />
                         </InputGroupAddon>
                         <InputGroupInput
                             type="search"
@@ -467,7 +481,10 @@ export default function KelurahanZoneMap({
                         className="h-9 shrink-0 gap-1.5"
                     >
                         {searching ? (
-                            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                            <Loader2
+                                className="size-3.5 animate-spin"
+                                aria-hidden
+                            />
                         ) : (
                             <Search className="size-3.5" aria-hidden />
                         )}
@@ -476,7 +493,7 @@ export default function KelurahanZoneMap({
                 </form>
 
                 {/* Direct kelurahan selector to inspect already saved polygons */}
-                <div className="w-full sm:w-64 shrink-0">
+                <div className="w-full shrink-0 sm:w-64">
                     <select
                         aria-label="Pilih kelurahan untuk inspeksi zonasi"
                         value={selectedZoneId}
@@ -491,7 +508,8 @@ export default function KelurahanZoneMap({
                         <option value="">-- Lihat Batas Tersimpan --</option>
                         {zones.map((z) => (
                             <option key={z.id} value={z.id}>
-                                {z.name} {z.boundaryGeojson ? '✓' : '(belum ada)'}
+                                {z.name}{' '}
+                                {z.boundaryGeojson ? '✓' : '(belum ada)'}
                             </option>
                         ))}
                     </select>
@@ -512,7 +530,8 @@ export default function KelurahanZoneMap({
                             Hasil pencarian OpenStreetMap ({candidates.length})
                         </p>
                         <span className="text-[11.5px] text-muted-foreground">
-                            Pilih hasil untuk melihat garis batas merah putus-putus
+                            Pilih hasil untuk melihat garis batas merah
+                            putus-putus
                         </span>
                     </div>
 
@@ -531,8 +550,11 @@ export default function KelurahanZoneMap({
                                             : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
                                     )}
                                 >
-                                    <MapPin className="size-3 shrink-0" aria-hidden />
-                                    <span className="truncate max-w-[320px]">
+                                    <MapPin
+                                        className="size-3 shrink-0"
+                                        aria-hidden
+                                    />
+                                    <span className="max-w-[320px] truncate">
                                         {c.displayName}
                                     </span>
                                 </button>
@@ -544,15 +566,20 @@ export default function KelurahanZoneMap({
                         <div className="flex flex-1 items-center gap-2">
                             <label
                                 htmlFor="target-kelurahan"
-                                className="text-[12px] text-muted-foreground shrink-0"
+                                className="shrink-0 text-[12px] text-muted-foreground"
                             >
                                 Simpan ke kelurahan:
                             </label>
                             <select
                                 id="target-kelurahan"
                                 value={targetKelurahanId}
-                                onChange={(e) => setTargetKelurahanId(e.target.value)}
-                                className={cn(SELECT_CONTROL, 'h-8 text-[12.5px]')}
+                                onChange={(e) =>
+                                    setTargetKelurahanId(e.target.value)
+                                }
+                                className={cn(
+                                    SELECT_CONTROL,
+                                    'h-8 text-[12.5px]',
+                                )}
                             >
                                 <option value="">-- Pilih Kelurahan --</option>
                                 {zones.map((z) => (
@@ -579,10 +606,13 @@ export default function KelurahanZoneMap({
                                 size="sm"
                                 disabled={saving || !targetKelurahanId}
                                 onClick={handleSaveCandidate}
-                                className="h-8 gap-1.5 bg-[#dc2626] text-white hover:bg-[#b91c1c] text-[12px]"
+                                className="h-8 gap-1.5 bg-[#dc2626] text-[12px] text-white hover:bg-[#b91c1c]"
                             >
                                 {saving ? (
-                                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                                    <Loader2
+                                        className="size-3 animate-spin"
+                                        aria-hidden
+                                    />
                                 ) : (
                                     <Check className="size-3" aria-hidden />
                                 )}
@@ -664,7 +694,7 @@ export default function KelurahanZoneMap({
                         variant="ghost"
                         disabled={saving}
                         onClick={() => handleDeleteBoundary(focusedSaved.id)}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive gap-1"
+                        className="gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
                         <Trash2 className="size-3" aria-hidden />
                         <span>Hapus zonasi {focusedSaved.name}</span>

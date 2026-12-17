@@ -8,13 +8,15 @@ import { toast } from 'sonner';
 import {
     countActiveMenus,
     deriveBaseRoleFromProfiles,
+    isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
-import type { Role } from '@/lib/roles';
+import type { ProgramScope, Role } from '@/lib/roles';
+import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
-import { RoleProfileGroupedSelect } from '@/components/admin/role-profile-grouped-select';
+import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -69,6 +71,7 @@ function useCreateAccountForm(
             ),
     );
     const [institutionId, setInstitutionId] = useState('');
+    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
     const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -138,6 +141,8 @@ function useCreateAccountForm(
         setCustomPermissions,
         institutionId,
         setInstitutionId,
+        programScope,
+        setProgramScope,
         actAsDinkes,
         setActAsDinkes,
         password,
@@ -211,6 +216,15 @@ function CreateAccountFields({
             />
             <input
                 type="hidden"
+                name="programScope"
+                value={
+                    isFacilityOnlyProfiles(form.roleProfiles)
+                        ? form.programScope
+                        : 'ALL'
+                }
+            />
+            <input
+                type="hidden"
                 name="useCustomPermissions"
                 value={form.useCustomPermissions ? 'true' : 'false'}
             />
@@ -227,12 +241,19 @@ function CreateAccountFields({
                     <Label className="text-[13px] font-medium">
                         Peran / Multi-Role Akun
                     </Label>
-                    <RoleProfileGroupedSelect
-                        allowSuperAdmin
+                    <RoleProfileMultiSelect
                         value={form.roleProfiles}
                         onChange={form.setRoleProfiles}
                     />
                 </div>
+
+                <ProgramScopeSelect
+                    id={fieldId('programScope')}
+                    profiles={form.roleProfiles}
+                    value={form.programScope}
+                    onChange={form.setProgramScope}
+                    disabled={form.pending}
+                />
 
                 {kind && (
                     <div className="space-y-1.5">
@@ -421,10 +442,7 @@ export function CreateAccountForm({
             padded
         >
             <form action={form.action} className="space-y-5">
-                <CreateAccountFields
-                    institutions={institutions}
-                    form={form}
-                />
+                <CreateAccountFields institutions={institutions} form={form} />
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-[var(--rule)] pt-4">
                     <Button type="submit" disabled={form.pending}>

@@ -75,7 +75,12 @@ export function MasterTableView<T extends Row>({
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-4">
                     <Link
-                        href={buildActionHref(pathname, preservedQuery, 'tambah', '1')}
+                        href={buildActionHref(
+                            pathname,
+                            preservedQuery,
+                            'tambah',
+                            '1',
+                        )}
                         scroll={false}
                     >
                         <PlusIcon /> Tambah {singular.toLowerCase()}

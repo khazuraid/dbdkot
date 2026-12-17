@@ -240,7 +240,7 @@ export function PermissionMatrixTable({
                                                 ) : (
                                                     <span
                                                         aria-hidden
-                                                        className="select-none text-[13px] text-muted-foreground/45"
+                                                        className="text-[13px] text-muted-foreground/45 select-none"
                                                     >
                                                         –
                                                     </span>

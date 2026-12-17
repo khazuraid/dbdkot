@@ -13,10 +13,7 @@ function scopeMeta(profile: RoleProfile) {
     if (profile === 'SUPER_ADMIN') {
         return { label: 'Sistem', Icon: ShieldCheck };
     }
-    if (
-        profile === 'SURVEILANS_RS' ||
-        profile === 'SURVEILANS_PUSKESMAS'
-    ) {
+    if (profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS') {
         return { label: 'Faskes', Icon: Building2 };
     }
     return { label: 'Kota', Icon: Globe };
@@ -95,7 +92,7 @@ export function RoleProfileMultiSelect({
                                 <div className="flex items-center justify-between gap-1.5">
                                     <span
                                         className={cn(
-                                            'text-[12.5px] font-semibold leading-snug',
+                                            'text-[12.5px] leading-snug font-semibold',
                                             checked
                                                 ? 'text-[var(--accent)]'
                                                 : 'text-foreground',

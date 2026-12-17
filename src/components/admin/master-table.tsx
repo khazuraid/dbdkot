@@ -60,13 +60,7 @@ export type FormState = {
 };
 
 type Value =
-    | string
-    | number
-    | boolean
-    | string[]
-    | BoundaryGeoJson
-    | null
-    | undefined;
+    string | number | boolean | string[] | BoundaryGeoJson | null | undefined;
 
 export type FieldSpec = {
     /** A disabled control that still submits, for a locked identity field. */
@@ -274,9 +268,10 @@ function initialValuesFor<T extends Row>(
 ): Record<string, Value> {
     const init: Record<string, Value> = {};
     for (const f of fields) {
-        const raw = editing?.[f.name] !== undefined && editing?.[f.name] !== null
-            ? editing?.[f.name]
-            : f.defaultValue;
+        const raw =
+            editing?.[f.name] !== undefined && editing?.[f.name] !== null
+                ? editing?.[f.name]
+                : f.defaultValue;
         if (f.kind === 'checkbox') {
             init[f.name] = raw !== false;
         } else if (f.kind === 'list') {
@@ -329,11 +324,11 @@ function MasterFormDialog<T extends Row>({
     const spanAll = (field: FieldSpec) =>
         Boolean(
             field.wide ||
-                field.kind === 'textarea' ||
-                field.kind === 'list' ||
-                field.kind === 'boundary' ||
-                field.kind === 'checkbox' ||
-                (fields.length > 4 && field.name === 'name'),
+            field.kind === 'textarea' ||
+            field.kind === 'list' ||
+            field.kind === 'boundary' ||
+            field.kind === 'checkbox' ||
+            (fields.length > 4 && field.name === 'name'),
         );
 
     const visibleFields = fields.filter((field) => {
@@ -406,16 +401,24 @@ function MasterFormDialog<T extends Row>({
                                                 [field.name]: next,
                                             };
                                             if (
-                                                field.name === 'kelurahanList' &&
+                                                field.name ===
+                                                    'kelurahanList' &&
                                                 Array.isArray(next) &&
                                                 next.length > 0
                                             ) {
-                                                const firstVal = String(next[0]).toLowerCase();
+                                                const firstVal = String(
+                                                    next[0],
+                                                ).toLowerCase();
                                                 const opt = field.options?.find(
-                                                    (o) => o.value.toLowerCase() === firstVal,
+                                                    (o) =>
+                                                        o.value.toLowerCase() ===
+                                                        firstVal,
                                                 );
-                                                if (opt?.kota) updated.city = opt.kota;
-                                                if (opt?.provinsi) updated.province = opt.provinsi;
+                                                if (opt?.kota)
+                                                    updated.city = opt.kota;
+                                                if (opt?.provinsi)
+                                                    updated.province =
+                                                        opt.provinsi;
                                             }
                                             return updated;
                                         })
@@ -561,16 +564,15 @@ function FieldControl({
         return (
             <>
                 <input type="hidden" name={field.name} value={strValue} />
-                <Select
-                    value={strValue || undefined}
-                    onValueChange={onChange}
-                >
+                <Select value={strValue || undefined} onValueChange={onChange}>
                     <SelectTrigger
                         {...base}
                         className="w-full"
                         aria-label={field.label}
                     >
-                        <SelectValue placeholder={field.placeholder ?? 'Pilih…'} />
+                        <SelectValue
+                            placeholder={field.placeholder ?? 'Pilih…'}
+                        />
                     </SelectTrigger>
                     <SelectContent>
                         {field.options?.map((option) => (
@@ -627,7 +629,10 @@ function FieldControl({
             onChange={(e) => !field.readOnly && onChange(e.target.value)}
             placeholder={field.placeholder}
             required={field.required}
-            className={cn(field.readOnly && 'bg-[var(--raised)]/60 text-muted-foreground cursor-default')}
+            className={cn(
+                field.readOnly &&
+                    'cursor-default bg-[var(--raised)]/60 text-muted-foreground',
+            )}
         />
     );
 }
@@ -760,28 +765,39 @@ function ListField({
                                     const checked = selectedKeys.has(
                                         opt.value.toLowerCase(),
                                     );
-                                    const isDisabled = Boolean(opt.disabled && !checked);
+                                    const isDisabled = Boolean(
+                                        opt.disabled && !checked,
+                                    );
                                     return (
-                                        <li key={`${opt.value}-${opt.hint ?? ''}`}>
+                                        <li
+                                            key={`${opt.value}-${opt.hint ?? ''}`}
+                                        >
                                             <button
                                                 type="button"
                                                 disabled={isDisabled}
                                                 onClick={() =>
-                                                    !isDisabled && toggle(opt.value)
+                                                    !isDisabled &&
+                                                    toggle(opt.value)
                                                 }
                                                 aria-pressed={checked}
                                                 aria-disabled={isDisabled}
                                                 className={cn(
                                                     'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[13px] transition-colors',
                                                     isDisabled
-                                                        ? 'cursor-not-allowed opacity-60 bg-[var(--raised)]/30 select-none'
+                                                        ? 'cursor-not-allowed bg-[var(--raised)]/30 opacity-60 select-none'
                                                         : checked
                                                           ? 'bg-[var(--accent-soft)]/65 text-foreground'
                                                           : 'hover:bg-[var(--raised)]/60',
                                                 )}
                                             >
                                                 <span className="min-w-0 flex-1">
-                                                    <span className={cn('block truncate font-medium', isDisabled && 'text-muted-foreground')}>
+                                                    <span
+                                                        className={cn(
+                                                            'block truncate font-medium',
+                                                            isDisabled &&
+                                                                'text-muted-foreground',
+                                                        )}
+                                                    >
                                                         {opt.label}
                                                     </span>
                                                     {opt.disabledReason ? (
@@ -981,7 +997,10 @@ function BoundaryField({
                                         : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
                                 )}
                             >
-                                <MapPin className="size-3 shrink-0" aria-hidden />
+                                <MapPin
+                                    className="size-3 shrink-0"
+                                    aria-hidden
+                                />
                                 <span className="max-w-[260px] truncate">
                                     {c.displayName}
                                 </span>

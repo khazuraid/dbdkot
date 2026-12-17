@@ -38,8 +38,7 @@ export const ROLE_PROFILE_LABEL: Record<RoleProfile, string> = {
 export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
     SUPER_ADMIN:
         'Akses penuh seluruh modul sistem, manajemen pengguna, matriks role, berkas, dan audit log.',
-    DINKES:
-        'Pengelola operasional Dinas Kesehatan lintas program (Arbovirosis, Zoonosis, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
+    DINKES: 'Pengelola operasional Dinas Kesehatan lintas program (Arbovirosis, Zoonosis, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
     DINKES_LINSEK:
         'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
     SURVEILANS_RS:
@@ -66,9 +65,7 @@ export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
 };
 
 export function roleProfileNeedsInstitution(profile: RoleProfile): boolean {
-    return (
-        profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS'
-    );
+    return profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS';
 }
 
 export const PERMISSION_ACTIONS = [
@@ -186,9 +183,7 @@ export function isValidRoleProfile(raw: unknown): raw is RoleProfile {
     );
 }
 
-export function normalizeRoleProfile(
-    raw?: string | null,
-): RoleProfile | null {
+export function normalizeRoleProfile(raw?: string | null): RoleProfile | null {
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (trimmed === 'DINKES_ADMIN') return 'SUPER_ADMIN';
@@ -483,6 +478,16 @@ export function formatRoleProfilesLabel(
     return `${ROLE_PROFILE_LABEL[profiles[0]]} +${profiles.length - 1} role`;
 }
 
+/** True bila semua profil adalah petugas faskes (Puskesmas / RS). */
+export function isFacilityOnlyProfiles(profiles: readonly string[]): boolean {
+    return (
+        profiles.length > 0 &&
+        profiles.every(
+            (p) => p === 'SURVEILANS_PUSKESMAS' || p === 'SURVEILANS_RS',
+        )
+    );
+}
+
 export function resolveEffectivePermissions(opts: {
     role: Role;
     roleProfile?: string | null;
@@ -516,11 +521,14 @@ export function resolveEffectivePermissions(opts: {
         opts.templateByProfile,
     );
 
-    if (
-        explicitProfiles.length === 0 &&
-        !normalizedPrimary &&
-        (opts.role === 'RUMAH_SAKIT' || opts.role === 'PUSKESMAS')
-    ) {
+    // Petugas faskes (Puskesmas / RS) boleh dibatasi ke satu program
+    // (Arbovirosis = DBD, Zoonosis = GHPR). Batas ini berlaku juga untuk akun
+    // dengan profil role eksplisit, selama seluruh profilnya profil faskes.
+    const isFacilityOnly =
+        (opts.role === 'RUMAH_SAKIT' || opts.role === 'PUSKESMAS') &&
+        isFacilityOnlyProfiles(profiles);
+
+    if (isFacilityOnly) {
         if (opts.programScope === 'DBD') {
             return base.filter(
                 (k) => !k.startsWith('ghpr:') && !k.startsWith('paghbtb:'),

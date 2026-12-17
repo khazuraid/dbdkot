@@ -27,6 +27,7 @@ import {
     deriveBaseRoleFromProfiles,
     formatRoleProfilesLabel,
     inferRoleProfiles,
+    isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
     ROLE_PROFILE_LABEL,
     sanitizePermissions,
@@ -35,7 +36,8 @@ import {
 } from '@/lib/permissions';
 import { type ProgramScope, type Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
-import { RoleProfileGroupedSelect } from '@/components/admin/role-profile-grouped-select';
+import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
+import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -97,6 +99,7 @@ export function ApprovalRow({
     role,
     roleProfile,
     roleProfiles,
+    programScope,
     emailVerified,
     institutionId,
     institutionName,
@@ -126,9 +129,16 @@ export function ApprovalRow({
     const [selectedInstitutionId, setSelectedInstitutionId] = useState(
         institutionId ?? '',
     );
+    const [selectedScope, setSelectedScope] = useState<ProgramScope>(
+        programScope ?? 'ALL',
+    );
     const [useCustomPermissions, setUseCustomPermissions] = useState(false);
     const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
-        () => resolveUnionTemplatePermissions(initialProfiles, rolePermissionsMap),
+        () =>
+            resolveUnionTemplatePermissions(
+                initialProfiles,
+                rolePermissionsMap,
+            ),
     );
     const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
 
@@ -178,12 +188,18 @@ export function ApprovalRow({
                             </p>
                             {emailVerified ? (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-positive-ink)]">
-                                    <CheckCircle2 className="size-3 shrink-0" aria-hidden />
+                                    <CheckCircle2
+                                        className="size-3 shrink-0"
+                                        aria-hidden
+                                    />
                                     Email Terverif (OTP)
                                 </span>
                             ) : (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-warning-ink)]">
-                                    <Clock className="size-3 shrink-0" aria-hidden />
+                                    <Clock
+                                        className="size-3 shrink-0"
+                                        aria-hidden
+                                    />
                                     Belum Verif OTP
                                 </span>
                             )}
@@ -205,18 +221,26 @@ export function ApprovalRow({
                             ))}
                             {institutionName && (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 text-muted-foreground">
-                                    <Building2 className="size-3 shrink-0" aria-hidden />
-                                    <span className="truncate max-w-[240px]">{institutionName}</span>
+                                    <Building2
+                                        className="size-3 shrink-0"
+                                        aria-hidden
+                                    />
+                                    <span className="max-w-[240px] truncate">
+                                        {institutionName}
+                                    </span>
                                 </span>
                             )}
                             {createdAt && (
                                 <span className="text-muted-foreground/80 tabular-nums">
                                     • Daftar{' '}
-                                    {new Date(createdAt).toLocaleDateString('id-ID', {
-                                        day: 'numeric',
-                                        month: 'short',
-                                        year: 'numeric',
-                                    })}
+                                    {new Date(createdAt).toLocaleDateString(
+                                        'id-ID',
+                                        {
+                                            day: 'numeric',
+                                            month: 'short',
+                                            year: 'numeric',
+                                        },
+                                    )}
                                 </span>
                             )}
                         </div>
@@ -255,7 +279,11 @@ export function ApprovalRow({
                         <input type="hidden" name="userId" value={userId} />
                         {editRole && (
                             <>
-                                <input type="hidden" name="role" value={selectedRole} />
+                                <input
+                                    type="hidden"
+                                    name="role"
+                                    value={selectedRole}
+                                />
                                 <input
                                     type="hidden"
                                     name="roleProfile"
@@ -268,6 +296,15 @@ export function ApprovalRow({
                                 />
                                 <input
                                     type="hidden"
+                                    name="programScope"
+                                    value={
+                                        isFacilityOnlyProfiles(selectedProfiles)
+                                            ? selectedScope
+                                            : 'ALL'
+                                    }
+                                />
+                                <input
+                                    type="hidden"
                                     name="useCustomPermissions"
                                     value={
                                         useCustomPermissions ? 'true' : 'false'
@@ -277,7 +314,9 @@ export function ApprovalRow({
                                     <input
                                         type="hidden"
                                         name="customPermissions"
-                                        value={JSON.stringify(customPermissions)}
+                                        value={JSON.stringify(
+                                            customPermissions,
+                                        )}
                                     />
                                 )}
                                 {kind && (
@@ -296,7 +335,10 @@ export function ApprovalRow({
                             className="h-8 gap-1.5 bg-[var(--accent)] px-3.5 text-[12.5px] font-semibold text-[var(--accent-ink)] hover:opacity-95"
                         >
                             {pending ? (
-                                <RefreshCw className="size-3.5 animate-spin" aria-hidden />
+                                <RefreshCw
+                                    className="size-3.5 animate-spin"
+                                    aria-hidden
+                                />
                             ) : (
                                 <Check className="size-3.5" aria-hidden />
                             )}
@@ -312,8 +354,7 @@ export function ApprovalRow({
                         <Label className="text-[12px] font-medium text-muted-foreground">
                             Pilih Role Profil / Multi-Role (Opsional)
                         </Label>
-                        <RoleProfileGroupedSelect
-                            allowSuperAdmin
+                        <RoleProfileMultiSelect
                             value={selectedProfiles}
                             onChange={(nextProfiles) => {
                                 setSelectedProfiles(nextProfiles);
@@ -337,6 +378,13 @@ export function ApprovalRow({
                             }}
                         />
                     </div>
+
+                    <ProgramScopeSelect
+                        id={`scope-${userId}`}
+                        profiles={selectedProfiles}
+                        value={selectedScope}
+                        onChange={setSelectedScope}
+                    />
 
                     {kind && (
                         <div className="space-y-1.5">
@@ -366,7 +414,7 @@ export function ApprovalRow({
                                 </select>
                                 <ChevronDown
                                     aria-hidden
-                                    className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                    className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                 />
                             </div>
                         </div>
@@ -413,14 +461,19 @@ export function ApprovalRow({
 
                     {options.length === 0 && kind && (
                         <p className="text-[12px] text-[var(--warning)]">
-                            Belum ada {kind === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'} aktif.
+                            Belum ada{' '}
+                            {kind === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}{' '}
+                            aktif.
                         </p>
                     )}
                 </div>
             )}
 
             {(state.error || rejectState.error) && (
-                <p role="alert" className="mt-2 text-[12px] text-[var(--negative)]">
+                <p
+                    role="alert"
+                    className="mt-2 text-[12px] text-[var(--negative)]"
+                >
                     {state.error || rejectState.error}
                 </p>
             )}
@@ -434,9 +487,11 @@ export function ApprovalRow({
                         <DialogTitle>Tolak Pendaftaran Akun?</DialogTitle>
                         <DialogDescription>
                             Pendaftaran atas nama{' '}
-                            <strong className="font-semibold text-foreground">{name}</strong> (
-                            <span className="font-mono">{email}</span>) akan ditolak dan
-                            tidak dapat masuk ke sistem.
+                            <strong className="font-semibold text-foreground">
+                                {name}
+                            </strong>{' '}
+                            (<span className="font-mono">{email}</span>) akan
+                            ditolak dan tidak dapat masuk ke sistem.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="gap-2 sm:gap-2">
@@ -455,7 +510,9 @@ export function ApprovalRow({
                                 variant="destructive"
                                 disabled={rejecting}
                             >
-                                {rejecting ? 'Menolak…' : 'Ya, Tolak Pendaftaran'}
+                                {rejecting
+                                    ? 'Menolak…'
+                                    : 'Ya, Tolak Pendaftaran'}
                             </Button>
                         </form>
                     </DialogFooter>
@@ -614,21 +671,33 @@ export function DeleteAccountButton({
                         <input type="hidden" name="userId" value={userId} />
                         <DialogHeader className="border-b border-[var(--rule)] px-5 py-4">
                             <DialogTitle className="flex items-center gap-2 text-[16px] text-[var(--negative)]">
-                                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                                <AlertTriangle
+                                    className="size-4 shrink-0"
+                                    aria-hidden
+                                />
                                 Hapus Pengguna Permanen
                             </DialogTitle>
-                            <DialogDescription className="text-[13px] pt-1">
-                                Anda yakin ingin menghapus akun berikut secara permanen?
+                            <DialogDescription className="pt-1 text-[13px]">
+                                Anda yakin ingin menghapus akun berikut secara
+                                permanen?
                             </DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-3 px-5 py-4 text-[13px]">
-                            <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 p-3 space-y-0.5">
-                                <p className="font-medium text-foreground">{userName}</p>
-                                <p className="font-mono text-[12px] text-muted-foreground">{userEmail}</p>
+                            <div className="space-y-0.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 p-3">
+                                <p className="font-medium text-foreground">
+                                    {userName}
+                                </p>
+                                <p className="font-mono text-[12px] text-muted-foreground">
+                                    {userEmail}
+                                </p>
                             </div>
                             <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-                                Tindakan ini tidak dapat dibatalkan. Jika pengguna sudah memiliki riwayat laporan atau aktivitas sistem, penghapusan akan ditolak otomatis dan Anda disarankan menggunakan tombol <strong>Nonaktifkan</strong>.
+                                Tindakan ini tidak dapat dibatalkan. Jika
+                                pengguna sudah memiliki riwayat laporan atau
+                                aktivitas sistem, penghapusan akan ditolak
+                                otomatis dan Anda disarankan menggunakan tombol{' '}
+                                <strong>Nonaktifkan</strong>.
                             </p>
                             {error && (
                                 <p
@@ -779,6 +848,9 @@ function EditAccountDialogBody({
     const [institutionId, setInstitutionId] = useState(
         account.institutionId ?? '',
     );
+    const [programScope, setProgramScope] = useState<ProgramScope>(
+        account.programScope ?? 'ALL',
+    );
     const [actAsDinkes, setActAsDinkes] = useState(
         Boolean(account.actAsDinkes),
     );
@@ -837,7 +909,8 @@ function EditAccountDialogBody({
             <DialogHeader className="border-b border-[var(--rule)] bg-[var(--raised)]/45 px-5 py-4 pr-12">
                 <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-info-ink)]">
-                        <PencilIcon className="size-3" aria-hidden /> Sunting akun
+                        <PencilIcon className="size-3" aria-hidden /> Sunting
+                        akun
                     </span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-3">
@@ -873,6 +946,15 @@ function EditAccountDialogBody({
                             type="hidden"
                             name="roleProfiles"
                             value={JSON.stringify(roleProfiles)}
+                        />
+                        <input
+                            type="hidden"
+                            name="programScope"
+                            value={
+                                isFacilityOnlyProfiles(roleProfiles)
+                                    ? programScope
+                                    : 'ALL'
+                            }
                         />
                         <input
                             type="hidden"
@@ -969,8 +1051,7 @@ function EditAccountDialogBody({
                                         *
                                     </span>
                                 </Label>
-                                <RoleProfileGroupedSelect
-                            allowSuperAdmin
+                                <RoleProfileMultiSelect
                                     value={roleProfiles}
                                     onChange={(nextProfiles) => {
                                         const prevKind = institutionKind(
@@ -1002,6 +1083,13 @@ function EditAccountDialogBody({
                                     }}
                                 />
                             </div>
+
+                            <ProgramScopeSelect
+                                id={fieldId('program-scope')}
+                                profiles={roleProfiles}
+                                value={programScope}
+                                onChange={setProgramScope}
+                            />
 
                             {kind !== null && (
                                 <div className="space-y-1.5">
@@ -1042,13 +1130,13 @@ function EditAccountDialogBody({
                                         </select>
                                         <ChevronDown
                                             aria-hidden
-                                            className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                            className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                         />
                                     </div>
                                     {options.length === 0 && (
                                         <p className="text-[12px] text-[var(--warning)]">
-                                            Belum ada institusi jenis ini di menu
-                                            Institusi.
+                                            Belum ada institusi jenis ini di
+                                            menu Institusi.
                                         </p>
                                     )}
                                 </div>
@@ -1076,7 +1164,8 @@ function EditAccountDialogBody({
                                         htmlFor={fieldId('customPermsSwitch')}
                                         className="cursor-pointer text-[12.5px] font-medium text-foreground"
                                     >
-                                        Sesuaikan ceklis hak akses khusus akun ini
+                                        Sesuaikan ceklis hak akses khusus akun
+                                        ini
                                     </Label>
                                     <p className="text-[11.5px] text-muted-foreground">
                                         {useCustomPermissions
