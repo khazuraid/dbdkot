@@ -16,28 +16,34 @@ import {
     GHPR_VAR_REGIMEN_LABEL,
 } from '../domain/ghpr-labels';
 import { toDateIsoJakarta } from '../domain/form-contracts';
+import { sanitizePdfText } from './pdf-text';
+
+const t = sanitizePdfText;
 
 const styles = StyleSheet.create({
     page: {
-        paddingTop: 22,
-        paddingBottom: 24,
-        paddingHorizontal: 26,
-        fontSize: 8.5,
+        paddingTop: 18,
+        paddingBottom: 20,
+        paddingHorizontal: 22,
+        fontSize: 8,
         fontFamily: 'Helvetica',
         color: '#111827',
-        lineHeight: 1.3,
+        lineHeight: 1.28,
     },
-    outerBox: {
-        borderWidth: 1,
-        borderColor: '#111827',
+    tableBlock: {
+        width: '100%',
     },
     headerRow: {
         flexDirection: 'row',
+        borderTopWidth: 1,
+        borderLeftWidth: 1,
+        borderRightWidth: 1,
         borderBottomWidth: 1,
-        borderBottomColor: '#111827',
+        borderColor: '#111827',
     },
     headerLeft: {
         width: '58%',
+        flexShrink: 0,
         borderRightWidth: 1,
         borderRightColor: '#111827',
     },
@@ -45,29 +51,33 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingHorizontal: 8,
-        paddingVertical: 6,
+        paddingVertical: 5,
         borderBottomWidth: 1.5,
         borderBottomColor: '#111827',
     },
     kopLogo: {
-        width: 34,
-        height: 34,
+        width: 32,
+        height: 32,
         objectFit: 'contain',
         marginRight: 6,
+        flexShrink: 0,
     },
     kopText: {
         flex: 1,
+        minWidth: 0,
         alignItems: 'center',
     },
     kopInst1: {
         fontSize: 7.5,
         fontWeight: 'bold',
         textTransform: 'uppercase',
+        textAlign: 'center',
     },
     kopInst2: {
-        fontSize: 9,
+        fontSize: 8.5,
         fontWeight: 'bold',
         textTransform: 'uppercase',
+        textAlign: 'center',
     },
     kopSub: {
         fontSize: 6.5,
@@ -76,67 +86,83 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     formTitleBox: {
-        paddingVertical: 6,
+        paddingVertical: 5,
         paddingHorizontal: 8,
         alignItems: 'center',
         justifyContent: 'center',
     },
     formTitleText: {
-        fontSize: 9.5,
+        fontSize: 9,
         fontWeight: 'bold',
         textAlign: 'center',
         textTransform: 'uppercase',
     },
     headerRight: {
         width: '42%',
+        flexShrink: 0,
         padding: 6,
         justifyContent: 'space-between',
     },
     labelFieldRow: {
         flexDirection: 'row',
+        alignItems: 'flex-start',
         marginBottom: 2.5,
     },
     labelKey: {
-        width: 68,
-        fontSize: 8,
+        width: 62,
+        flexShrink: 0,
+        fontSize: 7.5,
     },
     labelColon: {
-        width: 8,
-        fontSize: 8,
+        width: 6,
+        flexShrink: 0,
+        fontSize: 7.5,
     },
     labelVal: {
         flex: 1,
-        fontSize: 8,
+        minWidth: 0,
+        fontSize: 7.5,
         fontWeight: 'bold',
     },
     labelCaption: {
         textAlign: 'center',
-        fontSize: 7.5,
+        fontSize: 7,
         marginTop: 2,
     },
     tableRow: {
         flexDirection: 'row',
+        borderLeftWidth: 1,
+        borderRightWidth: 1,
         borderBottomWidth: 0.75,
-        borderBottomColor: '#111827',
-        minHeight: 17,
+        borderColor: '#111827',
+        minHeight: 15,
     },
     lastRow: {
         flexDirection: 'row',
-        minHeight: 54,
+        borderLeftWidth: 1,
+        borderRightWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: '#111827',
+        minHeight: 46,
     },
     colLeft: {
         width: '34%',
+        flexShrink: 0,
         borderRightWidth: 0.75,
         borderRightColor: '#111827',
         paddingHorizontal: 5,
-        paddingVertical: 3,
+        paddingVertical: 2.5,
         justifyContent: 'flex-start',
     },
     colRight: {
-        width: '66%',
+        flex: 1,
+        minWidth: 0,
         paddingHorizontal: 6,
-        paddingVertical: 3,
+        paddingVertical: 2.5,
         justifyContent: 'flex-start',
+    },
+    lineStack: {
+        marginBottom: 1.5,
     },
     bold: { fontWeight: 'bold' },
     selectedOpt: {
@@ -145,15 +171,15 @@ const styles = StyleSheet.create({
     },
     muted: { color: '#4b5563' },
     footerNote: {
-        marginTop: 4,
+        marginTop: 6,
         fontSize: 7,
         color: '#4b5563',
         flexDirection: 'row',
-        justifyContent: 'space-between',
+        alignItems: 'flex-start',
     },
     // Page 2 styles
     p2Heading: {
-        fontSize: 10.5,
+        fontSize: 10,
         fontWeight: 'bold',
         textTransform: 'uppercase',
         marginBottom: 6,
@@ -172,8 +198,41 @@ const styles = StyleSheet.create({
         borderWidth: 0.75,
         borderColor: '#111827',
         paddingHorizontal: 6,
-        paddingVertical: 3,
+        paddingVertical: 3.5,
         marginBottom: 4,
+    },
+    p2KvRowFirst: {
+        flexDirection: 'row',
+        borderTopWidth: 0.75,
+        borderLeftWidth: 0.75,
+        borderRightWidth: 0.75,
+        borderBottomWidth: 0.75,
+        borderColor: '#111827',
+    },
+    p2KvRow: {
+        flexDirection: 'row',
+        borderLeftWidth: 0.75,
+        borderRightWidth: 0.75,
+        borderBottomWidth: 0.75,
+        borderColor: '#111827',
+    },
+    p2KvLabel: {
+        width: '34%',
+        flexShrink: 0,
+        borderRightWidth: 0.75,
+        borderRightColor: '#111827',
+        backgroundColor: '#f9fafb',
+        paddingHorizontal: 6,
+        paddingVertical: 3,
+        fontWeight: 'bold',
+        fontSize: 8,
+    },
+    p2KvVal: {
+        flex: 1,
+        minWidth: 0,
+        paddingHorizontal: 6,
+        paddingVertical: 3,
+        fontSize: 8,
     },
     doseTableHeader: {
         flexDirection: 'row',
@@ -191,14 +250,38 @@ const styles = StyleSheet.create({
         borderColor: '#111827',
         fontSize: 7.5,
     },
+    doseCell: {
+        minWidth: 0,
+        paddingHorizontal: 4,
+        paddingVertical: 3.5,
+        borderRightWidth: 0.75,
+        borderRightColor: '#111827',
+        justifyContent: 'flex-start',
+    },
+    doseCellLast: {
+        minWidth: 0,
+        paddingHorizontal: 4,
+        paddingVertical: 3.5,
+        justifyContent: 'flex-start',
+    },
     signGrid: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        marginTop: 22,
+        marginTop: 24,
     },
     signBox: {
-        width: '44%',
+        width: '45%',
         alignItems: 'center',
+        justifyContent: 'space-between',
+        minHeight: 80,
+    },
+    signTitle: {
+        textAlign: 'center',
+        fontSize: 8,
+    },
+    signLine: {
+        textAlign: 'center',
+        fontSize: 8,
     },
 });
 
@@ -211,7 +294,8 @@ function Opt({
 }) {
     return (
         <Text style={selected ? styles.selectedOpt : styles.muted}>
-            {selected ? `[✓] ${children}` : `${children}`}
+            {selected ? '[X] ' : ''}
+            {children}
         </Text>
     );
 }
@@ -248,10 +332,10 @@ export function GhprFormPdfDocument({
 
     const birthStr = fmtDate(detail.patientBirthDate);
     const fullAddress = [
-        detail.patientAddress,
-        detail.kelurahan ? `Kel. ${detail.kelurahan}` : null,
-        detail.kecamatan ? `Kec. ${detail.kecamatan}` : null,
-        detail.kota,
+        t(detail.patientAddress),
+        detail.kelurahan ? `Kel. ${t(detail.kelurahan)}` : null,
+        detail.kecamatan ? `Kec. ${t(detail.kecamatan)}` : null,
+        t(detail.kota),
     ]
         .filter(Boolean)
         .join(', ');
@@ -263,14 +347,14 @@ export function GhprFormPdfDocument({
 
     return (
         <Document
-            title={`Form GHPR ${detail.reportNumber}`}
+            title={`Form GHPR ${t(detail.reportNumber)}`}
             author="VEKTORIS (WALI-EPI)"
         >
-            {/* HALAMAN 1: 100% PERSIS TATA LETAK & 19 BARIS FOTO FORMULIR */}
+            {/* HALAMAN 1: 19 BARIS FORMULIR RESMI KEMENKES RI */}
             <Page size="A4" style={styles.page}>
-                <View style={styles.outerBox}>
+                <View style={styles.tableBlock}>
                     {/* Header 2 Kolom */}
-                    <View style={styles.headerRow}>
+                    <View style={styles.headerRow} wrap={false}>
                         <View style={styles.headerLeft}>
                             <View style={styles.kopBlock}>
                                 {canShowLogo && (
@@ -279,16 +363,18 @@ export function GhprFormPdfDocument({
                                 )}
                                 <View style={styles.kopText}>
                                     <Text style={styles.kopInst1}>
-                                        {portalInstitutionName}
+                                        {t(portalInstitutionName)}
                                     </Text>
                                     <Text style={styles.kopInst2}>
-                                        {detail.institutionName ??
-                                            detail.sourceFacilityName ??
-                                            'FASILITAS KESEHATAN'}
+                                        {t(
+                                            detail.institutionName ??
+                                                detail.sourceFacilityName ??
+                                                'FASILITAS KESEHATAN',
+                                        )}
                                     </Text>
                                     {detail.institutionAddress && (
                                         <Text style={styles.kopSub}>
-                                            {detail.institutionAddress}
+                                            {t(detail.institutionAddress)}
                                         </Text>
                                     )}
                                 </View>
@@ -306,14 +392,14 @@ export function GhprFormPdfDocument({
                                     <Text style={styles.labelKey}>Nomor RM</Text>
                                     <Text style={styles.labelColon}>:</Text>
                                     <Text style={styles.labelVal}>
-                                        {detail.medicalRecordNumber || '................................'}
+                                        {t(detail.medicalRecordNumber) || '................'}
                                     </Text>
                                 </View>
                                 <View style={styles.labelFieldRow}>
                                     <Text style={styles.labelKey}>Nama</Text>
                                     <Text style={styles.labelColon}>:</Text>
                                     <Text style={styles.labelVal}>
-                                        {detail.patientName}
+                                        {t(detail.patientName)}
                                     </Text>
                                 </View>
                                 <View style={styles.labelFieldRow}>
@@ -336,34 +422,34 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 1. Nama Pasien */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Nama Pasien</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text style={styles.bold}>{detail.patientName}</Text>
+                            <Text style={styles.bold}>{t(detail.patientName)}</Text>
                         </View>
                     </View>
 
                     {/* 2. NIK */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>NIK</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>{detail.patientNik ?? '—'}</Text>
+                            <Text>{t(detail.patientNik) || '—'}</Text>
                         </View>
                     </View>
 
                     {/* 3. TTL */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>TTL</Text>
                         </View>
                         <View style={styles.colRight}>
                             <Text>
                                 {detail.patientBirthPlace
-                                    ? `${detail.patientBirthPlace}, `
+                                    ? `${t(detail.patientBirthPlace)}, `
                                     : ''}
                                 {birthStr} ({detail.patientAge} th)
                             </Text>
@@ -371,20 +457,20 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 4. No Handphone (minimal 2 nomor) */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>No Handphone (minimal 2 nomor)</Text>
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                1) {detail.phonePrimary || '—'}   2){' '}
-                                {detail.phoneSecondary || '—'}
+                                1) {t(detail.phonePrimary) || '—'}   2){' '}
+                                {t(detail.phoneSecondary) || '—'}
                             </Text>
                         </View>
                     </View>
 
                     {/* 5. Tanggal dan jam kejadian */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Tanggal dan jam kejadian</Text>
                         </View>
@@ -394,17 +480,17 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 6. Alamat Domisili */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Alamat Domisili</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>{fullAddress}</Text>
+                            <Text>{fullAddress || '—'}</Text>
                         </View>
                     </View>
 
                     {/* 7. Alamat Kejadian */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Alamat Kejadian</Text>
                         </View>
@@ -412,23 +498,23 @@ export function GhprFormPdfDocument({
                             <Text>
                                 {detail.incidentSameAsDomicile
                                     ? 'Sama dengan Alamat Domisili'
-                                    : (detail.incidentAddress ?? '—')}
+                                    : (t(detail.incidentAddress) || '—')}
                             </Text>
                         </View>
                     </View>
 
                     {/* 8. Kronologi */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Kronologi</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>{detail.chronology || '—'}</Text>
+                            <Text>{t(detail.chronology) || '—'}</Text>
                         </View>
                     </View>
 
                     {/* 9. Ada Provokasi? */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Ada Provokasi?</Text>
                         </View>
@@ -442,7 +528,7 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 10. Jenis Hewan */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Jenis Hewan</Text>
                         </View>
@@ -460,14 +546,14 @@ export function GhprFormPdfDocument({
                                 {' / '}
                                 <Opt selected={detail.animalType === 'RUBAH'}>Rubah</Opt>
                                 {detail.animalType === 'LAINNYA'
-                                    ? ` / [✓] ${detail.animalTypeOther || 'Lainnya'}`
+                                    ? ` / [X] ${t(detail.animalTypeOther) || 'Lainnya'}`
                                     : ''}
                             </Text>
                         </View>
                     </View>
 
                     {/* 11. Status Hewan */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Status Hewan</Text>
                         </View>
@@ -483,7 +569,7 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 12. Kategori Pajanan */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text style={styles.bold}>Kategori Pajanan</Text>
                         </View>
@@ -519,17 +605,17 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 13. Area tubuh (spesifik) */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Area tubuh (spesifik)</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>{detail.woundAreaSpecific || '—'}</Text>
+                            <Text>{t(detail.woundAreaSpecific) || '—'}</Text>
                         </View>
                     </View>
 
                     {/* 14. Status Imunisasi HPR */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Status Imunisasi HPR</Text>
                         </View>
@@ -548,28 +634,28 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 15. Pertimbangan Penundaan VAR */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Pertimbangan Penundaan VAR</Text>
                             <Text style={styles.bold}>(Memenuhi semua syarat)</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>
-                                {detail.deferralAnimalHealthyOwned ? '[✓]' : '[ ]'} 1. HPR tampak sehat dan berpemilik.
+                            <Text style={styles.lineStack}>
+                                {detail.deferralAnimalHealthyOwned ? '[X]' : '[ ]'} 1. HPR tampak sehat dan berpemilik.
                             </Text>
                             <Text>
-                                {detail.deferralObservable14d ? '[✓]' : '[ ]'} 2. HPR dapat diobservasi selama 14 hari oleh otoritas kesehatan hewan (Dinas peternakan).
+                                {detail.deferralObservable14d ? '[X]' : '[ ]'} 2. HPR dapat diobservasi selama 14 hari oleh otoritas kesehatan hewan (Dinas peternakan).
                             </Text>
                         </View>
                     </View>
 
                     {/* 16. Status imunisasi VAR Pasien */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Status imunisasi VAR Pasien</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>
+                            <Text style={styles.lineStack}>
                                 Pre-Exposure Prophylaxis (PrEP):{' '}
                                 <Opt selected={detail.prepStatus === 'BELUM_PERNAH'}>
                                     Belum pernah
@@ -579,7 +665,7 @@ export function GhprFormPdfDocument({
                                     pernah
                                 </Opt>
                             </Text>
-                            <Text>
+                            <Text style={styles.lineStack}>
                                 Post-Exposure Prophylaxis (PEP):{' '}
                                 <Opt selected={detail.pepStatus === 'BELUM_PERNAH'}>
                                     Belum pernah
@@ -595,46 +681,46 @@ export function GhprFormPdfDocument({
                             </Text>
                             <Text>
                                 Apabila pernah mendapatkan PrEP/PEP, kurun waktu penggigitan dahulu:{' '}
-                                <Opt selected={intervalLt3}>&lt;3 bulan</Opt>
+                                <Opt selected={intervalLt3}>&lt; 3 bulan</Opt>
                                 {' / '}
-                                <Opt selected={intervalGt3}>&gt;3 bulan</Opt>
+                                <Opt selected={intervalGt3}>&gt; 3 bulan</Opt>
                             </Text>
                         </View>
                     </View>
 
                     {/* 17. Cuci Luka */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Cuci Luka</Text>
                         </View>
                         <View style={styles.colRight}>
                             <Text>
                                 <Opt selected={detail.woundWashTiming === 'LE_12H'}>
-                                    ≤12 jam
+                                    &lt;= 12 jam
                                 </Opt>
                                 {' / '}
                                 <Opt selected={detail.woundWashTiming === 'GT_12H'}>
-                                    &gt;12 jam sejak kejadian
+                                    &gt; 12 jam sejak kejadian
                                 </Opt>
                                 {detail.woundWashTiming === 'NOT_WASHED'
-                                    ? ' / [✓] Belum dicuci'
+                                    ? ' / [X] Belum dicuci'
                                     : ''}
                             </Text>
                         </View>
                     </View>
 
                     {/* 18. Pemberian VAR */}
-                    <View style={styles.tableRow}>
+                    <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Pemberian VAR</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text>
+                            <Text style={styles.lineStack}>
                                 <Opt selected={detail.varGiven}>Ya</Opt>
                                 {' / '}
                                 <Opt selected={!detail.varGiven}>Tidak</Opt>
                             </Text>
-                            <Text>
+                            <Text style={styles.lineStack}>
                                 <Opt selected={detail.varGiven && detail.varActionType !== 'BOOSTER'}>
                                     VAR
                                 </Opt>
@@ -651,15 +737,15 @@ export function GhprFormPdfDocument({
                     </View>
 
                     {/* 19. Jadwal pemberian VAR */}
-                    <View style={styles.lastRow}>
+                    <View style={styles.lastRow} wrap={false}>
                         <View style={styles.colLeft}>
-                            <Text>Jadwal pemberian VAR:</Text>
+                            <Text style={styles.lineStack}>Jadwal pemberian VAR:</Text>
                             <Text style={styles.bold}>
                                 (Dosis lanjutan dilakukan di Rabies Center setempat domisili)
                             </Text>
                         </View>
                         <View style={styles.colRight}>
-                            {detail.doses.map((dose) => {
+                            {detail.doses.map((dose, idx) => {
                                 const dateText = dose.administeredAt
                                     ? `${fmtDate(dose.administeredAt)} (Selesai)`
                                     : dose.status === 'SCHEDULED' && dose.scheduledDate
@@ -668,8 +754,15 @@ export function GhprFormPdfDocument({
                                         ? 'Dihentikan (HPR Sehat 14H)'
                                         : '—';
                                 return (
-                                    <Text key={dose.id}>
-                                        {GHPR_DOSE_DAY_DISPLAY[dose.dayLabel]}: {dateText}
+                                    <Text
+                                        key={dose.id}
+                                        style={
+                                            idx < detail.doses.length - 1
+                                                ? styles.lineStack
+                                                : undefined
+                                        }
+                                    >
+                                        {t(GHPR_DOSE_DAY_DISPLAY[dose.dayLabel])}: {dateText}
                                     </Text>
                                 );
                             })}
@@ -677,128 +770,212 @@ export function GhprFormPdfDocument({
                     </View>
                 </View>
 
-                <View style={styles.footerNote}>
-                    <Text>No. Laporan: {detail.reportNumber}</Text>
-                    <Text>
-                        Puskesmas Domisili: {detail.assignedPuskesmasName ?? '—'}
-                        {detail.rabiesCenterName
-                            ? ` · Rabies Center: ${detail.rabiesCenterName}`
-                            : ''}
-                    </Text>
+                <View style={styles.footerNote} wrap={false}>
+                    <View style={{ width: '36%', paddingRight: 8 }}>
+                        <Text>No. Laporan: {t(detail.reportNumber)}</Text>
+                    </View>
+                    <View style={{ width: '64%' }}>
+                        <Text style={{ textAlign: 'right' }}>
+                            Puskesmas Domisili: {t(detail.assignedPuskesmasName) || '—'}
+                            {detail.rabiesCenterName
+                                ? ` · Rabies Center: ${t(detail.rabiesCenterName)}`
+                                : ''}
+                        </Text>
+                    </View>
                 </View>
             </Page>
 
             {/* HALAMAN 2: LAMPIRAN TINDAK LANJUT KEMENKES RI */}
             <Page size="A4" style={styles.page}>
                 <Text style={styles.p2Heading}>
-                    LAMPIRAN TINDAK LANJUT &amp; SURVEILANS RABIES (KEMENKES RI) — {detail.reportNumber}
+                    LAMPIRAN TINDAK LANJUT &amp; SURVEILANS RABIES (KEMENKES RI) — {t(detail.reportNumber)}
                 </Text>
 
                 <View style={styles.p2Section}>
-                    <Text style={styles.p2SectionTitle}>
+                    <Text style={styles.p2SectionTitle} minPresenceAhead={50}>
                         A. PEMBERIAN SERUM ANTI RABIES (SAR) &amp; REGIMEN VAR
                     </Text>
-                    <Text>
-                        Regimen VAR: {GHPR_VAR_REGIMEN_LABEL[detail.varRegimen]} (Rute:{' '}
-                        {detail.varRoute ?? '—'})
-                    </Text>
-                    <Text>
-                        Pemberian SAR: {detail.sarGiven ? 'YA (Diberikan)' : 'TIDAK'}
-                        {detail.sarGiven
-                            ? ` · Jenis: ${detail.sarType ?? '—'} · Dosis: ${detail.sarDose ?? '—'} · Skin Test: ${detail.sarSkinTestResult ?? '—'}`
-                            : ''}
-                    </Text>
-                    <Text>
-                        Cuci Luka Sabun 15 Menit: {detail.woundWashWithSoap15m ? 'Ya' : 'Tidak'} ·
-                        Antiseptik: {detail.woundAntisepticGiven ? 'Ya' : 'Tidak'}
-                    </Text>
+                    <View style={styles.p2KvRowFirst} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Regimen &amp; Rute VAR</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>
+                                {t(GHPR_VAR_REGIMEN_LABEL[detail.varRegimen])} (Rute:{' '}
+                                {t(detail.varRoute) || '—'})
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Pemberian SAR</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>
+                                {detail.sarGiven ? 'YA (Diberikan)' : 'TIDAK'}
+                                {detail.sarGiven
+                                    ? ` · Jenis: ${t(detail.sarType) || '—'} · Dosis: ${t(detail.sarDose) || '—'} · Skin Test: ${t(detail.sarSkinTestResult) || '—'}`
+                                    : ''}
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Tatalaksana Luka</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>
+                                Cuci Luka Sabun 15 Menit:{' '}
+                                {detail.woundWashWithSoap15m ? 'Ya' : 'Tidak'} · Antiseptik:{' '}
+                                {detail.woundAntisepticGiven ? 'Ya' : 'Tidak'}
+                            </Text>
+                        </View>
+                    </View>
                 </View>
 
                 <View style={styles.p2Section}>
-                    <Text style={styles.p2SectionTitle}>
+                    <Text style={styles.p2SectionTitle} minPresenceAhead={60}>
                         B. LOG REALISASI DOSIS VAR LINTAS FASKES
                     </Text>
-                    <View style={styles.doseTableHeader}>
-                        <Text style={{ width: '16%', padding: 4 }}>Hari</Text>
-                        <Text style={{ width: '16%', padding: 4 }}>Tgl Jadwal</Text>
-                        <Text style={{ width: '16%', padding: 4 }}>Tgl Suntik</Text>
-                        <Text style={{ width: '24%', padding: 4 }}>Faskes / Petugas</Text>
-                        <Text style={{ width: '14%', padding: 4 }}>Merek/Batch</Text>
-                        <Text style={{ width: '14%', padding: 4 }}>Status</Text>
+                    <View style={styles.doseTableHeader} wrap={false}>
+                        <View style={[styles.doseCell, { width: '15%' }]}>
+                            <Text>Hari</Text>
+                        </View>
+                        <View style={[styles.doseCell, { width: '13%' }]}>
+                            <Text>Tgl Jadwal</Text>
+                        </View>
+                        <View style={[styles.doseCell, { width: '13%' }]}>
+                            <Text>Tgl Suntik</Text>
+                        </View>
+                        <View style={[styles.doseCell, { width: '27%' }]}>
+                            <Text>Faskes / Petugas</Text>
+                        </View>
+                        <View style={[styles.doseCell, { width: '16%' }]}>
+                            <Text>Merek / Batch</Text>
+                        </View>
+                        <View style={[styles.doseCellLast, { width: '16%' }]}>
+                            <Text>Status</Text>
+                        </View>
                     </View>
                     {detail.doses.map((d) => (
-                        <View key={d.id} style={styles.doseTableRow}>
-                            <Text style={{ width: '16%', padding: 4 }}>
-                                {GHPR_DOSE_DAY_DISPLAY[d.dayLabel]} ({d.doseCount}×)
-                            </Text>
-                            <Text style={{ width: '16%', padding: 4 }}>
-                                {fmtDate(d.scheduledDate)}
-                            </Text>
-                            <Text style={{ width: '16%', padding: 4 }}>
-                                {fmtDate(d.administeredAt)}
-                            </Text>
-                            <Text style={{ width: '24%', padding: 4 }}>
-                                {d.administeredFacilityName ?? '—'} /{' '}
-                                {d.administeredByName ?? '—'}
-                            </Text>
-                            <Text style={{ width: '14%', padding: 4 }}>
-                                {[d.vaccineBrand, d.batchNumber]
-                                    .filter(Boolean)
-                                    .join(' / ') || '—'}
-                            </Text>
-                            <Text style={{ width: '14%', padding: 4 }}>
-                                {GHPR_DOSE_STATUS_LABEL[d.status]}
-                            </Text>
+                        <View key={d.id} style={styles.doseTableRow} wrap={false}>
+                            <View style={[styles.doseCell, { width: '15%' }]}>
+                                <Text>
+                                    {t(GHPR_DOSE_DAY_DISPLAY[d.dayLabel])} ({d.doseCount}x)
+                                </Text>
+                            </View>
+                            <View style={[styles.doseCell, { width: '13%' }]}>
+                                <Text>{fmtDate(d.scheduledDate)}</Text>
+                            </View>
+                            <View style={[styles.doseCell, { width: '13%' }]}>
+                                <Text>{fmtDate(d.administeredAt)}</Text>
+                            </View>
+                            <View style={[styles.doseCell, { width: '27%' }]}>
+                                <Text>
+                                    {t(d.administeredFacilityName) || '—'} /{' '}
+                                    {t(d.administeredByName) || '—'}
+                                </Text>
+                            </View>
+                            <View style={[styles.doseCell, { width: '16%' }]}>
+                                <Text>
+                                    {[t(d.vaccineBrand), t(d.batchNumber)]
+                                        .filter(Boolean)
+                                        .join(' / ') || '—'}
+                                </Text>
+                            </View>
+                            <View style={[styles.doseCellLast, { width: '16%' }]}>
+                                <Text>{t(GHPR_DOSE_STATUS_LABEL[d.status])}</Text>
+                            </View>
                         </View>
                     ))}
                 </View>
 
                 <View style={styles.p2Section}>
-                    <Text style={styles.p2SectionTitle}>
+                    <Text style={styles.p2SectionTitle} minPresenceAhead={70}>
                         C. OBSERVASI HPR 14 HARI (DINAS PETERNAKAN) &amp; STATUS AKHIR PASIEN
                     </Text>
-                    <Text>
-                        Target Akhir Observasi H-14: {fmtDate(detail.observationTargetEndDate)}
-                    </Text>
-                    <Text>
-                        Hasil Observasi HPR: {GHPR_OBSERVATION_LABEL[detail.observationResult]}
-                    </Text>
-                    <Text>
-                        Petugas Dinas Peternakan / Puskeswan:{' '}
-                        {detail.disnakOfficerName || '—'}
-                    </Text>
-                    <Text>
-                        Uji Lab Spesimen Otak HPR:{' '}
-                        {detail.labSpecimenTested
-                            ? `Diperiksa (Hasil: ${detail.labSpecimenResult ?? 'PENDING'})`
-                            : 'Tidak Diperiksa'}
-                    </Text>
-                    <Text>
-                        Status Akhir Pasien:{' '}
-                        {GHPR_PATIENT_OUTCOME_LABEL[detail.patientOutcome]}
-                    </Text>
+                    <View style={styles.p2KvRowFirst} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Target Akhir Observasi H-14</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>{fmtDate(detail.observationTargetEndDate)}</Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Hasil Observasi HPR</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>{t(GHPR_OBSERVATION_LABEL[detail.observationResult])}</Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Petugas Disnak / Puskeswan</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>{t(detail.disnakOfficerName) || '—'}</Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Uji Lab Spesimen Otak HPR</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>
+                                {detail.labSpecimenTested
+                                    ? `Diperiksa (Hasil: ${t(detail.labSpecimenResult) || 'PENDING'})`
+                                    : 'Tidak Diperiksa'}
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={styles.p2KvRow} wrap={false}>
+                        <View style={styles.p2KvLabel}>
+                            <Text>Status Akhir Pasien</Text>
+                        </View>
+                        <View style={styles.p2KvVal}>
+                            <Text>{t(GHPR_PATIENT_OUTCOME_LABEL[detail.patientOutcome])}</Text>
+                        </View>
+                    </View>
                     {detail.observationNotes && (
-                        <Text>Catatan Observasi: {detail.observationNotes}</Text>
+                        <View style={styles.p2KvRow} wrap={false}>
+                            <View style={styles.p2KvLabel}>
+                                <Text>Catatan Observasi</Text>
+                            </View>
+                            <View style={styles.p2KvVal}>
+                                <Text>{t(detail.observationNotes)}</Text>
+                            </View>
+                        </View>
                     )}
                     {detail.outcomeNotes && (
-                        <Text>Catatan Klinis Akhir: {detail.outcomeNotes}</Text>
+                        <View style={styles.p2KvRow} wrap={false}>
+                            <View style={styles.p2KvLabel}>
+                                <Text>Catatan Klinis Akhir</Text>
+                            </View>
+                            <View style={styles.p2KvVal}>
+                                <Text>{t(detail.outcomeNotes)}</Text>
+                            </View>
+                        </View>
                     )}
                 </View>
 
-                <View style={styles.signGrid}>
+                <View style={styles.signGrid} wrap={false}>
                     <View style={styles.signBox}>
-                        <Text>Petugas Pelapor ({detail.sourceFacilityName ?? 'RS'})</Text>
-                        <Text style={{ marginTop: 38 }}>
-                            (............................................)
+                        <Text style={styles.signTitle}>
+                            Petugas Pelapor ({t(detail.sourceFacilityName) || 'RS'})
+                        </Text>
+                        <Text style={styles.signLine}>
+                            ( .................................... )
                         </Text>
                     </View>
                     <View style={styles.signBox}>
-                        <Text>
+                        <Text style={styles.signTitle}>
                             Petugas Surveilans / Rabies Center (
-                            {detail.assignedPuskesmasName ?? 'Puskesmas'})
+                            {t(detail.assignedPuskesmasName) || 'Puskesmas'})
                         </Text>
-                        <Text style={{ marginTop: 38 }}>
-                            (............................................)
+                        <Text style={styles.signLine}>
+                            ( .................................... )
                         </Text>
                     </View>
                 </View>
