@@ -277,20 +277,50 @@ export const disposeCrossBorderGhprSchema = z.object({
     targetCity: trimOptional(100),
 });
 
-export const recordGhprDoseSchema = z.object({
+export const initiateGhprVarScheduleSchema = z.object({
     reportId: z.uuid(),
-    doseId: z.uuid(),
-    administeredAt: z.string().trim().min(1, 'Tanggal pemberian wajib diisi'),
-    administeredByName: z
-        .string()
-        .trim()
-        .min(2, 'Nama petugas pemberi vaksin wajib diisi')
-        .max(120),
-    vaccineBrand: trimOptional(100),
-    batchNumber: trimOptional(100),
+    varActionType: z.enum(['VAR', 'BOOSTER']).default('VAR'),
+    varRegimen: z
+        .enum(GHPR_VAR_REGIMENS)
+        .refine((v) => v !== 'NONE', 'Pilih regimen VAR yang valid'),
+    day0Date: z.string().trim().min(1, 'Tanggal mulai H-0 wajib diisi'),
     route: z.enum(['IM', 'ID']).default('IM'),
-    notes: trimOptional(300),
 });
+
+export const recordGhprDoseSchema = z
+    .object({
+        reportId: z.uuid(),
+        doseId: z.uuid(),
+        administeredAt: z.string().trim().min(1, 'Tanggal pemberian wajib diisi'),
+        administeredByName: z
+            .string()
+            .trim()
+            .min(2, 'Nama petugas pemberi vaksin wajib diisi')
+            .max(120),
+        vaccineBrand: trimOptional(100),
+        batchNumber: trimOptional(100),
+        route: z.enum(['IM', 'ID']).default('IM'),
+        notes: trimOptional(300),
+        facilityMode: z.enum(['SELF', 'REGISTERED', 'EXTERNAL']).default('SELF'),
+        administeredInstitutionId: z.uuid().optional(),
+        administeredFacilityName: trimOptional(160),
+    })
+    .superRefine((data, ctx) => {
+        if (data.facilityMode === 'REGISTERED' && !data.administeredInstitutionId) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['administeredInstitutionId'],
+                message: 'Pilih faskes pemberi VAR dari daftar',
+            });
+        }
+        if (data.facilityMode === 'EXTERNAL' && !data.administeredFacilityName) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['administeredFacilityName'],
+                message: 'Ketik nama faskes luar pemberi VAR',
+            });
+        }
+    });
 
 export const stopVarHealthyHprSchema = z.object({
     reportId: z.uuid(),
@@ -322,6 +352,7 @@ export const verifyGhprSchema = z.object({
 export const updateGhprRabiesCenterSchema = z.object({
     id: z.uuid(),
     rabiesCenterInstitutionId: z.uuid().nullable().optional(),
+    notes: trimOptional(300),
 });
 
 export const updateGhprReportSchema = createGhprReportSchema;

@@ -32,6 +32,7 @@ export function GhprWorkflowSidebar({
     puskesmasOptions,
     rabiesCenters,
     canAcceptOrReject,
+    canReferRabiesCenter,
     canVerify,
     pending,
     runAction,
@@ -40,14 +41,20 @@ export function GhprWorkflowSidebar({
     puskesmasOptions: Array<{ id: string; name: string }>;
     rabiesCenters: Array<{ id: string; name: string; isRabiesCenter: boolean }>;
     canAcceptOrReject: boolean;
+    canReferRabiesCenter: boolean;
     canVerify: boolean;
     pending: boolean;
     runAction: RunActionFn;
 }) {
+    const distinctRcId =
+        detail.rabiesCenterInstitutionId &&
+        detail.rabiesCenterInstitutionId !== detail.assignedPuskesmasId
+            ? detail.rabiesCenterInstitutionId
+            : '';
+
     const [showEditRc, setShowEditRc] = useState(false);
-    const [targetRcId, setTargetRcId] = useState(
-        detail.rabiesCenterInstitutionId ?? '',
-    );
+    const [editRcId, setEditRcId] = useState(distinctRcId);
+    const [editRcNotes, setEditRcNotes] = useState('');
 
     const [showRejectBox, setShowRejectBox] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
@@ -58,10 +65,17 @@ export function GhprWorkflowSidebar({
     const [targetPkmId, setTargetPkmId] = useState(
         detail.assignedPuskesmasId ?? '',
     );
+    const [targetRcId, setTargetRcId] = useState(distinctRcId);
+    const [cbTargetCity, setCbTargetCity] = useState(
+        detail.crossBorderTargetCity ?? detail.kota ?? '',
+    );
     const [cbNotes, setCbNotes] = useState('');
     const [verifyNotes, setVerifyNotes] = useState('');
 
     const needsAccept = canAcceptOrReject && detail.status === 'ASSIGNED';
+    const canRejectNow =
+        canAcceptOrReject &&
+        (detail.status === 'ASSIGNED' || detail.status === 'ACCEPTED');
     const needsDisposisi =
         canVerify &&
         ['CROSS_BORDER_PENDING', 'PUSKESMAS_REJECTED', 'SUBMITTED'].includes(
@@ -72,7 +86,8 @@ export function GhprWorkflowSidebar({
         ['FOLLOW_UP_COMPLETED', 'VERIFIED', 'IN_FOLLOW_UP', 'ACCEPTED'].includes(
             detail.status,
         );
-    const hasWorkflowActions = needsAccept || needsDisposisi || needsVerify;
+    const hasWorkflowActions =
+        needsAccept || canRejectNow || needsDisposisi || needsVerify;
 
     const currentRcName =
         detail.rabiesCenterName ??
@@ -107,14 +122,14 @@ export function GhprWorkflowSidebar({
                             <dt className="text-[11px] font-medium text-muted-foreground">
                                 Rujukan Rabies Center
                             </dt>
-                            {canVerify && (
+                            {canReferRabiesCenter && (
                                 <button
                                     type="button"
                                     onClick={() => setShowEditRc((v) => !v)}
                                     className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[var(--accent)] hover:underline"
                                 >
                                     <Pencil className="size-3" aria-hidden />
-                                    {showEditRc ? 'Tutup' : 'Ubah'}
+                                    {showEditRc ? 'Tutup' : 'Ubah / Alihkan'}
                                 </button>
                             )}
                         </div>
@@ -124,12 +139,12 @@ export function GhprWorkflowSidebar({
                     </div>
                 </dl>
 
-                {canVerify && showEditRc && (
+                {canReferRabiesCenter && showEditRc && (
                     <div className="mt-3 space-y-2 border-t border-[var(--rule)] pt-3">
                         <select
                             aria-label="Pilih rujukan Rabies Center"
-                            value={targetRcId}
-                            onChange={(e) => setTargetRcId(e.target.value)}
+                            value={editRcId}
+                            onChange={(e) => setEditRcId(e.target.value)}
                             className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
                         >
                             <option value="">
@@ -145,6 +160,12 @@ export function GhprWorkflowSidebar({
                                 </option>
                             ))}
                         </select>
+                        <Input
+                            aria-label="Alasan pengalihan Rabies Center"
+                            value={editRcNotes}
+                            onChange={(e) => setEditRcNotes(e.target.value)}
+                            placeholder="Alasan pengalihan (opsional)"
+                        />
                         <Button
                             type="button"
                             size="sm"
@@ -156,9 +177,13 @@ export function GhprWorkflowSidebar({
                                         await updateGhprRabiesCenterAction({
                                             id: detail.id,
                                             rabiesCenterInstitutionId:
-                                                targetRcId || null,
+                                                editRcId || null,
+                                            notes: editRcNotes || undefined,
                                         });
-                                    if (res.ok) setShowEditRc(false);
+                                    if (res.ok) {
+                                        setShowEditRc(false);
+                                        setEditRcNotes('');
+                                    }
                                     return res;
                                 }, 'Rujukan Rabies Center berhasil diperbarui.')
                             }
@@ -179,37 +204,46 @@ export function GhprWorkflowSidebar({
             {hasWorkflowActions && (
                 <Panel padded title="Tindakan Kasus">
                     <div className="space-y-4">
-                        {needsAccept && (
+                        {(needsAccept || canRejectNow) && (
                             <div className="space-y-2.5">
-                                <Button
-                                    type="button"
-                                    className="w-full"
-                                    disabled={pending}
-                                    onClick={() =>
-                                        runAction(
-                                            () => acceptGhprAction(detail.id),
-                                            'Penugasan GHPR diterima.',
-                                        )
-                                    }
-                                >
-                                    <CheckCircle2
-                                        className="size-4"
-                                        aria-hidden
-                                    />
-                                    Terima Kasus GHPR
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="w-full text-rose-600 hover:text-rose-700"
-                                    disabled={pending}
-                                    onClick={() => setShowRejectBox((v) => !v)}
-                                >
-                                    <XCircle className="size-4" aria-hidden />
-                                    Tolak / Kembalikan
-                                </Button>
+                                {needsAccept && (
+                                    <Button
+                                        type="button"
+                                        className="w-full"
+                                        disabled={pending}
+                                        onClick={() =>
+                                            runAction(
+                                                () => acceptGhprAction(detail.id),
+                                                'Penugasan GHPR diterima.',
+                                            )
+                                        }
+                                    >
+                                        <CheckCircle2
+                                            className="size-4"
+                                            aria-hidden
+                                        />
+                                        Terima Kasus GHPR
+                                    </Button>
+                                )}
+                                {canRejectNow && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="w-full text-rose-600 hover:text-rose-700"
+                                        disabled={pending}
+                                        onClick={() =>
+                                            setShowRejectBox((v) => !v)
+                                        }
+                                    >
+                                        <XCircle
+                                            className="size-4"
+                                            aria-hidden
+                                        />
+                                        Tolak / Kembalikan
+                                    </Button>
+                                )}
 
-                                {showRejectBox && (
+                                {canRejectNow && showRejectBox && (
                                     <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-2.5">
                                         <select
                                             aria-label="Kategori alasan penolakan"
@@ -332,11 +366,21 @@ export function GhprWorkflowSidebar({
                                     </Button>
                                 </div>
 
-                                {detail.status === 'CROSS_BORDER_PENDING' && (
+                                {(detail.status === 'CROSS_BORDER_PENDING' ||
+                                    detail.status === 'PUSKESMAS_REJECTED' ||
+                                    detail.status === 'SUBMITTED') && (
                                     <div className="space-y-2 border-t border-[var(--rule)] pt-3">
                                         <p className="text-[12px] font-semibold">
-                                            Arsipkan Lintas Wilayah
+                                            Arsipkan / Teruskan Lintas Wilayah
                                         </p>
+                                        <Input
+                                            aria-label="Kota atau Kabupaten tujuan"
+                                            value={cbTargetCity}
+                                            onChange={(e) =>
+                                                setCbTargetCity(e.target.value)
+                                            }
+                                            placeholder="Kota / Kabupaten tujuan (mis. Kab. Cirebon)"
+                                        />
                                         <Textarea
                                             rows={2}
                                             value={cbNotes}
@@ -359,7 +403,7 @@ export function GhprWorkflowSidebar({
                                                                 id: detail.id,
                                                                 notes: cbNotes,
                                                                 targetCity:
-                                                                    detail.kota ??
+                                                                    cbTargetCity ||
                                                                     undefined,
                                                             },
                                                         ),

@@ -21,19 +21,23 @@ type DetailTab = 'summary' | 'var' | 'observation';
 export function GhprDetailClient({
     detail,
     actorName,
+    actorInstitutionName,
     puskesmasOptions,
     rabiesCenters,
     canAcceptOrReject,
     canRecordDose,
+    canReferRabiesCenter,
     canManageObservation,
     canVerify,
 }: {
     detail: GhprReportDetail;
     actorName: string;
+    actorInstitutionName: string | null;
     puskesmasOptions: Array<{ id: string; name: string }>;
     rabiesCenters: Array<{ id: string; name: string; isRabiesCenter: boolean }>;
     canAcceptOrReject: boolean;
     canRecordDose: boolean;
+    canReferRabiesCenter: boolean;
     canManageObservation: boolean;
     canVerify: boolean;
 }) {
@@ -159,6 +163,8 @@ export function GhprDetailClient({
                         <GhprVarTab
                             detail={detail}
                             actorName={actorName}
+                            actorInstitutionName={actorInstitutionName}
+                            rabiesCenters={rabiesCenters}
                             canRecordDose={canRecordDose}
                             canManageObservation={canManageObservation}
                             pending={pending}
@@ -180,6 +186,7 @@ export function GhprDetailClient({
                     puskesmasOptions={puskesmasOptions}
                     rabiesCenters={rabiesCenters}
                     canAcceptOrReject={canAcceptOrReject}
+                    canReferRabiesCenter={canReferRabiesCenter}
                     canVerify={canVerify}
                     pending={pending}
                     runAction={runAction}

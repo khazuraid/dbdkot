@@ -9,6 +9,7 @@ import {
     buildGhprManualNotifyTargets,
     canEditOrDeleteGhprReport,
     canRecordGhprDose,
+    canReferGhprRabiesCenter,
     canVerifyGhprReport,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
@@ -47,7 +48,7 @@ export default async function GhprDetailPage({
     const actor = await requireProgram('GHPR');
     const { id } = await params;
 
-    const [detail, actorRows, puskesmasOptions, rabiesCenters] =
+    const [detail, actorRows, actorInstRows, puskesmasOptions, rabiesCenters] =
         await Promise.all([
             getGhprReportDetail(actor, id),
             getDb()
@@ -55,6 +56,13 @@ export default async function GhprDetailPage({
                 .from(users)
                 .where(eq(users.id, actor.userId))
                 .limit(1),
+            actor.institutionId
+                ? getDb()
+                      .select({ name: institutions.name })
+                      .from(institutions)
+                      .where(eq(institutions.id, actor.institutionId))
+                      .limit(1)
+                : Promise.resolve([]),
             canVerifyGhprReport(actor.role)
                 ? getDb()
                       .select({ id: institutions.id, name: institutions.name })
@@ -67,11 +75,10 @@ export default async function GhprDetailPage({
                       )
                       .orderBy(asc(institutions.name))
                 : Promise.resolve([]),
-            canVerifyGhprReport(actor.role)
-                ? listActiveRabiesCenters()
-                : Promise.resolve([]),
+            listActiveRabiesCenters(),
         ]);
     const actorName = actorRows[0]?.name ?? actor.email;
+    const actorInstitutionName = actorInstRows[0]?.name ?? null;
 
     if (!detail) {
         notFound();
@@ -83,6 +90,15 @@ export default async function GhprDetailPage({
         reportInstitutionId: detail.institutionId,
         assignedPuskesmasId: detail.assignedPuskesmasId,
         rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
+    });
+
+    const canReferRabiesCenter = canReferGhprRabiesCenter({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: detail.institutionId,
+        assignedPuskesmasId: detail.assignedPuskesmasId,
+        rabiesCenterInstitutionId: detail.rabiesCenterInstitutionId,
+        status: detail.status,
     });
 
     const canAcceptOrReject =
@@ -255,10 +271,12 @@ export default async function GhprDetailPage({
                 <GhprDetailClient
                     detail={detail}
                     actorName={actorName}
+                    actorInstitutionName={actorInstitutionName}
                     puskesmasOptions={puskesmasOptions}
                     rabiesCenters={rabiesCenters}
                     canAcceptOrReject={canAcceptOrReject}
                     canRecordDose={canRecordDose}
+                    canReferRabiesCenter={canReferRabiesCenter}
                     canManageObservation={canManageObservation}
                     canVerify={canVerifyGhprReport(actor.role)}
                 />

@@ -523,6 +523,34 @@ export function canVerifyGhprReport(role: Role): boolean {
     return role === 'ADMIN' || role === 'DINKES';
 }
 
+export function canReferGhprRabiesCenter(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    reportInstitutionId: string;
+    assignedPuskesmasId: string | null;
+    rabiesCenterInstitutionId?: string | null;
+    status: GhprReportStatus;
+}): boolean {
+    if (params.actorRole === 'ADMIN' || params.actorRole === 'DINKES') {
+        return true;
+    }
+    if (
+        params.status === 'DRAFT' ||
+        params.status === 'CLOSED' ||
+        params.status === 'ARCHIVED_CROSS_BORDER' ||
+        params.status === 'REJECTED'
+    ) {
+        return false;
+    }
+    return canManageGhprReport({
+        actorRole: params.actorRole,
+        actorInstitutionId: params.actorInstitutionId,
+        reportInstitutionId: params.reportInstitutionId,
+        assignedPuskesmasId: params.assignedPuskesmasId,
+        rabiesCenterInstitutionId: params.rabiesCenterInstitutionId,
+    });
+}
+
 const EDITABLE_GHPR_FACILITY_STATUSES = new Set<GhprReportStatus>([
     'DRAFT',
     'SUBMITTED',

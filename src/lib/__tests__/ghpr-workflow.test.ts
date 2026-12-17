@@ -11,6 +11,7 @@ import {
     canEditOrDeleteGhprReport,
     canManageGhprReport,
     canRecordGhprDose,
+    canReferGhprRabiesCenter,
     canVerifyGhprReport,
 } from '../domain/ghpr-labels';
 import { buildWaGhprMessage } from '../domain/wa-templates';
@@ -61,6 +62,70 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
         ).toBe(false);
         expect(canVerifyGhprReport('DINKES')).toBe(true);
         expect(canVerifyGhprReport('PUSKESMAS')).toBe(false);
+
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'DINKES',
+                actorInstitutionId: 'dk-1',
+                status: 'CLOSED',
+                ...params,
+            }),
+        ).toBe(true);
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'ADMIN',
+                actorInstitutionId: null,
+                status: 'DRAFT',
+                ...params,
+            }),
+        ).toBe(true);
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'RUMAH_SAKIT',
+                actorInstitutionId: 'rs-1',
+                status: 'ASSIGNED',
+                ...params,
+            }),
+        ).toBe(true);
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-domisili',
+                status: 'IN_FOLLOW_UP',
+                ...params,
+            }),
+        ).toBe(true);
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-rc',
+                status: 'IN_FOLLOW_UP',
+                ...params,
+            }),
+        ).toBe(true);
+        expect(
+            canReferGhprRabiesCenter({
+                actorRole: 'PUSKESMAS',
+                actorInstitutionId: 'pkm-lain',
+                status: 'IN_FOLLOW_UP',
+                ...params,
+            }),
+        ).toBe(false);
+        for (const blockedStatus of [
+            'DRAFT',
+            'CLOSED',
+            'ARCHIVED_CROSS_BORDER',
+            'REJECTED',
+        ] as const) {
+            expect(
+                canReferGhprRabiesCenter({
+                    actorRole: 'PUSKESMAS',
+                    actorInstitutionId: 'pkm-domisili',
+                    status: blockedStatus,
+                    ...params,
+                }),
+            ).toBe(false);
+        }
     });
 
     it('formats official GHPR WhatsApp notifications for officers', () => {

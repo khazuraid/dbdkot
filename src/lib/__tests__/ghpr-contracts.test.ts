@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     createGhprReportSchema,
+    initiateGhprVarScheduleSchema,
     recordGhprDoseSchema,
     rejectGhprSchema,
     updateGhprObservationSchema,
@@ -170,6 +171,97 @@ describe('GHPR Zod form contracts', () => {
             updateGhprRabiesCenterSchema.safeParse({
                 id: '11111111-1111-4111-8111-111111111111',
                 rabiesCenterInstitutionId: 'bukan-uuid',
+            }).success,
+        ).toBe(false);
+
+        expect(
+            updateGhprRabiesCenterSchema.safeParse({
+                id: '11111111-1111-4111-8111-111111111111',
+                rabiesCenterInstitutionId: '22222222-2222-4222-8222-222222222222',
+                notes: 'Stok vaksin di Puskesmas kosong, dialihkan ke RSUD.',
+            }).success,
+        ).toBe(true);
+    });
+
+    it('validates initiateGhprVarScheduleSchema and recordGhprDoseSchema facility modes', () => {
+        const reportUuid = '11111111-1111-4111-8111-111111111111';
+        const doseUuid = '22222222-2222-4222-8222-222222222222';
+        const instUuid = '33333333-3333-4333-8333-333333333333';
+
+        expect(
+            initiateGhprVarScheduleSchema.safeParse({
+                reportId: reportUuid,
+                varActionType: 'VAR',
+                varRegimen: 'ZAGREB_211',
+                day0Date: '2026-12-17',
+                route: 'IM',
+            }).success,
+        ).toBe(true);
+
+        expect(
+            initiateGhprVarScheduleSchema.safeParse({
+                reportId: reportUuid,
+                varActionType: 'VAR',
+                varRegimen: 'NONE',
+                day0Date: '2026-12-17',
+                route: 'IM',
+            }).success,
+        ).toBe(false);
+
+        expect(
+            initiateGhprVarScheduleSchema.safeParse({
+                reportId: reportUuid,
+                varActionType: 'VAR',
+                varRegimen: 'ZAGREB_211',
+                day0Date: '',
+                route: 'IM',
+            }).success,
+        ).toBe(false);
+
+        expect(
+            recordGhprDoseSchema.safeParse({
+                reportId: reportUuid,
+                doseId: doseUuid,
+                administeredAt: '2026-12-21',
+                administeredByName: 'Ns. Siti Aminah',
+                route: 'IM',
+                facilityMode: 'REGISTERED',
+                administeredInstitutionId: instUuid,
+            }).success,
+        ).toBe(true);
+
+        expect(
+            recordGhprDoseSchema.safeParse({
+                reportId: reportUuid,
+                doseId: doseUuid,
+                administeredAt: '2026-12-21',
+                administeredByName: 'Ns. Siti Aminah',
+                route: 'IM',
+                facilityMode: 'REGISTERED',
+            }).success,
+        ).toBe(false);
+
+        expect(
+            recordGhprDoseSchema.safeParse({
+                reportId: reportUuid,
+                doseId: doseUuid,
+                administeredAt: '2026-12-21',
+                administeredByName: 'dr. Andi',
+                route: 'IM',
+                facilityMode: 'EXTERNAL',
+                administeredFacilityName: 'RSUD Waled',
+            }).success,
+        ).toBe(true);
+
+        expect(
+            recordGhprDoseSchema.safeParse({
+                reportId: reportUuid,
+                doseId: doseUuid,
+                administeredAt: '2026-12-21',
+                administeredByName: 'dr. Andi',
+                route: 'IM',
+                facilityMode: 'EXTERNAL',
+                administeredFacilityName: '',
             }).success,
         ).toBe(false);
     });

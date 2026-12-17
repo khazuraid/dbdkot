@@ -8,6 +8,7 @@ import {
     createGhprReport,
     deleteGhprReport,
     disposeCrossBorderGhpr,
+    initiateGhprVarSchedule,
     reassignGhprReport,
     recordGhprVarDose,
     rejectGhprReport,
@@ -21,6 +22,7 @@ import {
 import {
     createGhprReportSchema,
     disposeCrossBorderGhprSchema,
+    initiateGhprVarScheduleSchema,
     reassignGhprSchema,
     recordGhprDoseSchema,
     rejectGhprSchema,
@@ -154,6 +156,24 @@ export async function disposeCrossBorderGhprAction(raw: unknown) {
     return res;
 }
 
+export async function initiateGhprVarScheduleAction(raw: unknown) {
+    const gate = await requireGhprActor();
+    if (!gate.ok) return gate;
+
+    const parsed = initiateGhprVarScheduleSchema.safeParse(raw);
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Parameter jadwal VAR tidak valid.',
+        };
+    }
+    const res = await initiateGhprVarSchedule(gate.actor, parsed.data);
+    if (res.ok) revalidateGhpr(parsed.data.reportId);
+    return res;
+}
+
 export async function recordVarDoseAction(raw: unknown) {
     const gate = await requireGhprActor();
     if (!gate.ok) return gate;
@@ -241,6 +261,7 @@ export async function updateGhprRabiesCenterAction(raw: unknown) {
         gate.actor,
         parsed.data.id,
         parsed.data.rabiesCenterInstitutionId,
+        parsed.data.notes,
     );
     if (res.ok) revalidateGhpr(parsed.data.id);
     return res;
