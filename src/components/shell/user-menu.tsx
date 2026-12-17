@@ -1,7 +1,7 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
     Check,
@@ -30,19 +30,27 @@ export function UserMenu({
     roleLabel,
     institution,
     compact = false,
+    onNavigate,
 }: {
     name: string;
     email: string;
     roleLabel: string;
     institution: string | null;
     compact?: boolean;
+    onNavigate?: () => void;
 }) {
-    const router = useRouter();
     const { theme, setTheme } = useTheme();
+    const [signingOut, setSigningOut] = useState(false);
 
     async function signOut() {
-        await authClient.signOut();
-        router.replace('/masuk');
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            await authClient.signOut();
+        } finally {
+            onNavigate?.();
+            window.location.replace('/masuk');
+        }
     }
 
     const initials = name
@@ -54,7 +62,7 @@ export function UserMenu({
         .toUpperCase();
 
     return (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
             <DropdownMenuTrigger
                 className={cn(
                     'flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2 py-2 text-left transition-colors hover:bg-[var(--raised)] data-popup-open:bg-[var(--active)]',
@@ -86,7 +94,12 @@ export function UserMenu({
                 )}
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent side="top" align="start" className="w-60">
+            <DropdownMenuContent
+                side="top"
+                align="start"
+                collisionPadding={12}
+                className="w-60"
+            >
                 <DropdownMenuLabel className="font-normal">
                     <p className="truncate text-[13px] font-semibold text-foreground">
                         {name}
@@ -156,18 +169,26 @@ export function UserMenu({
                 <DropdownMenuSeparator />
 
                 <DropdownMenuItem asChild>
-                    <Link href="/pengaturan" className="flex items-center gap-2">
+                    <Link
+                        href="/pengaturan"
+                        onClick={() => onNavigate?.()}
+                        className="flex items-center gap-2"
+                    >
                         <SettingsIcon className="size-4" aria-hidden />
                         Pengaturan akun
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={signOut}
+                    disabled={signingOut}
+                    onSelect={(event) => {
+                        event.preventDefault();
+                        void signOut();
+                    }}
                     variant="destructive"
                     className="flex items-center gap-2"
                 >
                     <LogOutIcon className="size-4" aria-hidden />
-                    Keluar
+                    {signingOut ? 'Keluar...' : 'Keluar'}
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>

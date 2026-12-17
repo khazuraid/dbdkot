@@ -14,6 +14,7 @@ import {
     Activity,
     Bell,
     Building2,
+    LogOut,
     Menu,
     Search,
     Settings,
@@ -21,6 +22,7 @@ import {
     WifiOff,
     X,
 } from 'lucide-react';
+import { authClient } from '@/lib/auth-client';
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
@@ -107,6 +109,7 @@ export function MobileNav({
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
     const [open, setOpen] = useState(false);
+    const [signingOut, setSigningOut] = useState(false);
     const online = useSyncExternalStore(
         subscribeOnline,
         () => navigator.onLine,
@@ -133,6 +136,17 @@ export function MobileNav({
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
     }, [open]);
+
+    async function handleSignOut() {
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            await authClient.signOut();
+        } finally {
+            setOpen(false);
+            window.location.replace('/masuk');
+        }
+    }
 
     return (
         <>
@@ -406,16 +420,35 @@ export function MobileNav({
                                             <span>Pengaturan</span>
                                         </Link>
                                     </li>
+                                    <li>
+                                        <button
+                                            type="button"
+                                            onClick={handleSignOut}
+                                            disabled={signingOut}
+                                            className="relative flex min-h-10 w-full items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-left text-[14px] font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                                        >
+                                            <LogOut
+                                                className="size-4 shrink-0"
+                                                aria-hidden
+                                            />
+                                            <span>
+                                                {signingOut
+                                                    ? 'Keluar...'
+                                                    : 'Keluar'}
+                                            </span>
+                                        </button>
+                                    </li>
                                 </ul>
                             </div>
                         </div>
 
-                        <div className="border-t border-[var(--rule)] p-2.5">
+                        <div className="border-t border-[var(--rule)] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
                             <UserMenu
                                 name={name}
                                 email={email}
                                 roleLabel={roleLabel}
                                 institution={institution}
+                                onNavigate={() => setOpen(false)}
                             />
                         </div>
                     </nav>

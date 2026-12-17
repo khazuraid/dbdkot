@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 /**
  * Next.js 16 proxy generating a per-request CSP nonce.
- * Removes `'unsafe-inline'` from `script-src` while keeping Next.js bootstrap
- * and flight scripts working automatically via `x-nonce` + `'strict-dynamic'`.
+ * Removes `'unsafe-inline'` from `script-src` via per-request `x-nonce`, while
+ * keeping `'self'` active for same-origin Next.js chunks and edge scripts
+ * (like `/cdn-cgi/...`) without `'strict-dynamic'` disabling `'self'`.
  */
 export function proxy(request: NextRequest) {
     const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
@@ -19,7 +20,7 @@ export function proxy(request: NextRequest) {
 
     const cspHeader = [
         "default-src 'self'",
-        `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+        `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ''}`,
         // Tailwind, React, and Leaflet rely on inline style attributes.
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         // Allow https: for admin-configured white-label portal logos/favicons.
