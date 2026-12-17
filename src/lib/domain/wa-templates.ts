@@ -153,6 +153,43 @@ function sanitizePiiField(value?: string | null): string | null {
     return trimmed;
 }
 
+function parseWaDateValue(value?: Date | string | null): Date | null {
+    if (!value) return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value;
+    }
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        const d = new Date(`${trimmed}T12:00:00+07:00`);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function formatWaDate(value?: Date | string | null): string | null {
+    const d = parseWaDateValue(value);
+    if (!d) return null;
+    return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    }).format(d);
+}
+
+export function formatWaDateKey(value?: Date | string | null): string | null {
+    const d = parseWaDateValue(value);
+    if (!d) return null;
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(d);
+}
+
 /**
  * Formats a complete Indonesian residential address for official surveillance
  * notifications: street address + RT/RW + Kel. + Kec. + Kota, avoiding duplicate
@@ -213,6 +250,7 @@ export type WaReportTemplateInput = {
     patientAddress?: string | null;
     patientPhone?: string | null;
     caseType?: string | null;
+    admissionDate?: Date | string | null;
     kelurahan?: string | null;
     kecamatan?: string | null;
     rt?: string | null;
@@ -363,6 +401,7 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
     const caseLabel = input.caseType
         ? (CASE_TYPE_LABEL[input.caseType] ?? input.caseType)
         : null;
+    const admissionLabel = formatWaDate(input.admissionDate);
     const fullAddress = formatWaFullAddress({
         patientAddress: input.patientAddress,
         rt: input.rt,
@@ -400,6 +439,9 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
     }
     if (caseLabel) {
         lines.push(`• Klasifikasi: ${caseLabel}`);
+    }
+    if (admissionLabel) {
+        lines.push(`• Tanggal Dirawat: ${admissionLabel}`);
     }
     lines.push(`• Alamat Lengkap: ${fullAddress}`);
     if (patientPhone) {
@@ -451,6 +493,7 @@ export function buildManualWaTemplate(params: {
     patientAddress?: string | null;
     patientPhone?: string | null;
     caseType?: string | null;
+    admissionDate?: Date | string | null;
     kelurahan?: string | null;
     kecamatan?: string | null;
     rt?: string | null;
@@ -459,6 +502,7 @@ export function buildManualWaTemplate(params: {
     sourceFacilityName?: string | null;
     locationUnconfirmed?: boolean;
     includeReplyInstructions?: boolean;
+    pathOverride?: string | null;
     origin?: string;
 }): string {
     if (params.context === 'PE') {
@@ -471,6 +515,7 @@ export function buildManualWaTemplate(params: {
             patientAddress: params.patientAddress,
             patientPhone: params.patientPhone,
             caseType: params.caseType,
+            admissionDate: params.admissionDate,
             kelurahan: params.kelurahan,
             kecamatan: params.kecamatan,
             rt: params.rt,
@@ -480,6 +525,7 @@ export function buildManualWaTemplate(params: {
             statusOrSla:
                 'Pengingat Penyelidikan Epidemiologi (PE) — mohon cek dan lengkapi hasil PE',
             includeReplyInstructions: false,
+            pathOverride: params.pathOverride ?? undefined,
             origin: params.origin,
         });
     }
@@ -493,6 +539,7 @@ export function buildManualWaTemplate(params: {
             patientAddress: params.patientAddress,
             patientPhone: params.patientPhone,
             caseType: params.caseType,
+            admissionDate: params.admissionDate,
             kelurahan: params.kelurahan,
             kecamatan: params.kecamatan,
             rt: params.rt,
@@ -502,7 +549,7 @@ export function buildManualWaTemplate(params: {
             statusOrSla:
                 'Pengingat pelaksanaan Fogging Fokus — mohon cek jadwal di menu Tindak Lanjut',
             includeReplyInstructions: false,
-            pathOverride: '/tindak-lanjut',
+            pathOverride: params.pathOverride ?? '/tindak-lanjut',
             origin: params.origin,
         });
     }
@@ -515,6 +562,7 @@ export function buildManualWaTemplate(params: {
         patientAddress: params.patientAddress,
         patientPhone: params.patientPhone,
         caseType: params.caseType,
+        admissionDate: params.admissionDate,
         kelurahan: params.kelurahan,
         kecamatan: params.kecamatan,
         rt: params.rt,
@@ -525,6 +573,7 @@ export function buildManualWaTemplate(params: {
             ? 'Mohon konfirmasi lokasi/koordinat pasien dan tindak lanjut laporan'
             : 'Mohon segera ditindaklanjuti di aplikasi VEKTORIS',
         includeReplyInstructions: params.includeReplyInstructions,
+        pathOverride: params.pathOverride ?? undefined,
         origin: params.origin,
     });
 }
@@ -546,10 +595,13 @@ export type WaGhprTemplateInput = {
     animalInfo?: string | null;
     exposureCategoryLabel?: string | null;
     varSummary?: string | null;
+    treatmentDate?: Date | string | null;
+    incidentAt?: Date | string | null;
     sourceFacilityName?: string | null;
     statusOrSla?: string | null;
     note?: string | null;
     includeReplyInstructions?: boolean;
+    pathOverride?: string | null;
     origin?: string;
 };
 
@@ -616,7 +668,12 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
         kecamatan: input.kecamatan,
         kota: input.kota,
     });
-    const url = buildAppUrl(`/ghpr/${input.ghprReportId}`, input.origin);
+    const treatmentLabel = formatWaDate(input.treatmentDate ?? input.incidentAt);
+    const incidentLabel = formatWaDate(input.incidentAt);
+    const txKey = formatWaDateKey(input.treatmentDate);
+    const incKey = formatWaDateKey(input.incidentAt);
+    const targetPath = input.pathOverride?.trim() || `/ghpr/${input.ghprReportId}`;
+    const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
         `*${meta.title}*`,
@@ -631,6 +688,12 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
 
     if (patientName) lines.push(`• Nama Pasien: ${patientName}`);
     if (phones) lines.push(`• No. HP Kontak: ${phones}`);
+    if (treatmentLabel) {
+        lines.push(`• Tanggal Berobat: ${treatmentLabel}`);
+    }
+    if (txKey && incKey && txKey !== incKey && incidentLabel) {
+        lines.push(`• Tanggal Kejadian: ${incidentLabel}`);
+    }
     lines.push(`• Alamat Domisili: ${fullAddress}`);
     if (input.animalInfo?.trim()) {
         lines.push(`• Hewan Penggigit: ${input.animalInfo.trim()}`);
@@ -687,10 +750,13 @@ export type WaPaghbtbTemplateInput = {
     agentInfo?: string | null;
     envenomationLabel?: string | null;
     antivenomSummary?: string | null;
+    treatmentDate?: Date | string | null;
+    incidentAt?: Date | string | null;
     sourceFacilityName?: string | null;
     statusOrSla?: string | null;
     note?: string | null;
     includeReplyInstructions?: boolean;
+    pathOverride?: string | null;
     origin?: string;
 };
 
@@ -761,7 +827,13 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
         kecamatan: input.kecamatan,
         kota: input.kota,
     });
-    const url = buildAppUrl(`/paghbtb/${input.paghbtbReportId}`, input.origin);
+    const treatmentLabel = formatWaDate(input.treatmentDate ?? input.incidentAt);
+    const incidentLabel = formatWaDate(input.incidentAt);
+    const txKey = formatWaDateKey(input.treatmentDate);
+    const incKey = formatWaDateKey(input.incidentAt);
+    const targetPath =
+        input.pathOverride?.trim() || `/paghbtb/${input.paghbtbReportId}`;
+    const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
         `*${meta.title}*`,
@@ -776,6 +848,12 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
 
     if (patientName) lines.push(`• Nama Pasien: ${patientName}`);
     if (phones) lines.push(`• No. HP Kontak: ${phones}`);
+    if (treatmentLabel) {
+        lines.push(`• Tanggal Berobat: ${treatmentLabel}`);
+    }
+    if (txKey && incKey && txKey !== incKey && incidentLabel) {
+        lines.push(`• Tanggal Kejadian: ${incidentLabel}`);
+    }
     lines.push(`• Alamat Domisili: ${fullAddress}`);
     if (input.agentInfo?.trim()) {
         lines.push(`• Penyebab / Agen: ${input.agentInfo.trim()}`);

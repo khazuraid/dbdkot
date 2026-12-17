@@ -39,6 +39,7 @@ import {
 } from '@/lib/domain/report-labels';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
@@ -189,6 +190,10 @@ export default async function LaporanDetailPage({
         puskesmasId: resolvedPuskesmasId,
         puskesmasName: resolvedPuskesmasName,
     });
+    const [reportShortPath, foggingShortPath] = await Promise.all([
+        getOrCreateShortPath(`/laporan/${id}`),
+        getOrCreateShortPath('/tindak-lanjut'),
+    ]);
 
     return (
         <PageBody>
@@ -255,6 +260,8 @@ export default async function LaporanDetailPage({
                             patientAddress={report.patient.address}
                             patientPhone={report.patient.phone}
                             caseType={report.caseType}
+                            admissionDate={report.admissionDate}
+                            shortPath={reportShortPath}
                             kelurahan={report.kelurahan}
                             kecamatan={report.kecamatan}
                             kota={report.kota}
@@ -931,6 +938,8 @@ export default async function LaporanDetailPage({
                                     patientAddress={report.patient.address}
                                     patientPhone={report.patient.phone}
                                     caseType={report.caseType}
+                                    admissionDate={report.admissionDate}
+                                    shortPath={reportShortPath}
                                     kelurahan={report.kelurahan}
                                     kecamatan={report.kecamatan}
                                     kota={report.kota}
@@ -1134,6 +1143,8 @@ export default async function LaporanDetailPage({
                                     patientAddress={report.patient.address}
                                     patientPhone={report.patient.phone}
                                     caseType={report.caseType}
+                                    admissionDate={report.admissionDate}
+                                    shortPath={reportShortPath}
                                     kelurahan={report.kelurahan}
                                     kecamatan={report.kecamatan}
                                     kota={report.kota}
@@ -1365,6 +1376,8 @@ export default async function LaporanDetailPage({
                                     patientAddress={report.patient.address}
                                     patientPhone={report.patient.phone}
                                     caseType={report.caseType}
+                                    admissionDate={report.admissionDate}
+                                    shortPath={foggingShortPath}
                                     kelurahan={report.kelurahan}
                                     kecamatan={report.kecamatan}
                                     kota={report.kota}
@@ -1447,6 +1460,8 @@ export default async function LaporanDetailPage({
                                 patientAddress={report.patient.address}
                                 patientPhone={report.patient.phone}
                                 caseType={report.caseType}
+                                admissionDate={report.admissionDate}
+                                shortPath={reportShortPath}
                                 kelurahan={report.kelurahan}
                                 kecamatan={report.kecamatan}
                                 kota={report.kota}

@@ -73,6 +73,7 @@ export const createGhprReportSchema = z
         incidentKelurahan: trimOptional(120),
         incidentKecamatan: trimOptional(100),
         incidentKota: trimOptional(100),
+        treatmentDate: trimOptional(30),
         incidentAt: z.string().trim().min(1, 'Tanggal dan jam kejadian wajib diisi'),
         chronology: trimOptional(2000),
         hasProvocation: z.boolean().default(false),
@@ -133,6 +134,25 @@ export const createGhprReportSchema = z
         sourceFacilityName: trimOptional(160),
     })
     .superRefine((data, ctx) => {
+        if (data.treatmentDate) {
+            const parsedTx = new Date(data.treatmentDate);
+            const todayJakarta = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Jakarta',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(new Date());
+            if (
+                Number.isNaN(parsedTx.getTime()) ||
+                data.treatmentDate.slice(0, 10) > todayJakarta
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['treatmentDate'],
+                    message: 'Tanggal berobat tidak boleh di masa depan',
+                });
+            }
+        }
         if (data.patientBirthDate) {
             const parsedDob = new Date(data.patientBirthDate);
             const todayJakarta = new Intl.DateTimeFormat('en-CA', {

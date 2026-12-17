@@ -20,6 +20,7 @@ import {
     PAGHBTB_STATUS_TONE,
 } from '@/lib/domain/paghbtb-labels';
 import { requireProgram } from '@/lib/session';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import {
     getWhatsAppGatewaySummary,
     normalizeIndonesianPhone,
@@ -79,6 +80,7 @@ export default async function PaghbtbDetailPage({
     const antivenomSummary = detail.antivenomGiven
         ? `Ya (${detail.antivenomType ? PAGHBTB_ANTIVENOM_LABEL[detail.antivenomType] : 'SABU'} · ${detail.antivenomTotalVials ?? detail.antivenomVialCount ?? '?'} vial)`
         : 'Tidak diberikan';
+    const paghbtbShortPath = await getOrCreateShortPath(`/paghbtb/${detail.id}`);
 
     return (
         <PageBody>
@@ -128,6 +130,9 @@ export default async function PaghbtbDetailPage({
                                 ]
                             }
                             antivenomSummary={antivenomSummary}
+                            treatmentDate={detail.treatmentDate}
+                            incidentAt={detail.incidentAt}
+                            shortPath={paghbtbShortPath}
                             sourceFacilityName={detail.sourceFacilityName}
                             puskesmasName={detail.assignedPuskesmasName}
                             puskesmasOfficers={detail.puskesmasOfficers}

@@ -435,6 +435,7 @@ export async function createReport(
             patientAddress: input.patientAddress,
             patientPhone: input.phoneNumber ?? null,
             caseType: normalizedCaseType,
+            admissionDate: input.admissionDate,
             kelurahan: input.kelurahan,
             kecamatan: input.kecamatan,
             rt: baseValues.rt,

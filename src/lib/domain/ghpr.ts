@@ -20,7 +20,11 @@ import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
 import { ensureDinkesInstitution } from './master';
-import { calculateAgeFromBirthDate, normalizeRtRw } from './form-contracts';
+import {
+    calculateAgeFromBirthDate,
+    normalizeRtRw,
+    parseWibDateOnly,
+} from './form-contracts';
 import {
     canEditOrDeleteGhprReport,
     canManageGhprReport,
@@ -99,6 +103,7 @@ export type GhprListRow = {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    treatmentDate: Date | null;
     incidentAt: Date;
     animalType: GhprAnimalType;
     animalOwnership: 'PELIHARAAN' | 'LIAR';
@@ -164,6 +169,7 @@ export type GhprReportDetail = {
     incidentKelurahan: string | null;
     incidentKecamatan: string | null;
     incidentKota: string | null;
+    treatmentDate: Date | null;
     incidentAt: Date;
     chronology: string | null;
     hasProvocation: boolean;
@@ -426,6 +432,8 @@ async function dispatchGhprSubmissionSideEffects(params: {
     animalOwnership: 'PELIHARAAN' | 'LIAR';
     exposureCategory: GhprExposureCategory;
     isHighRiskWound: boolean;
+    treatmentDate?: Date | null;
+    incidentAt?: Date | null;
     varGiven: boolean;
     varActionType: string | null;
     varRegimen: GhprVarRegimen;
@@ -454,6 +462,8 @@ async function dispatchGhprSubmissionSideEffects(params: {
         kota: params.kota,
         animalInfo: `${GHPR_ANIMAL_LABEL[params.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[params.animalOwnership]})`,
         exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[params.exposureCategory]}${params.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+        treatmentDate: params.treatmentDate,
+        incidentAt: params.incidentAt,
         varSummary: params.varGiven
             ? `Ya (${params.varActionType ?? 'VAR'} · ${params.varRegimen})${params.sarGiven ? ' + SAR' : ''}`
             : 'Belum/Tidak diberikan di faskes awal',
@@ -674,6 +684,7 @@ export async function createGhprReport(
     if (Number.isNaN(incidentAt.getTime())) {
         return { ok: false, error: 'Format tanggal & jam kejadian tidak valid.' };
     }
+    const treatmentDate = parseWibDateOnly(input.treatmentDate);
 
     const birthDate = input.patientBirthDate
         ? new Date(input.patientBirthDate)
@@ -780,6 +791,7 @@ export async function createGhprReport(
             incidentKota: input.incidentSameAsDomicile
                 ? (input.kota ?? null)
                 : (input.incidentKota ?? null),
+            treatmentDate,
             incidentAt,
             chronology: input.chronology ?? null,
             hasProvocation: input.hasProvocation,
@@ -926,6 +938,8 @@ export async function createGhprReport(
             animalOwnership: input.animalOwnership,
             exposureCategory: input.exposureCategory,
             isHighRiskWound: input.isHighRiskWound,
+            treatmentDate,
+            incidentAt,
             varGiven: input.varGiven,
             varActionType: input.varActionType ?? null,
             varRegimen: input.varGiven ? input.varRegimen : 'NONE',
@@ -1003,6 +1017,10 @@ export async function updateGhprReport(
     if (Number.isNaN(incidentAt.getTime())) {
         return { ok: false, error: 'Format tanggal & jam kejadian tidak valid.' };
     }
+    const treatmentDate =
+        input.treatmentDate !== undefined
+            ? parseWibDateOnly(input.treatmentDate)
+            : existing.treatmentDate;
     const birthDate = input.patientBirthDate
         ? new Date(input.patientBirthDate)
         : null;
@@ -1124,6 +1142,7 @@ export async function updateGhprReport(
             incidentKota: input.incidentSameAsDomicile
                 ? (input.kota ?? null)
                 : (input.incidentKota ?? null),
+            treatmentDate,
             incidentAt,
             chronology: input.chronology ?? null,
             hasProvocation: input.hasProvocation,
@@ -1295,6 +1314,8 @@ export async function updateGhprReport(
             animalOwnership: input.animalOwnership,
             exposureCategory: input.exposureCategory,
             isHighRiskWound: input.isHighRiskWound,
+            treatmentDate,
+            incidentAt,
             varGiven: input.varGiven,
             varActionType: input.varActionType ?? null,
             varRegimen: input.varGiven ? input.varRegimen : 'NONE',
@@ -1451,6 +1472,8 @@ export async function submitDraftGhprReport(
         animalOwnership: report.animalOwnership,
         exposureCategory: report.exposureCategory,
         isHighRiskWound: report.isHighRiskWound,
+        treatmentDate: report.treatmentDate,
+        incidentAt: report.incidentAt,
         varGiven: report.varGiven,
         varActionType: report.varActionType,
         varRegimen: report.varRegimen,
@@ -1596,6 +1619,7 @@ export async function listGhprReports(
                 kelurahan: ghprReports.kelurahan,
                 kecamatan: ghprReports.kecamatan,
                 kota: ghprReports.kota,
+                treatmentDate: ghprReports.treatmentDate,
                 incidentAt: ghprReports.incidentAt,
                 animalType: ghprReports.animalType,
                 animalOwnership: ghprReports.animalOwnership,
@@ -1669,6 +1693,7 @@ export async function listGhprReports(
             kelurahan: r.kelurahan,
             kecamatan: r.kecamatan,
             kota: r.kota,
+            treatmentDate: r.treatmentDate,
             incidentAt: r.incidentAt,
             animalType: r.animalType,
             animalOwnership: r.animalOwnership,
@@ -1837,6 +1862,7 @@ export async function getGhprReportDetail(
         incidentKelurahan: r.incidentKelurahan,
         incidentKecamatan: r.incidentKecamatan,
         incidentKota: r.incidentKota,
+        treatmentDate: r.treatmentDate,
         incidentAt: r.incidentAt,
         chronology: r.chronology,
         hasProvocation: r.hasProvocation,
@@ -2059,6 +2085,8 @@ export async function rejectGhprReport(
             kelurahan: row.kelurahan,
             kecamatan: row.kecamatan,
             kota: row.kota,
+            treatmentDate: row.treatmentDate,
+            incidentAt: row.incidentAt,
             note: reason.trim(),
         }),
     });
@@ -2161,6 +2189,8 @@ export async function reassignGhprReport(
             kelurahan: row.kelurahan,
             kecamatan: row.kecamatan,
             kota: row.kota,
+            treatmentDate: row.treatmentDate,
+            incidentAt: row.incidentAt,
             sourceFacilityName: row.sourceFacilityName,
         }),
     });
@@ -2328,6 +2358,8 @@ export async function updateGhprRabiesCenter(
                 kota: row.kota,
                 animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
                 exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+                treatmentDate: row.treatmentDate,
+                incidentAt: row.incidentAt,
                 sourceFacilityName: row.sourceFacilityName,
                 statusOrSla: 'Rujukan VAR lanjutan dialihkan ke faskes Anda',
                 note: trimmedNotes || undefined,
@@ -2942,6 +2974,8 @@ export async function updateGhprObservation(
                 kelurahan: report.kelurahan,
                 kecamatan: report.kecamatan,
                 kota: report.kota,
+                treatmentDate: report.treatmentDate,
+                incidentAt: report.incidentAt,
                 note:
                     input.outcomeNotes?.trim() ||
                     input.observationNotes?.trim() ||

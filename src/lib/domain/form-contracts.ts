@@ -28,6 +28,22 @@ export function toDateIsoJakarta(value: Date | string): string {
     return JAKARTA_DATE_FMT.format(d);
 }
 
+/**
+ * Parses a date-only string (`YYYY-MM-DD`) at WIB noon (`+07:00`) so the
+ * calendar day never shifts backward across UTC/container timezones.
+ */
+export function parseWibDateOnly(raw?: string | null): Date | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        const d = new Date(`${trimmed}T12:00:00+07:00`);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /** Pure calendar age calculation from birth date to a reference date. */
 export function calculateAgeFromBirthDate(
     birthDate: Date | string,

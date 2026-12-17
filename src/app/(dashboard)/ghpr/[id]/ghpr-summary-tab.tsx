@@ -117,6 +117,20 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
             {/* Card 2: Kejadian & Domisili */}
             <Panel padded title="Kejadian & Domisili">
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-3.5 sm:grid-cols-2">
+                    <DetailField label="Tanggal Berobat">
+                        {(detail.treatmentDate ?? detail.incidentAt).toLocaleDateString(
+                            'id-ID',
+                            {
+                                timeZone: 'Asia/Jakarta',
+                                dateStyle: 'medium',
+                            },
+                        )}
+                        {!detail.treatmentDate && (
+                            <span className="ml-1.5 text-[11.5px] text-muted-foreground">
+                                (dari tgl kejadian)
+                            </span>
+                        )}
+                    </DetailField>
                     <DetailField label="Waktu Kejadian">
                         {detail.incidentAt.toLocaleString('id-ID', {
                             timeZone: 'Asia/Jakarta',

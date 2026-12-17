@@ -176,6 +176,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             incidentKelurahan: 'Kebonbaru',
             incidentKecamatan: 'Kejaksan',
             incidentKota: 'Kota Cirebon',
+            treatmentDate: null,
             incidentAt: new Date('2026-12-14T02:30:00Z'),
             chronology: 'Dicakar kucing liar saat bermain di halaman rumah.',
             hasProvocation: true,

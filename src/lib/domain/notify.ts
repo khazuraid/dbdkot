@@ -21,6 +21,7 @@ import {
     type WhatsAppDispatchJob,
 } from '@/lib/queue';
 import { isValidUuid } from '@/lib/security';
+import { shortenAppUrlsInMessage } from '@/lib/short-links';
 import { type Actor } from '@/lib/session';
 import {
     dispatchWhatsApp,
@@ -355,6 +356,8 @@ export async function dispatchWaJobDirect(
     let retryableError: string | null = null;
     let errorSummary: string | null = null;
 
+    const messageWithShortLinks = await shortenAppUrlsInMessage(job.message);
+
     for (let i = 0; i < uniquePhones.length; i++) {
         if (i > 0 && results[i - 1]?.providerMode === 'WEBHOOK') {
             // Human-like 4-9s inter-recipient pacing jitter to reduce bulk ban risk
@@ -363,7 +366,7 @@ export async function dispatchWaJobDirect(
         }
 
         const personalizedMessage = buildRecipientMessageVariant(
-            job.message,
+            messageWithShortLinks,
             i,
             uniquePhones.length,
         );
@@ -469,6 +472,7 @@ export async function notifySubmittedReport(params: {
     patientAddress?: string | null;
     patientPhone?: string | null;
     caseType: string;
+    admissionDate?: Date | string | null;
     kelurahan: string | null;
     kecamatan: string | null;
     rt?: string | null;
@@ -491,6 +495,7 @@ export async function notifySubmittedReport(params: {
         patientAddress: params.patientAddress,
         patientPhone: params.patientPhone,
         caseType: params.caseType,
+        admissionDate: params.admissionDate,
         kelurahan: params.kelurahan,
         kecamatan: params.kecamatan,
         rt: params.rt,
@@ -758,6 +763,7 @@ export async function sendManualNotification(
             patientAddressEncrypted: reportsRS.patientAddressEncrypted,
             phoneNumberEncrypted: reportsRS.phoneNumberEncrypted,
             caseType: reportsRS.caseType,
+            admissionDate: reportsRS.admissionDate,
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
             kota: reportsRS.kota,
@@ -830,6 +836,7 @@ export async function sendManualNotification(
         patientAddress,
         patientPhone,
         caseType: row.caseType,
+        admissionDate: row.admissionDate,
         kelurahan: row.kelurahan,
         kecamatan: row.kecamatan,
         kota: row.kota,
@@ -1087,6 +1094,8 @@ export async function sendGhprManualNotification(
             animalOwnership: ghprReports.animalOwnership,
             exposureCategory: ghprReports.exposureCategory,
             isHighRiskWound: ghprReports.isHighRiskWound,
+            treatmentDate: ghprReports.treatmentDate,
+            incidentAt: ghprReports.incidentAt,
             varGiven: ghprReports.varGiven,
             varActionType: ghprReports.varActionType,
             varRegimen: ghprReports.varRegimen,
@@ -1190,6 +1199,8 @@ export async function sendGhprManualNotification(
         kota: row.kota,
         animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
         exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+        treatmentDate: row.treatmentDate,
+        incidentAt: row.incidentAt,
         varSummary: row.varGiven
             ? `Ya (${row.varActionType ?? 'VAR'} · ${row.varRegimen})${row.sarGiven ? ' + SAR' : ''}`
             : 'Belum/Tidak diberikan di faskes awal',
@@ -1479,6 +1490,8 @@ export async function sendPaghbtbManualNotification(
             agentType: paghbtbReports.agentType,
             agentDetail: paghbtbReports.agentDetail,
             envenomationGrade: paghbtbReports.envenomationGrade,
+            treatmentDate: paghbtbReports.treatmentDate,
+            incidentAt: paghbtbReports.incidentAt,
             antivenomGiven: paghbtbReports.antivenomGiven,
             antivenomType: paghbtbReports.antivenomType,
             antivenomTotalVials: paghbtbReports.antivenomTotalVials,
@@ -1582,6 +1595,8 @@ export async function sendPaghbtbManualNotification(
                 row.envenomationGrade as PaghbtbEnvenomationGrade
             ] ?? row.envenomationGrade,
         antivenomSummary: antivenomLabel,
+        treatmentDate: row.treatmentDate,
+        incidentAt: row.incidentAt,
         sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
         statusOrSla: PAGHBTB_STATUS_LABEL[row.status],
     });

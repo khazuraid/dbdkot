@@ -111,6 +111,12 @@ export function PaghbtbSummaryTab({ detail }: { detail: PaghbtbReportDetail }) {
         },
         { label: '5. Alamat Domisili', value: domicile || '-' },
         {
+            label: 'Tanggal Berobat',
+            value: detail.treatmentDate
+                ? fmtDate(detail.treatmentDate)
+                : `${fmtDate(detail.incidentAt)} (dari tgl kejadian)`,
+        },
+        {
             label: '6. Tanggal dan jam kejadian',
             value: fmtDate(detail.incidentAt, true),
         },

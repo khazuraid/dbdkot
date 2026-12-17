@@ -24,6 +24,7 @@ import { type Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
 import { type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
+import { parseWibDateOnly } from './form-contracts';
 import { ensureDinkesInstitution } from './master';
 import {
     enqueueWaSafe,
@@ -294,6 +295,8 @@ async function dispatchPaghbtbEventNotification(params: {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    treatmentDate?: Date | null;
+    incidentAt?: Date | null;
     agentType: string;
     agentDetail: string | null;
     envenomationGrade: string;
@@ -327,6 +330,8 @@ async function dispatchPaghbtbEventNotification(params: {
         kelurahan: params.kelurahan,
         kecamatan: params.kecamatan,
         kota: params.kota,
+        treatmentDate: params.treatmentDate,
+        incidentAt: params.incidentAt,
         agentInfo: params.agentDetail
             ? `${agentLabel} (${params.agentDetail})`
             : agentLabel,
@@ -365,6 +370,8 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    treatmentDate?: Date | null;
+    incidentAt?: Date | null;
     agentType: string;
     agentDetail: string | null;
     envenomationGrade: string;
@@ -438,6 +445,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
     if (!incidentAt) {
         throw new Error('Tanggal & jam kejadian tidak valid');
     }
+    const treatmentDate = parseWibDateOnly(data.treatmentDate);
     const birthDate = parseOptionalDate(data.patientBirthDate);
     const dischargeDate = parseOptionalDate(data.dischargeDate);
     const antivenomAdministeredAt = parseOptionalDate(
@@ -513,6 +521,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
                     kelurahan: data.kelurahan ?? null,
                     rt: data.rt ?? null,
                     rw: data.rw ?? null,
+                    treatmentDate,
                     incidentAt,
                     incidentSameAsDomicile: data.incidentSameAsDomicile,
                     incidentAddressEncrypted:
@@ -628,6 +637,8 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
             kelurahan: created.kelurahan,
             kecamatan: created.kecamatan,
             kota: created.kota,
+            treatmentDate: created.treatmentDate,
+            incidentAt: created.incidentAt,
             agentType: created.agentType,
             agentDetail: created.agentDetail,
             envenomationGrade: created.envenomationGrade,
@@ -688,6 +699,10 @@ export async function updatePaghbtbReport(
     if (!incidentAt) {
         throw new Error('Tanggal & jam kejadian tidak valid');
     }
+    const treatmentDate =
+        data.treatmentDate !== undefined
+            ? parseWibDateOnly(data.treatmentDate)
+            : existing.treatmentDate;
     const birthDate = parseOptionalDate(data.patientBirthDate);
     const dischargeDate = parseOptionalDate(data.dischargeDate);
     const antivenomAdministeredAt = parseOptionalDate(
@@ -760,6 +775,7 @@ export async function updatePaghbtbReport(
             kelurahan: data.kelurahan ?? null,
             rt: data.rt ?? null,
             rw: data.rw ?? null,
+            treatmentDate,
             incidentAt,
             incidentSameAsDomicile: data.incidentSameAsDomicile,
             incidentAddressEncrypted:
@@ -877,6 +893,8 @@ export async function updatePaghbtbReport(
             kelurahan: updated.kelurahan,
             kecamatan: updated.kecamatan,
             kota: updated.kota,
+            treatmentDate: updated.treatmentDate,
+            incidentAt: updated.incidentAt,
             agentType: updated.agentType,
             agentDetail: updated.agentDetail,
             envenomationGrade: updated.envenomationGrade,
@@ -947,6 +965,9 @@ export async function submitDraftPaghbtbReport(actor: Actor, reportId: string) {
         kelurahan: existing.kelurahan ?? undefined,
         rt: existing.rt ?? undefined,
         rw: existing.rw ?? undefined,
+        treatmentDate: existing.treatmentDate
+            ? existing.treatmentDate.toISOString().slice(0, 10)
+            : undefined,
         incidentAt: existing.incidentAt.toISOString(),
         incidentSameAsDomicile: existing.incidentSameAsDomicile,
         incidentAddress,
@@ -1021,6 +1042,8 @@ export async function submitDraftPaghbtbReport(actor: Actor, reportId: string) {
         kelurahan: updated.kelurahan,
         kecamatan: updated.kecamatan,
         kota: updated.kota,
+        treatmentDate: updated.treatmentDate,
+        incidentAt: updated.incidentAt,
         agentType: updated.agentType,
         agentDetail: updated.agentDetail,
         envenomationGrade: updated.envenomationGrade,
@@ -1087,6 +1110,7 @@ export type PaghbtbListItem = {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    treatmentDate: Date | null;
     incidentAt: Date;
     agentCategory: PaghbtbAgentCategory;
     agentType: string;
@@ -1215,6 +1239,7 @@ export async function listPaghbtbReports(
         kelurahan: report.kelurahan,
         kecamatan: report.kecamatan,
         kota: report.kota,
+        treatmentDate: report.treatmentDate,
         incidentAt: report.incidentAt,
         agentCategory: report.agentCategory,
         agentType: report.agentType,
@@ -1338,6 +1363,7 @@ export type PaghbtbReportDetail = {
     kelurahan: string | null;
     rt: string | null;
     rw: string | null;
+    treatmentDate: Date | null;
     incidentAt: Date;
     incidentSameAsDomicile: boolean;
     incidentAddress: string | null;
@@ -1571,6 +1597,7 @@ export async function getPaghbtbReportDetail(
         kelurahan: r.kelurahan,
         rt: r.rt,
         rw: r.rw,
+        treatmentDate: r.treatmentDate,
         incidentAt: r.incidentAt,
         incidentSameAsDomicile: r.incidentSameAsDomicile,
         incidentAddress: decryptSafe(r.incidentAddressEncrypted),
@@ -1710,6 +1737,8 @@ export async function acceptPaghbtbReport(actor: Actor, reportId: string) {
         kelurahan: updated.kelurahan,
         kecamatan: updated.kecamatan,
         kota: updated.kota,
+        treatmentDate: updated.treatmentDate,
+        incidentAt: updated.incidentAt,
         agentType: updated.agentType,
         agentDetail: updated.agentDetail,
         envenomationGrade: updated.envenomationGrade,
@@ -1800,6 +1829,8 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         kelurahan: updated.kelurahan,
         kecamatan: updated.kecamatan,
         kota: updated.kota,
+        treatmentDate: updated.treatmentDate,
+        incidentAt: updated.incidentAt,
         agentType: updated.agentType,
         agentDetail: updated.agentDetail,
         envenomationGrade: updated.envenomationGrade,
@@ -1896,6 +1927,8 @@ export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
         kelurahan: updated.kelurahan,
         kecamatan: updated.kecamatan,
         kota: updated.kota,
+        treatmentDate: updated.treatmentDate,
+        incidentAt: updated.incidentAt,
         agentType: updated.agentType,
         agentDetail: updated.agentDetail,
         envenomationGrade: updated.envenomationGrade,
@@ -2113,6 +2146,8 @@ export async function updatePaghbtbClinical(actor: Actor, rawInput: unknown) {
             kelurahan: updated.kelurahan,
             kecamatan: updated.kecamatan,
             kota: updated.kota,
+            treatmentDate: updated.treatmentDate,
+            incidentAt: updated.incidentAt,
             agentType: updated.agentType,
             agentDetail: updated.agentDetail,
             envenomationGrade: updated.envenomationGrade,
@@ -2216,6 +2251,8 @@ export async function verifyPaghbtbReport(actor: Actor, rawInput: unknown) {
             kelurahan: updated.kelurahan,
             kecamatan: updated.kecamatan,
             kota: updated.kota,
+            treatmentDate: updated.treatmentDate,
+            incidentAt: updated.incidentAt,
             agentType: updated.agentType,
             agentDetail: updated.agentDetail,
             envenomationGrade: updated.envenomationGrade,

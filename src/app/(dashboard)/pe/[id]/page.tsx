@@ -40,6 +40,7 @@ import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import { institutionChoices } from '@/lib/domain/master';
 import {
     buildManualNotifyTargets,
@@ -166,6 +167,9 @@ export default async function PeDetailPage({
     const ciVal = Number(pe.containerIndex ?? 0);
     const biVal = Number(pe.breteauIndex ?? 0);
     const isFogging = pe.foggingRecommended;
+    const reportShortPath = await getOrCreateShortPath(
+        `/laporan/${detail.reportRSId}`,
+    );
 
     return (
         <PageBody>
@@ -289,6 +293,8 @@ export default async function PeDetailPage({
                         <ManualNotifyButton
                             reportId={detail.reportRSId}
                             reportNumber={detail.reportNumber}
+                            admissionDate={detail.admissionDate}
+                            shortPath={reportShortPath}
                             kelurahan={detail.kelurahan}
                             context="PE"
                             targets={peNotifyTargets}

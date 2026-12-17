@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Save } from 'lucide-react';
+import { AlertTriangle, Loader2, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { updatePaghbtbClinicalAction } from '@/app/(dashboard)/paghbtb/actions';
+import { updatePaghbtbClinicalSchema } from '@/lib/domain/paghbtb-contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -101,57 +102,72 @@ export function PaghbtbClinicalTab({
             : '',
     );
     const [outcomeNotes, setOutcomeNotes] = useState(detail.outcomeNotes ?? '');
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
+        const payload = {
+            reportId: detail.id,
+            envenomationGrade,
+            symptomTags,
+            igdInitialTreatment: igdInitialTreatment || undefined,
+            carePlan,
+            dpjpName: dpjpName || undefined,
+            dpjpFollowUpTreatment: dpjpFollowUpTreatment || undefined,
+            antivenomGiven,
+            antivenomType: antivenomGiven ? antivenomType : undefined,
+            antivenomVialCount:
+                antivenomGiven && antivenomVialCount
+                    ? Number(antivenomVialCount)
+                    : undefined,
+            antivenomTotalVials:
+                antivenomGiven && antivenomTotalVials
+                    ? Number(antivenomTotalVials)
+                    : antivenomGiven && antivenomVialCount
+                      ? Number(antivenomVialCount)
+                      : undefined,
+            antivenomAdministeredAt:
+                antivenomGiven && antivenomAdministeredAt
+                    ? antivenomAdministeredAt
+                    : undefined,
+            antivenomBrand:
+                antivenomGiven && antivenomBrand ? antivenomBrand : undefined,
+            antivenomBatch:
+                antivenomGiven && antivenomBatch ? antivenomBatch : undefined,
+            antivenomRoute: antivenomGiven ? antivenomRoute : undefined,
+            antivenomRepeatGiven: antivenomGiven
+                ? antivenomRepeatGiven
+                : false,
+            antivenomAdverseReaction: antivenomGiven
+                ? antivenomAdverseReaction
+                : false,
+            antivenomAdverseNotes:
+                antivenomGiven && antivenomAdverseReaction
+                    ? antivenomAdverseNotes || undefined
+                    : undefined,
+            patientOutcome,
+            dischargeDate: dischargeDate || undefined,
+            outcomeNotes: outcomeNotes || undefined,
+        };
+
+        const check = updatePaghbtbClinicalSchema.safeParse(payload);
+        if (!check.success) {
+            const errs: Record<string, string> = {};
+            for (const issue of check.error.issues) {
+                const k = String(issue.path[0] ?? 'form');
+                if (!errs[k]) errs[k] = issue.message;
+            }
+            setFieldErrors(errs);
+            toast.error(
+                check.error.issues[0]?.message ??
+                    'Periksa kembali kolom klinis/SABU.',
+            );
+            return;
+        }
+        setFieldErrors({});
+
         startTransition(async () => {
-            const res = await updatePaghbtbClinicalAction({
-                reportId: detail.id,
-                envenomationGrade,
-                symptomTags,
-                igdInitialTreatment: igdInitialTreatment || undefined,
-                carePlan,
-                dpjpName: dpjpName || undefined,
-                dpjpFollowUpTreatment: dpjpFollowUpTreatment || undefined,
-                antivenomGiven,
-                antivenomType: antivenomGiven ? antivenomType : undefined,
-                antivenomVialCount:
-                    antivenomGiven && antivenomVialCount
-                        ? Number(antivenomVialCount)
-                        : undefined,
-                antivenomTotalVials:
-                    antivenomGiven && antivenomTotalVials
-                        ? Number(antivenomTotalVials)
-                        : antivenomGiven && antivenomVialCount
-                          ? Number(antivenomVialCount)
-                          : undefined,
-                antivenomAdministeredAt:
-                    antivenomGiven && antivenomAdministeredAt
-                        ? antivenomAdministeredAt
-                        : undefined,
-                antivenomBrand:
-                    antivenomGiven && antivenomBrand
-                        ? antivenomBrand
-                        : undefined,
-                antivenomBatch:
-                    antivenomGiven && antivenomBatch
-                        ? antivenomBatch
-                        : undefined,
-                antivenomRoute: antivenomGiven ? antivenomRoute : undefined,
-                antivenomRepeatGiven: antivenomGiven
-                    ? antivenomRepeatGiven
-                    : false,
-                antivenomAdverseReaction: antivenomGiven
-                    ? antivenomAdverseReaction
-                    : false,
-                antivenomAdverseNotes:
-                    antivenomGiven && antivenomAdverseReaction
-                        ? antivenomAdverseNotes || undefined
-                        : undefined,
-                patientOutcome,
-                dischargeDate: dischargeDate || undefined,
-                outcomeNotes: outcomeNotes || undefined,
-            });
+            const res = await updatePaghbtbClinicalAction(payload);
             if (!res.ok) {
                 toast.error(res.error);
                 return;
@@ -160,6 +176,8 @@ export function PaghbtbClinicalTab({
             router.refresh();
         });
     };
+
+    const errorEntries = Object.entries(fieldErrors);
 
     return (
         <form
@@ -170,8 +188,25 @@ export function PaghbtbClinicalTab({
                 Pembaruan Tatalaksana DPJP, Pemberian SABU &amp; Kondisi Akhir
             </h2>
 
+            {errorEntries.length > 0 && (
+                <div
+                    role="alert"
+                    className="rounded-[var(--radius-sm)] border border-[var(--negative)]/40 bg-[var(--pill-negative-bg)] px-3 py-2 text-[12px] text-[var(--pill-negative-ink)]"
+                >
+                    <p className="flex items-center gap-1.5 font-semibold">
+                        <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                        Periksa kembali isian berikut:
+                    </p>
+                    <ul className="mt-1 list-disc pl-5">
+                        {errorEntries.map(([k, msg]) => (
+                            <li key={k}>{msg}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                     <Label>Derajat Envenomasi</Label>
                     <Select
                         value={envenomationGrade}
@@ -180,7 +215,7 @@ export function PaghbtbClinicalTab({
                         }
                         disabled={!detail.permissions.canManage}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full min-w-0">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -193,14 +228,14 @@ export function PaghbtbClinicalTab({
                     </Select>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                     <Label>Rencana Perawatan</Label>
                     <Select
                         value={carePlan}
                         onValueChange={(v) => setCarePlan(v as PaghbtbCarePlan)}
                         disabled={!detail.permissions.canManage}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full min-w-0">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -289,8 +324,8 @@ export function PaghbtbClinicalTab({
                 </label>
 
                 {antivenomGiven && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div className="space-y-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="min-w-0 space-y-1">
                             <Label className="text-[11.5px]">Jenis</Label>
                             <Select
                                 value={antivenomType}
@@ -299,7 +334,7 @@ export function PaghbtbClinicalTab({
                                 }
                                 disabled={!detail.permissions.canManage}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -310,36 +345,13 @@ export function PaghbtbClinicalTab({
                                     ))}
                                 </SelectContent>
                             </Select>
+                            {fieldErrors.antivenomType && (
+                                <p className="text-[11px] font-medium text-[var(--negative)]">
+                                    {fieldErrors.antivenomType}
+                                </p>
+                            )}
                         </div>
-                        <div className="space-y-1">
-                            <Label className="text-[11.5px]">
-                                Vial Awal
-                            </Label>
-                            <Input
-                                type="number"
-                                min={1}
-                                value={antivenomVialCount}
-                                onChange={(e) =>
-                                    setAntivenomVialCount(e.target.value)
-                                }
-                                disabled={!detail.permissions.canManage}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-[11.5px]">
-                                Total Vial
-                            </Label>
-                            <Input
-                                type="number"
-                                min={1}
-                                value={antivenomTotalVials}
-                                onChange={(e) =>
-                                    setAntivenomTotalVials(e.target.value)
-                                }
-                                disabled={!detail.permissions.canManage}
-                            />
-                        </div>
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
                             <Label className="text-[11.5px]">Rute</Label>
                             <Select
                                 value={antivenomRoute}
@@ -350,7 +362,7 @@ export function PaghbtbClinicalTab({
                                 }
                                 disabled={!detail.permissions.canManage}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -364,7 +376,45 @@ export function PaghbtbClinicalTab({
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
+                            <Label className="text-[11.5px]">
+                                Vial Awal
+                            </Label>
+                            <Input
+                                type="number"
+                                min={1}
+                                value={antivenomVialCount}
+                                onChange={(e) =>
+                                    setAntivenomVialCount(e.target.value)
+                                }
+                                disabled={!detail.permissions.canManage}
+                            />
+                            {fieldErrors.antivenomVialCount && (
+                                <p className="text-[11px] font-medium text-[var(--negative)]">
+                                    {fieldErrors.antivenomVialCount}
+                                </p>
+                            )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                            <Label className="text-[11.5px]">
+                                Total Vial
+                            </Label>
+                            <Input
+                                type="number"
+                                min={1}
+                                value={antivenomTotalVials}
+                                onChange={(e) =>
+                                    setAntivenomTotalVials(e.target.value)
+                                }
+                                disabled={!detail.permissions.canManage}
+                            />
+                            {fieldErrors.antivenomTotalVials && (
+                                <p className="text-[11px] font-medium text-[var(--negative)]">
+                                    {fieldErrors.antivenomTotalVials}
+                                </p>
+                            )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
                             <Label className="text-[11.5px]">
                                 Waktu Pemberian
                             </Label>
@@ -377,7 +427,7 @@ export function PaghbtbClinicalTab({
                                 disabled={!detail.permissions.canManage}
                             />
                         </div>
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
                             <Label className="text-[11.5px]">Merek / Batch</Label>
                             <Input
                                 value={antivenomBatch || antivenomBrand}
@@ -388,7 +438,7 @@ export function PaghbtbClinicalTab({
                                 disabled={!detail.permissions.canManage}
                             />
                         </div>
-                        <div className="flex flex-wrap gap-4 sm:col-span-3">
+                        <div className="flex flex-wrap gap-4 sm:col-span-2">
                             <label className="inline-flex cursor-pointer items-center gap-2 text-[12px]">
                                 <input
                                     type="checkbox"
@@ -417,7 +467,7 @@ export function PaghbtbClinicalTab({
                             </label>
                         </div>
                         {antivenomAdverseReaction && (
-                            <div className="sm:col-span-3">
+                            <div className="space-y-1 sm:col-span-2">
                                 <Input
                                     value={antivenomAdverseNotes}
                                     onChange={(e) =>
@@ -426,6 +476,11 @@ export function PaghbtbClinicalTab({
                                     placeholder="Keterangan reaksi KIPI SABU"
                                     disabled={!detail.permissions.canManage}
                                 />
+                                {fieldErrors.antivenomAdverseNotes && (
+                                    <p className="text-[11px] font-medium text-[var(--negative)]">
+                                        {fieldErrors.antivenomAdverseNotes}
+                                    </p>
+                                )}
                             </div>
                         )}
                     </div>
@@ -433,7 +488,7 @@ export function PaghbtbClinicalTab({
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1.5">
                     <Label>Kondisi Akhir / Outcome</Label>
                     <Select
                         value={patientOutcome}
@@ -442,7 +497,7 @@ export function PaghbtbClinicalTab({
                         }
                         disabled={!detail.permissions.canManage}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full min-w-0">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

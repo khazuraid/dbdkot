@@ -7,6 +7,7 @@ import { institutions } from '@/db/schema';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
+import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import { institutionChoices } from '@/lib/domain/master';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import { canEditOrDeletePaghbtbReport } from '@/lib/domain/paghbtb-labels';
@@ -109,6 +110,9 @@ export default async function PaghbtbEditPage({
                         kelurahan: detail.kelurahan,
                         rt: detail.rt,
                         rw: detail.rw,
+                        treatmentDate: detail.treatmentDate
+                            ? toDateIsoJakarta(detail.treatmentDate)
+                            : '',
                         incidentAt: toLocalDateTimeInput(detail.incidentAt),
                         incidentSameAsDomicile: detail.incidentSameAsDomicile,
                         incidentAddress: detail.incidentAddress,

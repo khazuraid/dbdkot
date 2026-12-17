@@ -127,6 +127,13 @@
       "when": 1797570000000,
       "tag": "0017_paghbtb_and_sabu_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797656400000,
+      "tag": "0018_treatment_dates_short_links_announcements",
+      "breakpoints": true
     }
   ]
 }

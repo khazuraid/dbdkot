@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
     buildAppUrl,
     buildManualWaTemplate,
+    buildWaGhprMessage,
+    buildWaPaghbtbMessage,
     buildWaReportMessage,
+    formatWaDate,
+    formatWaDateKey,
     formatWaFullAddress,
     formatWaWilayah,
     getWaEventLabel,
@@ -214,6 +218,87 @@ describe('wa-templates formal format, full address & conditional phone contract'
         expect(msgFogging).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
         expect(msgFogging).toContain(
             'Tautan: https://wali-epi.cirebonkota.go.id/tindak-lanjut',
+        );
+    });
+
+    it('formats Tanggal Dirawat for DBD/Arbo and Tanggal Berobat / Kejadian for GHPR & PAGHBTB with short path support', () => {
+        expect(formatWaDate('2026-12-17')).toContain('17 Des 2026');
+        expect(formatWaDateKey('2026-12-17T01:00:00+07:00')).toBe('2026-12-17');
+
+        const dbdMsg = buildWaReportMessage({
+            eventKind: 'ASSIGNMENT',
+            reportId: 'rep-10',
+            reportNumber: 'RS-20261217-0010',
+            patientName: 'Ahmad',
+            caseType: 'DHF',
+            admissionDate: '2026-12-16',
+            kelurahan: 'Kalijaga',
+            pathOverride: '/s/abc123',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        });
+        expect(dbdMsg).toContain('• Tanggal Dirawat: 16 Des 2026');
+        expect(dbdMsg).toContain(
+            'Tautan: https://wali-epi.cirebonkota.go.id/s/abc123',
+        );
+
+        const manualDbdMsg = buildManualWaTemplate({
+            context: 'REPORT',
+            reportId: 'rep-10',
+            reportNumber: 'RS-20261217-0010',
+            admissionDate: '2026-12-16',
+            pathOverride: '/s/abc123',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        });
+        expect(manualDbdMsg).toContain('• Tanggal Dirawat: 16 Des 2026');
+        expect(manualDbdMsg).toContain(
+            'Tautan: https://wali-epi.cirebonkota.go.id/s/abc123',
+        );
+
+        const ghprSameDay = buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            ghprReportId: 'ghpr-1',
+            reportNumber: 'GHPR-RS-20261217-0001',
+            patientName: 'Dewi',
+            treatmentDate: '2026-12-17',
+            incidentAt: '2026-12-17T09:00:00+07:00',
+            pathOverride: '/s/ghpr99',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        });
+        expect(ghprSameDay).toContain('• Tanggal Berobat: 17 Des 2026');
+        expect(ghprSameDay).not.toContain('• Tanggal Kejadian:');
+        expect(ghprSameDay).toContain(
+            'Tautan Detail & Tindak Lanjut: https://wali-epi.cirebonkota.go.id/s/ghpr99',
+        );
+
+        const ghprDiffDay = buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            ghprReportId: 'ghpr-2',
+            reportNumber: 'GHPR-RS-20261217-0002',
+            patientName: 'Bima',
+            treatmentDate: '2026-12-17',
+            incidentAt: '2026-12-15T14:00:00+07:00',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        });
+        expect(ghprDiffDay).toContain('• Tanggal Berobat: 17 Des 2026');
+        expect(ghprDiffDay).toContain('• Tanggal Kejadian: 15 Des 2026');
+        expect(ghprDiffDay.indexOf('Tanggal Berobat')).toBeLessThan(
+            ghprDiffDay.indexOf('Tanggal Kejadian'),
+        );
+
+        const paghbtbFallback = buildWaPaghbtbMessage({
+            eventKind: 'PAGHBTB_ASSIGNED',
+            paghbtbReportId: 'pag-1',
+            reportNumber: 'PAGHBTB-20261217-0001',
+            patientName: 'Rina',
+            treatmentDate: null,
+            incidentAt: '2026-12-14T18:30:00+07:00',
+            pathOverride: '/s/pag111',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        });
+        expect(paghbtbFallback).toContain('• Tanggal Berobat: 14 Des 2026');
+        expect(paghbtbFallback).not.toContain('• Tanggal Kejadian:');
+        expect(paghbtbFallback).toContain(
+            'Tautan Detail & Tindak Lanjut: https://wali-epi.cirebonkota.go.id/s/pag111',
         );
     });
 });

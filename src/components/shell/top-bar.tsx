@@ -24,6 +24,7 @@ const ROUTE_TITLES: Record<string, string> = {
     baru: 'Formulir Baru',
     edit: 'Ubah Data',
     ghpr: 'Surveilans GHPR (Rabies)',
+    paghbtb: 'Surveilans PAGHBTB',
     stok: 'Stok SAR & VAR',
     pe: 'Penyelidikan Epidemiologi',
     abj: 'Surveilans ABJ',
@@ -32,6 +33,7 @@ const ROUTE_TITLES: Record<string, string> = {
     'tindak-lanjut': 'Tindak Lanjut & Fogging',
     aset: 'Logistik & Aset',
     notifikasi: 'Notifikasi',
+    pengumuman: 'Pengumuman',
     pesan: 'Pesan Lapangan',
     pengaturan: 'Pengaturan',
     panduan: 'Panduan Pemula',
@@ -50,6 +52,7 @@ const UUID_LIKE =
 const DETAIL_PARENT_LABEL: Record<string, string> = {
     laporan: 'Detail Laporan',
     ghpr: 'Detail Kasus GHPR',
+    paghbtb: 'Detail Kasus PAGHBTB',
     pe: 'Detail PE',
     abj: 'Detail Survei ABJ',
     pesan: 'Percakapan',

@@ -49,6 +49,9 @@ export function PaghbtbManualNotifyButton({
     agentInfo,
     envenomationLabel,
     antivenomSummary,
+    treatmentDate,
+    incidentAt,
+    shortPath,
     sourceFacilityName,
     puskesmasName,
     puskesmasOfficers = [],
@@ -70,6 +73,9 @@ export function PaghbtbManualNotifyButton({
     agentInfo: string;
     envenomationLabel: string;
     antivenomSummary: string;
+    treatmentDate?: Date | string | null;
+    incidentAt?: Date | string | null;
+    shortPath?: string | null;
     sourceFacilityName?: string | null;
     puskesmasName?: string | null;
     puskesmasOfficers?: PaghbtbOfficerOption[];
@@ -109,7 +115,10 @@ export function PaghbtbManualNotifyButton({
             agentInfo,
             envenomationLabel,
             antivenomSummary,
+            treatmentDate,
+            incidentAt,
             sourceFacilityName,
+            pathOverride: shortPath ?? undefined,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin
@@ -249,7 +258,7 @@ export function PaghbtbManualNotifyButton({
                                     setOfficerId('ALL');
                                 }}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -279,7 +288,7 @@ export function PaghbtbManualNotifyButton({
                                     value={officerId}
                                     onValueChange={setOfficerId}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger className="w-full min-w-0">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -310,7 +319,7 @@ export function PaghbtbManualNotifyButton({
                                         )
                                     }
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger className="w-full min-w-0">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>

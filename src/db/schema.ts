@@ -1330,6 +1330,7 @@ export const ghprReports = pgTable(
         incidentKota: text('incident_kota'),
         incidentLatitude: doublePrecision('incident_latitude'),
         incidentLongitude: doublePrecision('incident_longitude'),
+        treatmentDate: timestamp('treatment_date', { withTimezone: true }),
         incidentAt: timestamp('incident_at', { withTimezone: true }).notNull(),
         chronology: text('chronology'),
         hasProvocation: boolean('has_provocation').notNull().default(false),
@@ -1519,6 +1520,7 @@ export const paghbtbReports = pgTable(
         kelurahan: text('kelurahan'),
         rt: text('rt'),
         rw: text('rw'),
+        treatmentDate: timestamp('treatment_date', { withTimezone: true }),
         incidentAt: timestamp('incident_at', { withTimezone: true }).notNull(),
         incidentSameAsDomicile: boolean('incident_same_as_domicile')
             .notNull()
@@ -1627,6 +1629,45 @@ export const paghbtbReports = pgTable(
     ],
 );
 
+export const shortLinks = pgTable(
+    'short_links',
+    {
+        code: text('code').primaryKey(),
+        targetPath: text('target_path').notNull().unique(),
+        createdAt: createdAt(),
+    },
+    (t) => [index('short_links_created_at_idx').on(t.createdAt)],
+);
+
+export const announcements = pgTable(
+    'announcements',
+    {
+        id: id(),
+        title: text('title').notNull(),
+        content: text('content').notNull(),
+        priority: text('priority').notNull().default('INFO'),
+        targetRoles: text('target_roles')
+            .array()
+            .notNull()
+            .default(sql`'{}'::text[]`),
+        isPinned: boolean('is_pinned').notNull().default(false),
+        isActive: boolean('is_active').notNull().default(true),
+        expiresAt: timestamp('expires_at', { withTimezone: true }),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('announcements_active_idx').on(
+            t.isActive,
+            t.isPinned,
+            t.createdAt,
+        ),
+    ],
+);
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -1676,6 +1717,8 @@ export const schema = {
     ghprVarDoses,
     paghbtbReports,
     wilayahMaster,
+    shortLinks,
+    announcements,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

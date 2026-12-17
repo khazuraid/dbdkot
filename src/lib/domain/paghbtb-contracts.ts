@@ -31,6 +31,14 @@ function normalizePhoneCompare(raw: string): string {
     return cleaned;
 }
 
+function parseWibDateTime(raw: string): Date {
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+        return new Date(`${trimmed}+07:00`);
+    }
+    return new Date(trimmed);
+}
+
 export const createPaghbtbReportSchema = z
     .object({
         submitMode: z.enum(['DRAFT', 'SUBMIT']).default('SUBMIT'),
@@ -78,6 +86,7 @@ export const createPaghbtbReportSchema = z
         kelurahan: trimOptional(120),
         rt: trimOptional(32),
         rw: trimOptional(32),
+        treatmentDate: trimOptional(30),
         incidentAt: z
             .string()
             .trim()
@@ -146,6 +155,59 @@ export const createPaghbtbReportSchema = z
         sourceFacilityName: trimOptional(160),
     })
     .superRefine((data, ctx) => {
+        if (data.treatmentDate) {
+            const parsedTx = new Date(data.treatmentDate);
+            const todayJakarta = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Jakarta',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(new Date());
+            if (
+                Number.isNaN(parsedTx.getTime()) ||
+                data.treatmentDate.slice(0, 10) > todayJakarta
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['treatmentDate'],
+                    message: 'Tanggal berobat tidak boleh di masa depan',
+                });
+            }
+        }
+        const parsedIncident = parseWibDateTime(data.incidentAt);
+        if (Number.isNaN(parsedIncident.getTime())) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['incidentAt'],
+                message: 'Tanggal dan jam kejadian tidak valid',
+            });
+        } else if (parsedIncident.getTime() > Date.now() + 5 * 60_000) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['incidentAt'],
+                message: 'Tanggal dan jam kejadian tidak boleh di masa depan',
+            });
+        }
+        if (data.dischargeDate) {
+            const parsedDischarge = new Date(data.dischargeDate);
+            if (Number.isNaN(parsedDischarge.getTime())) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['dischargeDate'],
+                    message: 'Tanggal pulang/keluar tidak valid',
+                });
+            } else if (
+                !Number.isNaN(parsedIncident.getTime()) &&
+                data.dischargeDate.slice(0, 10) < data.incidentAt.slice(0, 10)
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['dischargeDate'],
+                    message:
+                        'Tanggal pulang/keluar tidak boleh lebih awal dari tanggal kejadian',
+                });
+            }
+        }
         if (data.patientBirthDate) {
             const parsedDob = new Date(data.patientBirthDate);
             const todayJakarta = new Intl.DateTimeFormat('en-CA', {
@@ -264,12 +326,45 @@ export const createPaghbtbReportSchema = z
                 });
             }
         }
-        if (data.antivenomGiven && !data.antivenomType) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['antivenomType'],
-                message: 'Pilih jenis Anti Venom yang diberikan',
-            });
+        if (data.antivenomGiven) {
+            if (!data.antivenomType) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomType'],
+                    message: 'Pilih jenis Anti Venom yang diberikan',
+                });
+            }
+            if (data.submitMode === 'SUBMIT' && !data.antivenomVialCount) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomVialCount'],
+                    message: 'Isi jumlah vial dosis awal Anti Venom (min. 1)',
+                });
+            }
+            if (
+                data.antivenomVialCount !== undefined &&
+                data.antivenomTotalVials !== undefined &&
+                data.antivenomTotalVials < data.antivenomVialCount
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomTotalVials'],
+                    message:
+                        'Total vial tidak boleh kurang dari jumlah vial awal',
+                });
+            }
+            if (
+                data.antivenomAdverseReaction &&
+                (!data.antivenomAdverseNotes ||
+                    data.antivenomAdverseNotes.length < 3)
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomAdverseNotes'],
+                    message:
+                        'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
+                });
+            }
         }
     });
 
@@ -316,12 +411,55 @@ export const updatePaghbtbClinicalSchema = z
         outcomeNotes: trimOptional(500),
     })
     .superRefine((data, ctx) => {
-        if (data.antivenomGiven && !data.antivenomType) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['antivenomType'],
-                message: 'Pilih jenis Anti Venom yang diberikan',
-            });
+        if (data.dischargeDate) {
+            const parsedDischarge = new Date(data.dischargeDate);
+            if (Number.isNaN(parsedDischarge.getTime())) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['dischargeDate'],
+                    message: 'Tanggal pulang/keluar tidak valid',
+                });
+            }
+        }
+        if (data.antivenomGiven) {
+            if (!data.antivenomType) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomType'],
+                    message: 'Pilih jenis Anti Venom yang diberikan',
+                });
+            }
+            if (!data.antivenomVialCount) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomVialCount'],
+                    message: 'Isi jumlah vial dosis awal Anti Venom (min. 1)',
+                });
+            }
+            if (
+                data.antivenomVialCount !== undefined &&
+                data.antivenomTotalVials !== undefined &&
+                data.antivenomTotalVials < data.antivenomVialCount
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomTotalVials'],
+                    message:
+                        'Total vial tidak boleh kurang dari jumlah vial awal',
+                });
+            }
+            if (
+                data.antivenomAdverseReaction &&
+                (!data.antivenomAdverseNotes ||
+                    data.antivenomAdverseNotes.length < 3)
+            ) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['antivenomAdverseNotes'],
+                    message:
+                        'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
+                });
+            }
         }
     });
 

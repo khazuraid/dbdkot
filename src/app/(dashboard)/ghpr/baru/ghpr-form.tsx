@@ -223,6 +223,11 @@ export function GhprForm({
     );
 
     // 2. Kejadian & Alamat
+    const [treatmentDate, setTreatmentDate] = useState(
+        initialData
+            ? toDateInputValue(initialData.treatmentDate)
+            : todayDateStr,
+    );
     const [incidentAt, setIncidentAt] = useState(
         toDateTimeLocalValue(initialData?.incidentAt) || nowLocal,
     );
@@ -585,6 +590,7 @@ export function GhprForm({
         kelurahan: string;
         incidentSameAsDomicile: boolean;
         incidentAddress: string;
+        treatmentDate: string;
         incidentAt: string;
         animalType: GhprAnimalType;
         animalTypeOther: string;
@@ -627,6 +633,8 @@ export function GhprForm({
             rw: undefined,
             incidentSameAsDomicile: sameAsDom,
             incidentAddress: sameAsDom ? domAddr : incAddr,
+            treatmentDate:
+                overrides?.treatmentDate ?? (treatmentDate || undefined),
             incidentAt: overrides?.incidentAt ?? incidentAt,
             chronology,
             hasProvocation,
@@ -716,6 +724,7 @@ export function GhprForm({
         patientGender: 'sec-identitas',
         phonePrimary: 'sec-identitas',
         phoneSecondary: 'sec-identitas',
+        treatmentDate: 'sec-kejadian',
         incidentAt: 'sec-kejadian',
         provinsi: 'sec-kejadian',
         kota: 'sec-kejadian',
@@ -1515,9 +1524,36 @@ export function GhprForm({
                         <div className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField
+                                    label="Tanggal Berobat"
+                                    htmlFor="ghpr-treatment-date"
+                                    error={fieldErrors.treatmentDate}
+                                >
+                                    <Input
+                                        id="ghpr-treatment-date"
+                                        type="date"
+                                        max={todayDateStr}
+                                        value={treatmentDate}
+                                        aria-invalid={Boolean(
+                                            fieldErrors.treatmentDate,
+                                        )}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setTreatmentDate(val);
+                                            validateSingleField(
+                                                'treatmentDate',
+                                                { treatmentDate: val },
+                                            );
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField('treatmentDate')
+                                        }
+                                    />
+                                </FormField>
+                                <FormField
                                     label="Tanggal & Jam Kejadian"
                                     htmlFor="ghpr-incident-at"
                                     required
+                                    error={fieldErrors.incidentAt}
                                 >
                                     <Input
                                         id="ghpr-incident-at"
@@ -1528,6 +1564,8 @@ export function GhprForm({
                                         }
                                     />
                                 </FormField>
+                            </div>
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField label="Cakupan Wilayah Domisili">
                                     <div className="grid grid-cols-2 gap-2">
                                         <TogglePill

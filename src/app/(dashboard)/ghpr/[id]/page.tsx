@@ -20,6 +20,7 @@ import {
 import { listActiveRabiesCenters } from '@/lib/domain/master';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { maskPhone } from '@/lib/security';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import { requireProgram } from '@/lib/session';
 import {
     extractWaErrorSummary,
@@ -180,6 +181,7 @@ export default async function GhprDetailPage({
     const varSummary = detail.varGiven
         ? `Ya (${detail.varActionType ?? 'VAR'} · ${detail.varRegimen})`
         : 'Tidak / Ditunda';
+    const ghprShortPath = await getOrCreateShortPath(`/ghpr/${detail.id}`);
 
     return (
         <PageBody>
@@ -207,6 +209,9 @@ export default async function GhprDetailPage({
                                         exposureCategoryLabel
                                     }
                                     varSummary={varSummary}
+                                    treatmentDate={detail.treatmentDate}
+                                    incidentAt={detail.incidentAt}
+                                    shortPath={ghprShortPath}
                                     sourceFacilityName={
                                         detail.sourceFacilityName ??
                                         detail.institutionName

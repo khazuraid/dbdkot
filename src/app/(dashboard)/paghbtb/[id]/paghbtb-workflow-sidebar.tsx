@@ -169,7 +169,7 @@ export function PaghbtbWorkflowSidebar({
                                         )
                                     }
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger className="w-full min-w-0">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -249,7 +249,7 @@ export function PaghbtbWorkflowSidebar({
                                 value={reassignPkmId}
                                 onValueChange={setReassignPkmId}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue placeholder="Pilih Puskesmas" />
                                 </SelectTrigger>
                                 <SelectContent>

@@ -45,6 +45,8 @@ export function ManualNotifyButton({
     patientAddress,
     patientPhone,
     caseType,
+    admissionDate,
+    shortPath,
     kelurahan,
     kecamatan,
     kota,
@@ -70,6 +72,8 @@ export function ManualNotifyButton({
     patientAddress?: string | null;
     patientPhone?: string | null;
     caseType?: string | null;
+    admissionDate?: Date | string | null;
+    shortPath?: string | null;
     kelurahan: string | null;
     kecamatan?: string | null;
     kota?: string | null;
@@ -104,6 +108,7 @@ export function ManualNotifyButton({
             patientAddress,
             patientPhone,
             caseType,
+            admissionDate,
             kelurahan,
             kecamatan,
             kota,
@@ -112,6 +117,7 @@ export function ManualNotifyButton({
             sourceFacilityName,
             locationUnconfirmed,
             includeReplyInstructions,
+            pathOverride: shortPath ?? undefined,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin

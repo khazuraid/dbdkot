@@ -56,6 +56,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Komunikasi & Panduan',
             items: [
+                { href: '/pengumuman', label: 'Pengumuman' },
                 { href: '/pesan', label: 'Pesan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
@@ -101,6 +102,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Komunikasi & Panduan',
             items: [
+                { href: '/pengumuman', label: 'Pengumuman' },
                 { href: '/pesan', label: 'Pesan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
@@ -160,6 +162,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Komunikasi & Panduan',
             items: [
+                { href: '/pengumuman', label: 'Pengumuman' },
                 { href: '/pesan', label: 'Pesan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],
@@ -223,6 +226,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Komunikasi & Panduan',
             items: [
+                { href: '/pengumuman', label: 'Pengumuman' },
                 { href: '/pesan', label: 'Pesan' },
                 { href: '/panduan', label: 'Panduan Pemula' },
             ],

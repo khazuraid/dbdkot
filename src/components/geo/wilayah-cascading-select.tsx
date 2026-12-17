@@ -36,6 +36,8 @@ export function WilayahCascadingSelect({
     required = false,
     provinsiError,
     kotaError,
+    kecamatanError,
+    kelurahanError,
 }: {
     initialSelection?: WilayahSelection;
     onSelect?: (selection: WilayahSelection) => void;
@@ -44,6 +46,8 @@ export function WilayahCascadingSelect({
     required?: boolean;
     provinsiError?: string;
     kotaError?: string;
+    kecamatanError?: string;
+    kelurahanError?: string;
 }) {
     const [provinces, setProvinces] = useState<SumopodProvince[]>([]);
     const [cities, setCities] = useState<SumopodRegencyCity[]>([]);
@@ -421,10 +425,19 @@ export function WilayahCascadingSelect({
                                 className="text-[11.5px] font-medium text-muted-foreground"
                             >
                                 Kecamatan
+                                {required && (
+                                    <span className="text-[var(--negative)]">
+                                        {' '}
+                                        *
+                                    </span>
+                                )}
                             </label>
                             <select
                                 id="wilayah-kecamatan"
                                 aria-label="Kecamatan"
+                                aria-invalid={
+                                    Boolean(kecamatanError) || undefined
+                                }
                                 value={selectedKec}
                                 disabled={
                                     disabled || loadingKec || !selectedKota
@@ -441,7 +454,9 @@ export function WilayahCascadingSelect({
                                         '',
                                     );
                                 }}
-                                className={selectCls}
+                                className={
+                                    kecamatanError ? selectErrorCls : selectCls
+                                }
                             >
                                 <option value="">
                                     {loadingKec
@@ -454,6 +469,11 @@ export function WilayahCascadingSelect({
                                     </option>
                                 ))}
                             </select>
+                            {kecamatanError && (
+                                <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                                    {kecamatanError}
+                                </p>
+                            )}
                         </div>
 
                         {/* Kelurahan / Desa */}
@@ -463,10 +483,19 @@ export function WilayahCascadingSelect({
                                 className="text-[11.5px] font-medium text-muted-foreground"
                             >
                                 Kelurahan / Desa
+                                {required && (
+                                    <span className="text-[var(--negative)]">
+                                        {' '}
+                                        *
+                                    </span>
+                                )}
                             </label>
                             <select
                                 id="wilayah-kelurahan"
                                 aria-label="Kelurahan atau Desa"
+                                aria-invalid={
+                                    Boolean(kelurahanError) || undefined
+                                }
                                 value={selectedKel}
                                 disabled={
                                     disabled || loadingKel || !selectedKec
@@ -481,7 +510,9 @@ export function WilayahCascadingSelect({
                                         val,
                                     );
                                 }}
-                                className={selectCls}
+                                className={
+                                    kelurahanError ? selectErrorCls : selectCls
+                                }
                             >
                                 <option value="">
                                     {loadingKel
@@ -494,6 +525,11 @@ export function WilayahCascadingSelect({
                                     </option>
                                 ))}
                             </select>
+                            {kelurahanError && (
+                                <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                                    {kelurahanError}
+                                </p>
+                            )}
                         </div>
                     </>
                 )}

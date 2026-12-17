@@ -53,6 +53,9 @@ export function GhprManualNotifyButton({
     animalInfo,
     exposureCategoryLabel,
     varSummary,
+    treatmentDate,
+    incidentAt,
+    shortPath,
     sourceFacilityName,
     puskesmasName,
     puskesmasOfficers = [],
@@ -74,6 +77,9 @@ export function GhprManualNotifyButton({
     animalInfo: string;
     exposureCategoryLabel: string;
     varSummary: string;
+    treatmentDate?: Date | string | null;
+    incidentAt?: Date | string | null;
+    shortPath?: string | null;
     sourceFacilityName?: string | null;
     puskesmasName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
@@ -113,7 +119,10 @@ export function GhprManualNotifyButton({
             animalInfo,
             exposureCategoryLabel,
             varSummary,
+            treatmentDate,
+            incidentAt,
             sourceFacilityName,
+            pathOverride: shortPath ?? undefined,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin

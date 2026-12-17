@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireActor } from '@/lib/session';
-import { canAccessDbd, canAccessGhpr } from '@/lib/roles';
+import { canAccessDbd, canAccessGhpr, canAccessPaghbtb } from '@/lib/roles';
+import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import {
     dailySeries,
     listReports,
@@ -12,6 +13,7 @@ import { getReport } from '@/lib/domain/report-detail';
 import { getDashboardAbjSummary } from '@/lib/domain/abj';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
+import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
 import { queueCounts } from '@/lib/domain/queries';
 import {
     caseGeoPoints,
@@ -90,15 +92,18 @@ export default async function DasborPage({
     const searchQuery = (sp.q ?? '').trim();
 
     const showGhpr = canAccessGhpr(actor.role, actor.programScope);
+    const showPaghbtb = canAccessPaghbtb(actor.role, actor.programScope);
     const canManageStock = actor.role === 'ADMIN' || actor.role === 'DINKES';
 
-    // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR tersedia bila akses GHPR aktif.
+    // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR & PAGHBTB tersedia bila akses aktif.
     const view: DasborView =
-        showGhpr && sp.view === 'ghpr'
-            ? 'ghpr'
-            : actor.role !== 'RUMAH_SAKIT' && sp.view === 'map'
-              ? 'map'
-              : 'workspace';
+        showPaghbtb && sp.view === 'paghbtb'
+            ? 'paghbtb'
+            : showGhpr && sp.view === 'ghpr'
+              ? 'ghpr'
+              : actor.role !== 'RUMAH_SAKIT' && sp.view === 'map'
+                ? 'map'
+                : 'workspace';
 
     // Audit READ_PII opt-in: hanya panggil getReport jika ?selected adalah UUID valid.
     const selectedId =
@@ -123,6 +128,9 @@ export default async function DasborPage({
         ghprStats,
         ghprList,
         serumSummary,
+        paghbtbStats,
+        paghbtbList,
+        activeAnnouncements,
     ] = await Promise.all([
         reportCounts(actor),
         dailySeries(actor),
@@ -148,11 +156,16 @@ export default async function DasborPage({
         showGhpr && view === 'ghpr'
             ? listGhprReports(actor, { page: 1, perPage: 30 })
             : Promise.resolve(null),
-        showGhpr && canManageStock
+        (showGhpr || showPaghbtb) && canManageStock
             ? listGhprSerumStocks(actor)
                   .then((r) => r.summary)
                   .catch(() => null)
             : Promise.resolve(null),
+        showPaghbtb ? getPaghbtbStats(actor) : Promise.resolve(null),
+        showPaghbtb && view === 'paghbtb'
+            ? listPaghbtbReports(actor, { page: 1, limit: 30 })
+            : Promise.resolve(null),
+        listActiveAnnouncementsForActor(actor),
     ]);
 
     const periodLabel = new Intl.DateTimeFormat('id-ID', {
@@ -167,6 +180,22 @@ export default async function DasborPage({
                   stats: ghprStats,
                   recentRows: ghprList?.rows ?? [],
                   serumSummary,
+              }
+            : null;
+
+    const paghbtbDashboard =
+        showPaghbtb && paghbtbStats
+            ? {
+                  stats: paghbtbStats,
+                  recentRows: paghbtbList?.items ?? [],
+                  sabuStockSummary: serumSummary
+                      ? {
+                            totalSabuStock: serumSummary.totalSabuStock,
+                            lowStockCount: serumSummary.lowStockCount,
+                            expiringOrExpiredCount:
+                                serumSummary.expiringOrExpiredCount,
+                        }
+                      : null,
               }
             : null;
 
@@ -186,6 +215,8 @@ export default async function DasborPage({
             mapData={mapData}
             abjSummary={abjSummary}
             ghprDashboard={ghprDashboard}
+            paghbtbDashboard={paghbtbDashboard}
+            announcements={activeAnnouncements}
         />
     );
 }

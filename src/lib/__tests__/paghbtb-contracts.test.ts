@@ -29,7 +29,7 @@ function baseSubmitPayload(
         kota: 'Kota Cirebon',
         kecamatan: 'Kejaksan',
         kelurahan: 'Sukapura',
-        incidentAt: '2026-12-17T08:30',
+        incidentAt: '2026-12-16T08:30',
         incidentSameAsDomicile: true,
         agentCategory: 'HEWAN_BERBISA',
         agentType: 'ULAR_KOBRA',
@@ -74,10 +74,46 @@ describe('PAGHBTB contracts & Kemenkes clinical guidance', () => {
             submitMode: 'DRAFT',
             patientName: 'Siti Aminah',
             patientGender: 'P',
-            incidentAt: '2026-12-17T09:00',
+            incidentAt: '2026-12-16T09:00',
             agentType: 'ULAR_VIPER_HIJAU',
         });
         expect(res.success).toBe(true);
+    });
+
+    it('rejects future incidentAt, dischargeDate before incidentAt, and inconsistent SABU fields', () => {
+        const futureIncident = createPaghbtbReportSchema.safeParse(
+            baseSubmitPayload({ incidentAt: '2099-01-01T10:00' }),
+        );
+        expect(futureIncident.success).toBe(false);
+
+        const earlyDischarge = createPaghbtbReportSchema.safeParse(
+            baseSubmitPayload({
+                incidentAt: '2026-12-10T08:30',
+                dischargeDate: '2026-12-09',
+            }),
+        );
+        expect(earlyDischarge.success).toBe(false);
+
+        const missingVials = createPaghbtbReportSchema.safeParse(
+            baseSubmitPayload({ antivenomVialCount: undefined }),
+        );
+        expect(missingVials.success).toBe(false);
+
+        const lessTotalVials = createPaghbtbReportSchema.safeParse(
+            baseSubmitPayload({
+                antivenomVialCount: 4,
+                antivenomTotalVials: 2,
+            }),
+        );
+        expect(lessTotalVials.success).toBe(false);
+
+        const missingKipiNote = createPaghbtbReportSchema.safeParse(
+            baseSubmitPayload({
+                antivenomAdverseReaction: true,
+                antivenomAdverseNotes: '',
+            }),
+        );
+        expect(missingKipiNote.success).toBe(false);
     });
 
     it('requires antivenomType when antivenomGiven is true', () => {

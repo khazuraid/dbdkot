@@ -23,6 +23,7 @@ export type FoggingQueueItem = {
     kelurahan: string | null;
     kecamatan: string | null;
     status: string;
+    admissionDate: Date;
     institutionId: string;
     puskesmasId: string | null;
     puskesmasName: string | null;
@@ -56,6 +57,7 @@ export async function listFoggingQueue(
             kelurahan: reportsRS.kelurahan,
             kecamatan: reportsRS.kecamatan,
             status: reportsRS.status,
+            admissionDate: reportsRS.admissionDate,
             institutionId: reportsRS.institutionId,
             puskesmasId: reportsRS.assignedPuskesmasId,
             puskesmasName: institutions.name,
@@ -169,6 +171,7 @@ export async function executeFoggingCycle(
             rt: reportsRS.rt,
             rw: reportsRS.rw,
             caseType: reportsRS.caseType,
+            admissionDate: reportsRS.admissionDate,
             sourceFacilityName: reportsRS.sourceFacilityName,
             patientNikEncrypted: reportsRS.patientNikEncrypted,
             patientNameEncrypted: reportsRS.patientNameEncrypted,
@@ -396,6 +399,7 @@ export async function executeFoggingCycle(
             patientAddress,
             patientPhone,
             caseType: report.caseType,
+            admissionDate: report.admissionDate,
             kelurahan: report.kelurahan,
             kecamatan: report.kecamatan,
             kota: report.kota,
@@ -452,6 +456,7 @@ export async function executeFoggingCycle(
             patientAddress,
             patientPhone,
             caseType: report.caseType,
+            admissionDate: report.admissionDate,
             kelurahan: report.kelurahan,
             kecamatan: report.kecamatan,
             kota: report.kota,

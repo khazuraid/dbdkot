@@ -5,7 +5,7 @@ import type { Actor } from '../session';
 import { normalizeWaJidOrPhone } from '../openwa-webhook';
 import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
 import { STATUS_LABEL } from './report-labels';
-import { buildAppUrl } from './wa-templates';
+import { buildShortAppUrl } from '../short-links';
 import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
 
 export type ParsedWaReplyCommand =
@@ -613,7 +613,7 @@ export async function handleInboundWaReplyCommand(params: {
 
     if (target.module === 'GHPR') {
         const { acceptGhprReport, rejectGhprReport } = await import('./ghpr');
-        const ghprUrl = buildAppUrl(`/ghpr/${target.id}`);
+        const ghprUrl = await buildShortAppUrl(`/ghpr/${target.id}`);
         const ghprRes =
             cmd.action === 'ACCEPT'
                 ? await acceptGhprReport(actor, target.id)
@@ -702,7 +702,7 @@ export async function handleInboundWaReplyCommand(params: {
         cmd.action === 'REJECT' ? cmd.reason.trim() : undefined,
     );
 
-    const detailUrl = buildAppUrl(`/laporan/${target.id}`);
+    const detailUrl = await buildShortAppUrl(`/laporan/${target.id}`);
 
     if (!result.ok) {
         const statusText =

@@ -9,6 +9,7 @@ import {
     ShieldAlert,
     Syringe,
 } from 'lucide-react';
+import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
 import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { DataTable, Dash } from '@/components/shell/data-table';
@@ -28,6 +29,7 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import {
     canEditOrDeleteGhprReport,
@@ -91,7 +93,7 @@ export default async function GhprWorkspacePage({
     const search = sp.q?.trim() || undefined;
     const page = readPage(sp.page);
 
-    const [stats, list] = await Promise.all([
+    const [stats, list, activeAnnouncements] = await Promise.all([
         getGhprStats(actor),
         listGhprReports(actor, {
             tab,
@@ -102,6 +104,7 @@ export default async function GhprWorkspacePage({
             page,
             perPage: 25,
         }),
+        listActiveAnnouncementsForActor(actor),
     ]);
 
     function buildHref(overrides: { tab?: TabKey; page?: number }) {
@@ -155,6 +158,10 @@ export default async function GhprWorkspacePage({
             </PageHeader>
 
             <PageContent className="space-y-5">
+                <AnnouncementBoard
+                    announcements={activeAnnouncements}
+                    role={actor.role}
+                />
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
                         label="Total Kasus"

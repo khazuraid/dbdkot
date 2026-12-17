@@ -1,6 +1,7 @@
 import { requireProgram } from '@/lib/session';
 import { listFoggingQueue } from '@/lib/domain/fogging';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import {
     Empty,
     PageBody,
@@ -16,7 +17,10 @@ export const instant = false;
 
 export default async function TindakLanjutPage() {
     const actor = await requireProgram('DBD', 'ADMIN', 'DINKES', 'PUSKESMAS');
-    const items = await listFoggingQueue(actor);
+    const [items, foggingShortPath] = await Promise.all([
+        listFoggingQueue(actor),
+        getOrCreateShortPath('/tindak-lanjut'),
+    ]);
     const officersByPkm = await listPuskesmasWaOfficers(
         items
             .map((i) => i.puskesmasId)
@@ -120,6 +124,7 @@ export default async function TindakLanjutPage() {
                                 canExecute={canExecute}
                                 actorRole={actor.role}
                                 actorInstitutionId={actor.institutionId}
+                                foggingShortPath={foggingShortPath}
                                 puskesmasOfficers={
                                     item.puskesmasId
                                         ? (officersByPkm[item.puskesmasId] ??

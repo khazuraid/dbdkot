@@ -33,12 +33,14 @@ export function FoggingCard({
     canExecute,
     actorRole = 'DINKES',
     actorInstitutionId = null,
+    foggingShortPath,
     puskesmasOfficers = [],
 }: {
     item: FoggingQueueItem;
     canExecute: boolean;
     actorRole?: Role;
     actorInstitutionId?: string | null;
+    foggingShortPath?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
 }) {
     const pendingCycle =
@@ -144,6 +146,8 @@ export function FoggingCard({
                     <ManualNotifyButton
                         reportId={item.reportId}
                         reportNumber={item.reportNumber}
+                        admissionDate={item.admissionDate}
+                        shortPath={foggingShortPath}
                         kelurahan={item.kelurahan}
                         context="FOGGING"
                         targets={notifyTargets}

@@ -52,7 +52,7 @@ export function PaghbtbFormRow({
     className?: string;
 }) {
     return (
-        <div className={cn('space-y-1.5', className)}>
+        <div className={cn('min-w-0 space-y-1.5', className)}>
             <Label
                 htmlFor={htmlFor}
                 className="text-[12.5px] font-medium text-[var(--ink)]"
@@ -67,7 +67,10 @@ export function PaghbtbFormRow({
                 <p className="text-[11.5px] text-[var(--ink-3)]">{hint}</p>
             )}
             {error && (
-                <p className="text-[11.5px] font-medium text-[var(--negative)]">
+                <p
+                    role="alert"
+                    className="text-[11.5px] font-medium text-[var(--negative)]"
+                >
                     {error}
                 </p>
             )}
@@ -92,7 +95,7 @@ export function PaghbtbTogglePill({
             onClick={onToggle}
             aria-pressed={checked}
             className={cn(
-                'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors',
+                'max-w-full rounded-full border px-3 py-1 text-left text-[12px] font-medium whitespace-normal leading-snug transition-colors',
                 checked
                     ? danger
                         ? 'border-[var(--negative)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'

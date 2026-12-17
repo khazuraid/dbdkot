@@ -514,6 +514,7 @@ export async function transitionReport(
         patientAddress: current.patient.address,
         patientPhone: current.patient.phone,
         caseType: current.caseType,
+        admissionDate: current.admissionDate,
         kelurahan: current.kelurahan,
         kecamatan: current.kecamatan,
         rt: current.rt,
@@ -1016,6 +1017,7 @@ export async function submitDraftReport(
         patientAddress: decryptOrHide(row.patientAddressEncrypted),
         patientPhone: decryptOrHide(row.phoneNumberEncrypted),
         caseType: row.caseType,
+        admissionDate: row.admissionDate,
         kelurahan: row.kelurahan,
         kecamatan: row.kecamatan,
         rt: row.rt,
@@ -1375,6 +1377,7 @@ export async function updateReport(
             patientPhone: nextPatientPhone,
             rt: nextRt,
             rw: nextRw,
+            admissionDate: effectiveAdmissionDate,
             ...promotedSubmission,
         });
     }

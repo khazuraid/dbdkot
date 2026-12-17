@@ -37,6 +37,8 @@ import { ReportDossierContent } from '@/components/reports/report-split-view';
 import { ReportTable } from '@/components/reports/report-table';
 import { FacilityMapPanel } from '@/components/reports/facility-map-panel';
 import { DailySeriesChart } from '@/components/reports/daily-series-chart';
+import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
+import type { AnnouncementItem } from '@/lib/domain/announcement-contracts';
 import {
     CASE_TYPE_LABEL,
     STATUS_LABEL,
@@ -54,6 +56,14 @@ import {
     GHPR_STATUS_LABEL,
     GHPR_STATUS_TONE,
 } from '@/lib/domain/ghpr-labels';
+import type { PaghbtbListItem } from '@/lib/domain/paghbtb';
+import {
+    getPaghbtbAgentLabel,
+    PAGHBTB_ENVENOMATION_LABEL,
+    PAGHBTB_NEED_ACTION_STATUSES,
+    PAGHBTB_STATUS_LABEL,
+    PAGHBTB_STATUS_TONE,
+} from '@/lib/domain/paghbtb-labels';
 import {
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
@@ -68,10 +78,30 @@ import type { Role } from '@/lib/roles';
 import { formatDate, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-export type DasborView = 'workspace' | 'ghpr' | 'map';
+export type DasborView = 'workspace' | 'ghpr' | 'paghbtb' | 'map';
 export type DasborQueue =
     'all' | 'overdue' | 'kdrs' | 'pe' | 'fogging' | 'cluster';
 export type GhprDashFilter = 'all' | 'action' | 'obs' | 'kat3';
+export type PaghbtbDashFilter = 'all' | 'action' | 'severe' | 'antivenom';
+
+export type PaghbtbDashboardData = {
+    stats: {
+        total: number;
+        needAction: number;
+        severeCases: number;
+        antivenomGiven: number;
+        totalSabuVials: number;
+        crossBorderPending: number;
+        deaths: number;
+        verifiedOrClosed: number;
+    };
+    recentRows: PaghbtbListItem[];
+    sabuStockSummary: {
+        totalSabuStock: number;
+        lowStockCount: number;
+        expiringOrExpiredCount: number;
+    } | null;
+};
 
 export type GhprDashboardData = {
     stats: {
@@ -128,6 +158,8 @@ export type DasborWorkspaceProps = {
     } | null;
     abjSummary?: DashboardAbjSummary | null;
     ghprDashboard?: GhprDashboardData | null;
+    paghbtbDashboard?: PaghbtbDashboardData | null;
+    announcements?: AnnouncementItem[];
 };
 
 type SlaUrgency = 'overdue' | 'warn' | 'ok' | 'none';
@@ -201,11 +233,15 @@ export function DasborWorkspace({
     mapData,
     abjSummary = null,
     ghprDashboard = null,
+    paghbtbDashboard = null,
+    announcements = [],
 }: DasborWorkspaceProps) {
     const [isPending, startTransition] = useTransition();
     const [draftSearch, setDraftSearch] = useState(searchQuery);
     const [ghprFilter, setGhprFilter] = useState<GhprDashFilter>('all');
     const [ghprSearch, setGhprSearch] = useState('');
+    const [paghbtbFilter, setPaghbtbFilter] = useState<PaghbtbDashFilter>('all');
+    const [paghbtbSearch, setPaghbtbSearch] = useState('');
     const [nowMs] = useState(() => Date.now());
     const [filters, setFilters] = useQueryStates(
         {
@@ -223,13 +259,16 @@ export function DasborWorkspace({
 
     const isRs = role === 'RUMAH_SAKIT';
     const hasGhpr = Boolean(ghprDashboard);
+    const hasPaghbtb = Boolean(paghbtbDashboard);
     const resolvedViewParam = filters.view || view;
     const activeView: DasborView =
-        hasGhpr && resolvedViewParam === 'ghpr'
-            ? 'ghpr'
-            : !isRs && resolvedViewParam === 'map'
-              ? 'map'
-              : 'workspace';
+        hasPaghbtb && resolvedViewParam === 'paghbtb'
+            ? 'paghbtb'
+            : hasGhpr && resolvedViewParam === 'ghpr'
+              ? 'ghpr'
+              : !isRs && resolvedViewParam === 'map'
+                ? 'map'
+                : 'workspace';
     const activeQueue = (filters.queue || queue || 'all') as DasborQueue;
     const selectedId = filters.selected || selectedDetail?.id || '';
     const cta = primaryCtaForRole(role);
@@ -237,7 +276,38 @@ export function DasborWorkspace({
         role === 'DINKES'
             ? { href: '/ghpr/rekap', label: 'Rekap GHPR' }
             : { href: '/ghpr/baru', label: 'Lapor GHPR' };
+    const paghbtbCta =
+        role === 'DINKES'
+            ? { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' }
+            : { href: '/paghbtb/baru', label: 'Lapor PAGHBTB' };
     const totalPages = Math.max(1, Math.ceil(reports.total / reports.perPage));
+
+    const paghbtbFilteredRows = (paghbtbDashboard?.recentRows ?? []).filter(
+        (r) => {
+            if (paghbtbFilter === 'action') {
+                const actionList = PAGHBTB_NEED_ACTION_STATUSES[role] ?? [
+                    'ASSIGNED',
+                    'SUBMITTED',
+                ];
+                if (!actionList.includes(r.status)) return false;
+            } else if (paghbtbFilter === 'severe') {
+                if (!r.isSevereAlert) return false;
+            } else if (paghbtbFilter === 'antivenom') {
+                if (!r.antivenomGiven) return false;
+            }
+            const qNorm = paghbtbSearch.trim().toLowerCase();
+            if (!qNorm) return true;
+            return (
+                r.reportNumber.toLowerCase().includes(qNorm) ||
+                r.patientName.toLowerCase().includes(qNorm) ||
+                (r.kelurahan ?? '').toLowerCase().includes(qNorm) ||
+                (r.kecamatan ?? '').toLowerCase().includes(qNorm) ||
+                getPaghbtbAgentLabel(r.agentType)
+                    .toLowerCase()
+                    .includes(qNorm)
+            );
+        },
+    );
 
     const ghprFilteredRows = (ghprDashboard?.recentRows ?? []).filter((r) => {
         if (ghprFilter === 'action') {
@@ -592,6 +662,29 @@ export function DasborWorkspace({
                                             )}
                                         </span>{' '}
                                         GHPR
+                                        {paghbtbDashboard ? (
+                                            <>
+                                                {' '}
+                                                ·{' '}
+                                                <span className="font-mono tabular-nums">
+                                                    {formatNumber(
+                                                        paghbtbDashboard.stats
+                                                            .total,
+                                                    )}
+                                                </span>{' '}
+                                                PAGHBTB
+                                            </>
+                                        ) : null}
+                                    </>
+                                ) : paghbtbDashboard ? (
+                                    <>
+                                        DBD ·{' '}
+                                        <span className="font-mono tabular-nums">
+                                            {formatNumber(
+                                                paghbtbDashboard.stats.total,
+                                            )}
+                                        </span>{' '}
+                                        PAGHBTB
                                     </>
                                 ) : (
                                     'kasus tercatat'
@@ -599,7 +692,7 @@ export function DasborWorkspace({
                             </p>
                         </div>
 
-                        {!isRs || hasGhpr ? (
+                        {!isRs || hasGhpr || hasPaghbtb ? (
                             <div
                                 role="tablist"
                                 aria-label="Mode tampilan dasbor"
@@ -651,6 +744,38 @@ export function DasborWorkspace({
                                             <span className="rounded-full bg-[var(--pill-warning-bg)] px-1.5 py-0.2 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
                                                 {formatNumber(
                                                     ghprDashboard.stats
+                                                        .needAction,
+                                                )}
+                                            </span>
+                                        ) : null}
+                                    </button>
+                                ) : null}
+                                {paghbtbDashboard ? (
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeView === 'paghbtb'}
+                                        onClick={() =>
+                                            updateQuery({ view: 'paghbtb' })
+                                        }
+                                        className={cn(
+                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                            activeView === 'paghbtb'
+                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <ShieldAlert
+                                            className="size-3.5 text-[var(--negative)]"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        PAGHBTB
+                                        {paghbtbDashboard.stats.needAction >
+                                        0 ? (
+                                            <span className="rounded-full bg-[var(--pill-warning-bg)] px-1.5 py-0.2 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
+                                                {formatNumber(
+                                                    paghbtbDashboard.stats
                                                         .needAction,
                                                 )}
                                             </span>
@@ -724,6 +849,45 @@ export function DasborWorkspace({
                                     </Link>
                                 </Button>
                             </>
+                        ) : activeView === 'paghbtb' && paghbtbDashboard ? (
+                            <>
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <a href="/api/export/paghbtb/excel">
+                                        <FileSpreadsheet
+                                            className="size-3.5 text-[var(--positive)]"
+                                            strokeWidth={1.5}
+                                            aria-hidden
+                                        />
+                                        <span className="hidden sm:inline">
+                                            Rekap PAGHBTB (.xlsx)
+                                        </span>
+                                        <span className="sm:hidden">
+                                            PAGHBTB .xlsx
+                                        </span>
+                                    </a>
+                                </Button>
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <Link href={paghbtbCta.href}>
+                                        {role !== 'DINKES' ? (
+                                            <Plus
+                                                className="size-3.5"
+                                                strokeWidth={1.75}
+                                                aria-hidden
+                                            />
+                                        ) : null}
+                                        {paghbtbCta.label}
+                                    </Link>
+                                </Button>
+                            </>
                         ) : (
                             <>
                                 <Button
@@ -769,6 +933,10 @@ export function DasborWorkspace({
             </header>
 
             <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-4 md:px-[var(--pad)]">
+                <AnnouncementBoard
+                    announcements={announcements}
+                    role={role}
+                />
                 {activeView === 'ghpr' && ghprDashboard ? (
                     <div
                         className={cn(
@@ -1094,6 +1262,335 @@ export function DasborWorkspace({
                             )}
                         </section>
                     </div>
+                ) : activeView === 'paghbtb' && paghbtbDashboard ? (
+                    <div
+                        className={cn(
+                            'flex flex-col gap-4 transition-opacity duration-150',
+                            isPending ? 'opacity-70' : 'opacity-100',
+                        )}
+                    >
+                        {/* 4 PAGHBTB KPI Filter Cards */}
+                        <section
+                            aria-label="Filter KPI surveilans PAGHBTB"
+                            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                        >
+                            {(
+                                [
+                                    {
+                                        key: 'action' as const,
+                                        label: 'Perlu Tindakan PAGHBTB',
+                                        value: paghbtbDashboard.stats
+                                            .needAction,
+                                        meta:
+                                            paghbtbDashboard.stats
+                                                .crossBorderPending > 0
+                                                ? `${formatNumber(paghbtbDashboard.stats.crossBorderPending)} luar wilayah`
+                                                : 'Menunggu respon / verifikasi',
+                                        tone:
+                                            paghbtbDashboard.stats.needAction >
+                                            0
+                                                ? 'warning'
+                                                : 'accent',
+                                    },
+                                    {
+                                        key: 'severe' as const,
+                                        label: 'Envenomasi Berat / Fatal',
+                                        value: paghbtbDashboard.stats
+                                            .severeCases,
+                                        meta:
+                                            paghbtbDashboard.stats.deaths > 0
+                                                ? `${formatNumber(paghbtbDashboard.stats.deaths)} meninggal dunia`
+                                                : 'Sistemik / observasi intensif',
+                                        tone:
+                                            paghbtbDashboard.stats.severeCases >
+                                            0
+                                                ? 'negative'
+                                                : 'accent',
+                                    },
+                                    {
+                                        key: 'antivenom' as const,
+                                        label: 'Pemberian SABU',
+                                        value: paghbtbDashboard.stats
+                                            .antivenomGiven,
+                                        meta: `${formatNumber(paghbtbDashboard.stats.totalSabuVials)} total vial diberikan`,
+                                        tone: 'accent',
+                                    },
+                                    {
+                                        key: 'all' as const,
+                                        label: 'Total Kasus PAGHBTB',
+                                        value: paghbtbDashboard.stats.total,
+                                        meta: `${formatNumber(paghbtbDashboard.stats.verifiedOrClosed)} terverifikasi / tuntas`,
+                                        tone: 'accent',
+                                    },
+                                ] as const
+                            ).map((card) => {
+                                const active =
+                                    card.key !== 'all' &&
+                                    paghbtbFilter === card.key;
+                                return (
+                                    <button
+                                        key={card.label}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                            setPaghbtbFilter((prev) =>
+                                                prev === card.key
+                                                    ? 'all'
+                                                    : card.key,
+                                            )
+                                        }
+                                        className={cn(
+                                            'flex cursor-pointer flex-col justify-between rounded-[var(--radius-card)] border p-3.5 text-left transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                            active
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                                : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--control)]',
+                                        )}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate text-[12px] font-medium text-muted-foreground">
+                                                {card.label}
+                                            </span>
+                                            <ShieldAlert
+                                                className={cn(
+                                                    'size-4 shrink-0',
+                                                    card.tone === 'negative'
+                                                        ? 'text-[var(--negative)]'
+                                                        : card.tone ===
+                                                            'warning'
+                                                          ? 'text-[var(--warning)]'
+                                                          : 'text-[var(--accent)]',
+                                                )}
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                        </div>
+                                        <div className="mt-2 font-mono text-[24px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums">
+                                            {formatNumber(card.value)}
+                                        </div>
+                                        <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
+                                            {card.meta}
+                                        </p>
+                                    </button>
+                                );
+                            })}
+                        </section>
+
+                        {/* SABU Antivenom Stock Strip (ADMIN / DINKES) */}
+                        {paghbtbDashboard.sabuStockSummary ? (
+                            <section
+                                aria-label="Ringkasan stok SABU"
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                            >
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--pill-warning-bg)] text-[var(--warning)]">
+                                        <Package
+                                            className="size-4"
+                                            strokeWidth={1.75}
+                                            aria-hidden
+                                        />
+                                    </span>
+                                    <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-[12.5px] font-semibold text-foreground">
+                                                Stok Serum Anti Bisa Ular
+                                                (SABU)
+                                            </span>
+                                            {paghbtbDashboard.sabuStockSummary
+                                                .lowStockCount > 0 ? (
+                                                <StatusText tone="bad">
+                                                    {formatNumber(
+                                                        paghbtbDashboard
+                                                            .sabuStockSummary
+                                                            .lowStockCount,
+                                                    )}{' '}
+                                                    batch menipis
+                                                </StatusText>
+                                            ) : (
+                                                <StatusText tone="good">
+                                                    Stok aman
+                                                </StatusText>
+                                            )}
+                                        </div>
+                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                            SABU Tersedia:{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    paghbtbDashboard
+                                                        .sabuStockSummary
+                                                        .totalSabuStock,
+                                                )}
+                                            </strong>{' '}
+                                            vial · Mendekati kadaluarsa:{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    paghbtbDashboard
+                                                        .sabuStockSummary
+                                                        .expiringOrExpiredCount,
+                                                )}
+                                            </strong>
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <Button asChild variant="secondary" size="xs">
+                                    <Link href="/ghpr/stok">
+                                        Kelola Stok SABU →
+                                    </Link>
+                                </Button>
+                            </section>
+                        ) : null}
+
+                        {/* Recent PAGHBTB Cases Queue Panel */}
+                        <section
+                            aria-label="Daftar kasus PAGHBTB terbaru"
+                            className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h2 className="text-[14px] font-semibold text-foreground">
+                                        Antrean &amp; Kasus PAGHBTB Terbaru
+                                    </h2>
+                                    <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                                        (
+                                        {formatNumber(
+                                            paghbtbFilteredRows.length,
+                                        )}
+                                        )
+                                    </span>
+                                    {paghbtbFilter !== 'all' ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setPaghbtbFilter('all')
+                                            }
+                                            className="cursor-pointer text-[12px] text-[var(--accent)] hover:underline"
+                                        >
+                                            Reset filter KPI
+                                        </button>
+                                    ) : null}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative w-full sm:w-[220px]">
+                                        <Search
+                                            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden
+                                        />
+                                        <Input
+                                            value={paghbtbSearch}
+                                            onChange={(e) =>
+                                                setPaghbtbSearch(e.target.value)
+                                            }
+                                            placeholder="Cari no. PAGHBTB, pasien, agen…"
+                                            aria-label="Cari kasus PAGHBTB"
+                                            className="h-8 pl-8 text-[12.5px]"
+                                        />
+                                    </div>
+                                    <Button asChild variant="outline" size="xs">
+                                        <Link href="/paghbtb/rekap">
+                                            Rekap Kemenkes
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        asChild
+                                        variant="secondary"
+                                        size="xs"
+                                    >
+                                        <Link href="/paghbtb">
+                                            Semua Kasus PAGHBTB →
+                                        </Link>
+                                    </Button>
+                                </div>
+                            </div>
+
+                            {paghbtbFilteredRows.length === 0 ? (
+                                <div className="px-4 py-12 text-center">
+                                    <p className="text-[13.5px] font-medium text-foreground">
+                                        Belum ada kasus PAGHBTB yang sesuai
+                                        filter
+                                    </p>
+                                    <p className="mt-1 text-[12px] text-muted-foreground">
+                                        Gunakan tombol Lapor PAGHBTB atau reset
+                                        filter untuk melihat semua kasus.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="divide-y divide-[var(--rule)]">
+                                    {paghbtbFilteredRows.map((row) => (
+                                        <Link
+                                            key={row.id}
+                                            href={`/paghbtb/${row.id}`}
+                                            className="flex flex-col justify-between gap-2 px-4 py-3 transition-colors hover:bg-[var(--raised)]/60 sm:flex-row sm:items-center"
+                                        >
+                                            <div className="min-w-0 space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-[13px] font-semibold text-foreground tabular-nums">
+                                                        {row.reportNumber}
+                                                    </span>
+                                                    <span className="rounded-[4px] border border-[var(--border)] bg-[var(--ground)] px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                                                        {getPaghbtbAgentLabel(
+                                                            row.agentType,
+                                                        )}
+                                                    </span>
+                                                    <span className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                        {PAGHBTB_ENVENOMATION_LABEL[
+                                                            row
+                                                                .envenomationGrade
+                                                        ] ??
+                                                            row.envenomationGrade}
+                                                    </span>
+                                                    {row.isSevereAlert ? (
+                                                        <StatusText tone="bad">
+                                                            Alert Berat
+                                                        </StatusText>
+                                                    ) : null}
+                                                </div>
+                                                <p className="truncate text-[12.5px] text-muted-foreground">
+                                                    <strong className="font-medium text-foreground">
+                                                        {row.patientName}
+                                                    </strong>{' '}
+                                                    ({row.patientAge} th ·{' '}
+                                                    {row.patientGender}) ·{' '}
+                                                    {row.kelurahan
+                                                        ? `Kel. ${row.kelurahan}`
+                                                        : 'Luar wilayah'}
+                                                    {row.kecamatan
+                                                        ? `, Kec. ${row.kecamatan}`
+                                                        : ''}
+                                                </p>
+                                            </div>
+
+                                            <div className="flex shrink-0 flex-wrap items-center gap-3">
+                                                <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                                                    {row.antivenomGiven
+                                                        ? `SABU ${row.antivenomTotalVials ?? 1}v`
+                                                        : 'Tanpa SABU'}
+                                                </span>
+                                                <StatusText
+                                                    tone={
+                                                        PAGHBTB_STATUS_TONE[
+                                                            row.status
+                                                        ] ?? 'neutral'
+                                                    }
+                                                >
+                                                    {PAGHBTB_STATUS_LABEL[
+                                                        row.status
+                                                    ] ?? row.status}
+                                                </StatusText>
+                                                <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)]">
+                                                    Buka
+                                                    <ArrowRight
+                                                        className="size-3.5"
+                                                        aria-hidden
+                                                    />
+                                                </span>
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    </div>
                 ) : (
                     <>
                         <section
@@ -1317,6 +1814,118 @@ export function DasborWorkspace({
                             ) : null}
                             <Button asChild variant="secondary" size="xs">
                                 <Link href="/ghpr">Buka Modul GHPR →</Link>
+                            </Button>
+                        </div>
+                    </section>
+                ) : null}
+
+                {paghbtbDashboard ? (
+                    <section
+                        aria-label="Ringkasan surveilans PAGHBTB bulan berjalan"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                    >
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-rose-500/12 text-[var(--negative)]">
+                                <ShieldAlert
+                                    className="size-4"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                />
+                            </span>
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[12.5px] font-semibold text-foreground">
+                                        Surveilans PAGHBTB (Hewan Berbisa &amp;
+                                        Tumbuhan/Jamur Beracun)
+                                    </span>
+                                    {paghbtbDashboard.stats.severeCases > 0 ? (
+                                        <StatusText tone="bad">
+                                            Kasus Berat:{' '}
+                                            {formatNumber(
+                                                paghbtbDashboard.stats
+                                                    .severeCases,
+                                            )}
+                                        </StatusText>
+                                    ) : paghbtbDashboard.stats.needAction >
+                                      0 ? (
+                                        <StatusText tone="warn">
+                                            Perlu Tindakan:{' '}
+                                            {formatNumber(
+                                                paghbtbDashboard.stats
+                                                    .needAction,
+                                            )}
+                                        </StatusText>
+                                    ) : (
+                                        <StatusText tone="good">
+                                            Terkendali
+                                        </StatusText>
+                                    )}
+                                </div>
+                                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                    Total:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            paghbtbDashboard.stats.total,
+                                        )}
+                                    </strong>{' '}
+                                    kasus · Pemberian SABU:{' '}
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            paghbtbDashboard.stats
+                                                .antivenomGiven,
+                                        )}
+                                    </strong>{' '}
+                                    kasus (
+                                    <strong className="font-mono text-foreground tabular-nums">
+                                        {formatNumber(
+                                            paghbtbDashboard.stats
+                                                .totalSabuVials,
+                                        )}
+                                    </strong>{' '}
+                                    vial)
+                                    {paghbtbDashboard.sabuStockSummary ? (
+                                        <>
+                                            {' '}
+                                            · Stok SABU{' '}
+                                            <strong className="font-mono text-foreground tabular-nums">
+                                                {formatNumber(
+                                                    paghbtbDashboard
+                                                        .sabuStockSummary
+                                                        .totalSabuStock,
+                                                )}
+                                            </strong>{' '}
+                                            vial
+                                        </>
+                                    ) : null}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => updateQuery({ view: 'paghbtb' })}
+                            >
+                                Lihat di Dasbor
+                            </Button>
+                            {role !== 'DINKES' ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/paghbtb/baru">
+                                        Lapor PAGHBTB
+                                    </Link>
+                                </Button>
+                            ) : null}
+                            {paghbtbDashboard.sabuStockSummary ? (
+                                <Button asChild variant="outline" size="xs">
+                                    <Link href="/ghpr/stok">Stok SABU</Link>
+                                </Button>
+                            ) : null}
+                            <Button asChild variant="secondary" size="xs">
+                                <Link href="/paghbtb">
+                                    Buka Modul PAGHBTB →
+                                </Link>
                             </Button>
                         </div>
                     </section>

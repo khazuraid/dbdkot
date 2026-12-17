@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PatternFormat } from 'react-number-format';
-import { Loader2, Save, Send } from 'lucide-react';
+import { AlertTriangle, Loader2, Save, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { createPaghbtbReportSchema } from '@/lib/domain/paghbtb-contracts';
 import { cn } from '@/lib/utils';
@@ -78,6 +78,7 @@ export type PaghbtbFormInitialData = {
     kelurahan: string | null;
     rt: string | null;
     rw: string | null;
+    treatmentDate?: string;
     incidentAt: string;
     incidentSameAsDomicile: boolean;
     incidentAddress: string | null;
@@ -122,6 +123,15 @@ function defaultIncidentLocal(): string {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+function defaultTodayJakarta(): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
 }
 
 export function PaghbtbForm({
@@ -183,6 +193,10 @@ export function PaghbtbForm({
     const [rt, setRt] = useState(initialData?.rt ?? '');
     const [rw, setRw] = useState(initialData?.rw ?? '');
 
+    const todayJakarta = defaultTodayJakarta();
+    const [treatmentDate, setTreatmentDate] = useState(
+        initialData ? (initialData.treatmentDate ?? '') : todayJakarta,
+    );
     const [incidentAt, setIncidentAt] = useState(
         initialData?.incidentAt || defaultIncidentLocal(),
     );
@@ -396,14 +410,21 @@ export function PaghbtbForm({
     };
 
     const handleWilayahSelect = (sel: WilayahSelection) => {
-        if (sel.provinsi) setProvinsi(sel.provinsi);
-        if (sel.kota) setKota(sel.kota);
-        if (sel.kecamatan) setKecamatan(sel.kecamatan);
-        if (sel.kelurahan) setKelurahan(sel.kelurahan);
+        setProvinsi(sel.provinsi ?? '');
+        setKota(sel.kota ?? '');
+        setKecamatan(sel.kecamatan ?? '');
+        setKelurahan(sel.kelurahan ?? '');
+        if (sel.provinsi) clearFieldError('provinsi');
+        if (sel.kota) clearFieldError('kota');
+        if (sel.kecamatan) clearFieldError('kecamatan');
+        if (sel.kelurahan) clearFieldError('kelurahan');
     };
 
-    const submitForm = (submitMode: 'DRAFT' | 'SUBMIT') => {
-        const payload = {
+    const buildPayload = (
+        submitMode: 'DRAFT' | 'SUBMIT',
+        overrides: Partial<Record<string, unknown>> = {},
+    ) => {
+        return {
             submitMode,
             medicalRecordNumber: medicalRecordNumber || undefined,
             patientName,
@@ -421,6 +442,7 @@ export function PaghbtbForm({
             kelurahan: kelurahan || undefined,
             rt: rt || undefined,
             rw: rw || undefined,
+            treatmentDate: treatmentDate || undefined,
             incidentAt,
             incidentSameAsDomicile,
             incidentAddress: !incidentSameAsDomicile
@@ -440,7 +462,7 @@ export function PaghbtbForm({
             agentDetail: agentDetail || undefined,
             chronology: chronology || undefined,
             exposureMechanism,
-            biteCount: Number(biteCount) || 1,
+            biteCount: biteCount === '' ? 0 : Number(biteCount),
             affectedBodyAreas,
             affectedBodyDetail: affectedBodyDetail || undefined,
             envenomationGrade,
@@ -486,8 +508,33 @@ export function PaghbtbForm({
             outcomeNotes: outcomeNotes || undefined,
             sourceInstitutionId: sourceInstitutionId || undefined,
             sourceFacilityName: sourceFacilityName || undefined,
+            ...overrides,
         };
+    };
 
+    const validateSingleField = (
+        field: string,
+        overrides: Partial<Record<string, unknown>> = {},
+    ) => {
+        const res = createPaghbtbReportSchema.safeParse(
+            buildPayload('SUBMIT', overrides),
+        );
+        if (res.success) {
+            clearFieldError(field);
+            return;
+        }
+        const issue = res.error.issues.find(
+            (i) => String(i.path[0] ?? '') === field,
+        );
+        if (issue) {
+            setFieldErrors((prev) => ({ ...prev, [field]: issue.message }));
+        } else {
+            clearFieldError(field);
+        }
+    };
+
+    const submitForm = (submitMode: 'DRAFT' | 'SUBMIT') => {
+        const payload = buildPayload(submitMode);
         const clientCheck = createPaghbtbReportSchema.safeParse(payload);
         if (!clientCheck.success) {
             const nextErrors: Record<string, string> = {};
@@ -500,16 +547,28 @@ export function PaghbtbForm({
                 clientCheck.error.issues[0]?.message ??
                 'Periksa kembali kolom yang wajib diisi.';
             toast.error(firstMsg);
-            const firstKey = String(clientCheck.error.issues[0]?.path[0] ?? '');
+            const firstKey = String(
+                clientCheck.error.issues[0]?.path[0] ?? '',
+            );
             if (
                 [
+                    'treatmentDate',
                     'incidentAt',
+                    'biteCount',
                     'agentType',
                     'incidentAddress',
                 ].includes(firstKey)
             ) {
                 scrollToSection('sec-b');
-            } else if (firstKey === 'antivenomType') {
+            } else if (
+                [
+                    'antivenomType',
+                    'antivenomVialCount',
+                    'antivenomTotalVials',
+                    'antivenomAdverseNotes',
+                    'dischargeDate',
+                ].includes(firstKey)
+            ) {
                 scrollToSection('sec-c');
             } else {
                 scrollToSection('sec-a');
@@ -539,10 +598,30 @@ export function PaghbtbForm({
     };
 
     const isCityActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
+    const errorEntries = Object.entries(fieldErrors);
 
     return (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div className="space-y-5 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+            <div className="min-w-0 space-y-5">
+                {errorEntries.length > 0 && (
+                    <div
+                        role="alert"
+                        className="rounded-[var(--radius-md)] border border-[var(--negative)]/40 bg-[var(--pill-negative-bg)] px-4 py-3 text-[12.5px] text-[var(--pill-negative-ink)]"
+                    >
+                        <div className="flex items-center gap-2 font-semibold">
+                            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                            <span>
+                                Terdapat {errorEntries.length} isian yang perlu
+                                diperbaiki:
+                            </span>
+                        </div>
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[12px]">
+                            {errorEntries.slice(0, 6).map(([k, msg]) => (
+                                <li key={k}>{msg}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 {isCityActor && facilityOptions.length > 0 && (
                     <PaghbtbFormSection
                         title="Faskes Pelapor"
@@ -569,7 +648,7 @@ export function PaghbtbForm({
                                         }
                                     }}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger className="w-full min-w-0">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -610,10 +689,20 @@ export function PaghbtbForm({
                         >
                             <Input
                                 value={patientName}
+                                aria-invalid={
+                                    Boolean(fieldErrors.patientName) ||
+                                    undefined
+                                }
                                 onChange={(e) => {
-                                    setPatientName(e.target.value);
-                                    clearFieldError('patientName');
+                                    const val = e.target.value;
+                                    setPatientName(val);
+                                    if (fieldErrors.patientName) {
+                                        validateSingleField('patientName', {
+                                            patientName: val,
+                                        });
+                                    }
                                 }}
+                                onBlur={() => validateSingleField('patientName')}
                                 placeholder="Nama lengkap pasien"
                             />
                         </PaghbtbFormRow>
@@ -640,8 +729,13 @@ export function PaghbtbForm({
                                 value={patientNik}
                                 onValueChange={(val) => {
                                     setPatientNik(val.value);
-                                    clearFieldError('patientNik');
+                                    if (fieldErrors.patientNik) {
+                                        validateSingleField('patientNik', {
+                                            patientNik: val.value || undefined,
+                                        });
+                                    }
                                 }}
+                                onBlur={() => validateSingleField('patientNik')}
                                 format="#### #### #### ####"
                                 inputMode="numeric"
                                 placeholder="3274 0123 4567 8901 (opsional)"
@@ -659,7 +753,7 @@ export function PaghbtbForm({
                                     setPatientGender(v as 'L' | 'P')
                                 }
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -668,6 +762,9 @@ export function PaghbtbForm({
                                 </SelectContent>
                             </Select>
                         </PaghbtbFormRow>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <PaghbtbFormRow label="3. Tempat Lahir (TTL)">
                             <Input
                                 value={patientBirthPlace}
@@ -677,28 +774,49 @@ export function PaghbtbForm({
                                 placeholder="Kota/Kabupaten lahir"
                             />
                         </PaghbtbFormRow>
-                        <div className="grid grid-cols-2 gap-3">
-                            <PaghbtbFormRow label="Tanggal Lahir (TTL)">
-                                <Input
-                                    type="date"
-                                    value={patientBirthDate}
-                                    onChange={(e) =>
-                                        handleBirthDateChange(e.target.value)
-                                    }
-                                />
-                            </PaghbtbFormRow>
-                            <PaghbtbFormRow label="Umur (Tahun)" required>
-                                <Input
-                                    type="number"
-                                    min={0}
-                                    max={130}
-                                    value={patientAge}
-                                    onChange={(e) =>
-                                        setPatientAge(e.target.value)
-                                    }
-                                />
-                            </PaghbtbFormRow>
-                        </div>
+                        <PaghbtbFormRow
+                            label="Tanggal Lahir (TTL)"
+                            error={fieldErrors.patientBirthDate}
+                        >
+                            <Input
+                                type="date"
+                                value={patientBirthDate}
+                                aria-invalid={
+                                    Boolean(fieldErrors.patientBirthDate) ||
+                                    undefined
+                                }
+                                onChange={(e) => {
+                                    handleBirthDateChange(e.target.value);
+                                    clearFieldError('patientBirthDate');
+                                }}
+                                onBlur={() =>
+                                    validateSingleField('patientBirthDate')
+                                }
+                            />
+                        </PaghbtbFormRow>
+                        <PaghbtbFormRow
+                            label="Umur (Tahun)"
+                            required
+                            error={fieldErrors.patientAge}
+                        >
+                            <Input
+                                type="number"
+                                min={0}
+                                max={130}
+                                value={patientAge}
+                                aria-invalid={
+                                    Boolean(fieldErrors.patientAge) || undefined
+                                }
+                                onChange={(e) => {
+                                    setPatientAge(e.target.value);
+                                    clearFieldError('patientAge');
+                                }}
+                                onBlur={() => validateSingleField('patientAge')}
+                            />
+                        </PaghbtbFormRow>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow
                             label="4a. No. Handphone 1 (Utama)"
                             required
@@ -707,10 +825,22 @@ export function PaghbtbForm({
                         >
                             <Input
                                 value={phonePrimary}
+                                aria-invalid={
+                                    Boolean(fieldErrors.phonePrimary) ||
+                                    undefined
+                                }
                                 onChange={(e) => {
-                                    setPhonePrimary(e.target.value);
-                                    clearFieldError('phonePrimary');
+                                    const val = e.target.value;
+                                    setPhonePrimary(val);
+                                    if (fieldErrors.phonePrimary) {
+                                        validateSingleField('phonePrimary', {
+                                            phonePrimary: val || undefined,
+                                        });
+                                    }
                                 }}
+                                onBlur={() =>
+                                    validateSingleField('phonePrimary')
+                                }
                                 placeholder="0812xxxxxxxx"
                                 className="font-mono"
                             />
@@ -723,10 +853,22 @@ export function PaghbtbForm({
                         >
                             <Input
                                 value={phoneSecondary}
+                                aria-invalid={
+                                    Boolean(fieldErrors.phoneSecondary) ||
+                                    undefined
+                                }
                                 onChange={(e) => {
-                                    setPhoneSecondary(e.target.value);
-                                    clearFieldError('phoneSecondary');
+                                    const val = e.target.value;
+                                    setPhoneSecondary(val);
+                                    if (fieldErrors.phoneSecondary) {
+                                        validateSingleField('phoneSecondary', {
+                                            phoneSecondary: val || undefined,
+                                        });
+                                    }
                                 }}
+                                onBlur={() =>
+                                    validateSingleField('phoneSecondary')
+                                }
                                 placeholder="0813xxxxxxxx"
                                 className="font-mono"
                             />
@@ -741,10 +883,14 @@ export function PaghbtbForm({
                         <Textarea
                             rows={2}
                             value={patientAddress}
+                            aria-invalid={
+                                Boolean(fieldErrors.patientAddress) || undefined
+                            }
                             onChange={(e) => {
                                 setPatientAddress(e.target.value);
                                 clearFieldError('patientAddress');
                             }}
+                            onBlur={() => validateSingleField('patientAddress')}
                             placeholder="Nama jalan, nomor rumah, blok/dusun..."
                         />
                     </PaghbtbFormRow>
@@ -755,6 +901,8 @@ export function PaghbtbForm({
                             required
                             provinsiError={fieldErrors.provinsi}
                             kotaError={fieldErrors.kota}
+                            kecamatanError={fieldErrors.kecamatan}
+                            kelurahanError={fieldErrors.kelurahan}
                             initialSelection={{
                                 provinsi,
                                 kota,
@@ -763,25 +911,7 @@ export function PaghbtbForm({
                             }}
                             onSelect={handleWilayahSelect}
                         />
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                            <PaghbtbFormRow label="Kecamatan (Konfirmasi)">
-                                <Input
-                                    value={kecamatan}
-                                    onChange={(e) =>
-                                        setKecamatan(e.target.value)
-                                    }
-                                    placeholder="Kecamatan"
-                                />
-                            </PaghbtbFormRow>
-                            <PaghbtbFormRow label="Kelurahan (Konfirmasi)">
-                                <Input
-                                    value={kelurahan}
-                                    onChange={(e) =>
-                                        setKelurahan(e.target.value)
-                                    }
-                                    placeholder="Kelurahan"
-                                />
-                            </PaghbtbFormRow>
+                        <div className="grid grid-cols-2 gap-4">
                             <PaghbtbFormRow label="RT">
                                 <Input
                                     value={rt}
@@ -807,28 +937,73 @@ export function PaghbtbForm({
                 >
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow
+                            label="Tanggal Berobat"
+                            error={fieldErrors.treatmentDate}
+                        >
+                            <Input
+                                type="date"
+                                max={todayJakarta}
+                                value={treatmentDate}
+                                aria-invalid={
+                                    Boolean(fieldErrors.treatmentDate) ||
+                                    undefined
+                                }
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setTreatmentDate(val);
+                                    clearFieldError('treatmentDate');
+                                    validateSingleField('treatmentDate', {
+                                        treatmentDate: val || undefined,
+                                    });
+                                }}
+                                onBlur={() =>
+                                    validateSingleField('treatmentDate')
+                                }
+                            />
+                        </PaghbtbFormRow>
+                        <PaghbtbFormRow
                             label="6. Tanggal & Jam Kejadian"
                             required
+                            error={fieldErrors.incidentAt}
                         >
                             <Input
                                 type="datetime-local"
                                 value={incidentAt}
-                                onChange={(e) => setIncidentAt(e.target.value)}
+                                aria-invalid={
+                                    Boolean(fieldErrors.incidentAt) || undefined
+                                }
+                                onChange={(e) => {
+                                    setIncidentAt(e.target.value);
+                                    clearFieldError('incidentAt');
+                                }}
+                                onBlur={() => validateSingleField('incidentAt')}
                             />
                         </PaghbtbFormRow>
-                        <PaghbtbFormRow label="10. Jumlah Gigitan / Sengatan / Paparan">
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <PaghbtbFormRow
+                            label="10. Jumlah Gigitan / Sengatan / Paparan"
+                            error={fieldErrors.biteCount}
+                        >
                             <Input
                                 type="number"
                                 min={1}
                                 max={100}
                                 value={biteCount}
-                                onChange={(e) => setBiteCount(e.target.value)}
+                                aria-invalid={
+                                    Boolean(fieldErrors.biteCount) || undefined
+                                }
+                                onChange={(e) => {
+                                    setBiteCount(e.target.value);
+                                    clearFieldError('biteCount');
+                                }}
+                                onBlur={() => validateSingleField('biteCount')}
                             />
                         </PaghbtbFormRow>
                     </div>
 
                     <div className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--raised)]/50 p-3.5">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[12.5px] font-medium text-[var(--ink)]">
                                 7. Alamat Kejadian
                             </span>
@@ -836,11 +1011,14 @@ export function PaghbtbForm({
                                 <input
                                     type="checkbox"
                                     checked={incidentSameAsDomicile}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                         setIncidentSameAsDomicile(
                                             e.target.checked,
-                                        )
-                                    }
+                                        );
+                                        if (e.target.checked) {
+                                            clearFieldError('incidentAddress');
+                                        }
+                                    }}
                                     className="accent-[var(--accent)]"
                                 />
                                 Sama dengan alamat domisili
@@ -848,13 +1026,30 @@ export function PaghbtbForm({
                         </div>
                         {!incidentSameAsDomicile && (
                             <div className="space-y-3">
-                                <Input
-                                    value={incidentAddress}
-                                    onChange={(e) =>
-                                        setIncidentAddress(e.target.value)
-                                    }
-                                    placeholder="Alamat lengkap lokasi kejadian (kebun, sawah, rumah, pantai, dll.)"
-                                />
+                                <PaghbtbFormRow
+                                    label="Detail Alamat Kejadian"
+                                    required
+                                    error={fieldErrors.incidentAddress}
+                                >
+                                    <Input
+                                        value={incidentAddress}
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.incidentAddress,
+                                            ) || undefined
+                                        }
+                                        onChange={(e) => {
+                                            setIncidentAddress(e.target.value);
+                                            clearFieldError('incidentAddress');
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'incidentAddress',
+                                            )
+                                        }
+                                        placeholder="Alamat lengkap lokasi kejadian (kebun, sawah, rumah, pantai, dll.)"
+                                    />
+                                </PaghbtbFormRow>
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <Input
                                         value={incidentKelurahan}
@@ -882,7 +1077,7 @@ export function PaghbtbForm({
                         )}
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow label="Kategori Penyebab" required>
                             <Select
                                 value={agentCategory}
@@ -892,7 +1087,7 @@ export function PaghbtbForm({
                                     )
                                 }
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -907,14 +1102,16 @@ export function PaghbtbForm({
                         <PaghbtbFormRow
                             label="8. Jenis Hewan / Tumbuhan"
                             required
+                            error={fieldErrors.agentType}
                         >
                             <Select
                                 value={agentType}
-                                onValueChange={(v) =>
-                                    setAgentType(v as PaghbtbAgentType)
-                                }
+                                onValueChange={(v) => {
+                                    setAgentType(v as PaghbtbAgentType);
+                                    clearFieldError('agentType');
+                                }}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -933,9 +1130,6 @@ export function PaghbtbForm({
                                 placeholder="Misal: Ular hijau ekor merah, ±60 cm"
                             />
                         </PaghbtbFormRow>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <PaghbtbFormRow label="Mekanisme Kejadian">
                             <Select
                                 value={exposureMechanism}
@@ -945,7 +1139,7 @@ export function PaghbtbForm({
                                     )
                                 }
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -957,18 +1151,16 @@ export function PaghbtbForm({
                                 </SelectContent>
                             </Select>
                         </PaghbtbFormRow>
-                        <PaghbtbFormRow
-                            label="9. Kronologi / Bagaimana Pasien Tergigit/Tersengat"
-                            className="sm:col-span-2"
-                        >
-                            <Textarea
-                                rows={2}
-                                value={chronology}
-                                onChange={(e) => setChronology(e.target.value)}
-                                placeholder="Uraikan aktivitas pasien saat kejadian & mekanisme paparan..."
-                            />
-                        </PaghbtbFormRow>
                     </div>
+
+                    <PaghbtbFormRow label="9. Kronologi / Bagaimana Pasien Tergigit/Tersengat">
+                        <Textarea
+                            rows={2}
+                            value={chronology}
+                            onChange={(e) => setChronology(e.target.value)}
+                            placeholder="Uraikan aktivitas pasien saat kejadian & mekanisme paparan..."
+                        />
+                    </PaghbtbFormRow>
 
                     <PaghbtbFormRow label="11. Bagian Tubuh yang Terkena">
                         <div className="flex flex-wrap gap-2">
@@ -1014,7 +1206,7 @@ export function PaghbtbForm({
                                 )
                             }
                         >
-                            <SelectTrigger>
+                            <SelectTrigger className="w-full min-w-0">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1082,7 +1274,7 @@ export function PaghbtbForm({
                                     setCarePlan(v as PaghbtbCarePlan)
                                 }
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1140,17 +1332,22 @@ export function PaghbtbForm({
                         </div>
 
                         {antivenomGiven && (
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <PaghbtbFormRow label="Jenis Anti Venom">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <PaghbtbFormRow
+                                    label="Jenis Anti Venom"
+                                    required
+                                    error={fieldErrors.antivenomType}
+                                >
                                     <Select
                                         value={antivenomType}
-                                        onValueChange={(v) =>
+                                        onValueChange={(v) => {
                                             setAntivenomType(
                                                 v as PaghbtbAntivenomType,
-                                            )
-                                        }
+                                            );
+                                            clearFieldError('antivenomType');
+                                        }}
                                     >
-                                        <SelectTrigger>
+                                        <SelectTrigger className="w-full min-w-0">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -1171,33 +1368,6 @@ export function PaghbtbForm({
                                         </SelectContent>
                                     </Select>
                                 </PaghbtbFormRow>
-                                <PaghbtbFormRow label="Jumlah Vial Awal">
-                                    <Input
-                                        type="number"
-                                        min={1}
-                                        max={100}
-                                        value={antivenomVialCount}
-                                        onChange={(e) =>
-                                            setAntivenomVialCount(
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </PaghbtbFormRow>
-                                <PaghbtbFormRow label="Total Vial Diberikan">
-                                    <Input
-                                        type="number"
-                                        min={1}
-                                        max={100}
-                                        value={antivenomTotalVials}
-                                        onChange={(e) =>
-                                            setAntivenomTotalVials(
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Sama dengan dosis awal bila 1x"
-                                    />
-                                </PaghbtbFormRow>
                                 <PaghbtbFormRow label="Rute Pemberian">
                                     <Select
                                         value={antivenomRoute}
@@ -1210,7 +1380,7 @@ export function PaghbtbForm({
                                             )
                                         }
                                     >
-                                        <SelectTrigger>
+                                        <SelectTrigger className="w-full min-w-0">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -1225,6 +1395,66 @@ export function PaghbtbForm({
                                             </SelectItem>
                                         </SelectContent>
                                     </Select>
+                                </PaghbtbFormRow>
+                                <PaghbtbFormRow
+                                    label="Jumlah Vial Awal"
+                                    required
+                                    error={fieldErrors.antivenomVialCount}
+                                >
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={100}
+                                        value={antivenomVialCount}
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.antivenomVialCount,
+                                            ) || undefined
+                                        }
+                                        onChange={(e) => {
+                                            setAntivenomVialCount(
+                                                e.target.value,
+                                            );
+                                            clearFieldError(
+                                                'antivenomVialCount',
+                                            );
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'antivenomVialCount',
+                                            )
+                                        }
+                                    />
+                                </PaghbtbFormRow>
+                                <PaghbtbFormRow
+                                    label="Total Vial Diberikan"
+                                    error={fieldErrors.antivenomTotalVials}
+                                >
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={100}
+                                        value={antivenomTotalVials}
+                                        aria-invalid={
+                                            Boolean(
+                                                fieldErrors.antivenomTotalVials,
+                                            ) || undefined
+                                        }
+                                        onChange={(e) => {
+                                            setAntivenomTotalVials(
+                                                e.target.value,
+                                            );
+                                            clearFieldError(
+                                                'antivenomTotalVials',
+                                            );
+                                        }}
+                                        onBlur={() =>
+                                            validateSingleField(
+                                                'antivenomTotalVials',
+                                            )
+                                        }
+                                        placeholder="Sama dengan dosis awal bila 1x"
+                                    />
                                 </PaghbtbFormRow>
                                 <PaghbtbFormRow label="Waktu Pemberian SABU">
                                     <Input
@@ -1246,7 +1476,10 @@ export function PaghbtbForm({
                                         placeholder="Biosave / Bio Farma"
                                     />
                                 </PaghbtbFormRow>
-                                <PaghbtbFormRow label="Nomor Batch SABU">
+                                <PaghbtbFormRow
+                                    label="Nomor Batch SABU"
+                                    className="sm:col-span-2"
+                                >
                                     <Input
                                         value={antivenomBatch}
                                         onChange={(e) =>
@@ -1255,7 +1488,7 @@ export function PaghbtbForm({
                                         placeholder="Batch SABU"
                                     />
                                 </PaghbtbFormRow>
-                                <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-3">
+                                <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2">
                                     <label className="inline-flex cursor-pointer items-center gap-2 text-[12px]">
                                         <input
                                             type="checkbox"
@@ -1273,11 +1506,16 @@ export function PaghbtbForm({
                                         <input
                                             type="checkbox"
                                             checked={antivenomAdverseReaction}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
                                                 setAntivenomAdverseReaction(
                                                     e.target.checked,
-                                                )
-                                            }
+                                                );
+                                                if (!e.target.checked) {
+                                                    clearFieldError(
+                                                        'antivenomAdverseNotes',
+                                                    );
+                                                }
+                                            }}
                                             className="accent-[var(--negative)]"
                                         />
                                         Terjadi Reaksi Alergi / Anafilaksis
@@ -1286,13 +1524,30 @@ export function PaghbtbForm({
                                 {antivenomAdverseReaction && (
                                     <PaghbtbFormRow
                                         label="Keterangan Reaksi KIPI SABU"
-                                        className="sm:col-span-3"
+                                        required
+                                        error={
+                                            fieldErrors.antivenomAdverseNotes
+                                        }
+                                        className="sm:col-span-2"
                                     >
                                         <Input
                                             value={antivenomAdverseNotes}
-                                            onChange={(e) =>
+                                            aria-invalid={
+                                                Boolean(
+                                                    fieldErrors.antivenomAdverseNotes,
+                                                ) || undefined
+                                            }
+                                            onChange={(e) => {
                                                 setAntivenomAdverseNotes(
                                                     e.target.value,
+                                                );
+                                                clearFieldError(
+                                                    'antivenomAdverseNotes',
+                                                );
+                                            }}
+                                            onBlur={() =>
+                                                validateSingleField(
+                                                    'antivenomAdverseNotes',
                                                 )
                                             }
                                             placeholder="Urtikaria, bronkospasme, hipotensi, tata laksana epinefrin/antihistamin..."
@@ -1311,7 +1566,7 @@ export function PaghbtbForm({
                                     setPatientOutcome(v as PaghbtbOutcome)
                                 }
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full min-w-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1323,12 +1578,23 @@ export function PaghbtbForm({
                                 </SelectContent>
                             </Select>
                         </PaghbtbFormRow>
-                        <PaghbtbFormRow label="Tanggal Pulang / Keluar (Bila Ada)">
+                        <PaghbtbFormRow
+                            label="Tanggal Pulang / Keluar (Bila Ada)"
+                            error={fieldErrors.dischargeDate}
+                        >
                             <Input
                                 type="date"
                                 value={dischargeDate}
-                                onChange={(e) =>
-                                    setDischargeDate(e.target.value)
+                                aria-invalid={
+                                    Boolean(fieldErrors.dischargeDate) ||
+                                    undefined
+                                }
+                                onChange={(e) => {
+                                    setDischargeDate(e.target.value);
+                                    clearFieldError('dischargeDate');
+                                }}
+                                onBlur={() =>
+                                    validateSingleField('dischargeDate')
                                 }
                             />
                         </PaghbtbFormRow>

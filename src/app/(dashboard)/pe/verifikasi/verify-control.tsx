@@ -50,6 +50,8 @@ export function VerifyControl({
     institutionId,
     puskesmasId,
     puskesmasName,
+    admissionDate,
+    shortPath,
     puskesmasOfficers = [],
     actorRole = 'DINKES',
     actorInstitutionId = null,
@@ -61,6 +63,8 @@ export function VerifyControl({
     institutionId?: string;
     puskesmasId?: string | null;
     puskesmasName?: string | null;
+    admissionDate?: Date | string | null;
+    shortPath?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
     actorRole?: Role;
     actorInstitutionId?: string | null;
@@ -120,6 +124,8 @@ export function VerifyControl({
                 <ManualNotifyButton
                     reportId={reportId}
                     reportNumber={reportNumber}
+                    admissionDate={admissionDate}
+                    shortPath={shortPath}
                     kelurahan={kelurahan ?? null}
                     context="PE"
                     targets={notifyTargets}
