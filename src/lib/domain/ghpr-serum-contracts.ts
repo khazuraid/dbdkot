@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
-export const GHPR_SERUM_PRODUCT_TYPES = ['SAR', 'VAR'] as const;
+export const GHPR_SERUM_PRODUCT_TYPES = ['SAR', 'VAR', 'SABU'] as const;
 export type GhprSerumProductType = (typeof GHPR_SERUM_PRODUCT_TYPES)[number];
 
 export const GHPR_SERUM_PRODUCT_LABEL: Record<GhprSerumProductType, string> = {
     SAR: 'Serum Anti Rabies (SAR)',
     VAR: 'Vaksin Anti Rabies (VAR)',
+    SABU: 'Serum Anti Bisa Ular (SABU)',
 };
 
 export const GHPR_SAR_SUBTYPES = ['HETEROLOG_KUDA', 'HOMOLOG_HRIG'] as const;

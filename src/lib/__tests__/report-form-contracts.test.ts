@@ -8,11 +8,15 @@ import {
     todayJakartaIso,
 } from '../domain/form-contracts';
 import {
+    computeEpisodeRankings,
     EXCLUDED_DUPLICATE_NIK_STATUSES,
+    formatDuplicateEpisodeWindowMessage,
     formatDuplicateNikMessage,
+    formatEpisodeLabel,
     isNikUniqueViolation,
     NEED_ACTION_STATUSES,
     NIK_UNIQUE_INDEX_NAME,
+    REINFECTION_MIN_GAP_DAYS,
 } from '../domain/report-labels';
 
 describe('report form contracts & helpers', () => {
@@ -254,5 +258,67 @@ describe('report form contracts & helpers', () => {
             }),
         ).toBe(false);
         expect(isNikUniqueViolation(new Error('other'))).toBe(false);
+    });
+
+    it('enforces 14-day DBD episode gap and computes DBD ke-N rankings', () => {
+        expect(REINFECTION_MIN_GAP_DAYS).toBe(14);
+        expect(formatEpisodeLabel(1)).toBe('DBD ke-1');
+        expect(formatEpisodeLabel(2)).toBe('DBD ke-2');
+        expect(formatEpisodeLabel(3)).toBe('DBD ke-3');
+
+        const rankings = computeEpisodeRankings([
+            {
+                id: 'r-2',
+                status: 'CLOSED',
+                admissionDate: new Date('2026-10-15T00:00:00Z'),
+                createdAt: new Date('2026-10-15T01:00:00Z'),
+            },
+            {
+                id: 'r-draft',
+                status: 'DRAFT',
+                admissionDate: new Date('2026-08-01T00:00:00Z'),
+                createdAt: new Date('2026-08-01T01:00:00Z'),
+            },
+            {
+                id: 'r-1',
+                status: 'CLOSED',
+                admissionDate: new Date('2026-05-10T00:00:00Z'),
+                createdAt: new Date('2026-05-10T01:00:00Z'),
+            },
+            {
+                id: 'r-rejected',
+                status: 'REJECTED',
+                admissionDate: new Date('2026-06-10T00:00:00Z'),
+                createdAt: new Date('2026-06-10T01:00:00Z'),
+            },
+            {
+                id: 'r-3',
+                status: 'SUBMITTED',
+                admissionDate: new Date('2026-12-10T00:00:00Z'),
+                createdAt: new Date('2026-12-10T01:00:00Z'),
+            },
+        ]);
+
+        expect(
+            rankings.map((r) => [r.id, r.episodeNumber, r.totalEpisodes]),
+        ).toEqual([
+            ['r-1', 1, 3],
+            ['r-2', 2, 3],
+            ['r-3', 3, 3],
+        ]);
+        expect(rankings.some((r) => r.id === 'r-draft')).toBe(false);
+        expect(rankings.some((r) => r.id === 'r-rejected')).toBe(false);
+
+        const windowMsg = formatDuplicateEpisodeWindowMessage(
+            {
+                reportNumber: 'RS-20261205-0001',
+                admissionDate: new Date('2026-12-05T00:00:00Z'),
+                facilityName: 'RSUD Gunung Jati',
+            },
+            9,
+        );
+        expect(windowMsg).toContain('RS-20261205-0001');
+        expect(windowMsg).toContain('14 hari');
+        expect(windowMsg).toContain('RSUD Gunung Jati');
     });
 });

@@ -139,6 +139,7 @@ export const entityType = pgEnum('EntityType', [
     'ABJ_SURVEY',
     'GHPR_REPORT',
     'GHPR_SERUM_STOCK',
+    'PAGHBTB_REPORT',
 ]);
 
 export const ghprReportStatus = pgEnum('GhprReportStatus', [
@@ -210,6 +211,47 @@ export const ghprPatientOutcome = pgEnum('GhprPatientOutcome', [
     'SUSPECT_LYSSA',
     'DIED_RABIES',
     'LOST_TO_FOLLOW_UP',
+]);
+export const paghbtbReportStatus = pgEnum('PaghbtbReportStatus', [
+    'DRAFT',
+    'SUBMITTED',
+    'CROSS_BORDER_PENDING',
+    'ARCHIVED_CROSS_BORDER',
+    'ASSIGNED',
+    'ACCEPTED',
+    'PUSKESMAS_REJECTED',
+    'IN_FOLLOW_UP',
+    'FOLLOW_UP_COMPLETED',
+    'VERIFIED',
+    'CLOSED',
+    'REJECTED',
+]);
+export const paghbtbAgentCategory = pgEnum('PaghbtbAgentCategory', [
+    'HEWAN_BERBISA',
+    'TUMBUHAN_JAMUR_BERACUN',
+]);
+export const paghbtbExposureMechanism = pgEnum('PaghbtbExposureMechanism', [
+    'GIGITAN',
+    'SENGATAN',
+    'SEMBURAN_BISA',
+    'TERTELAN_KONSUMSI',
+    'KONTAK_KULIT_MUKOSA',
+    'LAINNYA',
+]);
+export const paghbtbCarePlan = pgEnum('PaghbtbCarePlan', [
+    'RAWAT_JALAN',
+    'RAWAT_INAP',
+    'APS',
+    'RUJUK',
+    'OBSERVASI_IGD',
+]);
+export const paghbtbOutcome = pgEnum('PaghbtbOutcome', [
+    'MASIH_DIRAWAT',
+    'SEMBUH',
+    'DIRUJUK',
+    'APS',
+    'CACAT_DISABILITAS',
+    'MENINGGAL',
 ]);
 export const abjSurveyCategory = pgEnum('AbjSurveyCategory', [
     'PJB_RUTIN',
@@ -1039,6 +1081,10 @@ export const waDispatches = pgTable(
         ghprReportId: uuid('ghpr_report_id').references(() => ghprReports.id, {
             onDelete: 'set null',
         }),
+        paghbtbReportId: uuid('paghbtb_report_id').references(
+            () => paghbtbReports.id,
+            { onDelete: 'set null' },
+        ),
         eventKind: text('event_kind').notNull(),
         message: text('message').notNull(),
         providerMode: text('provider_mode').notNull().default('LOCAL_FALLBACK'),
@@ -1050,6 +1096,7 @@ export const waDispatches = pgTable(
     (t) => [
         index('wa_dispatches_report_idx').on(t.reportRSId),
         index('wa_dispatches_ghpr_idx').on(t.ghprReportId),
+        index('wa_dispatches_paghbtb_idx').on(t.paghbtbReportId),
         index('wa_dispatches_institution_idx').on(t.institutionId),
         index('wa_dispatches_created_idx').on(t.createdAt),
         index('wa_dispatches_external_msg_idx').on(t.externalMessageId),
@@ -1448,6 +1495,138 @@ export const wilayahMaster = pgTable(
     ],
 );
 
+export const paghbtbReports = pgTable(
+    'paghbtb_reports',
+    {
+        id: id(),
+        reportNumber: text('report_number').notNull().unique(),
+        medicalRecordNumber: text('medical_record_number'),
+        patientNameEncrypted: text('patient_name_encrypted').notNull(),
+        patientNikEncrypted: text('patient_nik_encrypted'),
+        patientNikHash: text('patient_nik_hash'),
+        patientBirthPlace: text('patient_birth_place'),
+        patientBirthDate: timestamp('patient_birth_date', {
+            withTimezone: true,
+        }),
+        patientAge: integer('patient_age').notNull(),
+        patientGender: gender('patient_gender').notNull(),
+        phonePrimaryEncrypted: text('phone_primary_encrypted'),
+        phoneSecondaryEncrypted: text('phone_secondary_encrypted'),
+        patientAddressEncrypted: text('patient_address_encrypted').notNull(),
+        provinsi: text('provinsi'),
+        kota: text('kota'),
+        kecamatan: text('kecamatan'),
+        kelurahan: text('kelurahan'),
+        rt: text('rt'),
+        rw: text('rw'),
+        incidentAt: timestamp('incident_at', { withTimezone: true }).notNull(),
+        incidentSameAsDomicile: boolean('incident_same_as_domicile')
+            .notNull()
+            .default(true),
+        incidentAddressEncrypted: text('incident_address_encrypted'),
+        incidentKelurahan: text('incident_kelurahan'),
+        incidentKecamatan: text('incident_kecamatan'),
+        incidentKota: text('incident_kota'),
+        agentCategory: paghbtbAgentCategory('agent_category')
+            .notNull()
+            .default('HEWAN_BERBISA'),
+        agentType: text('agent_type').notNull(),
+        agentDetail: text('agent_detail'),
+        chronology: text('chronology'),
+        exposureMechanism: paghbtbExposureMechanism('exposure_mechanism')
+            .notNull()
+            .default('GIGITAN'),
+        biteCount: integer('bite_count').notNull().default(1),
+        affectedBodyAreas: text('affected_body_areas')
+            .array()
+            .notNull()
+            .default(sql`'{}'::text[]`),
+        affectedBodyDetail: text('affected_body_detail'),
+        envenomationGrade: text('envenomation_grade')
+            .notNull()
+            .default('LOKAL'),
+        symptomTags: text('symptom_tags')
+            .array()
+            .notNull()
+            .default(sql`'{}'::text[]`),
+        firstAidTags: text('first_aid_tags')
+            .array()
+            .notNull()
+            .default(sql`'{}'::text[]`),
+        igdInitialTreatment: text('igd_initial_treatment'),
+        carePlan: paghbtbCarePlan('care_plan')
+            .notNull()
+            .default('RAWAT_JALAN'),
+        dpjpName: text('dpjp_name'),
+        dpjpFollowUpTreatment: text('dpjp_follow_up_treatment'),
+        antivenomGiven: boolean('antivenom_given').notNull().default(false),
+        antivenomType: text('antivenom_type'),
+        antivenomVialCount: integer('antivenom_vial_count'),
+        antivenomAdministeredAt: timestamp('antivenom_administered_at', {
+            withTimezone: true,
+        }),
+        antivenomBrand: text('antivenom_brand'),
+        antivenomBatch: text('antivenom_batch'),
+        antivenomRoute: text('antivenom_route'),
+        antivenomRepeatGiven: boolean('antivenom_repeat_given')
+            .notNull()
+            .default(false),
+        antivenomTotalVials: integer('antivenom_total_vials'),
+        antivenomAdverseReaction: boolean('antivenom_adverse_reaction')
+            .notNull()
+            .default(false),
+        antivenomAdverseNotes: text('antivenom_adverse_notes'),
+        patientOutcome: paghbtbOutcome('patient_outcome')
+            .notNull()
+            .default('MASIH_DIRAWAT'),
+        dischargeDate: timestamp('discharge_date', { withTimezone: true }),
+        outcomeNotes: text('outcome_notes'),
+        isSevereAlert: boolean('is_severe_alert').notNull().default(false),
+        sourceType: text('source_type').notNull().default('RS'),
+        sourceInstitutionId: uuid('source_institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        sourceFacilityName: text('source_facility_name'),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        assignedPuskesmasId: uuid('assigned_puskesmas_id').references(
+            () => institutions.id,
+        ),
+        assignedToId: uuid('assigned_to_id').references(() => users.id),
+        crossBorderTargetCity: text('cross_border_target_city'),
+        crossBorderNotes: text('cross_border_notes'),
+        status: paghbtbReportStatus('status').notNull().default('DRAFT'),
+        assignedAt: timestamp('assigned_at', { withTimezone: true }),
+        acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+        puskesmasReviewedAt: timestamp('puskesmas_reviewed_at', {
+            withTimezone: true,
+        }),
+        rejectionReason: text('rejection_reason'),
+        rejectionCategory: text('rejection_category'),
+        rejectedBy: uuid('rejected_by'),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('paghbtb_reports_institution_idx').on(t.institutionId),
+        index('paghbtb_reports_assigned_idx').on(t.assignedPuskesmasId),
+        index('paghbtb_reports_status_idx').on(t.status),
+        index('paghbtb_reports_incident_at_idx').on(t.incidentAt),
+        index('paghbtb_reports_agent_idx').on(t.agentCategory),
+        index('paghbtb_reports_nik_hash_idx').on(t.patientNikHash),
+    ],
+);
+
 // Re-exported with better-auth's expected singular names.
 export const user = users;
 export const session = sessions;
@@ -1495,6 +1674,7 @@ export const schema = {
     abjSurveyPremises,
     ghprReports,
     ghprVarDoses,
+    paghbtbReports,
     wilayahMaster,
 };
 
@@ -1584,7 +1764,23 @@ export const ghprReportsRelations = relations(ghprReports, ({ one, many }) => ({
 export const ghprSerumProductType = pgEnum('GhprSerumProductType', [
     'SAR',
     'VAR',
+    'SABU',
 ]);
+
+export const paghbtbReportsRelations = relations(paghbtbReports, ({ one }) => ({
+    institution: one(institutions, {
+        fields: [paghbtbReports.institutionId],
+        references: [institutions.id],
+    }),
+    assignedPuskesmas: one(institutions, {
+        fields: [paghbtbReports.assignedPuskesmasId],
+        references: [institutions.id],
+    }),
+    createdBy: one(users, {
+        fields: [paghbtbReports.createdById],
+        references: [users.id],
+    }),
+}));
 
 export const ghprSerumMovementType = pgEnum('GhprSerumMovementType', [
     'IN',

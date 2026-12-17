@@ -24,8 +24,8 @@ export default async function GhprStokPage() {
     return (
         <PageBody>
             <PageHeader
-                title="Stok Serum (SAR) & Vaksin Rabies (VAR)"
-                context="Kelola persediaan, mutasi tambah/kurang, dan masa kedaluwarsa per gudang (Admin & Dinas Kesehatan)."
+                title="Stok Serum (SAR, VAR & SABU)"
+                context="Kelola persediaan SAR/VAR (GHPR) & SABU Anti Bisa Ular (PAGHBTB), mutasi, dan kedaluwarsa per gudang."
             >
                 <GhprModuleNav active="stok" role={actor.role} />
             </PageHeader>

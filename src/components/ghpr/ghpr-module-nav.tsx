@@ -36,7 +36,7 @@ export function GhprModuleNav({
                   {
                       key: 'stok' as const,
                       href: '/ghpr/stok',
-                      label: 'Stok SAR & VAR',
+                      label: 'Stok SAR, VAR & SABU',
                       icon: Syringe,
                   },
               ]

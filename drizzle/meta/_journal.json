@@ -120,6 +120,13 @@
       "when": 1797483600000,
       "tag": "0016_wilayah_master",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797570000000,
+      "tag": "0017_paghbtb_and_sabu_stock",
+      "breakpoints": true
     }
   ]
 }

@@ -642,6 +642,14 @@ export const EXCLUDED_DUPLICATE_NIK_STATUSES = [
     'ARCHIVED_CROSS_BORDER',
 ] as const;
 
+export const REINFECTION_MIN_GAP_DAYS = 14;
+
+export const EPISODE_EXCLUDED_STATUSES = ['DRAFT', 'REJECTED'] as const;
+
+export function formatEpisodeLabel(episodeNumber: number): string {
+    return `DBD ke-${episodeNumber}`;
+}
+
 export function formatDuplicateNikMessage(existing: {
     reportNumber: string;
     facilityName: string | null;
@@ -651,6 +659,70 @@ export function formatDuplicateNikMessage(existing: {
         return `NIK ini sudah terdaftar pada laporan aktif ${existing.reportNumber} (${cleanFacility}). NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.`;
     }
     return `NIK ini sudah terdaftar pada laporan aktif ${existing.reportNumber}. NIK yang sama baru dapat diinput kembali setelah kasus sebelumnya selesai.`;
+}
+
+export function formatDuplicateEpisodeWindowMessage(
+    existing: {
+        reportNumber: string;
+        admissionDate: Date;
+        facilityName: string | null;
+    },
+    gapDays: number,
+): string {
+    const cleanFacility = existing.facilityName?.trim();
+    const facilityText = cleanFacility ? ` (${cleanFacility})` : '';
+    return `NIK ini sudah tercatat pada episode DBD ${existing.reportNumber}${facilityText} dalam rentang ${gapDays} hari. Episode DBD baru hanya dapat dicatat bila berjarak minimal ${REINFECTION_MIN_GAP_DAYS} hari dari tanggal masuk rawat kasus sebelumnya.`;
+}
+
+export type EpisodeRankInput = {
+    id: string;
+    admissionDate: Date;
+    createdAt: Date;
+    status: string;
+};
+
+export type RankedEpisode<T extends EpisodeRankInput> = T & {
+    episodeNumber: number;
+    totalEpisodes: number;
+    daysSincePrevious: number | null;
+};
+
+const EPISODE_EXCLUDED_SET = new Set<string>(EPISODE_EXCLUDED_STATUSES);
+
+export function computeEpisodeRankings<T extends EpisodeRankInput>(
+    rows: readonly T[],
+): Array<RankedEpisode<T>> {
+    const eligible = rows
+        .filter((r) => !EPISODE_EXCLUDED_SET.has(r.status))
+        .slice()
+        .sort((a, b) => {
+            const admDiff = a.admissionDate.getTime() - b.admissionDate.getTime();
+            if (admDiff !== 0) return admDiff;
+            const createdDiff = a.createdAt.getTime() - b.createdAt.getTime();
+            if (createdDiff !== 0) return createdDiff;
+            return a.id.localeCompare(b.id);
+        });
+
+    const totalEpisodes = eligible.length;
+    return eligible.map((row, index) => {
+        const prev = index > 0 ? eligible[index - 1]! : null;
+        const daysSincePrevious = prev
+            ? Math.max(
+                  0,
+                  Math.round(
+                      (row.admissionDate.getTime() -
+                          prev.admissionDate.getTime()) /
+                          86_400_000,
+                  ),
+              )
+            : null;
+        return {
+            ...row,
+            episodeNumber: index + 1,
+            totalEpisodes,
+            daysSincePrevious,
+        };
+    });
 }
 
 function readPgErrorFields(error: unknown): {

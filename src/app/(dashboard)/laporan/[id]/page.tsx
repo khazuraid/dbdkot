@@ -33,6 +33,7 @@ import {
     canManageFacilityReport,
     canManagePeRow,
     CASE_TYPE_LABEL,
+    formatEpisodeLabel,
     STATUS_LABEL,
     STATUS_TONE,
 } from '@/lib/domain/report-labels';
@@ -218,6 +219,19 @@ export default async function LaporanDetailPage({
                             {CASE_TYPE_LABEL[report.caseType] ??
                                 report.caseType}
                         </span>
+                        {report.episodeNumber !== null &&
+                            report.episodeNumber >= 2 && (
+                                <span className="rounded-full border border-violet-500/35 bg-violet-500/12 px-2.5 py-0.5 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
+                                    {formatEpisodeLabel(report.episodeNumber)}
+                                </span>
+                            )}
+                        {report.episodeNumber === 1 &&
+                            report.totalEpisodes > 1 && (
+                                <span className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+                                    Episode ke-1 ({report.totalEpisodes}{' '}
+                                    riwayat)
+                                </span>
+                            )}
                         <span className="text-muted-foreground">·</span>
                         <span className="flex items-center gap-1 text-muted-foreground">
                             <Clock className="size-3.5" aria-hidden />
@@ -652,6 +666,105 @@ export default async function LaporanDetailPage({
                                 ))}
                             </ul>
                         )}
+                    </Panel>
+                )}
+
+                {/* Riwayat Episode DBD Pasien */}
+                {(report.patientHistory.length > 1 ||
+                    (report.episodeNumber !== null &&
+                        report.episodeNumber >= 2)) && (
+                    <Panel
+                        padded
+                        title={
+                            <span className="flex items-center gap-2">
+                                <Activity
+                                    className="size-4 text-violet-600 dark:text-violet-400"
+                                    aria-hidden
+                                />
+                                <span>
+                                    Riwayat Episode DBD Pasien (
+                                    {report.totalEpisodes} Kali Tercatat)
+                                </span>
+                            </span>
+                        }
+                        subtitle="Urutan kronologis kasus DBD berdasarkan NIK pasien yang sama (minimal jarak 14 hari antar episode)."
+                    >
+                        <div className="divide-y divide-[var(--rule)] rounded-[var(--radius-control)] border border-[var(--border)]">
+                            {report.patientHistory.map((ep) => (
+                                <div
+                                    key={ep.id}
+                                    className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-[12.5px] ${
+                                        ep.isCurrent
+                                            ? 'bg-violet-500/8'
+                                            : 'bg-[var(--surface)]'
+                                    }`}
+                                >
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                                                ep.episodeNumber >= 2
+                                                    ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                                    : 'bg-[var(--raised)] text-foreground'
+                                            }`}
+                                        >
+                                            {formatEpisodeLabel(
+                                                ep.episodeNumber,
+                                            )}
+                                        </span>
+                                        {ep.canOpenDetail && !ep.isCurrent ? (
+                                            <Link
+                                                href={`/laporan/${ep.id}`}
+                                                className="font-mono font-semibold text-[var(--accent)] underline-offset-4 hover:underline"
+                                            >
+                                                {ep.reportNumber}
+                                            </Link>
+                                        ) : (
+                                            <span className="font-mono font-semibold text-foreground">
+                                                {ep.reportNumber}
+                                            </span>
+                                        )}
+                                        {ep.isCurrent && (
+                                            <span className="rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
+                                                Laporan ini
+                                            </span>
+                                        )}
+                                        <span className="rounded bg-[var(--raised)] px-1.5 py-0.5 text-[11px] font-medium">
+                                            {CASE_TYPE_LABEL[ep.caseType] ??
+                                                ep.caseType}
+                                        </span>
+                                        {ep.daysSincePrevious !== null && (
+                                            <span className="font-mono text-[11px] text-muted-foreground">
+                                                +{ep.daysSincePrevious} hari
+                                                dari episode sebelumnya
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
+                                        <span>
+                                            Rawat:{' '}
+                                            <strong className="font-mono text-foreground">
+                                                {formatDate(ep.admissionDate)}
+                                            </strong>
+                                        </span>
+                                        <span>
+                                            {ep.facilityName ??
+                                                (ep.canOpenDetail
+                                                    ? '-'
+                                                    : 'Faskes lain')}
+                                        </span>
+                                        <StatusText
+                                            tone={
+                                                STATUS_TONE[ep.status] ??
+                                                'neutral'
+                                            }
+                                        >
+                                            {STATUS_LABEL[ep.status] ??
+                                                ep.status}
+                                        </StatusText>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
                     </Panel>
                 )}
 

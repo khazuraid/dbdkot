@@ -47,6 +47,13 @@ export const NAV: Record<Role, NavGroup[]> = {
             ],
         },
         {
+            label: 'Surveilans PAGHBTB',
+            items: [
+                { href: '/paghbtb', label: 'Kasus PAGHBTB' },
+                { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
+            ],
+        },
+        {
             label: 'Komunikasi & Panduan',
             items: [
                 { href: '/pesan', label: 'Pesan' },
@@ -82,6 +89,13 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+            ],
+        },
+        {
+            label: 'Surveilans PAGHBTB',
+            items: [
+                { href: '/paghbtb', label: 'Kasus PAGHBTB' },
+                { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
             ],
         },
         {
@@ -123,7 +137,14 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
-                { href: '/ghpr/stok', label: 'Stok SAR & VAR' },
+                { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
+            ],
+        },
+        {
+            label: 'Surveilans PAGHBTB',
+            items: [
+                { href: '/paghbtb', label: 'Kasus PAGHBTB' },
+                { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
             ],
         },
         {
@@ -176,7 +197,14 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
-                { href: '/ghpr/stok', label: 'Stok SAR & VAR' },
+                { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
+            ],
+        },
+        {
+            label: 'Surveilans PAGHBTB',
+            items: [
+                { href: '/paghbtb', label: 'Kasus PAGHBTB' },
+                { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
             ],
         },
         {
@@ -216,7 +244,10 @@ const DBD_GROUP_LABELS = new Set([
     'PE, ABJ & Vektor',
 ]);
 
-const GHPR_GROUP_LABELS = new Set(['Surveilans Rabies (GHPR)']);
+const GHPR_GROUP_LABELS = new Set([
+    'Surveilans Rabies (GHPR)',
+    'Surveilans PAGHBTB',
+]);
 
 /**
  * Returns role navigation filtered by the user's `programScope`.

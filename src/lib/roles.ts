@@ -5,9 +5,9 @@ export const PROGRAM_SCOPES = ['ALL', 'DBD', 'GHPR'] as const;
 export type ProgramScope = (typeof PROGRAM_SCOPES)[number];
 
 export const PROGRAM_SCOPE_LABEL: Record<ProgramScope, string> = {
-    ALL: 'Semua Program (DBD & GHPR)',
+    ALL: 'Semua Program (DBD, GHPR & PAGHBTB)',
     DBD: 'Petugas DBD',
-    GHPR: 'Petugas GHPR (Rabies)',
+    GHPR: 'Petugas GHPR & PAGHBTB (Zoonosis)',
 };
 
 export const PROGRAM_SCOPE_SHORT_LABEL: Record<ProgramScope, string> = {
@@ -48,6 +48,8 @@ export function canAccessGhpr(
     const eff = effectiveProgramScope(role, scope);
     return eff === 'ALL' || eff === 'GHPR';
 }
+
+export const canAccessPaghbtb = canAccessGhpr;
 
 export function defaultHomeFor(
     role: Role,

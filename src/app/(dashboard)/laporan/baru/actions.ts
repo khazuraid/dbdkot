@@ -5,10 +5,12 @@ import { requireProgram } from '@/lib/session';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { hashPii } from '@/lib/crypto';
+import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import { createReport, createReportSchema } from '@/lib/domain/report-create';
+import type { ReportStatus } from '@/lib/domain/report-labels';
 import {
-    findActiveReportByNikHash,
-    formatDuplicateNikMessage,
+    findNikConflict,
+    getPatientDbdHistoryByNikHash,
 } from '@/lib/domain/report-nik';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
@@ -21,6 +23,7 @@ export type FormState = {
     id?: string;
     isDraft?: boolean;
     crossBorder?: boolean;
+    episodeNumber?: number | null;
 };
 
 export async function submitReport(
@@ -61,6 +64,7 @@ export async function submitReport(
             id: result.id,
             isDraft: result.isDraft,
             crossBorder: result.crossBorder,
+            episodeNumber: result.episodeNumber,
         };
     } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -87,7 +91,19 @@ export async function submitReport(
 }
 
 export type DuplicateNikCheckResult =
-    | { duplicate: false }
+    | {
+          duplicate: false;
+          reinfection?: boolean;
+          nextEpisodeNumber?: number;
+          previousEpisodes?: Array<{
+              reportNumber: string;
+              episodeNumber: number;
+              admissionDate: string;
+              caseType: string;
+              status: ReportStatus;
+              facilityName: string | null;
+          }>;
+      }
     | {
           duplicate: true;
           message: string;
@@ -98,6 +114,7 @@ export type DuplicateNikCheckResult =
 export async function checkDuplicateNikAction(
     rawNik: string,
     excludeReportId?: string,
+    admissionDateIso?: string,
 ): Promise<DuplicateNikCheckResult> {
     const actor = await requireProgram('DBD');
     const rate = await consumeRateLimit(`check-nik:${actor.userId}`, 60, 60);
@@ -111,22 +128,60 @@ export async function checkDuplicateNikAction(
     }
 
     await ensureDatabaseSchema();
+    const db = getDb();
     const nikHash = hashPii(cleaned);
     const excludeId =
         excludeReportId && isValidUuid(excludeReportId)
             ? excludeReportId
             : undefined;
-    const existing = await findActiveReportByNikHash(getDb(), nikHash, excludeId);
+    const parsedAdm = admissionDateIso ? new Date(admissionDateIso) : null;
+    const validAdmission =
+        parsedAdm && !Number.isNaN(parsedAdm.getTime()) ? parsedAdm : null;
 
-    if (!existing) {
+    const conflict = await findNikConflict(
+        db,
+        nikHash,
+        validAdmission,
+        excludeId,
+    );
+
+    if (conflict) {
+        return {
+            duplicate: true,
+            message: conflict.message,
+            reportNumber: conflict.reportNumber,
+            facilityName: conflict.facilityName,
+        };
+    }
+
+    const history = await getPatientDbdHistoryByNikHash(db, nikHash, {
+        currentReportId: excludeId,
+        viewerActor: actor,
+    });
+    const prior = excludeId
+        ? history.episodes.filter((ep) => ep.id !== excludeId)
+        : history.episodes;
+
+    if (prior.length === 0) {
         return { duplicate: false };
     }
 
+    const refTime = (validAdmission ?? new Date()).getTime();
+    const nextEpisodeNumber =
+        prior.filter((ep) => ep.admissionDate.getTime() <= refTime).length + 1;
+
     return {
-        duplicate: true,
-        message: formatDuplicateNikMessage(existing),
-        reportNumber: existing.reportNumber,
-        facilityName: existing.facilityName,
+        duplicate: false,
+        reinfection: true,
+        nextEpisodeNumber,
+        previousEpisodes: prior.map((ep) => ({
+            reportNumber: ep.reportNumber,
+            episodeNumber: ep.episodeNumber,
+            admissionDate: toDateIsoJakarta(ep.admissionDate),
+            caseType: ep.caseType,
+            status: ep.status,
+            facilityName: ep.facilityName,
+        })),
     };
 }
 

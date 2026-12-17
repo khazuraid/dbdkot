@@ -29,6 +29,12 @@ import {
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import {
+    CASE_TYPE_LABEL,
+    formatEpisodeLabel,
+    STATUS_LABEL,
+    type ReportStatus,
+} from '@/lib/domain/report-labels';
+import {
     calculateAgeFromBirthDate,
     createReportSchema,
     DISCHARGE_STATUS_LABEL,
@@ -116,7 +122,18 @@ export function ReportForm({
     >([]);
     const [nikCheckState, setNikCheckState] = useState<{
         nik: string;
+        admissionDate: string;
         message: string | null;
+        reinfection?: boolean;
+        nextEpisodeNumber?: number;
+        previousEpisodes?: Array<{
+            reportNumber: string;
+            episodeNumber: number;
+            admissionDate: string;
+            caseType: string;
+            status: ReportStatus;
+            facilityName: string | null;
+        }>;
     } | null>(null);
     const [checkingNikFor, setCheckingNikFor] = useState<string | null>(null);
 
@@ -166,24 +183,51 @@ export function ReportForm({
         ? parseFloat(String(watched.longitude))
         : null;
 
+    const admissionDateStr = watched.admissionDate
+        ? typeof watched.admissionDate === 'string'
+            ? watched.admissionDate
+            : toDateIsoJakarta(watched.admissionDate as Date)
+        : '';
+
     useEffect(() => {
         if (!isValid16Nik) return;
 
         let cancelled = false;
         const targetNik = cleanedNikValue;
+        const targetAdm = admissionDateStr;
         const timer = window.setTimeout(async () => {
             setCheckingNikFor(targetNik);
             try {
-                const res = await checkDuplicateNikAction(targetNik);
+                const res = await checkDuplicateNikAction(
+                    targetNik,
+                    undefined,
+                    targetAdm || undefined,
+                );
                 if (!cancelled) {
-                    setNikCheckState({
-                        nik: targetNik,
-                        message: res.duplicate ? res.message : null,
-                    });
+                    if (res.duplicate) {
+                        setNikCheckState({
+                            nik: targetNik,
+                            admissionDate: targetAdm,
+                            message: res.message,
+                        });
+                    } else {
+                        setNikCheckState({
+                            nik: targetNik,
+                            admissionDate: targetAdm,
+                            message: null,
+                            reinfection: res.reinfection,
+                            nextEpisodeNumber: res.nextEpisodeNumber,
+                            previousEpisodes: res.previousEpisodes,
+                        });
+                    }
                 }
             } catch {
                 if (!cancelled) {
-                    setNikCheckState({ nik: targetNik, message: null });
+                    setNikCheckState({
+                        nik: targetNik,
+                        admissionDate: targetAdm,
+                        message: null,
+                    });
                 }
             } finally {
                 if (!cancelled) setCheckingNikFor(null);
@@ -194,11 +238,25 @@ export function ReportForm({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [isValid16Nik, cleanedNikValue]);
+    }, [isValid16Nik, cleanedNikValue, admissionDateStr]);
 
     const duplicateNikMsg =
-        isValid16Nik && nikCheckState?.nik === cleanedNikValue
+        isValid16Nik &&
+        nikCheckState?.nik === cleanedNikValue &&
+        nikCheckState?.admissionDate === admissionDateStr
             ? nikCheckState.message
+            : null;
+    const nikReinfectionInfo =
+        isValid16Nik &&
+        !duplicateNikMsg &&
+        nikCheckState?.nik === cleanedNikValue &&
+        nikCheckState?.admissionDate === admissionDateStr &&
+        nikCheckState.reinfection &&
+        nikCheckState.nextEpisodeNumber
+            ? {
+                  nextEpisodeNumber: nikCheckState.nextEpisodeNumber,
+                  previousEpisodes: nikCheckState.previousEpisodes ?? [],
+              }
             : null;
     const checkingNik = isValid16Nik && checkingNikFor === cleanedNikValue;
 
@@ -725,12 +783,19 @@ export function ReportForm({
                     const wilayahNote = result.crossBorder
                         ? 'Notifikasi WhatsApp & in-app otomatis dikirim ke Dinkes (kasus luar wilayah).'
                         : 'Notifikasi WhatsApp & in-app otomatis dikirim sesuai wilayah laporan (Puskesmas & Dinkes).';
-                    toast.success('Laporan kasus berhasil dikirim', {
-                        description:
-                            pendingFiles.length > 0
-                                ? `${pendingFiles.length} lampiran terenkripsi ikut tersimpan. ${wilayahNote}`
-                                : wilayahNote,
-                    });
+                    const epBadge =
+                        result.episodeNumber && result.episodeNumber >= 2
+                            ? ` (${formatEpisodeLabel(result.episodeNumber)})`
+                            : '';
+                    toast.success(
+                        `Laporan kasus berhasil dikirim${epBadge}`,
+                        {
+                            description:
+                                pendingFiles.length > 0
+                                    ? `${pendingFiles.length} lampiran terenkripsi ikut tersimpan. ${wilayahNote}`
+                                    : wilayahNote,
+                        },
+                    );
                 }
 
                 router.push(`/laporan/${result.id}`);
@@ -1105,18 +1170,22 @@ export function ReportForm({
                                                 'font-mono text-[11.5px] tabular-nums',
                                                 duplicateNikMsg
                                                     ? 'font-semibold text-[var(--negative)]'
-                                                    : nikDigits === 16
-                                                      ? 'font-semibold text-[var(--positive)]'
-                                                      : 'text-muted-foreground',
+                                                    : nikReinfectionInfo
+                                                      ? 'font-semibold text-violet-700 dark:text-violet-300'
+                                                      : nikDigits === 16
+                                                        ? 'font-semibold text-[var(--positive)]'
+                                                        : 'text-muted-foreground',
                                             )}
                                         >
                                             {checkingNik
                                                 ? 'Memeriksa NIK…'
                                                 : duplicateNikMsg
                                                   ? 'NIK sudah terdaftar'
-                                                  : nikDigits > 0
-                                                    ? `${nikDigits}/16 digit`
-                                                    : 'Boleh dikosongkan'}
+                                                  : nikReinfectionInfo
+                                                    ? `${formatEpisodeLabel(nikReinfectionInfo.nextEpisodeNumber)} (Riwayat ada)`
+                                                    : nikDigits > 0
+                                                      ? `${nikDigits}/16 digit`
+                                                      : 'Boleh dikosongkan'}
                                         </span>
                                     </div>
                                     <ControllerField
@@ -1154,6 +1223,56 @@ export function ReportForm({
                                             />
                                         )}
                                     />
+                                    <p className="mt-1 text-[11px] text-muted-foreground">
+                                        Isi 16 digit NIK agar riwayat DBD
+                                        berulang (ke-2, ke-3, dst.) terdeteksi
+                                        otomatis.
+                                    </p>
+                                    {nikReinfectionInfo && (
+                                        <div
+                                            role="status"
+                                            className="mt-2 space-y-1.5 rounded-[var(--radius-control)] border border-violet-500/35 bg-violet-50/70 p-2.5 text-[11.5px] text-violet-950 dark:bg-violet-950/35 dark:text-violet-100"
+                                        >
+                                            <p className="font-semibold">
+                                                Pasien memiliki riwayat DBD
+                                                sebelumnya — otomatis tercatat
+                                                sebagai{' '}
+                                                <span className="underline">
+                                                    {formatEpisodeLabel(
+                                                        nikReinfectionInfo.nextEpisodeNumber,
+                                                    )}
+                                                </span>
+                                            </p>
+                                            <ul className="space-y-0.5 text-[11px] opacity-90">
+                                                {nikReinfectionInfo.previousEpisodes.map(
+                                                    (ep) => (
+                                                        <li key={ep.reportNumber}>
+                                                            • Ke-
+                                                            {ep.episodeNumber}:{' '}
+                                                            <span className="font-mono font-semibold">
+                                                                {ep.reportNumber}
+                                                            </span>{' '}
+                                                            (Rawat:{' '}
+                                                            {ep.admissionDate} ·{' '}
+                                                            {CASE_TYPE_LABEL[
+                                                                ep.caseType
+                                                            ] ?? ep.caseType}{' '}
+                                                            ·{' '}
+                                                            {STATUS_LABEL[
+                                                                ep.status
+                                                            ] ?? ep.status}
+                                                            )
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ul>
+                                            <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                                Waspadai infeksi dengue
+                                                sekunder (pemantauan tanda syok
+                                                / kebocoran plasma).
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <Field

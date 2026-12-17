@@ -64,6 +64,7 @@ export type SerumStockListResult = {
     summary: {
         totalSarStock: number;
         totalVarStock: number;
+        totalSabuStock: number;
         lowStockCount: number;
         expiringOrExpiredCount: number;
     };
@@ -186,11 +187,13 @@ export async function listGhprSerumStocks(
     const now = new Date();
     let totalSarStock = 0;
     let totalVarStock = 0;
+    let totalSabuStock = 0;
     let lowStockCount = 0;
     let expiringOrExpiredCount = 0;
 
     for (const s of allActiveRows) {
         if (s.productType === 'SAR') totalSarStock += s.currentStock;
+        else if (s.productType === 'SABU') totalSabuStock += s.currentStock;
         else totalVarStock += s.currentStock;
         if (s.currentStock <= s.minimumStock) lowStockCount += 1;
         if (getSerumExpiryStatus(s.expiryDate, now) !== 'OK') {
@@ -203,6 +206,7 @@ export async function listGhprSerumStocks(
         summary: {
             totalSarStock,
             totalVarStock,
+            totalSabuStock,
             lowStockCount,
             expiringOrExpiredCount,
         },

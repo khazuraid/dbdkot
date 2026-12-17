@@ -25,7 +25,8 @@ export type AuditEntity =
     | 'WA_DISPATCH'
     | 'ABJ_SURVEY'
     | 'GHPR_REPORT'
-    | 'GHPR_SERUM_STOCK';
+    | 'GHPR_SERUM_STOCK'
+    | 'PAGHBTB_REPORT';
 
 type AuditInput = {
     actor: Actor;

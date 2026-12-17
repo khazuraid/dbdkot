@@ -10,7 +10,9 @@ import { ensureDinkesInstitution, getPuskesmasRtRwStatus } from './master';
 import { notifySubmittedReport } from './notify';
 import {
     findActiveReportByNikHash,
+    findNikConflict,
     formatDuplicateNikMessage,
+    getPatientDbdHistoryByNikHash,
     isNikUniqueViolation,
     lockNikHashInTransaction,
 } from './report-nik';
@@ -36,6 +38,7 @@ export type CreateReportResult =
           reportNumber: string;
           crossBorder?: boolean;
           isDraft?: boolean;
+          episodeNumber?: number | null;
       }
     | { ok: false; error: string; duplicateNik?: boolean };
 
@@ -319,20 +322,26 @@ export async function createReport(
         async (
             tx,
         ): Promise<
-            | { ok: true; id: string; reportNumber: string }
+            | {
+                  ok: true;
+                  id: string;
+                  reportNumber: string;
+                  episodeNumber: number | null;
+              }
             | { ok: false; error: string; duplicateNik?: boolean }
         > => {
             if (baseValues.patientNikHash) {
                 await lockNikHashInTransaction(tx, baseValues.patientNikHash);
-                const existing = await findActiveReportByNikHash(
+                const conflict = await findNikConflict(
                     tx,
                     baseValues.patientNikHash,
+                    baseValues.admissionDate,
                 );
-                if (existing) {
+                if (conflict) {
                     return {
                         ok: false,
                         duplicateNik: true,
-                        error: formatDuplicateNikMessage(existing),
+                        error: conflict.message,
                     };
                 }
             }
@@ -380,10 +389,21 @@ export async function createReport(
                 return { ok: false, error: 'Laporan gagal disimpan.' };
             }
 
+            let episodeNumber: number | null = null;
+            if (baseValues.patientNikHash && !input.isDraft) {
+                const history = await getPatientDbdHistoryByNikHash(
+                    tx,
+                    baseValues.patientNikHash,
+                    { currentReportId: createdRow.id },
+                );
+                episodeNumber = history.currentEpisodeNumber;
+            }
+
             return {
                 ok: true,
                 id: createdRow.id,
                 reportNumber: candidateNumber,
+                episodeNumber,
             };
         },
     );
@@ -392,7 +412,7 @@ export async function createReport(
         return txResult;
     }
 
-    const { id: insertedId, reportNumber } = txResult;
+    const { id: insertedId, reportNumber, episodeNumber } = txResult;
 
     await audit({
         actor,
@@ -435,6 +455,7 @@ export async function createReport(
         reportNumber,
         crossBorder: isCrossBorder,
         isDraft: Boolean(input.isDraft),
+        episodeNumber,
     };
 }
 

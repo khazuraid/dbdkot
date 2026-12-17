@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+    CASE_TYPE_LABEL,
+    formatEpisodeLabel,
+    STATUS_LABEL,
+    type ReportStatus,
+} from '@/lib/domain/report-labels';
+import {
     calculateAgeFromBirthDate,
     DISCHARGE_STATUS_LABEL,
     DISCHARGE_STATUSES,
@@ -68,7 +74,18 @@ export function EditReportForm({
     );
     const [nikCheckState, setNikCheckState] = useState<{
         nik: string;
+        admissionDate: string;
         message: string | null;
+        reinfection?: boolean;
+        nextEpisodeNumber?: number;
+        previousEpisodes?: Array<{
+            reportNumber: string;
+            episodeNumber: number;
+            admissionDate: string;
+            caseType: string;
+            status: ReportStatus;
+            facilityName: string | null;
+        }>;
     } | null>(null);
     const [checkingNikFor, setCheckingNikFor] = useState<string | null>(null);
 
@@ -158,19 +175,40 @@ export function EditReportForm({
         if (!isValid16Nik) return;
         let cancelled = false;
         const targetNik = cleanedNikValue;
+        const targetAdm = admissionDate;
         const timer = window.setTimeout(async () => {
             setCheckingNikFor(targetNik);
             try {
-                const res = await checkDuplicateNikAction(targetNik, report.id);
+                const res = await checkDuplicateNikAction(
+                    targetNik,
+                    report.id,
+                    targetAdm || undefined,
+                );
                 if (!cancelled) {
-                    setNikCheckState({
-                        nik: targetNik,
-                        message: res.duplicate ? res.message : null,
-                    });
+                    if (res.duplicate) {
+                        setNikCheckState({
+                            nik: targetNik,
+                            admissionDate: targetAdm,
+                            message: res.message,
+                        });
+                    } else {
+                        setNikCheckState({
+                            nik: targetNik,
+                            admissionDate: targetAdm,
+                            message: null,
+                            reinfection: res.reinfection,
+                            nextEpisodeNumber: res.nextEpisodeNumber,
+                            previousEpisodes: res.previousEpisodes,
+                        });
+                    }
                 }
             } catch {
                 if (!cancelled) {
-                    setNikCheckState({ nik: targetNik, message: null });
+                    setNikCheckState({
+                        nik: targetNik,
+                        admissionDate: targetAdm,
+                        message: null,
+                    });
                 }
             } finally {
                 if (!cancelled) setCheckingNikFor(null);
@@ -180,11 +218,25 @@ export function EditReportForm({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [isValid16Nik, cleanedNikValue, report.id]);
+    }, [isValid16Nik, cleanedNikValue, admissionDate, report.id]);
 
     const duplicateNikMsg =
-        isValid16Nik && nikCheckState?.nik === cleanedNikValue
+        isValid16Nik &&
+        nikCheckState?.nik === cleanedNikValue &&
+        nikCheckState?.admissionDate === admissionDate
             ? nikCheckState.message
+            : null;
+    const nikReinfectionInfo =
+        isValid16Nik &&
+        !duplicateNikMsg &&
+        nikCheckState?.nik === cleanedNikValue &&
+        nikCheckState?.admissionDate === admissionDate &&
+        nikCheckState.reinfection &&
+        nikCheckState.nextEpisodeNumber
+            ? {
+                  nextEpisodeNumber: nikCheckState.nextEpisodeNumber,
+                  previousEpisodes: nikCheckState.previousEpisodes ?? [],
+              }
             : null;
     const checkingNik = isValid16Nik && checkingNikFor === cleanedNikValue;
 
@@ -441,11 +493,17 @@ export function EditReportForm({
                             <Label htmlFor="patientNik">
                                 NIK Pasien (Opsional, 16 digit)
                             </Label>
-                            {checkingNik && (
+                            {checkingNik ? (
                                 <span className="text-[11px] text-muted-foreground">
                                     Memeriksa NIK…
                                 </span>
-                            )}
+                            ) : nikReinfectionInfo ? (
+                                <span className="font-mono text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                                    {formatEpisodeLabel(
+                                        nikReinfectionInfo.nextEpisodeNumber,
+                                    )}
+                                </span>
+                            ) : null}
                         </div>
                         <Input
                             id="patientNik"
@@ -467,6 +525,33 @@ export function EditReportForm({
                             >
                                 {duplicateNikMsg}
                             </p>
+                        )}
+                        {nikReinfectionInfo && (
+                            <div
+                                role="status"
+                                className="space-y-1 rounded-[var(--radius-control)] border border-violet-500/35 bg-violet-50/70 p-2 text-[11px] text-violet-950 dark:bg-violet-950/35 dark:text-violet-100"
+                            >
+                                <p className="font-semibold">
+                                    Riwayat episode DBD sebelumnya (
+                                    {formatEpisodeLabel(
+                                        nikReinfectionInfo.nextEpisodeNumber,
+                                    )}
+                                    ):
+                                </p>
+                                {nikReinfectionInfo.previousEpisodes.map((ep) => (
+                                    <p key={ep.reportNumber}>
+                                        • Ke-{ep.episodeNumber}:{' '}
+                                        <span className="font-mono">
+                                            {ep.reportNumber}
+                                        </span>{' '}
+                                        ({ep.admissionDate} ·{' '}
+                                        {CASE_TYPE_LABEL[ep.caseType] ??
+                                            ep.caseType}{' '}
+                                        ·{' '}
+                                        {STATUS_LABEL[ep.status] ?? ep.status})
+                                    </p>
+                                ))}
+                            </div>
                         )}
                     </div>
 

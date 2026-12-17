@@ -67,4 +67,19 @@ describe('GHPR Rabies Serum (SAR/VAR) contracts & expiry helpers', () => {
         expect(getSerumExpiryStatus('2027-02-01', ref)).toBe('EXPIRING_SOON');
         expect(getSerumExpiryStatus('2027-12-31', ref)).toBe('OK');
     });
+
+    it('accepts SABU (Serum Anti Bisa Ular) in createGhprSerumStockSchema', () => {
+        const sabuOk = createGhprSerumStockSchema.safeParse({
+            name: 'Biosave SABU Polivalen',
+            productType: 'SABU',
+            brand: 'Bio Farma',
+            batchNumber: 'SABU-2026-01',
+            expiryDate: '2027-08-30',
+            unit: 'vial',
+            currentStock: 12,
+            minimumStock: 4,
+            institutionId: '11111111-1111-4111-8111-111111111111',
+        });
+        expect(sabuOk.success).toBe(true);
+    });
 });

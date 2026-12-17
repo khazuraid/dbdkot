@@ -164,7 +164,9 @@ export function SerumStockClient({
         setAdjReason(
             direction === 'IN'
                 ? 'Penambahan stok / dropping Dinkes'
-                : 'Distribusi / pemakaian kasus GHPR',
+                : item.productType === 'SABU'
+                  ? 'Distribusi / pemakaian kasus PAGHBTB'
+                  : 'Distribusi / pemakaian kasus GHPR',
         );
         setFormMode({ kind: 'closed' });
         setAdjustMode({ kind: 'open', item, direction });
@@ -351,7 +353,7 @@ export function SerumStockClient({
     return (
         <div className="space-y-5">
             {/* KPI Strip */}
-            <StatRow className="grid-cols-2 lg:grid-cols-4">
+            <StatRow className="grid-cols-2 lg:grid-cols-5">
                 <Stat
                     label="Total Stok SAR"
                     value={initialData.summary.totalSarStock}
@@ -363,6 +365,12 @@ export function SerumStockClient({
                     value={initialData.summary.totalVarStock}
                     unit="vial/dosis"
                     hint="Vaksin Anti Rabies aktif"
+                />
+                <Stat
+                    label="Total Stok SABU"
+                    value={initialData.summary.totalSabuStock}
+                    unit="vial"
+                    hint="Anti Bisa Ular (PAGHBTB)"
                 />
                 <Stat
                     label="Stok Di Bawah Minimum"
@@ -551,7 +559,7 @@ export function SerumStockClient({
                             <Syringe className="size-4 text-[var(--accent)]" />
                             <span>
                                 {formMode.kind === 'create'
-                                    ? 'Tambah Item Serum / Vaksin Rabies Baru'
+                                    ? 'Tambah Item Serum / Vaksin / SABU Baru'
                                     : `Edit Item: ${formMode.item.name}`}
                             </span>
                         </span>
@@ -578,7 +586,7 @@ export function SerumStockClient({
                                     id="ss-name"
                                     value={fName}
                                     onChange={(e) => setFName(e.target.value)}
-                                    placeholder="Mis. Equirab SAR Heterolog / Verorab VAR"
+                                    placeholder="Mis. Equirab SAR Heterolog / Verorab VAR / Biosave SABU Polivalen"
                                     aria-invalid={
                                         Boolean(formErrors.name) || undefined
                                     }
@@ -857,7 +865,7 @@ export function SerumStockClient({
             {/* Main Stock Table */}
             {activeTab === 'stok' && (
             <Panel
-                title={`Daftar Stok Serum (SAR) & Vaksin Rabies (VAR) — ${filteredRows.length} item`}
+                title={`Daftar Stok Serum (SAR, VAR & SABU) — ${filteredRows.length} item`}
             >
                 <div className="border-b border-[var(--rule)] px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -882,9 +890,10 @@ export function SerumStockClient({
                             }
                             className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
                         >
-                            <option value="ALL">Semua Jenis (SAR &amp; VAR)</option>
-                            <option value="SAR">Hanya SAR (Serum)</option>
-                            <option value="VAR">Hanya VAR (Vaksin)</option>
+                            <option value="ALL">Semua Jenis (SAR, VAR &amp; SABU)</option>
+                            <option value="SAR">Hanya SAR (Serum Rabies)</option>
+                            <option value="VAR">Hanya VAR (Vaksin Rabies)</option>
+                            <option value="SABU">Hanya SABU (Anti Bisa Ular)</option>
                         </select>
                         <select
                             aria-label="Filter institusi"
@@ -973,7 +982,10 @@ export function SerumStockClient({
                                                         row.productType ===
                                                         'SAR'
                                                             ? 'destructive'
-                                                            : 'outline'
+                                                            : row.productType ===
+                                                                'SABU'
+                                                              ? 'secondary'
+                                                              : 'outline'
                                                     }
                                                 >
                                                     {row.productType}
@@ -1136,7 +1148,7 @@ export function SerumStockClient({
             {/* Recent Movement History */}
             {activeTab === 'mutasi' && (
             <Panel
-                title="Riwayat Mutasi Stok Serum & Vaksin Rabies Terbaru"
+                title="Riwayat Mutasi Stok SAR, VAR & SABU Terbaru"
                 subtitle="20 catatan penambahan (+) dan pengurangan (-) terakhir"
             >
                 <div className="overflow-x-auto">

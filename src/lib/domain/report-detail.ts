@@ -37,9 +37,12 @@ import { isCityCrossBorder, resolveActiveHospitalSource } from './report-create'
 import {
     EXCLUDED_DUPLICATE_NIK_STATUSES,
     findActiveReportByNikHash,
+    findNikConflict,
     formatDuplicateNikMessage,
+    getPatientDbdHistoryByNikHash,
     isNikUniqueViolation,
     lockNikHashInTransaction,
+    type PatientDbdEpisodeItem,
 } from './report-nik';
 
 export type ReportDetail = {
@@ -144,6 +147,9 @@ export type ReportDetail = {
         errorSummary: string | null;
         createdAt: Date;
     }>;
+    episodeNumber: number | null;
+    totalEpisodes: number;
+    patientHistory: PatientDbdEpisodeItem[];
 };
 
 const decryptOrHide = (payload: string | null) => {
@@ -247,7 +253,7 @@ export async function getReport(
               .limit(10)
         : [];
 
-    const [cycles, waLogs] = await Promise.all([
+    const [cycles, waLogs, historyData] = await Promise.all([
         db
             .select({
                 id: foggingCycles.id,
@@ -275,6 +281,16 @@ export async function getReport(
             .where(eq(waDispatches.reportRSId, id))
             .orderBy(desc(waDispatches.createdAt))
             .limit(20),
+        row.r.patientNikHash
+            ? getPatientDbdHistoryByNikHash(db, row.r.patientNikHash, {
+                  currentReportId: id,
+                  viewerActor: actor,
+              })
+            : Promise.resolve({
+                  episodes: [] as PatientDbdEpisodeItem[],
+                  currentEpisodeNumber: null,
+                  totalEpisodes: 0,
+              }),
     ]);
 
     await audit({
@@ -357,6 +373,9 @@ export async function getReport(
             errorSummary: extractWaErrorSummary(w.responseMeta),
             createdAt: w.createdAt,
         })),
+        episodeNumber: historyData.currentEpisodeNumber,
+        totalEpisodes: historyData.totalEpisodes,
+        patientHistory: historyData.episodes,
     };
 }
 
@@ -945,13 +964,14 @@ export async function submitDraftReport(
         const nikDupError = await db.transaction(async (tx) => {
             if (row.patientNikHash) {
                 await lockNikHashInTransaction(tx, row.patientNikHash);
-                const existing = await findActiveReportByNikHash(
+                const conflict = await findNikConflict(
                     tx,
                     row.patientNikHash,
+                    row.admissionDate,
                     id,
                 );
-                if (existing) {
-                    return formatDuplicateNikMessage(existing);
+                if (conflict) {
+                    return conflict.message;
                 }
             }
             await tx
@@ -1265,25 +1285,32 @@ export async function updateReport(
         updates.patientNikHash !== undefined
             ? (updates.patientNikHash as string | null)
             : row.patientNikHash;
+    const effectiveAdmissionDate = input.admissionDate ?? row.admissionDate;
+    const admissionChanged =
+        input.admissionDate !== undefined &&
+        input.admissionDate.getTime() !== row.admissionDate.getTime();
     const isExcludedStatus = (
         EXCLUDED_DUPLICATE_NIK_STATUSES as readonly string[]
     ).includes(nextStatus);
     const shouldEnforceNik =
         Boolean(nextNikHash) &&
         !isExcludedStatus &&
-        (nextNikHash !== row.patientNikHash || nextStatus !== row.status);
+        (nextNikHash !== row.patientNikHash ||
+            nextStatus !== row.status ||
+            admissionChanged);
 
     try {
         const nikDupError = await db.transaction(async (tx) => {
             if (shouldEnforceNik && nextNikHash) {
                 await lockNikHashInTransaction(tx, nextNikHash);
-                const existing = await findActiveReportByNikHash(
+                const conflict = await findNikConflict(
                     tx,
                     nextNikHash,
+                    effectiveAdmissionDate,
                     id,
                 );
-                if (existing) {
-                    return formatDuplicateNikMessage(existing);
+                if (conflict) {
+                    return conflict.message;
                 }
             }
             await tx.update(reportsRS).set(updates).where(eq(reportsRS.id, id));

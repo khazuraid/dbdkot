@@ -29,6 +29,16 @@ export type WaGhprEventKind =
     | 'GHPR_OBS_14D_REMINDER'
     | 'GHPR_LYSSA_KLB_ALERT';
 
+export type WaPaghbtbEventKind =
+    | 'PAGHBTB_ASSIGNED'
+    | 'PAGHBTB_ACCEPTED'
+    | 'PAGHBTB_REJECTED'
+    | 'PAGHBTB_REASSIGNED'
+    | 'PAGHBTB_CROSS_BORDER'
+    | 'PAGHBTB_VERIFIED'
+    | 'PAGHBTB_CLOSED'
+    | 'PAGHBTB_SEVERE_ALERT';
+
 export const WA_EVENT_LABELS: Record<string, string> = {
     ASSIGNMENT: 'Penugasan Puskesmas',
     NEW_REPORT: 'Laporan Kasus Baru',
@@ -55,6 +65,14 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     GHPR_VAR_DAY0: 'Jadwal VAR Hari Ini',
     GHPR_OBS_14D_REMINDER: 'Evaluasi Observasi HPR H-14',
     GHPR_LYSSA_KLB_ALERT: 'ALERT KLB Suspek Lyssa/Rabies',
+    PAGHBTB_ASSIGNED: 'Penugasan Kasus PAGHBTB',
+    PAGHBTB_ACCEPTED: 'PAGHBTB Diterima Puskesmas',
+    PAGHBTB_REJECTED: 'PAGHBTB Ditolak Puskesmas',
+    PAGHBTB_REASSIGNED: 'Disposisi Ulang PAGHBTB',
+    PAGHBTB_CROSS_BORDER: 'PAGHBTB Lintas Wilayah',
+    PAGHBTB_VERIFIED: 'PAGHBTB Terverifikasi Dinkes',
+    PAGHBTB_CLOSED: 'Kasus PAGHBTB Tuntas',
+    PAGHBTB_SEVERE_ALERT: 'ALERT Envenomasi Berat / Kematian PAGHBTB',
 };
 
 export function getWaEventLabel(eventKind: string): string {
@@ -650,6 +668,147 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
     lines.push('_Tim Surveilans Zoonosis (GHPR) — Dinas Kesehatan (VEKTORIS)_');
+
+    return lines.join('\n');
+}
+
+export type WaPaghbtbTemplateInput = {
+    eventKind: WaPaghbtbEventKind;
+    paghbtbReportId: string;
+    reportNumber: string;
+    patientNik?: string | null;
+    patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhonePrimary?: string | null;
+    patientPhoneSecondary?: string | null;
+    kelurahan?: string | null;
+    kecamatan?: string | null;
+    kota?: string | null;
+    agentInfo?: string | null;
+    envenomationLabel?: string | null;
+    antivenomSummary?: string | null;
+    sourceFacilityName?: string | null;
+    statusOrSla?: string | null;
+    note?: string | null;
+    includeReplyInstructions?: boolean;
+    origin?: string;
+};
+
+const PAGHBTB_EVENT_HEADERS: Record<
+    WaPaghbtbEventKind,
+    { title: string; salutation: string; intro: string; defaultStatus: string }
+> = {
+    PAGHBTB_ASSIGNED: {
+        title: 'PENUGASAN SURVEILANS PAGHBTB',
+        salutation: 'Yth. Petugas Surveilans / P2M Puskesmas,',
+        intro: 'Terdapat laporan baru Penyakit Akibat Gigitan Hewan Berbisa & Tumbuhan/Jamur Beracun (PAGHBTB) pada wilayah kerja Anda:',
+        defaultStatus: 'Menunggu penerimaan & pemantauan Puskesmas',
+    },
+    PAGHBTB_ACCEPTED: {
+        title: 'KASUS PAGHBTB DITERIMA PUSKESMAS',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan & Faskes Pelapor,',
+        intro: 'Penugasan kasus PAGHBTB telah diterima oleh Puskesmas wilayah domisili:',
+        defaultStatus: 'Diterima Puskesmas — Dalam Pemantauan',
+    },
+    PAGHBTB_REJECTED: {
+        title: 'PENOLAKAN WILAYAH KASUS PAGHBTB',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan & Faskes Pelapor,',
+        intro: 'Puskesmas menolak penugasan kasus PAGHBTB berikut untuk peninjauan ulang wilayah / alamat domisili:',
+        defaultStatus: 'Ditolak Puskesmas — Perlu Disposisi Ulang Dinkes',
+    },
+    PAGHBTB_REASSIGNED: {
+        title: 'DISPOSISI ULANG KASUS PAGHBTB',
+        salutation: 'Yth. Petugas Surveilans / P2M Puskesmas,',
+        intro: 'Dinas Kesehatan telah menetapkan ulang wilayah kerja untuk kasus PAGHBTB berikut:',
+        defaultStatus: 'Penugasan ulang Puskesmas oleh Dinkes',
+    },
+    PAGHBTB_CROSS_BORDER: {
+        title: 'KASUS PAGHBTB LINTAS WILAYAH',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Laporan PAGHBTB berikut berdomisili di luar wilayah kota dan menunggu disposisi lintas daerah:',
+        defaultStatus: 'Luar wilayah — Menunggu Disposisi Dinkes',
+    },
+    PAGHBTB_VERIFIED: {
+        title: 'VERIFIKASI KASUS PAGHBTB',
+        salutation: 'Yth. Faskes Pelapor & Puskesmas Terkait,',
+        intro: 'Laporan kasus PAGHBTB berikut telah diverifikasi oleh Dinas Kesehatan:',
+        defaultStatus: 'Terverifikasi Dinas Kesehatan',
+    },
+    PAGHBTB_CLOSED: {
+        title: 'PENUTUPAN KASUS PAGHBTB',
+        salutation: 'Yth. Faskes Pelapor & Puskesmas Terkait,',
+        intro: 'Pemantauan dan pencatatan kasus PAGHBTB berikut telah dinyatakan tuntas dan diarsipkan:',
+        defaultStatus: 'Tuntas & Arsip',
+    },
+    PAGHBTB_SEVERE_ALERT: {
+        title: 'ALERT KASUS PAGHBTB BERAT / FATAL',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'PERHATIAN SEGERA: Tercatat kasus envenomasi/keracunan berat atau kematian (PAGHBTB) yang membutuhkan pemantauan klinis & ketersediaan SABU:',
+        defaultStatus: 'ALERT Kasus Berat / Meninggal Dunia',
+    },
+};
+
+export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
+    const meta = PAGHBTB_EVENT_HEADERS[input.eventKind];
+    const patientNik = sanitizePiiField(input.patientNik);
+    const patientName = sanitizePiiField(input.patientName);
+    const phone1 = sanitizePiiField(input.patientPhonePrimary);
+    const phone2 = sanitizePiiField(input.patientPhoneSecondary);
+    const phones = [phone1, phone2].filter(Boolean).join(' / ');
+    const fullAddress = formatWaFullAddress({
+        patientAddress: input.patientAddress,
+        kelurahan: input.kelurahan,
+        kecamatan: input.kecamatan,
+        kota: input.kota,
+    });
+    const url = buildAppUrl(`/paghbtb/${input.paghbtbReportId}`, input.origin);
+
+    const lines: string[] = [
+        `*${meta.title}*`,
+        '',
+        meta.salutation,
+        meta.intro,
+        '',
+        '*Ringkasan Kasus PAGHBTB*',
+        `• No. Laporan: ${input.reportNumber}`,
+        `• NIK: ${patientNik ?? '-'}`,
+    ];
+
+    if (patientName) lines.push(`• Nama Pasien: ${patientName}`);
+    if (phones) lines.push(`• No. HP Kontak: ${phones}`);
+    lines.push(`• Alamat Domisili: ${fullAddress}`);
+    if (input.agentInfo?.trim()) {
+        lines.push(`• Penyebab / Agen: ${input.agentInfo.trim()}`);
+    }
+    if (input.envenomationLabel?.trim()) {
+        lines.push(`• Derajat Klinis: ${input.envenomationLabel.trim()}`);
+    }
+    if (input.antivenomSummary?.trim()) {
+        lines.push(`• Anti Venom (SABU): ${input.antivenomSummary.trim()}`);
+    }
+    if (input.sourceFacilityName?.trim()) {
+        lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    lines.push(`• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`);
+    if (input.note?.trim()) {
+        lines.push(`• Catatan: ${input.note.trim()}`);
+    }
+
+    lines.push('');
+    lines.push(`Tautan Detail & Tindak Lanjut: ${url}`);
+
+    if (input.includeReplyInstructions) {
+        lines.push('');
+        lines.push(
+            'Silakan buka tautan di atas untuk menerima atau meninjau domisili kasus.',
+        );
+    }
+
+    lines.push('');
+    lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
+    lines.push(
+        '_Tim Surveilans Zoonosis & PAGHBTB — Dinas Kesehatan (VEKTORIS)_',
+    );
 
     return lines.join('\n');
 }

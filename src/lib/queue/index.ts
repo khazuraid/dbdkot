@@ -129,6 +129,7 @@ export type WhatsAppDispatchJob = {
     institutionId?: string | null;
     reportRSId?: string | null;
     ghprReportId?: string | null;
+    paghbtbReportId?: string | null;
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;
