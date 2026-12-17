@@ -10,6 +10,7 @@ import {
     AtSign,
     Building2,
     CheckCircle2,
+    ChevronDown,
     Hospital,
     Landmark,
     Stethoscope,
@@ -66,7 +67,7 @@ interface Props {
 const STEPS = ['Data Instansi', 'Verifikasi OTP', 'Selesai'] as const;
 
 const SELECT_CLASS =
-    'h-10.5 w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] text-[13.5px] font-medium text-foreground transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[var(--raised)] disabled:opacity-60';
+    'h-10.5 w-full min-w-0 appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--ground)] text-[13.5px] font-medium text-foreground transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:outline-none aria-invalid:border-[var(--negative)] aria-invalid:ring-2 aria-invalid:ring-[var(--negative)]/20 disabled:cursor-not-allowed disabled:bg-[var(--raised)] disabled:opacity-60';
 
 type Group = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES';
 
@@ -581,12 +582,7 @@ export function RegisterForm({
                     <FieldError>{fieldErrors.roleProfiles}</FieldError>
                 )}
 
-                <div
-                    className={cn(
-                        'grid gap-3.5',
-                        needsInstitution && 'sm:grid-cols-2',
-                    )}
-                >
+                <div className="grid grid-cols-1 gap-3.5">
                     {/* Facility picker rendered only for Puskesmas or RS profiles */}
                     {needsInstitution && (
                         <Field
@@ -601,7 +597,10 @@ export function RegisterForm({
                                 <span className="text-rose-500">*</span>
                             </FieldLabel>
                             <div className="relative">
-                                <Building2 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <Building2
+                                    aria-hidden
+                                    className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
                                 <select
                                     id="institutionId"
                                     value={institutionId}
@@ -613,7 +612,7 @@ export function RegisterForm({
                                     aria-invalid={
                                         !!fieldErrors.institutionId || undefined
                                     }
-                                    className={cn(SELECT_CLASS, 'pr-3 pl-10')}
+                                    className={cn(SELECT_CLASS, 'pr-9 pl-10')}
                                 >
                                     <option value="">
                                         -- Pilih{' '}
@@ -629,6 +628,10 @@ export function RegisterForm({
                                         </option>
                                     ))}
                                 </select>
+                                <ChevronDown
+                                    aria-hidden
+                                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
                             </div>
                             {fieldErrors.institutionId && (
                                 <FieldError>
@@ -643,21 +646,27 @@ export function RegisterForm({
                         <FieldLabel htmlFor="kategori-petugas">
                             Kategori Petugas
                         </FieldLabel>
-                        <select
-                            id="kategori-petugas"
-                            value={kategori}
-                            onChange={(e) =>
-                                setKategori(e.target.value as Kategori)
-                            }
-                            disabled={pending}
-                            className={cn(SELECT_CLASS, 'px-3')}
-                        >
-                            {kategoriOptions(group).map((o) => (
-                                <option key={o.value} value={o.value}>
-                                    {o.label}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="relative">
+                            <select
+                                id="kategori-petugas"
+                                value={kategori}
+                                onChange={(e) =>
+                                    setKategori(e.target.value as Kategori)
+                                }
+                                disabled={pending}
+                                className={cn(SELECT_CLASS, 'pr-9 pl-3')}
+                            >
+                                {kategoriOptions(group).map((o) => (
+                                    <option key={o.value} value={o.value}>
+                                        {o.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                        </div>
                     </Field>
                 </div>
             </fieldset>
@@ -700,7 +709,10 @@ export function RegisterForm({
                             </span>
                         </FieldLabel>
                         <div className="relative">
-                            <AtSign className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <AtSign
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                            />
                             <Input
                                 id="username"
                                 value={username}
@@ -713,7 +725,7 @@ export function RegisterForm({
                                 aria-invalid={
                                     !!fieldErrors.username || undefined
                                 }
-                                className="h-10.5 bg-[var(--ground)] pl-8.5 font-mono text-[12.5px]"
+                                className="h-10.5 bg-[var(--ground)] pl-9 font-mono text-[12.5px]"
                             />
                         </div>
                         {fieldErrors.username && (
@@ -834,7 +846,7 @@ export function RegisterForm({
                 )}
             </Button>
 
-            <div className="-mx-6 -mb-5 pt-1">
+            <div className="-mx-6 -mb-6 pt-1">
                 <AuthCardFooter>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>Sudah memiliki akun aktif?</span>

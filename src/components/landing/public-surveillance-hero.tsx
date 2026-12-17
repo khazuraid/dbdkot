@@ -45,7 +45,7 @@ export function PublicSurveillanceHero({
     const [mapLayer, setMapLayer] = useState<PublicMapProgramLayer>('all');
 
     return (
-        <div className="flex min-h-dvh flex-col bg-[var(--ground)] text-foreground">
+        <div className="flex min-h-dvh flex-col overflow-x-clip bg-[var(--ground)] text-foreground">
             <a
                 href="#main-content"
                 className="skip-link"

@@ -754,11 +754,11 @@ export default function PublicCaseMapInner({
                     </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-end">
                     <div
                         role="group"
                         aria-label="Filter program pada peta"
-                        className="inline-flex min-w-0 items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
+                        className="inline-flex max-w-full min-w-0 items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
                     >
                         {(
                             [
@@ -859,8 +859,8 @@ export default function PublicCaseMapInner({
                         aria-pressed={panUnlocked}
                         className={
                             panUnlocked
-                                ? 'absolute bottom-14 left-3 z-[400] inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-ink)] shadow-[var(--elev-pop)]'
-                                : 'absolute bottom-14 left-3 z-[400] inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3.5 text-[12px] font-medium text-foreground shadow-[var(--elev-pop)] backdrop-blur-sm'
+                                ? 'absolute bottom-8 left-3 z-[400] inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-ink)] shadow-[var(--elev-pop)]'
+                                : 'absolute bottom-8 left-3 z-[400] inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 text-[12px] font-medium text-foreground shadow-[var(--elev-pop)] backdrop-blur-sm'
                         }
                     >
                         {panUnlocked ? (
@@ -933,8 +933,8 @@ export default function PublicCaseMapInner({
             </div>
 
             {/* Bottom Legend */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[11.5px] text-muted-foreground">
-                <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[11.5px] text-muted-foreground sm:px-4 sm:py-2.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {zones.length > 0 && (
                         <span className="inline-flex items-center gap-1.5">
                             <span

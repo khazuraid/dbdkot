@@ -181,7 +181,7 @@ export function CommandHero({
                         <div
                             role="group"
                             aria-label="Fokus program surveilans"
-                            className="inline-flex overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-1"
+                            className="inline-flex max-w-full overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-1"
                         >
                             {programOptions.map((opt) => {
                                 const isActive = mapLayer === opt.id;
@@ -215,13 +215,13 @@ export function CommandHero({
                         <a
                             href="#darurat"
                             data-variant="outline"
-                            className="cta-emergency inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--negative)]"
+                            className="cta-emergency inline-flex h-10 max-w-full shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--negative)]"
                         >
                             <PhoneCall
-                                className="cta-phone size-3.5"
+                                className="cta-phone size-3.5 shrink-0"
                                 aria-hidden
                             />
-                            <span>Darurat {hotline}</span>
+                            <span className="truncate">Darurat {hotline}</span>
                         </a>
                     </div>
                 </div>
@@ -230,7 +230,7 @@ export function CommandHero({
                 <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
                     {/* Interactive Map Stage */}
                     <div className="order-1 min-w-0 lg:order-2 lg:col-span-8">
-                        <div className="h-[380px] sm:h-[470px] lg:h-[540px]">
+                        <div className="h-[430px] sm:h-[470px] lg:h-[540px]">
                             <PublicCaseMap
                                 cases={cases}
                                 ghprCases={ghprCases}

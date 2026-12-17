@@ -49,17 +49,17 @@ export function LandingHeader({
     const isDark = mounted && resolvedTheme === 'dark';
 
     return (
-        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
-            <div className="mx-auto flex min-h-14 max-w-[1280px] items-center justify-between gap-3 px-4 py-1.5 sm:min-h-16 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-40 overflow-x-clip border-b border-[var(--border)] bg-[var(--surface)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
+            <div className="mx-auto flex min-h-14 max-w-[1280px] items-center justify-between gap-2 px-3.5 py-1.5 sm:min-h-16 sm:gap-3 sm:px-6 lg:px-8">
                 <Link
                     href="/"
-                    className="flex min-w-0 shrink-0 items-center gap-2.5 text-left transition-opacity duration-150 hover:opacity-85"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left transition-opacity duration-150 hover:opacity-85 sm:gap-2.5 lg:flex-initial"
                 >
                     <span
                         className={cn(
                             'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                             showLogo && branding.logoUrl
-                                ? 'h-9 w-auto min-w-9 max-w-[76px] border border-[var(--border)] bg-white p-0.5 sm:h-10 sm:min-w-10'
+                                ? 'h-9 w-auto min-w-9 max-w-[56px] border border-[var(--border)] bg-white p-0.5 sm:h-10 sm:min-w-10 sm:max-w-[76px]'
                                 : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                         )}
                     >
@@ -82,16 +82,16 @@ export function LandingHeader({
                             />
                         )}
                     </span>
-                    <span className="min-w-0 leading-tight">
+                    <span className="min-w-0 flex-1 leading-tight">
                         <span
                             title={title}
-                            className="block text-[14px] font-semibold tracking-[-0.015em] text-foreground sm:text-[14.5px]"
+                            className="block truncate text-[14px] font-semibold tracking-[-0.015em] text-foreground sm:text-[14.5px]"
                         >
                             {title}
                         </span>
                         <span
                             title={tagline}
-                            className="block text-[11px] leading-snug text-muted-foreground lg:whitespace-nowrap"
+                            className="block truncate text-[10.5px] leading-snug text-muted-foreground sm:text-[11px]"
                         >
                             {tagline}
                         </span>
@@ -156,7 +156,7 @@ export function LandingHeader({
 
                     <Link
                         href="/masuk"
-                        className="cta-portal inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 text-[13px] font-medium text-[var(--accent-ink)] sm:px-4"
+                        className="cta-portal inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 text-[12.5px] font-medium whitespace-nowrap text-[var(--accent-ink)] sm:px-4 sm:text-[13px]"
                     >
                         <span className="sm:hidden">Masuk</span>
                         <span className="hidden sm:inline">Masuk Portal</span>
