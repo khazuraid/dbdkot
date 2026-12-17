@@ -32,6 +32,82 @@ export type GhprStratificationStatus =
     | 'SPORADIS'
     | 'BEBAS';
 
+export type GhprOfficialAgeCounts = {
+    u5: number;
+    a5_9: number;
+    a10_14: number;
+    a15_19: number;
+    a20_45: number;
+    a46_64: number;
+    over64: number;
+};
+
+export type GhprOfficialAgeBucket = keyof GhprOfficialAgeCounts;
+
+export function createEmptyGhprOfficialAgeCounts(): GhprOfficialAgeCounts {
+    return {
+        u5: 0,
+        a5_9: 0,
+        a10_14: 0,
+        a15_19: 0,
+        a20_45: 0,
+        a46_64: 0,
+        over64: 0,
+    };
+}
+
+export function classifyGhprOfficialAgeBucket(
+    age: number,
+): GhprOfficialAgeBucket {
+    if (age < 5) return 'u5';
+    if (age <= 9) return 'a5_9';
+    if (age <= 14) return 'a10_14';
+    if (age <= 19) return 'a15_19';
+    if (age <= 45) return 'a20_45';
+    if (age <= 64) return 'a46_64';
+    return 'over64';
+}
+
+export function extractGhprOfficialMetricsCells(m: GhprMetricsBlock): number[] {
+    return [
+        m.maleAge.u5,
+        m.maleAge.a5_9,
+        m.maleAge.a10_14,
+        m.maleAge.a15_19,
+        m.maleAge.a20_45,
+        m.maleAge.a46_64,
+        m.maleAge.over64,
+        m.femaleAge.u5,
+        m.femaleAge.a5_9,
+        m.femaleAge.a10_14,
+        m.femaleAge.a15_19,
+        m.femaleAge.a20_45,
+        m.femaleAge.a46_64,
+        m.femaleAge.over64,
+        m.totalCases,
+        m.kat1Count,
+        m.kat2Count,
+        m.kat3HighRiskCount,
+        m.kat3NonHighRiskCount,
+        m.woundWashedLe12hCount,
+        m.woundWashedGt12hCount,
+        m.var1Dose1Count,
+        m.var1Dose2Count,
+        m.var2Count,
+        m.var3Count,
+        m.sarCount,
+        m.lyssaOrDiedCount,
+        m.dogCount,
+        m.catCount,
+        m.monkeyCount,
+        m.otherAnimalCount,
+        m.specimenTestedCount,
+        m.specimenPositiveCount,
+    ];
+}
+
+export type GhprOfficialTableId = 'tabel1' | 'tabel2' | 'tabel3';
+
 export type GhprMetricsBlock = {
     totalCases: number;
     maleCount: number;
@@ -43,6 +119,8 @@ export type GhprMetricsBlock = {
     age5_14: number;
     age15_44: number;
     ageOver44: number;
+    maleAge: GhprOfficialAgeCounts;
+    femaleAge: GhprOfficialAgeCounts;
     dogCount: number;
     catCount: number;
     monkeyCount: number;
@@ -50,9 +128,16 @@ export type GhprMetricsBlock = {
     kat1Count: number;
     kat2Count: number;
     kat3Count: number;
+    kat3HighRiskCount: number;
+    kat3NonHighRiskCount: number;
     woundWashedCount: number;
     woundWashedLe12hCount: number;
+    woundWashedGt12hCount: number;
     varH0Count: number;
+    var1Dose1Count: number;
+    var1Dose2Count: number;
+    var2Count: number;
+    var3Count: number;
     varCompletedCount: number;
     varStoppedHealthyCount: number;
     sarCount: number;
@@ -175,6 +260,16 @@ export type GhprSurveillanceFilters = {
     ageGroup?: GhprAgeGroupFilter;
 };
 
+export type GhprOfficialTableData = {
+    id: GhprOfficialTableId;
+    title: string;
+    shortTitle: string;
+    description: string;
+    column2Header: string;
+    rows: GhprSurveillanceRow[];
+    totals: GhprMetricsBlock;
+};
+
 export type GhprSurveillanceRekapResult = {
     periodSpec: PeriodSpec;
     periodLabel: string;
@@ -191,6 +286,7 @@ export type GhprSurveillanceRekapResult = {
     rekap: {
         rows: GhprSurveillanceRow[];
         totals: GhprMetricsBlock;
+        tables: Record<GhprOfficialTableId, GhprOfficialTableData>;
     };
     faskes: {
         groups: {
@@ -244,6 +340,8 @@ export function createEmptyGhprMetrics(): GhprMetricsBlock {
         age5_14: 0,
         age15_44: 0,
         ageOver44: 0,
+        maleAge: createEmptyGhprOfficialAgeCounts(),
+        femaleAge: createEmptyGhprOfficialAgeCounts(),
         dogCount: 0,
         catCount: 0,
         monkeyCount: 0,
@@ -251,9 +349,16 @@ export function createEmptyGhprMetrics(): GhprMetricsBlock {
         kat1Count: 0,
         kat2Count: 0,
         kat3Count: 0,
+        kat3HighRiskCount: 0,
+        kat3NonHighRiskCount: 0,
         woundWashedCount: 0,
         woundWashedLe12hCount: 0,
+        woundWashedGt12hCount: 0,
         varH0Count: 0,
+        var1Dose1Count: 0,
+        var1Dose2Count: 0,
+        var2Count: 0,
+        var3Count: 0,
         varCompletedCount: 0,
         varStoppedHealthyCount: 0,
         sarCount: 0,
@@ -262,6 +367,160 @@ export function createEmptyGhprMetrics(): GhprMetricsBlock {
         specimenPositiveCount: 0,
         lyssaOrDiedCount: 0,
     };
+}
+
+export type GhprVarDoseSummary = {
+    h0Done: boolean;
+    allDone: boolean;
+    stoppedHealthy: boolean;
+    var1Dose1: boolean;
+    var1Dose2: boolean;
+    var2: boolean;
+    var3: boolean;
+    hasFollowUpCompleted: boolean;
+    followUpInstitutionIds: string[];
+};
+
+export function summarizeGhprVarDoses(
+    doses: Array<{
+        dayLabel: string;
+        dayNumber: number;
+        doseCount: number;
+        status: string;
+        administeredInstitutionId: string | null;
+    }>,
+    fallback: { varGiven: boolean; varRegimen: string },
+): GhprVarDoseSummary {
+    const active = doses.filter((d) => d.status !== 'NOT_REQUIRED');
+    const h0Dose = doses.find((d) => d.dayLabel === 'H0');
+    const h0Completed = h0Dose?.status === 'COMPLETED';
+    const stoppedHealthy = doses.some(
+        (d) => d.status === 'STOPPED_HEALTHY_HPR',
+    );
+    const allDone =
+        active.length > 0 && active.every((d) => d.status === 'COMPLETED');
+
+    const isTwoDoseDay0Regimen =
+        fallback.varRegimen === 'ZAGREB_211' ||
+        fallback.varRegimen === 'INTRADERMAL_222';
+    const var1Dose1 =
+        h0Completed && (h0Dose?.doseCount ?? 1) >= 1
+            ? true
+            : doses.length === 0 && fallback.varGiven;
+    const var1Dose2 =
+        h0Completed && (h0Dose?.doseCount ?? 1) >= 2
+            ? true
+            : doses.length === 0 && fallback.varGiven && isTwoDoseDay0Regimen;
+
+    const completedLabels = new Set(
+        doses.filter((d) => d.status === 'COMPLETED').map((d) => d.dayLabel),
+    );
+    const var2 =
+        fallback.varRegimen === 'ZAGREB_211'
+            ? completedLabels.has('H7')
+            : fallback.varRegimen === 'INTRADERMAL_222'
+              ? completedLabels.has('H3')
+              : completedLabels.has('H3') || completedLabels.has('H7');
+    const var3 =
+        fallback.varRegimen === 'ZAGREB_211'
+            ? completedLabels.has('H21_28')
+            : fallback.varRegimen === 'INTRADERMAL_222'
+              ? completedLabels.has('H7')
+              : completedLabels.has('H14') || completedLabels.has('H21_28');
+
+    const followUpDoses = doses.filter(
+        (d) => d.dayNumber > 0 && d.status === 'COMPLETED',
+    );
+    const hasFollowUpCompleted = followUpDoses.length > 0;
+    const followUpInstitutionIds = Array.from(
+        new Set(
+            followUpDoses
+                .map((d) => d.administeredInstitutionId)
+                .filter((id): id is string => Boolean(id)),
+        ),
+    );
+
+    return {
+        h0Done: h0Completed,
+        allDone,
+        stoppedHealthy,
+        var1Dose1,
+        var1Dose2,
+        var2,
+        var3,
+        hasFollowUpCompleted,
+        followUpInstitutionIds,
+    };
+}
+
+export function classifyGhprOfficialTableMembership(params: {
+    actorRole: string;
+    actorInstitutionId: string | null;
+    scopePuskesmasId?: string;
+    sourceInstitutionId: string | null;
+    institutionId: string;
+    assignedPuskesmasId: string | null;
+    rabiesCenterInstitutionId: string | null;
+    hasFollowUpCompleted: boolean;
+    stoppedHealthy: boolean;
+    followUpInstitutionIds: string[];
+}): { tabel1: boolean; tabel2: boolean; tabel3: boolean } {
+    const firstCareId = params.sourceInstitutionId ?? params.institutionId;
+    const hasFollowUpCare =
+        params.hasFollowUpCompleted ||
+        params.stoppedHealthy ||
+        params.rabiesCenterInstitutionId !== null;
+    const matchesFollowUpInst = (instId: string) =>
+        params.followUpInstitutionIds.includes(instId) ||
+        params.rabiesCenterInstitutionId === instId ||
+        (params.followUpInstitutionIds.length === 0 &&
+            (params.hasFollowUpCompleted || params.stoppedHealthy) &&
+            (params.assignedPuskesmasId === instId || firstCareId === instId));
+
+    if (params.actorRole === 'DINKES' || params.actorRole === 'ADMIN') {
+        const tabel1 = params.scopePuskesmasId
+            ? firstCareId === params.scopePuskesmasId
+            : true;
+        const tabel2 =
+            hasFollowUpCare &&
+            (params.scopePuskesmasId
+                ? matchesFollowUpInst(params.scopePuskesmasId)
+                : true);
+        const tabel3 =
+            params.assignedPuskesmasId !== null &&
+            (params.scopePuskesmasId
+                ? params.assignedPuskesmasId === params.scopePuskesmasId
+                : true);
+        return { tabel1, tabel2, tabel3 };
+    }
+
+    if (params.actorRole === 'PUSKESMAS') {
+        if (!params.actorInstitutionId) {
+            return { tabel1: false, tabel2: false, tabel3: false };
+        }
+        return {
+            tabel1: firstCareId === params.actorInstitutionId,
+            tabel2:
+                hasFollowUpCare &&
+                matchesFollowUpInst(params.actorInstitutionId),
+            tabel3: params.assignedPuskesmasId === params.actorInstitutionId,
+        };
+    }
+
+    if (params.actorRole === 'RUMAH_SAKIT') {
+        if (!params.actorInstitutionId) {
+            return { tabel1: false, tabel2: false, tabel3: false };
+        }
+        return {
+            tabel1: firstCareId === params.actorInstitutionId,
+            tabel2:
+                hasFollowUpCare &&
+                matchesFollowUpInst(params.actorInstitutionId),
+            tabel3: params.assignedPuskesmasId !== null,
+        };
+    }
+
+    return { tabel1: false, tabel2: false, tabel3: false };
 }
 
 /**

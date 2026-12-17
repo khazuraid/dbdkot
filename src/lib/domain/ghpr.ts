@@ -67,7 +67,12 @@ export function ghprTenantScopeSql(actor: Actor): SQL | null {
     return sql`(${ghprReports.institutionId} = ${institutionId}
         or ${ghprReports.assignedPuskesmasId} = ${institutionId}
         or ${ghprReports.rabiesCenterInstitutionId} = ${institutionId}
-        or (${ghprReports.sourceInstitutionId} = ${institutionId} and ${ghprReports.status} <> 'DRAFT'))`;
+        or (${ghprReports.sourceInstitutionId} = ${institutionId} and ${ghprReports.status} <> 'DRAFT')
+        or exists (
+            select 1 from ghpr_var_doses d
+            where d.ghpr_report_id = ${ghprReports.id}
+              and d.administered_institution_id = ${institutionId}
+        ))`;
 }
 
 async function nextGhprReportNumber(

@@ -78,6 +78,53 @@ type PremiseDraft = {
 const SELECT_CLS =
     'h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15 sm:text-[13.5px]';
 
+function IntegerInput({
+    value,
+    onValueChange,
+    min = 0,
+    max,
+    emptyWhenZero = false,
+    className,
+    id,
+    placeholder,
+    'aria-label': ariaLabel,
+}: {
+    value: number;
+    onValueChange: (next: number) => void;
+    min?: number;
+    max?: number;
+    emptyWhenZero?: boolean;
+    className?: string;
+    id?: string;
+    placeholder?: string;
+    'aria-label'?: string;
+}) {
+    const safeValue = Number.isFinite(value) ? Math.trunc(value) : 0;
+    const displayValue =
+        emptyWhenZero && safeValue === 0 ? '' : String(safeValue);
+
+    return (
+        <Input
+            id={id}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            aria-label={ariaLabel}
+            placeholder={placeholder}
+            className={cn('font-mono tabular-nums', className)}
+            value={displayValue}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                let parsed = digits === '' ? 0 : Number.parseInt(digits, 10);
+                if (min !== undefined && parsed < min) parsed = min;
+                if (max !== undefined && parsed > max) parsed = max;
+                onValueChange(parsed);
+            }}
+        />
+    );
+}
+
 function makeEmptyPremise(
     index: number,
     buildingType: AbjBuildingType = 'RUMAH',
@@ -937,17 +984,12 @@ export function AbjSurveyForm({
                             <Label htmlFor="abj-jumantik">
                                 Jumlah Kader Jumantik Terlibat
                             </Label>
-                            <Input
+                            <IntegerInput
                                 id="abj-jumantik"
-                                type="number"
                                 min={0}
                                 max={1000}
                                 value={jumantikCount}
-                                onChange={(e) =>
-                                    setJumantikCount(
-                                        Math.max(0, Number(e.target.value) || 0),
-                                    )
-                                }
+                                onValueChange={setJumantikCount}
                             />
                         </div>
                     </div>
@@ -1009,40 +1051,42 @@ export function AbjSurveyForm({
                                     <Label htmlFor="abj-houses-insp">
                                         Jumlah {unitLabel} Diperiksa *
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-houses-insp"
-                                        type="number"
-                                        min={1}
+                                        min={0}
                                         value={housesInspected}
-                                        onChange={(e) =>
-                                            setHousesInspected(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
-                                                ),
-                                            )
-                                        }
+                                        onValueChange={(v) => {
+                                            setHousesInspected(v);
+                                            setHousesPositive((prev) =>
+                                                Math.min(prev, v),
+                                            );
+                                        }}
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Total {isNonRes ? 'bangunan' : 'rumah'}{' '}
+                                        yang disurvei pada kegiatan ini.
+                                    </p>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-houses-pos">
                                         {unitLabel} Positif Jentik *
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-houses-pos"
-                                        type="number"
                                         min={0}
                                         max={housesInspected}
                                         value={housesPositive}
-                                        onChange={(e) =>
+                                        onValueChange={(v) =>
                                             setHousesPositive(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
-                                                ),
+                                                Math.min(v, housesInspected),
                                             )
                                         }
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Jumlah{' '}
+                                        {isNonRes ? 'bangunan' : 'rumah'} dengan
+                                        minimal 1 wadah positif jentik.
+                                    </p>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cin-insp">
@@ -1050,20 +1094,21 @@ export function AbjSurveyForm({
                                         {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
                                         Diperiksa
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-cin-insp"
-                                        type="number"
                                         min={0}
                                         value={containersInsideInspected}
-                                        onChange={(e) =>
-                                            setContainersInsideInspected(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
-                                                ),
-                                            )
-                                        }
+                                        onValueChange={(v) => {
+                                            setContainersInsideInspected(v);
+                                            setContainersInsidePositive(
+                                                (prev) => Math.min(prev, v),
+                                            );
+                                        }}
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Wadah/TPA di dalam ruangan (bak mandi,
+                                        ember, tatakan dispenser, vas, dll.).
+                                    </p>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cin-pos">
@@ -1071,21 +1116,24 @@ export function AbjSurveyForm({
                                         {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
                                         Positif
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-cin-pos"
-                                        type="number"
                                         min={0}
                                         max={containersInsideInspected}
                                         value={containersInsidePositive}
-                                        onChange={(e) =>
+                                        onValueChange={(v) =>
                                             setContainersInsidePositive(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
+                                                Math.min(
+                                                    v,
+                                                    containersInsideInspected,
                                                 ),
                                             )
                                         }
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Jumlah wadah di dalam ruangan yang
+                                        ditemukan jentik.
+                                    </p>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cout-insp">
@@ -1093,20 +1141,22 @@ export function AbjSurveyForm({
                                         {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
                                         Diperiksa
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-cout-insp"
-                                        type="number"
                                         min={0}
                                         value={containersOutsideInspected}
-                                        onChange={(e) =>
-                                            setContainersOutsideInspected(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
-                                                ),
-                                            )
-                                        }
+                                        onValueChange={(v) => {
+                                            setContainersOutsideInspected(v);
+                                            setContainersOutsidePositive(
+                                                (prev) => Math.min(prev, v),
+                                            );
+                                        }}
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Wadah/TPA di luar/halaman (drum, pot,
+                                        ban/kaleng bekas, tempat minum hewan,
+                                        dll.).
+                                    </p>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor="abj-cout-pos">
@@ -1114,21 +1164,24 @@ export function AbjSurveyForm({
                                         {isNonRes ? 'Bangunan' : 'Rumah'}{' '}
                                         Positif
                                     </Label>
-                                    <Input
+                                    <IntegerInput
                                         id="abj-cout-pos"
-                                        type="number"
                                         min={0}
                                         max={containersOutsideInspected}
                                         value={containersOutsidePositive}
-                                        onChange={(e) =>
+                                        onValueChange={(v) =>
                                             setContainersOutsidePositive(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0,
+                                                Math.min(
+                                                    v,
+                                                    containersOutsideInspected,
                                                 ),
                                             )
                                         }
                                     />
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Jumlah wadah di luar ruangan yang
+                                        ditemukan jentik.
+                                    </p>
                                 </div>
                             </div>
 
@@ -1152,7 +1205,13 @@ export function AbjSurveyForm({
                                     )}
                                 </button>
                                 {showRekapTpa ? (
-                                    <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--border)] p-3.5 sm:grid-cols-2">
+                                    <div className="space-y-2.5 border-t border-[var(--border)] p-3.5">
+                                        <p className="text-[11.5px] text-muted-foreground">
+                                            <strong>Tot</strong> = Jumlah wadah
+                                            diperiksa · <strong>Pos</strong> =
+                                            Jumlah wadah positif jentik
+                                        </p>
+                                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                                         {CONTAINER_TYPES.map((ct) => {
                                             const entry =
                                                 rekapBreakdown[ct.key] ?? {
@@ -1168,26 +1227,15 @@ export function AbjSurveyForm({
                                                         {ct.label}
                                                     </span>
                                                     <div className="flex shrink-0 items-center gap-1.5">
-                                                        <Input
-                                                            type="number"
-                                                            min={0}
+                                                        <IntegerInput
+                                                            emptyWhenZero
                                                             aria-label={`${ct.label} diperiksa`}
-                                                            className="h-8 w-16 px-2 text-right font-mono text-[12px]"
+                                                            className="h-8 w-[68px] px-2 text-center text-[12px]"
                                                             placeholder="Tot"
                                                             value={
-                                                                entry.inspected ||
-                                                                ''
+                                                                entry.inspected
                                                             }
-                                                            onChange={(e) => {
-                                                                const v =
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
-                                                                    );
+                                                            onValueChange={(v) =>
                                                                 setRekapBreakdown(
                                                                     (prev) => ({
                                                                         ...prev,
@@ -1202,33 +1250,21 @@ export function AbjSurveyForm({
                                                                                     ),
                                                                             },
                                                                     }),
-                                                                );
-                                                            }}
+                                                                )
+                                                            }
                                                         />
                                                         <span className="text-[11px] text-muted-foreground">
                                                             /
                                                         </span>
-                                                        <Input
-                                                            type="number"
-                                                            min={0}
-                                                            max={entry.inspected}
+                                                        <IntegerInput
+                                                            emptyWhenZero
                                                             aria-label={`${ct.label} positif`}
-                                                            className="h-8 w-16 px-2 text-right font-mono text-[12px]"
+                                                            className="h-8 w-[68px] px-2 text-center text-[12px]"
                                                             placeholder="Pos"
                                                             value={
-                                                                entry.positive ||
-                                                                ''
+                                                                entry.positive
                                                             }
-                                                            onChange={(e) => {
-                                                                const v =
-                                                                    Math.max(
-                                                                        0,
-                                                                        Number(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ) || 0,
-                                                                    );
+                                                            onValueChange={(v) =>
                                                                 setRekapBreakdown(
                                                                     (prev) => ({
                                                                         ...prev,
@@ -1243,13 +1279,14 @@ export function AbjSurveyForm({
                                                                                     v,
                                                                             },
                                                                     }),
-                                                                );
-                                                            }}
+                                                                )
+                                                            }
                                                         />
                                                     </div>
                                                 </div>
                                             );
                                         })}
+                                        </div>
                                     </div>
                                 ) : null}
                             </div>
@@ -1473,19 +1510,11 @@ export function AbjSurveyForm({
                                                 <Label className="text-[11.5px]">
                                                     Wadah Dalam (Tot)
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
+                                                <IntegerInput
                                                     value={
                                                         p.insideContainersInspected
                                                     }
-                                                    onChange={(e) => {
-                                                        const nextInsp = Math.max(
-                                                            0,
-                                                            Number(
-                                                                e.target.value,
-                                                            ) || 0,
-                                                        );
+                                                    onValueChange={(nextInsp) =>
                                                         updatePremise(
                                                             p.localId,
                                                             {
@@ -1497,30 +1526,22 @@ export function AbjSurveyForm({
                                                                         p.insideContainersPositive,
                                                                     ),
                                                             },
-                                                        );
-                                                    }}
+                                                        )
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-1">
                                                 <Label className="text-[11.5px]">
                                                     Wadah Dalam (+)
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
+                                                <IntegerInput
                                                     max={
                                                         p.insideContainersInspected
                                                     }
                                                     value={
                                                         p.insideContainersPositive
                                                     }
-                                                    onChange={(e) => {
-                                                        const nextPos = Math.max(
-                                                            0,
-                                                            Number(
-                                                                e.target.value,
-                                                            ) || 0,
-                                                        );
+                                                    onValueChange={(nextPos) =>
                                                         updatePremise(
                                                             p.localId,
                                                             {
@@ -1530,27 +1551,19 @@ export function AbjSurveyForm({
                                                                         nextPos,
                                                                     ),
                                                             },
-                                                        );
-                                                    }}
+                                                        )
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-1">
                                                 <Label className="text-[11.5px]">
                                                     Wadah Luar (Tot)
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
+                                                <IntegerInput
                                                     value={
                                                         p.outsideContainersInspected
                                                     }
-                                                    onChange={(e) => {
-                                                        const nextInsp = Math.max(
-                                                            0,
-                                                            Number(
-                                                                e.target.value,
-                                                            ) || 0,
-                                                        );
+                                                    onValueChange={(nextInsp) =>
                                                         updatePremise(
                                                             p.localId,
                                                             {
@@ -1562,30 +1575,22 @@ export function AbjSurveyForm({
                                                                         p.outsideContainersPositive,
                                                                     ),
                                                             },
-                                                        );
-                                                    }}
+                                                        )
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-1">
                                                 <Label className="text-[11.5px]">
                                                     Wadah Luar (+)
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
+                                                <IntegerInput
                                                     max={
                                                         p.outsideContainersInspected
                                                     }
                                                     value={
                                                         p.outsideContainersPositive
                                                     }
-                                                    onChange={(e) => {
-                                                        const nextPos = Math.max(
-                                                            0,
-                                                            Number(
-                                                                e.target.value,
-                                                            ) || 0,
-                                                        );
+                                                    onValueChange={(nextPos) =>
                                                         updatePremise(
                                                             p.localId,
                                                             {
@@ -1595,10 +1600,31 @@ export function AbjSurveyForm({
                                                                         nextPos,
                                                                     ),
                                                             },
-                                                        );
-                                                    }}
+                                                        )
+                                                    }
                                                 />
                                             </div>
+                                        </div>
+                                        <p className="mt-1.5 text-[11px] text-muted-foreground">
+                                            <strong>Tot</strong> = jumlah wadah
+                                            diperiksa · <strong>(+)</strong> =
+                                            jumlah wadah ditemukan jentik.
+                                        </p>
+
+                                        <div className="mt-3 space-y-1">
+                                            <Label className="text-[11.5px]">
+                                                Keterangan Rumah / Lokasi
+                                                (Opsional)
+                                            </Label>
+                                            <Input
+                                                placeholder="Mis. jentik ditemukan di bak mandi, pemilik sudah diberi edukasi 3M+"
+                                                value={p.notes}
+                                                onChange={(e) =>
+                                                    updatePremise(p.localId, {
+                                                        notes: e.target.value,
+                                                    })
+                                                }
+                                            />
                                         </div>
 
                                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
@@ -1666,55 +1692,45 @@ export function AbjSurveyForm({
                                                                     {ct.label}
                                                                 </span>
                                                                 <div className="flex items-center gap-1">
-                                                                    <Input
-                                                                        type="number"
-                                                                        min={0}
-                                                                        className="h-7 w-12 px-1.5 text-right font-mono text-[11.5px]"
+                                                                    <IntegerInput
+                                                                        emptyWhenZero
+                                                                        aria-label={`${ct.label} diperiksa`}
+                                                                        className="h-7 w-14 px-1.5 text-center text-[11.5px]"
                                                                         placeholder="Tot"
                                                                         value={
                                                                             det?.inspected ??
-                                                                            ''
+                                                                            0
                                                                         }
-                                                                        onChange={(
-                                                                            e,
+                                                                        onValueChange={(
+                                                                            v,
                                                                         ) =>
                                                                             updatePremiseTpa(
                                                                                 p.localId,
                                                                                 ct.key,
                                                                                 'IN',
                                                                                 'inspected',
-                                                                                Number(
-                                                                                    e
-                                                                                        .target
-                                                                                        .value,
-                                                                                ) ||
-                                                                                    0,
+                                                                                v,
                                                                             )
                                                                         }
                                                                     />
-                                                                    <Input
-                                                                        type="number"
-                                                                        min={0}
-                                                                        className="h-7 w-12 px-1.5 text-right font-mono text-[11.5px]"
-                                                                        placeholder="+"
+                                                                    <IntegerInput
+                                                                        emptyWhenZero
+                                                                        aria-label={`${ct.label} positif`}
+                                                                        className="h-7 w-14 px-1.5 text-center text-[11.5px]"
+                                                                        placeholder="Pos"
                                                                         value={
                                                                             det?.positive ??
-                                                                            ''
+                                                                            0
                                                                         }
-                                                                        onChange={(
-                                                                            e,
+                                                                        onValueChange={(
+                                                                            v,
                                                                         ) =>
                                                                             updatePremiseTpa(
                                                                                 p.localId,
                                                                                 ct.key,
                                                                                 'IN',
                                                                                 'positive',
-                                                                                Number(
-                                                                                    e
-                                                                                        .target
-                                                                                        .value,
-                                                                                ) ||
-                                                                                    0,
+                                                                                v,
                                                                             )
                                                                         }
                                                                     />
@@ -1760,7 +1776,7 @@ export function AbjSurveyForm({
                 {/* Section 3: Intervensi & Catatan Lapangan */}
                 <section className="surface p-5">
                     <h2 className="text-[14px] font-semibold text-foreground">
-                        3. Intervensi PSN 3M+ &amp; Catatan Lapangan
+                        3. Intervensi PSN 3M+ &amp; Keterangan Lapangan
                     </h2>
 
                     <div className="mt-4 space-y-4">
@@ -1810,7 +1826,9 @@ export function AbjSurveyForm({
                         ) : null}
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="abj-notes">Catatan Lapangan</Label>
+                            <Label htmlFor="abj-notes">
+                                Keterangan / Catatan Lapangan
+                            </Label>
                             <Textarea
                                 id="abj-notes"
                                 rows={3}
@@ -1888,7 +1906,7 @@ export function AbjSurveyForm({
 
                     <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--rule)] pt-4">
                         <div className="rounded-[var(--radius-control)] bg-[var(--raised)] p-2.5 text-center">
-                            <dt className="text-[11px] text-muted-foreground">
+                            <dt className="text-[11px] font-medium text-muted-foreground">
                                 HI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
@@ -1896,9 +1914,12 @@ export function AbjSurveyForm({
                                     ? '—'
                                     : `${livePreview.hi.toFixed(1)}%`}
                             </dd>
+                            <dd className="mt-0.5 text-[10px] text-muted-foreground">
+                                House Index
+                            </dd>
                         </div>
                         <div className="rounded-[var(--radius-control)] bg-[var(--raised)] p-2.5 text-center">
-                            <dt className="text-[11px] text-muted-foreground">
+                            <dt className="text-[11px] font-medium text-muted-foreground">
                                 CI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
@@ -1906,9 +1927,12 @@ export function AbjSurveyForm({
                                     ? '—'
                                     : `${livePreview.ci.toFixed(1)}%`}
                             </dd>
+                            <dd className="mt-0.5 text-[10px] text-muted-foreground">
+                                Container Index
+                            </dd>
                         </div>
                         <div className="rounded-[var(--radius-control)] bg-[var(--raised)] p-2.5 text-center">
-                            <dt className="text-[11px] text-muted-foreground">
+                            <dt className="text-[11px] font-medium text-muted-foreground">
                                 BI
                             </dt>
                             <dd className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums">
@@ -1916,8 +1940,15 @@ export function AbjSurveyForm({
                                     ? '—'
                                     : `${livePreview.bi.toFixed(1)}`}
                             </dd>
+                            <dd className="mt-0.5 text-[10px] text-muted-foreground">
+                                Breteau Index
+                            </dd>
                         </div>
                     </dl>
+                    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                        ABJ = (Bebas ÷ Diperiksa) × 100% · HI = % rumah (+) ·
+                        CI = % wadah (+) · BI = wadah (+) per 100 rumah.
+                    </p>
 
                     <div className="mt-4 space-y-1.5 border-t border-[var(--rule)] pt-3 text-[12.5px] text-muted-foreground">
                         <div className="flex justify-between">

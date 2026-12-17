@@ -10,8 +10,10 @@ import {
     type GhprRegisterExportRow,
 } from './ghpr-rekap';
 import {
+    extractGhprOfficialMetricsCells,
     GHPR_STRATIFICATION_LABEL,
     type GhprGroupBy,
+    type GhprOfficialTableData,
     type GhprRekapTab,
     type GhprSurveillanceFilters,
 } from './ghpr-rekap-types';
@@ -32,6 +34,212 @@ function styleHeaderRow(row: ExcelJS.Row) {
             bottom: { style: 'thin' },
             right: { style: 'thin' },
         };
+    });
+}
+
+function appendOfficialGhprSheet(
+    wb: ExcelJS.Workbook,
+    sheetName: string,
+    table: GhprOfficialTableData,
+    periodLabel: string,
+    locationName: string,
+) {
+    const ws = wb.addWorksheet(sheetName);
+    ws.addRow([sanitizeExcelCell(`${table.title.toUpperCase()} — ${periodLabel}`)]);
+    ws.getRow(1).font = { bold: true, size: 12 };
+    ws.addRow([
+        sanitizeExcelCell(`${table.description} (Cakupan: ${locationName})`),
+    ]);
+
+    const r3 = ws.getRow(3);
+    r3.values = [
+        'NO',
+        table.column2Header.toUpperCase(),
+        'JENIS KELAMIN/UMUR',
+        ...new Array(13).fill(null),
+        'JUMLAH KASUS GHPR',
+        'KATEGORI GIGITAN',
+        null,
+        null,
+        null,
+        'PENGOBATAN',
+        null,
+        null,
+        null,
+        null,
+        null,
+        'SAR',
+        'LYSSA/ RABIES POSITIF',
+        'JENIS HEWAN PENGGIGIT',
+        null,
+        null,
+        null,
+        'SPESIMEN HEWAN YANG DIPERIKSA',
+        'SPESIMEN HEWAN POSITIF',
+    ];
+
+    const r4 = ws.getRow(4);
+    r4.values = [
+        null,
+        null,
+        'LAKI-LAKI',
+        ...new Array(6).fill(null),
+        'PEREMPUAN',
+        ...new Array(6).fill(null),
+        null,
+        'KATEGORI 1',
+        'KATEGORI 2',
+        'KATEGORI 3',
+        null,
+        'CUCI LUKA',
+        null,
+        'VAR 1',
+        null,
+        'VAR 2',
+        'VAR 3',
+        null,
+        null,
+        'ANJING',
+        'KUCING',
+        'MONYET',
+        'LAIN - LAIN',
+        null,
+        null,
+    ];
+
+    const ageHeaders = ['< 5', '5 - 9', '10 - 14', '15 - 19', '20 - 45', '46 - 64', '64 >'];
+    const r5 = ws.getRow(5);
+    r5.values = [
+        null,
+        null,
+        ...ageHeaders,
+        ...ageHeaders,
+        null,
+        null,
+        null,
+        'RISIKO TINGGI',
+        'TIDAK',
+        'sd 12 jam',
+        '>12 jam',
+        '(1 dosis)',
+        '(1 dosis)',
+        '(1 dosis)',
+        '(1 dosis)',
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+    ];
+
+    const r6 = ws.getRow(6);
+    r6.values = Array.from({ length: 35 }, (_, i) => i + 1);
+
+    ws.mergeCells('A3:A5');
+    ws.mergeCells('B3:B5');
+    ws.mergeCells('C3:P3');
+    ws.mergeCells('Q3:Q5');
+    ws.mergeCells('R3:U3');
+    ws.mergeCells('V3:AA3');
+    ws.mergeCells('AB3:AB5');
+    ws.mergeCells('AC3:AC5');
+    ws.mergeCells('AD3:AG3');
+    ws.mergeCells('AH3:AH5');
+    ws.mergeCells('AI3:AI5');
+
+    ws.mergeCells('C4:I4');
+    ws.mergeCells('J4:P4');
+    ws.mergeCells('R4:R5');
+    ws.mergeCells('S4:S5');
+    ws.mergeCells('T4:U4');
+    ws.mergeCells('V4:W4');
+    ws.mergeCells('X4:Y4');
+    ws.mergeCells('AD4:AD5');
+    ws.mergeCells('AE4:AE5');
+    ws.mergeCells('AF4:AF5');
+    ws.mergeCells('AG4:AG5');
+
+    for (const rowIdx of [3, 4, 5, 6]) {
+        const row = ws.getRow(rowIdx);
+        row.font = { bold: true, size: rowIdx === 6 ? 9 : 10 };
+        row.alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+            wrapText: true,
+        };
+        for (let col = 1; col <= 35; col++) {
+            const cell = row.getCell(col);
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: {
+                    argb:
+                        col === 29
+                            ? 'FFCFE2F3'
+                            : rowIdx === 6
+                              ? 'FFEDF2F7'
+                              : 'FFD9E1F2',
+                },
+            };
+            cell.border = {
+                top: { style: 'thin' },
+                left: { style: 'thin' },
+                bottom: { style: 'thin' },
+                right: { style: 'thin' },
+            };
+        }
+    }
+
+    for (const r of table.rows) {
+        const dataRow = ws.addRow([
+            r.no,
+            sanitizeExcelCell(r.name),
+            ...extractGhprOfficialMetricsCells(r),
+        ]);
+        for (let col = 1; col <= 35; col++) {
+            const cell = dataRow.getCell(col);
+            cell.border = {
+                top: { style: 'thin' },
+                left: { style: 'thin' },
+                bottom: { style: 'thin' },
+                right: { style: 'thin' },
+            };
+            if (col === 29) {
+                cell.fill = {
+                    type: 'pattern',
+                    pattern: 'solid',
+                    fgColor: { argb: 'FFE8F1FA' },
+                };
+            }
+        }
+    }
+
+    const totalRow = ws.addRow([
+        '',
+        'TOTAL KESELURUHAN',
+        ...extractGhprOfficialMetricsCells(table.totals),
+    ]);
+    totalRow.font = { bold: true };
+    for (let col = 1; col <= 35; col++) {
+        const cell = totalRow.getCell(col);
+        cell.border = {
+            top: { style: 'medium' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' },
+        };
+        cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: col === 29 ? 'FFCFE2F3' : 'FFF3F4F6' },
+        };
+    }
+
+    ws.columns.forEach((col, i) => {
+        col.width = i === 0 ? 6 : i === 1 ? 30 : 10;
     });
 }
 
@@ -416,120 +624,27 @@ export async function generateGhprSurveillanceExcel(
             col.width = i === 1 ? 32 : i === 0 ? 6 : 16;
         });
     } else {
-        const ws = wb.addWorksheet('Rekap Bulanan GHPR Kemenkes');
-        ws.addRow([
-            sanitizeExcelCell(
-                `REKAPITULASI KASUS GHPR KEMENKES RI — ${data.periodLabel}`,
-            ),
-        ]);
-        ws.getRow(1).font = { bold: true, size: 12 };
-        ws.addRow([sanitizeExcelCell(`Cakupan: ${data.locationName}`)]);
-        ws.addRow([]);
-
-        styleHeaderRow(
-            ws.addRow([
-                'No',
-                'Wilayah / Faskes / Tanggal',
-                'Total Kasus',
-                'L',
-                'P',
-                '<15 Th',
-                '≥15 Th',
-                '<1 Th',
-                '1-4 Th',
-                '5-14 Th',
-                '15-44 Th',
-                '>44 Th',
-                'Anjing',
-                'Kucing',
-                'Monyet',
-                'HPR Lain',
-                'Kat 1',
-                'Kat 2',
-                'Kat 3',
-                'Cuci Luka (Total)',
-                'Cuci Luka ≤12j',
-                'VAR H-0',
-                'VAR Lengkap',
-                'VAR Stop Sehat',
-                'SAR',
-                'Obs 14H Sehat',
-                'Spesimen Uji',
-                'Spesimen (+)',
-                'Lyssa/Meninggal',
-            ]),
+        appendOfficialGhprSheet(
+            wb,
+            'Tabel 1 - Layanan Pertama',
+            data.rekap.tables.tabel1,
+            data.periodLabel,
+            data.locationName,
         );
-
-        for (const r of data.rekap.rows) {
-            ws.addRow([
-                r.no,
-                sanitizeExcelCell(r.name),
-                r.totalCases,
-                r.maleCount,
-                r.femaleCount,
-                r.under15Count,
-                r.age15PlusCount,
-                r.ageUnder1,
-                r.age1_4,
-                r.age5_14,
-                r.age15_44,
-                r.ageOver44,
-                r.dogCount,
-                r.catCount,
-                r.monkeyCount,
-                r.otherAnimalCount,
-                r.kat1Count,
-                r.kat2Count,
-                r.kat3Count,
-                r.woundWashedCount,
-                r.woundWashedLe12hCount,
-                r.varH0Count,
-                r.varCompletedCount,
-                r.varStoppedHealthyCount,
-                r.sarCount,
-                r.obsHealthy14dCount,
-                r.specimenTestedCount,
-                r.specimenPositiveCount,
-                r.lyssaOrDiedCount,
-            ]);
-        }
-
-        const t = data.rekap.totals;
-        const totalRow = ws.addRow([
-            '',
-            'TOTAL KESELURUHAN',
-            t.totalCases,
-            t.maleCount,
-            t.femaleCount,
-            t.under15Count,
-            t.age15PlusCount,
-            t.ageUnder1,
-            t.age1_4,
-            t.age5_14,
-            t.age15_44,
-            t.ageOver44,
-            t.dogCount,
-            t.catCount,
-            t.monkeyCount,
-            t.otherAnimalCount,
-            t.kat1Count,
-            t.kat2Count,
-            t.kat3Count,
-            t.woundWashedCount,
-            t.woundWashedLe12hCount,
-            t.varH0Count,
-            t.varCompletedCount,
-            t.varStoppedHealthyCount,
-            t.sarCount,
-            t.obsHealthy14dCount,
-            t.specimenTestedCount,
-            t.specimenPositiveCount,
-            t.lyssaOrDiedCount,
-        ]);
-        totalRow.font = { bold: true };
-        ws.columns.forEach((col, i) => {
-            col.width = i === 1 ? 30 : i === 0 ? 6 : 12;
-        });
+        appendOfficialGhprSheet(
+            wb,
+            'Tabel 2 - Tatalaksana Lanjutan',
+            data.rekap.tables.tabel2,
+            data.periodLabel,
+            data.locationName,
+        );
+        appendOfficialGhprSheet(
+            wb,
+            'Tabel 3 - Wilayah Kerja PKM',
+            data.rekap.tables.tabel3,
+            data.periodLabel,
+            data.locationName,
+        );
     }
 
     appendRegisterSheet(wb, data.periodShortLabel, register);

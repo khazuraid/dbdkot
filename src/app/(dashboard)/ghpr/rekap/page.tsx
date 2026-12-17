@@ -22,6 +22,7 @@ import {
 import type {
     GhprAgeGroupFilter,
     GhprGroupBy,
+    GhprOfficialTableId,
     GhprRekapTab,
 } from '@/lib/domain/ghpr-rekap-types';
 import { parsePeriodParams } from '@/lib/domain/report-period';
@@ -59,6 +60,7 @@ export default async function GhprRekapPage({
 }: {
     searchParams: Promise<{
         tab?: string;
+        tbl?: string;
         gb?: string;
         p?: string;
         y?: string;
@@ -89,6 +91,8 @@ export default async function GhprRekapPage({
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const activeTab = parseTab(sp.tab, isDinkesOrAdmin, isRs);
+    const activeOfficialTable: GhprOfficialTableId =
+        sp.tbl === 'tabel2' || sp.tbl === 'tabel3' ? sp.tbl : 'tabel1';
     const groupBy: GhprGroupBy =
         isDinkesOrAdmin &&
         activeTab === 'rekap' &&
@@ -208,6 +212,7 @@ export default async function GhprRekapPage({
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <GhprRekapView
                     activeTab={activeTab}
+                    activeOfficialTable={activeOfficialTable}
                     data={rekapData}
                     userRole={actor.role}
                     availableYears={availableYears}

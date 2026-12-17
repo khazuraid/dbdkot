@@ -23,9 +23,12 @@ import {
     type GhprExposureCategory,
 } from './ghpr-labels';
 import {
+    classifyGhprOfficialAgeBucket,
+    classifyGhprOfficialTableMembership,
     classifyGhprStratification,
     computeGhprComplianceScore,
     createEmptyGhprMetrics,
+    summarizeGhprVarDoses,
     type GhprComplianceRow,
     type GhprDailyRow,
     type GhprEpiweekRow,
@@ -33,11 +36,14 @@ import {
     type GhprFaskesRow,
     type GhprGroupBy,
     type GhprMetricsBlock,
+    type GhprOfficialTableData,
+    type GhprOfficialTableId,
     type GhprStratificationRow,
     type GhprStratificationSummary,
     type GhprSurveillanceFilters,
     type GhprSurveillanceRekapResult,
     type GhprSurveillanceRow,
+    type GhprVarDoseSummary,
 } from './ghpr-rekap-types';
 import {
     daysInMonth,
@@ -122,10 +128,8 @@ export type GhprRegisterExportRow = {
     assignedPuskesmasName: string;
 };
 
-type DoseStat = {
-    h0Done: boolean;
-    allDone: boolean;
-    stoppedHealthy: boolean;
+type DoseStat = GhprVarDoseSummary & {
+    followUpFacilityName: string | null;
 };
 
 type RawReportRow = {
@@ -134,8 +138,10 @@ type RawReportRow = {
     patientGender: 'L' | 'P';
     animalType: GhprAnimalType;
     exposureCategory: GhprExposureCategory;
+    isHighRiskWound: boolean;
     woundWashTiming: string;
     varGiven: boolean;
+    varRegimen: string;
     sarGiven: boolean;
     observationResult: string;
     labSpecimenTested: boolean;
@@ -144,10 +150,16 @@ type RawReportRow = {
     incidentAt: Date;
     kelurahan: string | null;
     kecamatan: string | null;
+    kota: string | null;
+    crossBorderTargetCity: string | null;
     sourceType: string;
+    sourceInstitutionId: string | null;
     sourceFacilityName: string | null;
+    sourceFacilityInstName: string | null;
     assignedPuskesmasId: string | null;
     assignedPuskesmasName: string | null;
+    rabiesCenterInstitutionId: string | null;
+    rabiesCenterName: string | null;
     institutionId: string;
     sourceInstName: string | null;
     sourceInstType: string | null;
@@ -195,8 +207,14 @@ function applyReportToMetrics(
     dStat: DoseStat,
 ): void {
     target.totalCases += 1;
-    if (r.patientGender === 'L') target.maleCount += 1;
-    else target.femaleCount += 1;
+    const officialBucket = classifyGhprOfficialAgeBucket(r.patientAge);
+    if (r.patientGender === 'L') {
+        target.maleCount += 1;
+        target.maleAge[officialBucket] += 1;
+    } else {
+        target.femaleCount += 1;
+        target.femaleAge[officialBucket] += 1;
+    }
 
     if (getKemenkesAgeGroup(r.patientAge) === 'UNDER_15') {
         target.under15Count += 1;
@@ -217,12 +235,21 @@ function applyReportToMetrics(
 
     if (r.exposureCategory === 'KATEGORI_1') target.kat1Count += 1;
     else if (r.exposureCategory === 'KATEGORI_2') target.kat2Count += 1;
-    else target.kat3Count += 1;
+    else {
+        target.kat3Count += 1;
+        if (r.isHighRiskWound) target.kat3HighRiskCount += 1;
+        else target.kat3NonHighRiskCount += 1;
+    }
 
     if (r.woundWashTiming !== 'NOT_WASHED') target.woundWashedCount += 1;
     if (r.woundWashTiming === 'LE_12H') target.woundWashedLe12hCount += 1;
+    else if (r.woundWashTiming === 'GT_12H') target.woundWashedGt12hCount += 1;
 
     if (r.varGiven || dStat.h0Done) target.varH0Count += 1;
+    if (dStat.var1Dose1) target.var1Dose1Count += 1;
+    if (dStat.var1Dose2) target.var1Dose2Count += 1;
+    if (dStat.var2) target.var2Count += 1;
+    if (dStat.var3) target.var3Count += 1;
     if (dStat.allDone) target.varCompletedCount += 1;
     if (dStat.stoppedHealthy) target.varStoppedHealthyCount += 1;
     if (r.sarGiven) target.sarCount += 1;
@@ -237,23 +264,40 @@ function applyReportToMetrics(
     }
 }
 
+function buildFallbackDoseStat(r: {
+    varGiven: boolean;
+    varRegimen: string;
+}): DoseStat {
+    return {
+        ...summarizeGhprVarDoses([], {
+            varGiven: r.varGiven,
+            varRegimen: r.varRegimen,
+        }),
+        followUpFacilityName: null,
+    };
+}
+
 async function fetchDoseStatsMap(
-    reportIds: string[],
+    reportMetas: Array<{ id: string; varGiven: boolean; varRegimen: string }>,
 ): Promise<Map<string, DoseStat>> {
     const map = new Map<string, DoseStat>();
-    if (reportIds.length === 0) return map;
+    if (reportMetas.length === 0) return map;
 
     const db = getDb();
     const doseRows = await db
         .select({
             ghprReportId: ghprVarDoses.ghprReportId,
             dayLabel: ghprVarDoses.dayLabel,
+            dayNumber: ghprVarDoses.dayNumber,
+            doseCount: ghprVarDoses.doseCount,
             status: ghprVarDoses.status,
+            administeredInstitutionId: ghprVarDoses.administeredInstitutionId,
+            administeredFacilityName: ghprVarDoses.administeredFacilityName,
         })
         .from(ghprVarDoses)
         .where(
             sql`${ghprVarDoses.ghprReportId} in (${sql.join(
-                reportIds.map((id) => sql`${id}`),
+                reportMetas.map((m) => sql`${m.id}`),
                 sql`, `,
             )})`,
         );
@@ -265,17 +309,26 @@ async function fetchDoseStatsMap(
         grouped.set(d.ghprReportId, list);
     }
 
-    for (const [rid, list] of grouped.entries()) {
-        const active = list.filter((d) => d.status !== 'NOT_REQUIRED');
-        const h0Done = list.some(
-            (d) => d.dayLabel === 'H0' && d.status === 'COMPLETED',
-        );
-        const stoppedHealthy = list.some(
-            (d) => d.status === 'STOPPED_HEALTHY_HPR',
-        );
-        const allDone =
-            active.length > 0 && active.every((d) => d.status === 'COMPLETED');
-        map.set(rid, { h0Done, allDone, stoppedHealthy });
+    for (const meta of reportMetas) {
+        const list = grouped.get(meta.id) ?? [];
+        const summary = summarizeGhprVarDoses(list, {
+            varGiven: meta.varGiven,
+            varRegimen: meta.varRegimen,
+        });
+        const followUpFacilityName =
+            list
+                .filter(
+                    (d) =>
+                        d.dayNumber > 0 &&
+                        d.status === 'COMPLETED' &&
+                        Boolean(d.administeredFacilityName?.trim()),
+                )
+                .sort((a, b) => b.dayNumber - a.dayNumber)[0]
+                ?.administeredFacilityName?.trim() ?? null;
+        map.set(meta.id, {
+            ...summary,
+            followUpFacilityName,
+        });
     }
     return map;
 }
@@ -311,6 +364,8 @@ async function queryRawGhprReports(
 
     const assignedInst = alias(institutions, 'ghpr_pkm');
     const sourceInst = alias(institutions, 'ghpr_src');
+    const sourceFacInst = alias(institutions, 'ghpr_src_fac');
+    const rabiesCenterInst = alias(institutions, 'ghpr_rc');
 
     return db
         .select({
@@ -319,8 +374,10 @@ async function queryRawGhprReports(
             patientGender: ghprReports.patientGender,
             animalType: ghprReports.animalType,
             exposureCategory: ghprReports.exposureCategory,
+            isHighRiskWound: ghprReports.isHighRiskWound,
             woundWashTiming: ghprReports.woundWashTiming,
             varGiven: ghprReports.varGiven,
+            varRegimen: ghprReports.varRegimen,
             sarGiven: ghprReports.sarGiven,
             observationResult: ghprReports.observationResult,
             labSpecimenTested: ghprReports.labSpecimenTested,
@@ -329,10 +386,16 @@ async function queryRawGhprReports(
             incidentAt: ghprReports.incidentAt,
             kelurahan: ghprReports.kelurahan,
             kecamatan: ghprReports.kecamatan,
+            kota: ghprReports.kota,
+            crossBorderTargetCity: ghprReports.crossBorderTargetCity,
             sourceType: ghprReports.sourceType,
+            sourceInstitutionId: ghprReports.sourceInstitutionId,
             sourceFacilityName: ghprReports.sourceFacilityName,
+            sourceFacilityInstName: sourceFacInst.name,
             assignedPuskesmasId: ghprReports.assignedPuskesmasId,
             assignedPuskesmasName: assignedInst.name,
+            rabiesCenterInstitutionId: ghprReports.rabiesCenterInstitutionId,
+            rabiesCenterName: rabiesCenterInst.name,
             institutionId: ghprReports.institutionId,
             sourceInstName: sourceInst.name,
             sourceInstType: sourceInst.type,
@@ -340,6 +403,8 @@ async function queryRawGhprReports(
         .from(ghprReports)
         .leftJoin(assignedInst, eq(assignedInst.id, ghprReports.assignedPuskesmasId))
         .leftJoin(sourceInst, eq(sourceInst.id, ghprReports.institutionId))
+        .leftJoin(sourceFacInst, eq(sourceFacInst.id, ghprReports.sourceInstitutionId))
+        .leftJoin(rabiesCenterInst, eq(rabiesCenterInst.id, ghprReports.rabiesCenterInstitutionId))
         .where(and(...conditions))
         .orderBy(asc(ghprReports.incidentAt));
 }
@@ -475,22 +540,32 @@ export async function getGhprSurveillanceRekap(
     }
     const pkmMap = new Map(pkmRows.map((p) => [p.id, p.name]));
 
-    const allIds = Array.from(
-        new Set([
-            ...periodReports.map((r) => r.id),
-            ...epiReports.map((r) => r.id),
-            ...dailyReports.map((r) => r.id),
-        ]),
-    );
-    const doseStats = await fetchDoseStatsMap(allIds);
+    const metaMap = new Map<
+        string,
+        { id: string; varGiven: boolean; varRegimen: string }
+    >();
+    for (const r of [...periodReports, ...epiReports, ...dailyReports]) {
+        if (!metaMap.has(r.id)) {
+            metaMap.set(r.id, {
+                id: r.id,
+                varGiven: r.varGiven,
+                varRegimen: r.varRegimen,
+            });
+        }
+    }
+    const doseStats = await fetchDoseStatsMap(Array.from(metaMap.values()));
     const getDoseStat = (r: RawReportRow): DoseStat =>
-        doseStats.get(r.id) ?? {
-            h0Done: r.varGiven,
-            allDone: false,
-            stoppedHealthy: false,
-        };
+        doseStats.get(r.id) ?? buildFallbackDoseStat(r);
 
     const scopedPeriod = filterReportsByScope(periodReports, scope, kelIdToName);
+    const scopedPeriodWilayahOnly = filterReportsByScope(
+        periodReports,
+        {
+            kecamatan: scope.kecamatan,
+            kelurahanId: scope.kelurahanId,
+        },
+        kelIdToName,
+    );
     const scopedEpi = filterReportsByScope(epiReports, scope, kelIdToName);
     const scopedDaily = filterReportsByScope(dailyReports, scope, kelIdToName);
     const scopedStrat = filterReportsByScope(stratReports, scope, kelIdToName);
@@ -536,72 +611,329 @@ export async function getGhprSurveillanceRekap(
         level = 'kecamatan';
     }
 
-    // Tab 1: Rekap GHPR & Golongan Umur
-    const rekapMap = new Map<string, GhprSurveillanceRow>();
-    const rekapTotals = createEmptyGhprMetrics();
+    // Tab 1: 3 Official Kemenkes/Dinkes GHPR Tables (Tabel 1, Tabel 2, Tabel 3)
+    const actorInstId = actor.institutionId ?? null;
 
-    for (const r of scopedPeriod) {
-        const dStat = getDoseStat(r);
-        applyReportToMetrics(rekapTotals, r, dStat);
+    type GroupDescriptor = {
+        key: string;
+        name: string;
+        drillKey?: GhprSurveillanceRow['drillKey'];
+        kecamatan?: string;
+        kelurahan?: string;
+        kelurahanId?: string;
+    };
 
-        let key = '';
-        let name = '';
-        let drillKey: GhprSurveillanceRow['drillKey'];
-        let dateIso: string | undefined;
-        let kecamatan: string | undefined;
-        let kelurahanName: string | undefined;
-        let kelurahanId: string | undefined;
+    const resolveWilayahGroup = (
+        r: RawReportRow,
+        options: { includeCrossBorderNote: boolean },
+    ): GroupDescriptor => {
+        const isOutsidePuskesmas =
+            actor.role === 'PUSKESMAS' &&
+            actorInstId !== null &&
+            r.assignedPuskesmasId !== actorInstId;
+        const outsideCity =
+            r.crossBorderTargetCity?.trim() ||
+            (r.assignedPuskesmasId === null ? r.kota?.trim() : '') ||
+            '';
 
-        if (isRs) {
-            const parts = toWibParts(r.incidentAt);
-            key = parts.isoDate;
-            dateIso = parts.isoDate;
-            name = `${parts.day} ${MONTH_NAMES_ID[parts.month]} ${parts.year}`;
-        } else if (level === 'puskesmas') {
-            key = r.assignedPuskesmasId ?? 'UNASSIGNED';
-            name =
-                r.assignedPuskesmasName ?? 'Belum Dipetakan / Lintas Wilayah';
-            if (r.assignedPuskesmasId) {
-                drillKey = { pk: r.assignedPuskesmasId };
+        if (isDinkesOrAdmin && level === 'kelurahan') {
+            const kelName = r.kelurahan?.trim();
+            if (kelName) {
+                const kelRec = kelNameToRow.get(normText(kelName));
+                const baseName = kelRec?.name ?? kelName;
+                const suffix =
+                    options.includeCrossBorderNote && r.assignedPuskesmasId === null
+                        ? ` (${outsideCity || 'Luar Wilayah'})`
+                        : '';
+                return {
+                    key: `kel:${kelRec?.id ?? kelName.toLowerCase()}:${r.assignedPuskesmasId === null ? outsideCity.toLowerCase() : 'in'}`,
+                    name: `${baseName}${suffix}`,
+                    kelurahan: baseName,
+                    kelurahanId: kelRec?.id ?? kelName,
+                    kecamatan: kelRec?.kecamatan ?? r.kecamatan ?? undefined,
+                };
             }
-        } else if (level === 'kecamatan') {
-            const kec = r.kecamatan?.trim() || 'Tidak Diketahui';
-            key = kec.toLowerCase();
-            name = `Kec. ${kec}`;
-            kecamatan = kec;
-            drillKey = { pk: scope.puskesmasId, kec };
-        } else {
-            const kelName = r.kelurahan?.trim() || 'Tidak Diketahui';
-            const kelRec = kelNameToRow.get(normText(kelName));
-            key = kelRec?.id ?? kelName.toLowerCase();
-            name = kelRec?.name ?? kelName;
-            kelurahanName = name;
-            kelurahanId = kelRec?.id ?? kelName;
-            kecamatan = kelRec?.kecamatan ?? r.kecamatan ?? undefined;
+            const fallbackLabel = outsideCity
+                ? `Luar Wilayah (${outsideCity})`
+                : 'Tidak Diketahui';
+            return {
+                key: `kel-other:${fallbackLabel.toLowerCase()}`,
+                name: fallbackLabel,
+            };
         }
 
-        const existing = rekapMap.get(key) ?? {
-            id: key,
-            no: 0,
-            name,
-            dateIso,
-            kecamatan,
-            kelurahan: kelurahanName,
-            kelurahanId,
-            drillKey,
-            ...createEmptyGhprMetrics(),
+        if (actor.role === 'PUSKESMAS') {
+            const kelName = r.kelurahan?.trim();
+            const kelRec = kelName ? kelNameToRow.get(normText(kelName)) : undefined;
+            const kec = kelRec?.kecamatan ?? r.kecamatan?.trim() ?? '';
+            if (options.includeCrossBorderNote && isOutsidePuskesmas) {
+                const origin = [
+                    kelRec?.name ?? kelName,
+                    kec ? `Kec. ${kec}` : '',
+                    outsideCity,
+                ]
+                    .filter(Boolean)
+                    .join(', ');
+                const label = origin
+                    ? `Luar Wilayah · ${origin}`
+                    : 'Luar Wilayah Kerja';
+                return {
+                    key: `ext:${label.toLowerCase()}`,
+                    name: label,
+                    kecamatan: kec || undefined,
+                    kelurahan: kelRec?.name ?? kelName ?? undefined,
+                };
+            }
+            const name = kelRec?.name ?? kelName ?? 'Tidak Diketahui';
+            return {
+                key: `kel:${kelRec?.id ?? name.toLowerCase()}`,
+                name,
+                kelurahan: name,
+                kelurahanId: kelRec?.id ?? name,
+                kecamatan: kec || undefined,
+            };
+        }
+
+        // Kecamatan / Wilayah Asal (Dinkes default or RS)
+        const kec = r.kecamatan?.trim();
+        if (kec) {
+            const suffix =
+                options.includeCrossBorderNote && outsideCity && r.assignedPuskesmasId === null
+                    ? ` (${outsideCity})`
+                    : '';
+            return {
+                key: `kec:${kec.toLowerCase()}:${suffix.toLowerCase()}`,
+                name: `Kec. ${kec}${suffix}`,
+                kecamatan: kec,
+                drillKey: isDinkesOrAdmin
+                    ? { pk: scope.puskesmasId, kec }
+                    : undefined,
+            };
+        }
+        if (outsideCity) {
+            return {
+                key: `city:${outsideCity.toLowerCase()}`,
+                name: `Luar Wilayah (${outsideCity})`,
+            };
+        }
+        return {
+            key: 'wilayah:unknown',
+            name: 'Tidak Diketahui',
         };
-        applyReportToMetrics(existing, r, dStat);
-        rekapMap.set(key, existing);
+    };
+
+    const buildOfficialTable = (
+        id: GhprOfficialTableId,
+        meta: {
+            title: string;
+            shortTitle: string;
+            description: string;
+            column2Header: string;
+        },
+        entries: Array<{
+            report: RawReportRow;
+            doseStat: DoseStat;
+            group: GroupDescriptor;
+        }>,
+    ): GhprOfficialTableData => {
+        const map = new Map<string, GhprSurveillanceRow>();
+        const totals = createEmptyGhprMetrics();
+
+        for (const item of entries) {
+            applyReportToMetrics(totals, item.report, item.doseStat);
+            const g = item.group;
+            const existing = map.get(g.key) ?? {
+                id: g.key,
+                no: 0,
+                name: g.name,
+                kecamatan: g.kecamatan,
+                kelurahan: g.kelurahan,
+                kelurahanId: g.kelurahanId,
+                drillKey: g.drillKey,
+                ...createEmptyGhprMetrics(),
+            };
+            applyReportToMetrics(existing, item.report, item.doseStat);
+            map.set(g.key, existing);
+        }
+
+        const rows = Array.from(map.values())
+            .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+            .map((row, idx) => ({ ...row, no: idx + 1 }));
+
+        return {
+            id,
+            title: meta.title,
+            shortTitle: meta.shortTitle,
+            description: meta.description,
+            column2Header: meta.column2Header,
+            rows,
+            totals,
+        };
+    };
+
+    const tabel1Entries: Array<{
+        report: RawReportRow;
+        doseStat: DoseStat;
+        group: GroupDescriptor;
+    }> = [];
+    const tabel2Entries: Array<{
+        report: RawReportRow;
+        doseStat: DoseStat;
+        group: GroupDescriptor;
+    }> = [];
+    const tabel3Entries: Array<{
+        report: RawReportRow;
+        doseStat: DoseStat;
+        group: GroupDescriptor;
+    }> = [];
+
+    for (const r of scopedPeriodWilayahOnly) {
+        const dStat = getDoseStat(r);
+        const membership = classifyGhprOfficialTableMembership({
+            actorRole: actor.role,
+            actorInstitutionId: actorInstId,
+            scopePuskesmasId: scope.puskesmasId,
+            sourceInstitutionId: r.sourceInstitutionId,
+            institutionId: r.institutionId,
+            assignedPuskesmasId: r.assignedPuskesmasId,
+            rabiesCenterInstitutionId: r.rabiesCenterInstitutionId,
+            hasFollowUpCompleted: dStat.hasFollowUpCompleted,
+            stoppedHealthy: dStat.stoppedHealthy,
+            followUpInstitutionIds: dStat.followUpInstitutionIds,
+        });
+
+        if (membership.tabel1) {
+            const firstCareId = r.sourceInstitutionId ?? r.institutionId;
+            const firstCareName =
+                r.sourceFacilityName?.trim() ||
+                r.sourceFacilityInstName?.trim() ||
+                r.sourceInstName?.trim() ||
+                'Faskes Tidak Diketahui';
+            const group: GroupDescriptor =
+                isDinkesOrAdmin && level === 'puskesmas'
+                    ? {
+                          key: `t1-faskes:${firstCareId}`,
+                          name: firstCareName,
+                          drillKey: firstCareId ? { pk: firstCareId } : undefined,
+                      }
+                    : resolveWilayahGroup(r, { includeCrossBorderNote: true });
+            tabel1Entries.push({ report: r, doseStat: dStat, group });
+        }
+
+        if (membership.tabel2) {
+            const followUpId =
+                dStat.followUpInstitutionIds[0] ??
+                r.rabiesCenterInstitutionId ??
+                r.assignedPuskesmasId ??
+                r.institutionId;
+            const followUpName =
+                dStat.followUpFacilityName?.trim() ||
+                r.rabiesCenterName?.trim() ||
+                r.assignedPuskesmasName?.trim() ||
+                r.sourceInstName?.trim() ||
+                'Faskes Tidak Diketahui';
+            const group: GroupDescriptor =
+                isDinkesOrAdmin && level === 'puskesmas'
+                    ? {
+                          key: `t2-faskes:${followUpId}`,
+                          name: followUpName,
+                          drillKey: followUpId ? { pk: followUpId } : undefined,
+                      }
+                    : resolveWilayahGroup(r, { includeCrossBorderNote: true });
+            tabel2Entries.push({ report: r, doseStat: dStat, group });
+        }
+
+        if (membership.tabel3) {
+            let group: GroupDescriptor;
+            if (isDinkesOrAdmin && level === 'puskesmas') {
+                group = {
+                    key: `t3-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
+                    name:
+                        r.assignedPuskesmasName ??
+                        'Belum Dipetakan / Lintas Wilayah',
+                    drillKey: r.assignedPuskesmasId
+                        ? { pk: r.assignedPuskesmasId }
+                        : undefined,
+                };
+            } else if (isRs) {
+                group = {
+                    key: `t3-rs-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
+                    name:
+                        r.assignedPuskesmasName ??
+                        'Belum Dipetakan / Lintas Wilayah',
+                };
+            } else {
+                group = resolveWilayahGroup(r, {
+                    includeCrossBorderNote: false,
+                });
+            }
+            tabel3Entries.push({ report: r, doseStat: dStat, group });
+        }
     }
 
-    const rekapRows = Array.from(rekapMap.values())
-        .sort((a, b) =>
-            isRs && a.dateIso && b.dateIso
-                ? b.dateIso.localeCompare(a.dateIso)
-                : a.name.localeCompare(b.name, 'id'),
-        )
-        .map((row, idx) => ({ ...row, no: idx + 1 }));
+    const tabel1Data = buildOfficialTable(
+        'tabel1',
+        {
+            title: 'Tabel 1 · Kasus GHPR Dilayani Pertama Kali (Semua Wilayah)',
+            shortTitle: 'Tabel 1 · Layanan Pertama',
+            description:
+                'Semua kasus GHPR yang dilayani pertama kali dari wilayah mana saja (termasuk luar wilayah kerja / luar kota).',
+            column2Header:
+                isDinkesOrAdmin && level === 'puskesmas'
+                    ? 'Faskes Layanan Pertama'
+                    : isDinkesOrAdmin && level === 'kelurahan'
+                      ? 'Kelurahan / Wilayah Asal'
+                      : actor.role === 'PUSKESMAS'
+                        ? 'Kelurahan / Wilayah Asal'
+                        : 'Kecamatan / Wilayah Asal',
+        },
+        tabel1Entries,
+    );
+
+    const tabel2Data = buildOfficialTable(
+        'tabel2',
+        {
+            title: 'Tabel 2 · Kasus GHPR Tatalaksana Lanjutan (Semua Wilayah)',
+            shortTitle: 'Tabel 2 · Tatalaksana Lanjutan',
+            description:
+                'Semua kasus GHPR dari wilayah mana saja yang dilakukan tatalaksana lanjutan (VAR lanjutan / rujukan Rabies Center).',
+            column2Header:
+                isDinkesOrAdmin && level === 'puskesmas'
+                    ? 'Faskes Tatalaksana Lanjutan'
+                    : isDinkesOrAdmin && level === 'kelurahan'
+                      ? 'Kelurahan / Wilayah Asal'
+                      : actor.role === 'PUSKESMAS'
+                        ? 'Kelurahan / Wilayah Asal'
+                        : 'Kecamatan / Wilayah Asal',
+        },
+        tabel2Entries,
+    );
+
+    const tabel3Data = buildOfficialTable(
+        'tabel3',
+        {
+            title: 'Tabel 3 · Kasus GHPR Wilayah Kerja Puskesmas (Semua Penemuan & Layanan)',
+            shortTitle: 'Tabel 3 · Wilayah Kerja PKM',
+            description:
+                'Semua kasus GHPR yang ditemukan di mana saja dan dilayani di mana saja, khusus berdomisili di wilayah kerja Puskesmas.',
+            column2Header:
+                (isDinkesOrAdmin && level === 'puskesmas') || isRs
+                    ? 'Puskesmas Wilayah Kerja'
+                    : (isDinkesOrAdmin && level === 'kelurahan') ||
+                        actor.role === 'PUSKESMAS'
+                      ? 'Kelurahan Wilayah Kerja'
+                      : 'Kecamatan Wilayah Kerja',
+        },
+        tabel3Entries,
+    );
+
+    const rekapTables: Record<GhprOfficialTableId, GhprOfficialTableData> = {
+        tabel1: tabel1Data,
+        tabel2: tabel2Data,
+        tabel3: tabel3Data,
+    };
+    const rekapRows = tabel1Data.rows;
+    const rekapTotals = tabel1Data.totals;
 
     // Tab 2: Penemuan Faskes
     const faskesMap = new Map<string, GhprFaskesRow>();
@@ -1005,6 +1337,7 @@ export async function getGhprSurveillanceRekap(
         rekap: {
             rows: rekapRows,
             totals: rekapTotals,
+            tables: rekapTables,
         },
         faskes: {
             groups,
@@ -1108,7 +1441,13 @@ export async function getGhprRekapData(
     await ensureDatabaseSchema();
     const { start, end } = periodBounds(params.year, params.month);
     const reports = await queryRawGhprReports(actor, start, end);
-    const doseStats = await fetchDoseStatsMap(reports.map((r) => r.id));
+    const doseStats = await fetchDoseStatsMap(
+        reports.map((r) => ({
+            id: r.id,
+            varGiven: r.varGiven,
+            varRegimen: r.varRegimen,
+        })),
+    );
 
     const byFacility = new Map<string, GhprRekapRow>();
     const totalsMetrics = createEmptyGhprMetrics();
@@ -1119,11 +1458,7 @@ export async function getGhprRekapData(
             r.assignedPuskesmasName ??
             r.sourceInstName ??
             'Belum Dipetakan / Lintas Wilayah';
-        const dStat = doseStats.get(r.id) ?? {
-            h0Done: r.varGiven,
-            allDone: false,
-            stoppedHealthy: false,
-        };
+        const dStat = doseStats.get(r.id) ?? buildFallbackDoseStat(r);
         applyReportToMetrics(totalsMetrics, r, dStat);
 
         const existing = byFacility.get(facilityId) ?? {
@@ -1186,19 +1521,30 @@ export async function getGhprRekapData(
         a.facilityName.localeCompare(b.facilityName, 'id'),
     );
 
-    const {
-        ageUnder1: _a1,
-        age1_4: _a2,
-        age5_14: _a3,
-        age15_44: _a4,
-        ageOver44: _a5,
-        ...totals
-    } = totalsMetrics;
-    void _a1;
-    void _a2;
-    void _a3;
-    void _a4;
-    void _a5;
+    const totals: Omit<GhprRekapRow, 'id' | 'facilityId' | 'facilityName'> = {
+        totalCases: totalsMetrics.totalCases,
+        maleCount: totalsMetrics.maleCount,
+        femaleCount: totalsMetrics.femaleCount,
+        under15Count: totalsMetrics.under15Count,
+        age15PlusCount: totalsMetrics.age15PlusCount,
+        dogCount: totalsMetrics.dogCount,
+        catCount: totalsMetrics.catCount,
+        monkeyCount: totalsMetrics.monkeyCount,
+        otherAnimalCount: totalsMetrics.otherAnimalCount,
+        kat1Count: totalsMetrics.kat1Count,
+        kat2Count: totalsMetrics.kat2Count,
+        kat3Count: totalsMetrics.kat3Count,
+        woundWashedCount: totalsMetrics.woundWashedCount,
+        woundWashedLe12hCount: totalsMetrics.woundWashedLe12hCount,
+        varH0Count: totalsMetrics.varH0Count,
+        varCompletedCount: totalsMetrics.varCompletedCount,
+        varStoppedHealthyCount: totalsMetrics.varStoppedHealthyCount,
+        sarCount: totalsMetrics.sarCount,
+        obsHealthy14dCount: totalsMetrics.obsHealthy14dCount,
+        specimenTestedCount: totalsMetrics.specimenTestedCount,
+        specimenPositiveCount: totalsMetrics.specimenPositiveCount,
+        lyssaOrDiedCount: totalsMetrics.lyssaOrDiedCount,
+    };
 
     return {
         year: params.year,

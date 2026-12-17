@@ -6,7 +6,6 @@ import {
     BarChart3,
     Building2,
     Calendar,
-    ChevronRight,
     Clock,
     Download,
     FileSpreadsheet,
@@ -18,6 +17,7 @@ import {
     X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { GhprOfficialTable } from '@/components/ghpr/ghpr-official-table';
 import { RekapBreadcrumb } from '@/components/reports/rekap/rekap-breadcrumb';
 import { Panel } from '@/components/shell/page';
 import { Stat, StatRow } from '@/components/shell/stat';
@@ -36,6 +36,7 @@ import {
     GHPR_STRATIFICATION_LABEL,
     type GhprAgeGroupFilter,
     type GhprGroupBy,
+    type GhprOfficialTableId,
     type GhprRekapTab,
     type GhprStratificationStatus,
     type GhprSurveillanceRekapResult,
@@ -59,6 +60,7 @@ import { cn } from '@/lib/utils';
 
 type Props = {
     activeTab: GhprRekapTab;
+    activeOfficialTable: GhprOfficialTableId;
     data: GhprSurveillanceRekapResult;
     userRole: string;
     availableYears: number[];
@@ -122,6 +124,7 @@ function defaultSpecForType(
 
 export function GhprRekapView({
     activeTab,
+    activeOfficialTable,
     data,
     userRole,
     availableYears,
@@ -158,6 +161,7 @@ export function GhprRekapView({
     const buildUrlParams = useCallback(
         (overrides: {
             tab?: GhprRekapTab;
+            tbl?: GhprOfficialTableId;
             groupBy?: GhprGroupBy;
             period?: PeriodSpec;
             scope?: WilayahScope;
@@ -168,6 +172,7 @@ export function GhprRekapView({
             umur?: GhprAgeGroupFilter | '';
         }) => {
             const tab = overrides.tab ?? activeTab;
+            const tbl = overrides.tbl ?? activeOfficialTable;
             const gb = overrides.groupBy ?? data.groupBy;
             const period = overrides.period ?? data.periodSpec;
             const scope = overrides.scope ?? data.scope;
@@ -194,6 +199,7 @@ export function GhprRekapView({
 
             const params = new URLSearchParams();
             if (tab !== 'rekap') params.set('tab', tab);
+            if (tab === 'rekap' && tbl !== 'tabel1') params.set('tbl', tbl);
             if (isDinkesOrAdmin && tab === 'rekap' && gb !== 'wilayah') {
                 params.set('gb', gb);
             }
@@ -223,6 +229,7 @@ export function GhprRekapView({
         },
         [
             activeTab,
+            activeOfficialTable,
             data.groupBy,
             data.periodSpec,
             data.scope,
@@ -347,14 +354,15 @@ export function GhprRekapView({
     const q = searchQuery.trim().toLowerCase();
     const maxWeeks = getIsoWeeksInYear(data.periodSpec.year);
 
-    const filteredRekapRows = useMemo(
+    const activeTableData = data.rekap.tables[activeOfficialTable];
+    const filteredOfficialRows = useMemo(
         () =>
             q
-                ? data.rekap.rows.filter((r) =>
+                ? activeTableData.rows.filter((r) =>
                       r.name.toLowerCase().includes(q),
                   )
-                : data.rekap.rows,
-        [data.rekap.rows, q],
+                : activeTableData.rows,
+        [activeTableData.rows, q],
     );
     const filteredFaskesRows = useMemo(
         () =>
@@ -1116,256 +1124,92 @@ export function GhprRekapView({
                         hint="Pemantauan hewan 14 hari selesai"
                     />
                 </StatRow>
-            ) : (
-                <StatRow className="grid-cols-2 lg:grid-cols-4">
-                    <Stat
-                        label="Total Kasus GHPR"
-                        value={data.rekap.totals.totalCases}
-                        hint={`L: ${data.rekap.totals.maleCount} · P: ${data.rekap.totals.femaleCount}`}
-                    />
-                    <Stat
-                        label="Kelompok Rentan (<15 Th)"
-                        value={data.rekap.totals.under15Count}
-                        hint={`≥15 Th: ${data.rekap.totals.age15PlusCount} · Kat 3: ${data.rekap.totals.kat3Count}`}
-                    />
-                    <Stat
-                        label="VAR H-0 & SAR"
-                        value={data.rekap.totals.varH0Count}
-                        hint={`VAR Lengkap: ${data.rekap.totals.varCompletedCount} · SAR: ${data.rekap.totals.sarCount}`}
-                    />
-                    <Stat
-                        label="Lyssa / Spesimen (+)"
-                        value={data.rekap.totals.lyssaOrDiedCount}
-                        signal={
-                            data.rekap.totals.lyssaOrDiedCount > 0
-                                ? 'bad'
-                                : 'good'
-                        }
-                        hint={`Obs 14H Sehat: ${data.rekap.totals.obsHealthy14dCount} · Spesimen (+): ${data.rekap.totals.specimenPositiveCount}`}
-                    />
-                </StatRow>
-            )}
+            ) : (() => {
+                const kpiTotals =
+                    activeTab === 'rekap'
+                        ? activeTableData.totals
+                        : data.rekap.totals;
+                return (
+                    <StatRow className="grid-cols-2 lg:grid-cols-4">
+                        <Stat
+                            label="Total Kasus GHPR"
+                            value={kpiTotals.totalCases}
+                            hint={`L: ${kpiTotals.maleCount} · P: ${kpiTotals.femaleCount}`}
+                        />
+                        <Stat
+                            label="Kelompok Rentan (<15 Th)"
+                            value={kpiTotals.under15Count}
+                            hint={`≥15 Th: ${kpiTotals.age15PlusCount} · Kat 3: ${kpiTotals.kat3Count}`}
+                        />
+                        <Stat
+                            label="VAR 1 & SAR"
+                            value={kpiTotals.var1Dose1Count}
+                            hint={`VAR Tuntas: ${kpiTotals.varCompletedCount} · SAR: ${kpiTotals.sarCount}`}
+                        />
+                        <Stat
+                            label="Lyssa / Spesimen (+)"
+                            value={kpiTotals.lyssaOrDiedCount}
+                            signal={
+                                kpiTotals.lyssaOrDiedCount > 0 ? 'bad' : 'good'
+                            }
+                            hint={`Obs 14H Sehat: ${kpiTotals.obsHealthy14dCount} · Spesimen (+): ${kpiTotals.specimenPositiveCount}`}
+                        />
+                    </StatRow>
+                );
+            })()}
 
-            {/* TAB 1: Rekap GHPR & Golongan Umur Kemenkes */}
+            {/* TAB 1: 3 Tabel Resmi Kemenkes / Dinkes (35 Kolom) */}
             {activeTab === 'rekap' && (
-                <Panel
-                    title={`Rekapitulasi Kasus GHPR Kemenkes RI (${data.periodShortLabel})`}
-                    subtitle={`Cakupan: ${data.locationName} · Klik baris wilayah untuk drill-down`}
-                >
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1160px] border-collapse text-[12.5px]">
-                            <thead>
-                                <tr className="border-b border-[var(--border)] bg-[var(--raised)] text-left text-[11.5px] font-semibold text-muted-foreground">
-                                    <th className="sticky left-0 z-10 bg-[var(--raised)] px-3 py-2.5">
-                                        No
-                                    </th>
-                                    <th className="sticky left-10 z-10 bg-[var(--raised)] px-3 py-2.5">
-                                        {isRs
-                                            ? 'Tanggal Kejadian'
-                                            : data.groupBy === 'puskesmas'
-                                              ? 'Puskesmas'
-                                              : 'Wilayah'}
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Total
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        L / P
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        &lt;15 / ≥15 Th
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Anj / Kuc / Mny / Lain
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Kat 1 / 2 / 3
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Cuci Luka (≤12j)
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        VAR H-0
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        VAR Tuntas
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Stop HPR Sehat
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        SAR
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Obs 14H Sehat
-                                    </th>
-                                    <th className="px-2.5 py-2.5 text-right">
-                                        Lyssa
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[var(--rule)]">
-                                {filteredRekapRows.length === 0 ? (
-                                    <tr>
-                                        <td
-                                            colSpan={14}
-                                            className="px-4 py-8 text-center text-muted-foreground"
-                                        >
-                                            Tidak ada data GHPR pada periode dan
-                                            filter yang dipilih.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filteredRekapRows.map((r) => (
-                                        <tr
-                                            key={r.id}
-                                            className={cn(
-                                                'hover:bg-[var(--raised)]/60',
-                                                r.drillKey && 'cursor-pointer',
-                                            )}
-                                            onClick={() =>
-                                                r.drillKey &&
-                                                handleDrillDown(r.drillKey)
-                                            }
-                                        >
-                                            <td className="sticky left-0 bg-[var(--surface)] px-3 py-2 font-mono tabular-nums text-muted-foreground">
-                                                {r.no}
-                                            </td>
-                                            <td className="sticky left-10 bg-[var(--surface)] px-3 py-2 font-medium text-foreground">
-                                                <span className="inline-flex items-center gap-1">
-                                                    {r.name}
-                                                    {r.drillKey && (
-                                                        <ChevronRight className="size-3.5 text-muted-foreground" />
-                                                    )}
-                                                </span>
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums">
-                                                {formatNumber(r.totalCases)}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.maleCount} / {r.femaleCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.under15Count} /{' '}
-                                                {r.age15PlusCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.dogCount} / {r.catCount} /{' '}
-                                                {r.monkeyCount} /{' '}
-                                                {r.otherAnimalCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.kat1Count} / {r.kat2Count} /{' '}
-                                                <span className="font-semibold text-rose-600">
-                                                    {r.kat3Count}
-                                                </span>
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.woundWashedCount} (
-                                                {r.woundWashedLe12hCount})
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.varH0Count}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.varCompletedCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.varStoppedHealthyCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.sarCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                {r.obsHealthy14dCount}
-                                            </td>
-                                            <td className="px-2.5 py-2 text-right font-mono tabular-nums">
-                                                <span
-                                                    className={cn(
-                                                        r.lyssaOrDiedCount > 0 &&
-                                                            'font-bold text-rose-600',
-                                                    )}
-                                                >
-                                                    {r.lyssaOrDiedCount}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                            {filteredRekapRows.length > 0 && (
-                                <tfoot>
-                                    <tr className="border-t-2 border-[var(--border)] bg-[var(--raised)] font-semibold text-foreground">
-                                        <td className="px-3 py-2.5" />
-                                        <td className="px-3 py-2.5">
-                                            TOTAL KESELURUHAN
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {formatNumber(
-                                                data.rekap.totals.totalCases,
-                                            )}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.maleCount} /{' '}
-                                            {data.rekap.totals.femaleCount}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.under15Count} /{' '}
-                                            {data.rekap.totals.age15PlusCount}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.dogCount} /{' '}
-                                            {data.rekap.totals.catCount} /{' '}
-                                            {data.rekap.totals.monkeyCount} /{' '}
-                                            {data.rekap.totals.otherAnimalCount}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.kat1Count} /{' '}
-                                            {data.rekap.totals.kat2Count} /{' '}
-                                            {data.rekap.totals.kat3Count}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.woundWashedCount}{' '}
-                                            (
-                                            {
-                                                data.rekap.totals
-                                                    .woundWashedLe12hCount
-                                            }
-                                            )
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.varH0Count}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {
-                                                data.rekap.totals
-                                                    .varCompletedCount
-                                            }
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {
-                                                data.rekap.totals
-                                                    .varStoppedHealthyCount
-                                            }
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.sarCount}
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {
-                                                data.rekap.totals
-                                                    .obsHealthy14dCount
-                                            }
-                                        </td>
-                                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
-                                            {data.rekap.totals.lyssaOrDiedCount}
-                                        </td>
-                                    </tr>
-                                </tfoot>
-                            )}
-                        </table>
+                <div className="space-y-3">
+                    <div
+                        role="tablist"
+                        aria-label="Pilih Tabel Rekap GHPR"
+                        className="print:hidden flex flex-wrap items-center gap-1.5"
+                    >
+                        {(['tabel1', 'tabel2', 'tabel3'] as const).map(
+                            (tblId) => {
+                                const tbl = data.rekap.tables[tblId];
+                                const active = activeOfficialTable === tblId;
+                                return (
+                                    <button
+                                        key={tblId}
+                                        role="tab"
+                                        type="button"
+                                        aria-selected={active}
+                                        onClick={() =>
+                                            navigate({ tbl: tblId })
+                                        }
+                                        className={cn(
+                                            'inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+                                            active
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-2xs'
+                                                : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                        )}
+                                    >
+                                        <span>{tbl.shortTitle}</span>
+                                        <span className="rounded-full bg-black/8 px-1.5 py-0.5 font-mono text-[11px] tabular-nums dark:bg-white/12">
+                                            {formatNumber(tbl.totals.totalCases)}
+                                        </span>
+                                    </button>
+                                );
+                            },
+                        )}
                     </div>
-                </Panel>
+
+                    <Panel
+                        title={`${activeTableData.title} (${data.periodShortLabel})`}
+                        subtitle={`${activeTableData.description} · Cakupan: ${data.locationName}`}
+                    >
+                        <GhprOfficialTable
+                            column2Header={activeTableData.column2Header}
+                            rows={filteredOfficialRows}
+                            totals={activeTableData.totals}
+                            onDrillDown={
+                                isDinkesOrAdmin ? handleDrillDown : undefined
+                            }
+                        />
+                    </Panel>
+                </div>
             )}
 
             {/* TAB 2: Penemuan RS & Puskesmas */}
