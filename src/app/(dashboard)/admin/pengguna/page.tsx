@@ -7,6 +7,7 @@ import {
     KeyRound,
     Plus,
     Search,
+    Shield,
     ShieldCheck,
     UserCheck,
     UserMinus,
@@ -26,13 +27,13 @@ import {
     accountNeedsInstitutionSelection,
     inferRoleProfiles,
     isFacilityOnlyProfiles,
+    isValidRoleProfile,
     ROLE_PROFILE_LABEL,
+    ROLE_PROFILES,
     type RoleProfile,
 } from '@/lib/permissions';
 import {
     PROGRAM_SCOPE_SHORT_LABEL,
-    PROGRAM_SCOPES,
-    type ProgramScope,
     type Role,
 } from '@/lib/roles';
 import {
@@ -120,7 +121,7 @@ export default async function PenggunaPage({
         q?: string;
         status?: string;
         institusi?: string;
-        program?: string;
+        peran?: string;
         tambah?: string;
     }>;
 }) {
@@ -128,13 +129,14 @@ export default async function PenggunaPage({
     const actor = await requirePermission('admin:view');
     const canCreate = actorHasPermission(actor, 'admin:create');
     const q = sp.q?.trim() ?? '';
+    const rawInst = sp.institusi?.trim() ?? '';
+    const missingInstFilter = rawInst === 'none';
     const institutionId =
-        sp.institusi && isValidUuid(sp.institusi) ? sp.institusi : '';
-    const rawProgram = sp.program?.trim().toUpperCase();
-    const programFilter = (PROGRAM_SCOPES as readonly string[]).includes(
-        rawProgram ?? '',
-    )
-        ? (rawProgram as ProgramScope)
+        !missingInstFilter && isValidUuid(rawInst) ? rawInst : '';
+    const instFilterValue = missingInstFilter ? 'none' : institutionId;
+    const rawPeran = sp.peran?.trim().toUpperCase() ?? '';
+    const roleFilter: RoleProfile | '' = isValidRoleProfile(rawPeran)
+        ? rawPeran
         : '';
     const filter: AccountListFilter =
         sp.status === 'ACTIVE' ||
@@ -157,7 +159,8 @@ export default async function PenggunaPage({
             q,
             filter,
             institutionId: institutionId || undefined,
-            programScope: programFilter || undefined,
+            missingInstitution: missingInstFilter || undefined,
+            roleProfile: roleFilter || undefined,
         }),
         institutionOptions(),
         getRolePermissionsMap(),
@@ -168,7 +171,7 @@ export default async function PenggunaPage({
         q?: string;
         status?: AccountListFilter;
         institusi?: string;
-        program?: ProgramScope | '';
+        peran?: RoleProfile | '';
         tambah?: boolean;
     }) => {
         const nextQ = overrides.q !== undefined ? overrides.q : q;
@@ -177,28 +180,32 @@ export default async function PenggunaPage({
         const nextInst =
             overrides.institusi !== undefined
                 ? overrides.institusi
-                : institutionId;
-        const nextProgram =
-            overrides.program !== undefined ? overrides.program : programFilter;
+                : instFilterValue;
+        const nextPeran =
+            overrides.peran !== undefined ? overrides.peran : roleFilter;
         const nextPage =
             overrides.page !== undefined
                 ? overrides.page
                 : overrides.status !== undefined ||
                     overrides.q !== undefined ||
                     overrides.institusi !== undefined ||
-                    overrides.program !== undefined
+                    overrides.peran !== undefined
                   ? 1
                   : currentPage;
         const params = new URLSearchParams();
         if (nextQ) params.set('q', nextQ);
         if (nextStatus !== 'ALL') params.set('status', nextStatus);
         if (nextInst) params.set('institusi', nextInst);
-        if (nextProgram) params.set('program', nextProgram);
+        if (nextPeran) params.set('peran', nextPeran);
         if (nextPage > 1) params.set('page', String(nextPage));
         if (overrides.tambah) params.set('tambah', '1');
         const qs = params.toString();
         return qs ? `/admin/pengguna?${qs}` : '/admin/pengguna';
     };
+
+    const hasActiveFilters = Boolean(
+        q || filter !== 'ALL' || instFilterValue || roleFilter,
+    );
 
     return (
         <PageBody>
@@ -224,15 +231,15 @@ export default async function PenggunaPage({
                     </div>
                 }
             >
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-3">
                     <AutoFilterForm
                         action="/admin/pengguna"
-                        className="flex flex-wrap items-center gap-2"
+                        className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center"
                     >
                         {filter !== 'ALL' && (
                             <input type="hidden" name="status" value={filter} />
                         )}
-                        <InputGroup className="h-9 w-full sm:w-[240px]">
+                        <InputGroup className="h-9 w-full sm:col-span-2 lg:w-[270px]">
                             <InputGroupAddon>
                                 <Search className="size-4" aria-hidden />
                             </InputGroupAddon>
@@ -240,37 +247,50 @@ export default async function PenggunaPage({
                                 type="search"
                                 name="q"
                                 defaultValue={q}
-                                placeholder="Cari nama atau email…"
+                                placeholder="Cari nama, username, atau email…"
                                 aria-label="Cari akun pengguna"
                             />
                         </InputGroup>
-                        <div className="relative">
+
+                        <div className="relative min-w-0">
+                            <Shield
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                            />
                             <select
-                                name="program"
-                                defaultValue={programFilter}
-                                aria-label="Filter kategori petugas"
-                                className="h-9 appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-8 pl-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                name="peran"
+                                defaultValue={roleFilter}
+                                aria-label="Filter peran pengguna"
+                                className="h-9 w-full appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-8 pl-8 text-[12.5px] font-medium text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20 lg:w-[195px]"
                             >
-                                <option value="">Semua Kategori Petugas</option>
-                                <option value="ALL">
-                                    Semua Program (Arbovirosis &amp; Zoonosis)
-                                </option>
-                                <option value="DBD">Petugas Arbovirosis</option>
-                                <option value="GHPR">Petugas Zoonosis</option>
+                                <option value="">Semua Peran</option>
+                                {ROLE_PROFILES.map((prof) => (
+                                    <option key={prof} value={prof}>
+                                        {ROLE_PROFILE_LABEL[prof]}
+                                    </option>
+                                ))}
                             </select>
                             <ChevronDown
                                 aria-hidden
                                 className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
                             />
                         </div>
-                        <div className="relative max-w-full">
+
+                        <div className="relative min-w-0">
+                            <Building2
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                            />
                             <select
                                 name="institusi"
-                                defaultValue={institutionId}
+                                defaultValue={instFilterValue}
                                 aria-label="Filter institusi"
-                                className="h-9 max-w-[230px] appearance-none truncate rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-8 pl-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                className="h-9 w-full appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-8 pl-8 text-[12.5px] font-medium text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20 lg:w-[240px]"
                             >
                                 <option value="">Semua Institusi</option>
+                                <option value="none">
+                                    Belum pilih instansi
+                                </option>
                                 {(
                                     [
                                         {
@@ -310,9 +330,15 @@ export default async function PenggunaPage({
                                 className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
                             />
                         </div>
-                        {(q || filter !== 'ALL' || institutionId || programFilter) && (
-                            <Button asChild variant="ghost" size="sm">
-                                <Link href="/admin/pengguna">Reset</Link>
+
+                        {hasActiveFilters && (
+                            <Button
+                                asChild
+                                variant="ghost"
+                                size="sm"
+                                className="h-9 justify-self-start text-muted-foreground hover:text-foreground"
+                            >
+                                <Link href="/admin/pengguna">Reset filter</Link>
                             </Button>
                         )}
                     </AutoFilterForm>
@@ -320,7 +346,7 @@ export default async function PenggunaPage({
                     <div
                         role="group"
                         aria-label="Filter status akun"
-                        className="flex flex-wrap items-center gap-1.5"
+                        className="flex flex-wrap items-center gap-1.5 border-t border-[var(--rule)] pt-2.5"
                     >
                         {STATUS_FILTERS.map((opt) => {
                             const active = filter === opt.value;

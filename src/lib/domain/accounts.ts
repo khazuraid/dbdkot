@@ -1,4 +1,14 @@
-import { and, count, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+    and,
+    count,
+    eq,
+    ilike,
+    isNull,
+    ne,
+    or,
+    sql,
+    type SQL,
+} from 'drizzle-orm';
 import { APIError } from 'better-auth';
 import { hashPassword } from 'better-auth/crypto';
 import { getDb } from '@/db';
@@ -33,6 +43,7 @@ import {
     hasPermission,
     inferRoleProfile,
     inferRoleProfiles,
+    isValidRoleProfile,
     resolveEffectivePermissions,
     ROLE_PROFILE_BASE_ROLE,
     roleProfilesInstitutionFilter,
@@ -1099,6 +1110,8 @@ export async function listManagedAccounts(
               q?: string;
               filter?: AccountListFilter;
               institutionId?: string;
+              missingInstitution?: boolean;
+              roleProfile?: RoleProfile;
               programScope?: ProgramScope;
           } = 1,
     perPage = 25,
@@ -1124,8 +1137,53 @@ export async function listManagedAccounts(
         );
         if (searchCond) conditions.push(searchCond);
     }
-    if (opts.institutionId && isValidUuid(opts.institutionId)) {
+    if (opts.missingInstitution) {
+        conditions.push(
+            and(
+                isNull(users.institutionId),
+                ne(users.role, 'ADMIN'),
+                sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+                sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+                sql`NOT ('DINKES_LINSEK' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+                or(
+                    eq(users.role, 'PUSKESMAS'),
+                    eq(users.role, 'RUMAH_SAKIT'),
+                    sql`${users.roleProfile} IN ('SURVEILANS_PUSKESMAS', 'SURVEILANS_RS', 'ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB')`,
+                    sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['SURVEILANS_PUSKESMAS', 'SURVEILANS_RS', 'ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB']::text[]`,
+                )!,
+            )!,
+        );
+    } else if (opts.institutionId && isValidUuid(opts.institutionId)) {
         conditions.push(eq(users.institutionId, opts.institutionId));
+    }
+    if (opts.roleProfile && isValidRoleProfile(opts.roleProfile)) {
+        const legacyRole =
+            opts.roleProfile === 'SUPER_ADMIN'
+                ? 'ADMIN'
+                : opts.roleProfile === 'DINKES'
+                  ? 'DINKES'
+                  : opts.roleProfile === 'SURVEILANS_PUSKESMAS'
+                    ? 'PUSKESMAS'
+                    : opts.roleProfile === 'SURVEILANS_RS'
+                      ? 'RUMAH_SAKIT'
+                      : null;
+        const roleFilterConds: SQL[] = [
+            sql`${opts.roleProfile} = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+            and(
+                isNull(users.roleProfiles),
+                eq(users.roleProfile, opts.roleProfile),
+            )!,
+        ];
+        if (legacyRole) {
+            roleFilterConds.push(
+                and(
+                    isNull(users.roleProfiles),
+                    isNull(users.roleProfile),
+                    eq(users.role, legacyRole),
+                )!,
+            );
+        }
+        conditions.push(or(...roleFilterConds)!);
     }
     if (opts.programScope && PROGRAM_SCOPES.includes(opts.programScope)) {
         conditions.push(eq(users.programScope, opts.programScope));

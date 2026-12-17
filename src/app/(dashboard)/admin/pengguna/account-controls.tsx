@@ -28,7 +28,6 @@ import {
     deriveBaseRoleFromProfiles,
     formatRoleProfilesLabel,
     inferRoleProfiles,
-    isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
     ROLE_PROFILE_LABEL,
     roleProfilesInstitutionFilter,
@@ -39,7 +38,6 @@ import {
 } from '@/lib/permissions';
 import { type ProgramScope, type Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
-import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
 import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Button } from '@/components/ui/button';
 import {
@@ -142,7 +140,6 @@ export function ApprovalRow({
     role,
     roleProfile,
     roleProfiles,
-    programScope,
     emailVerified,
     institutionId,
     institutionName,
@@ -171,9 +168,6 @@ export function ApprovalRow({
         useState<RoleProfile[]>(initialProfiles);
     const [selectedInstitutionId, setSelectedInstitutionId] = useState(
         institutionId ?? '',
-    );
-    const [selectedScope, setSelectedScope] = useState<ProgramScope>(
-        programScope ?? 'ALL',
     );
     const [useCustomPermissions, setUseCustomPermissions] = useState(false);
     const [customPermissions, setCustomPermissions] = useState<PermissionKey[]>(
@@ -337,15 +331,6 @@ export function ApprovalRow({
                                 />
                                 <input
                                     type="hidden"
-                                    name="programScope"
-                                    value={
-                                        isFacilityOnlyProfiles(selectedProfiles)
-                                            ? selectedScope
-                                            : 'ALL'
-                                    }
-                                />
-                                <input
-                                    type="hidden"
                                     name="useCustomPermissions"
                                     value={
                                         useCustomPermissions ? 'true' : 'false'
@@ -429,13 +414,6 @@ export function ApprovalRow({
                             }}
                         />
                     </div>
-
-                    <ProgramScopeSelect
-                        id={`scope-${userId}`}
-                        profiles={selectedProfiles}
-                        value={selectedScope}
-                        onChange={setSelectedScope}
-                    />
 
                     {instFilter !== null && (
                         <div className="space-y-1.5">
@@ -916,9 +894,6 @@ function EditAccountDialogBody({
     const [institutionId, setInstitutionId] = useState(
         account.institutionId ?? '',
     );
-    const [programScope, setProgramScope] = useState<ProgramScope>(
-        account.programScope ?? 'ALL',
-    );
     const [actAsDinkes, setActAsDinkes] = useState(
         Boolean(account.actAsDinkes),
     );
@@ -1017,15 +992,6 @@ function EditAccountDialogBody({
                             type="hidden"
                             name="roleProfiles"
                             value={JSON.stringify(roleProfiles)}
-                        />
-                        <input
-                            type="hidden"
-                            name="programScope"
-                            value={
-                                isFacilityOnlyProfiles(roleProfiles)
-                                    ? programScope
-                                    : 'ALL'
-                            }
                         />
                         <input
                             type="hidden"
@@ -1161,13 +1127,6 @@ function EditAccountDialogBody({
                                     }}
                                 />
                             </div>
-
-                            <ProgramScopeSelect
-                                id={fieldId('program-scope')}
-                                profiles={roleProfiles}
-                                value={programScope}
-                                onChange={setProgramScope}
-                            />
 
                             {instFilter !== null && (
                                 <div

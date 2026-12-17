@@ -15,15 +15,12 @@ import { toast } from 'sonner';
 import {
     countActiveMenus,
     deriveBaseRoleFromProfiles,
-    isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
     roleProfilesInstitutionFilter,
     type InstitutionFilterMode,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
-import type { ProgramScope } from '@/lib/roles';
-import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
 import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
 import { Panel } from '@/components/shell/page';
@@ -84,7 +81,6 @@ function useCreateAccountForm(
             ),
     );
     const [institutionId, setInstitutionId] = useState('');
-    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
     const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -158,8 +154,6 @@ function useCreateAccountForm(
         setCustomPermissions,
         institutionId,
         setInstitutionId,
-        programScope,
-        setProgramScope,
         actAsDinkes,
         setActAsDinkes,
         password,
@@ -235,15 +229,6 @@ function CreateAccountFields({
             />
             <input
                 type="hidden"
-                name="programScope"
-                value={
-                    isFacilityOnlyProfiles(form.roleProfiles)
-                        ? form.programScope
-                        : 'ALL'
-                }
-            />
-            <input
-                type="hidden"
                 name="useCustomPermissions"
                 value={form.useCustomPermissions ? 'true' : 'false'}
             />
@@ -265,14 +250,6 @@ function CreateAccountFields({
                         onChange={form.setRoleProfiles}
                     />
                 </div>
-
-                <ProgramScopeSelect
-                    id={fieldId('programScope')}
-                    profiles={form.roleProfiles}
-                    value={form.programScope}
-                    onChange={form.setProgramScope}
-                    disabled={form.pending}
-                />
 
                 {instFilter !== null && (
                     <div className="space-y-1.5">
