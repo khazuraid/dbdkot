@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import {
+    Building2,
     CheckCircle2,
+    ChevronDown,
     Clock,
     KeyRound,
     Plus,
@@ -21,11 +23,14 @@ import {
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate, formatNumber } from '@/lib/format';
 import {
+    accountNeedsInstitutionSelection,
     inferRoleProfiles,
+    isFacilityOnlyProfiles,
     ROLE_PROFILE_LABEL,
     type RoleProfile,
 } from '@/lib/permissions';
 import {
+    PROGRAM_SCOPE_SHORT_LABEL,
     PROGRAM_SCOPES,
     type ProgramScope,
     type Role,
@@ -158,10 +163,6 @@ export default async function PenggunaPage({
         getRolePermissionsMap(),
     ]);
 
-    const selectedInstitution = institutionId
-        ? institutions.find((i) => i.id === institutionId) ?? null
-        : null;
-
     const buildHref = (overrides: {
         page?: number;
         q?: string;
@@ -231,14 +232,7 @@ export default async function PenggunaPage({
                         {filter !== 'ALL' && (
                             <input type="hidden" name="status" value={filter} />
                         )}
-                        {institutionId && (
-                            <input
-                                type="hidden"
-                                name="institusi"
-                                value={institutionId}
-                            />
-                        )}
-                        <InputGroup className="h-9 w-full sm:w-[280px]">
+                        <InputGroup className="h-9 w-full sm:w-[240px]">
                             <InputGroupAddon>
                                 <Search className="size-4" aria-hidden />
                             </InputGroupAddon>
@@ -250,29 +244,72 @@ export default async function PenggunaPage({
                                 aria-label="Cari akun pengguna"
                             />
                         </InputGroup>
-                        <select
-                            name="program"
-                            defaultValue={programFilter}
-                            aria-label="Filter kategori petugas"
-                            className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
-                        >
-                            <option value="">Semua Kategori Petugas</option>
-                            <option value="ALL">Semua Program (Arbovirosis &amp; Zoonosis)</option>
-                            <option value="DBD">Petugas Arbovirosis</option>
-                            <option value="GHPR">Petugas Zoonosis</option>
-                        </select>
-                        {selectedInstitution && (
-                            <span className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent)]">
-                                <span>{selectedInstitution.name}</span>
-                                <Link
-                                    href={buildHref({ institusi: '' })}
-                                    className="ml-0.5 rounded-full px-1 hover:bg-[var(--accent)]/15"
-                                    aria-label="Hapus filter institusi"
-                                >
-                                    ×
-                                </Link>
-                            </span>
-                        )}
+                        <div className="relative">
+                            <select
+                                name="program"
+                                defaultValue={programFilter}
+                                aria-label="Filter kategori petugas"
+                                className="h-9 appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-8 pl-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                            >
+                                <option value="">Semua Kategori Petugas</option>
+                                <option value="ALL">
+                                    Semua Program (Arbovirosis &amp; Zoonosis)
+                                </option>
+                                <option value="DBD">Petugas Arbovirosis</option>
+                                <option value="GHPR">Petugas Zoonosis</option>
+                            </select>
+                            <ChevronDown
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                            />
+                        </div>
+                        <div className="relative max-w-full">
+                            <select
+                                name="institusi"
+                                defaultValue={institutionId}
+                                aria-label="Filter institusi"
+                                className="h-9 max-w-[230px] appearance-none truncate rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-8 pl-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                            >
+                                <option value="">Semua Institusi</option>
+                                {(
+                                    [
+                                        {
+                                            type: 'PUSKESMAS',
+                                            label: 'Puskesmas',
+                                        },
+                                        {
+                                            type: 'RUMAH_SAKIT',
+                                            label: 'Rumah Sakit',
+                                        },
+                                        {
+                                            type: 'DINAS_KESEHATAN',
+                                            label: 'Dinas Kesehatan',
+                                        },
+                                    ] as const
+                                ).map((g) => {
+                                    const items = institutions.filter(
+                                        (i) => i.type === g.type,
+                                    );
+                                    if (items.length === 0) return null;
+                                    return (
+                                        <optgroup key={g.type} label={g.label}>
+                                            {items.map((inst) => (
+                                                <option
+                                                    key={inst.id}
+                                                    value={inst.id}
+                                                >
+                                                    {inst.name}
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                    );
+                                })}
+                            </select>
+                            <ChevronDown
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                            />
+                        </div>
                         {(q || filter !== 'ALL' || institutionId || programFilter) && (
                             <Button asChild variant="ghost" size="sm">
                                 <Link href="/admin/pengguna">Reset</Link>
@@ -480,6 +517,23 @@ export default async function PenggunaPage({
                                                         }
                                                     </Badge>
                                                 ))}
+                                                {isFacilityOnlyProfiles(
+                                                    profiles,
+                                                ) &&
+                                                    u.programScope &&
+                                                    u.programScope !== 'ALL' && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]"
+                                                        >
+                                                            {
+                                                                PROGRAM_SCOPE_SHORT_LABEL[
+                                                                    u
+                                                                        .programScope
+                                                                ]
+                                                            }
+                                                        </Badge>
+                                                    )}
                                                 {u.role === 'ADMIN' &&
                                                     u.actAsDinkes && (
                                                         <Badge
@@ -500,9 +554,39 @@ export default async function PenggunaPage({
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <p className="truncate text-[12px] text-muted-foreground max-w-[220px]">
-                                                {u.institutionName ?? <Dash />}
-                                            </p>
+                                            <div className="min-w-0">
+                                                {u.institutionName ? (
+                                                    <span className="inline-flex max-w-[220px] items-center gap-1 text-[12px] text-muted-foreground">
+                                                        <Building2
+                                                            className="size-3 shrink-0 opacity-70"
+                                                            aria-hidden
+                                                        />
+                                                        <span className="truncate">
+                                                            {u.institutionName}
+                                                        </span>
+                                                    </span>
+                                                ) : accountNeedsInstitutionSelection(
+                                                      {
+                                                          role: u.role as Role,
+                                                          roleProfiles:
+                                                              profiles,
+                                                          institutionId:
+                                                              u.institutionId,
+                                                      },
+                                                  ) ? (
+                                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                        <Building2
+                                                            className="size-3 shrink-0"
+                                                            aria-hidden
+                                                        />
+                                                        Belum pilih instansi
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[12px] text-muted-foreground">
+                                                        <Dash />
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                     );
                                 },

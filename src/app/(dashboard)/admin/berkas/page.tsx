@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import {
+    ExternalLink,
     FileText,
     FolderOpen,
     HardDrive,
@@ -12,7 +13,7 @@ import {
     listAllUploadedFiles,
     type AdminUploadedFileRow,
 } from '@/lib/domain/attachments';
-import { formatDate, formatTime } from '@/lib/format';
+import { formatDate, formatNumber, formatTime } from '@/lib/format';
 import {
     PageBody,
     PageContent,
@@ -22,7 +23,7 @@ import {
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { DataTable, Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
-import { Stat, StatRow } from '@/components/shell/stat';
+import { Stat } from '@/components/shell/stat';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,9 +31,12 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { cn } from '@/lib/utils';
 import { UploadedFileRowActions } from './file-controls';
 
 export const instant = false;
+
+type FileKind = 'image' | 'pdf';
 
 function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -43,6 +47,16 @@ function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function shortFileTypeLabel(fileType: string): string {
+    const lower = fileType.toLowerCase();
+    if (lower === 'application/pdf') return 'PDF';
+    if (lower === 'image/jpeg' || lower === 'image/jpg') return 'JPG';
+    if (lower === 'image/png') return 'PNG';
+    if (lower === 'image/webp') return 'WEBP';
+    const sub = lower.split('/')[1];
+    return sub ? sub.toUpperCase() : 'BERKAS';
+}
+
 export default async function AdminUploadedFilesPage({
     searchParams,
 }: {
@@ -51,41 +65,75 @@ export default async function AdminUploadedFilesPage({
     const actor = await requirePermission('admin:view');
     const sp = await searchParams;
     const q = sp.q?.trim() ?? '';
-    const kind =
+    const kind: FileKind | undefined =
         sp.kind === 'image' || sp.kind === 'pdf' ? sp.kind : undefined;
+    const currentPage = readPage(sp.page);
 
     const { rows, page, perPage, total, summary } =
         await listAllUploadedFiles(actor, {
-            page: readPage(sp.page),
+            page: currentPage,
             perPage: 25,
             q,
             kind,
         });
 
-    const buildHref = (p: number) => {
+    const buildHref = (overrides: {
+        page?: number;
+        q?: string;
+        kind?: FileKind | '';
+    }) => {
+        const nextQ = overrides.q !== undefined ? overrides.q : q;
+        const nextKind =
+            overrides.kind !== undefined ? overrides.kind : (kind ?? '');
+        const nextPage =
+            overrides.page !== undefined
+                ? overrides.page
+                : overrides.q !== undefined || overrides.kind !== undefined
+                  ? 1
+                  : currentPage;
         const params = new URLSearchParams();
-        if (q) params.set('q', q);
-        if (kind) params.set('kind', kind);
-        if (p > 1) params.set('page', String(p));
+        if (nextQ) params.set('q', nextQ);
+        if (nextKind) params.set('kind', nextKind);
+        if (nextPage > 1) params.set('page', String(nextPage));
         const qs = params.toString();
         return qs ? `/admin/berkas?${qs}` : '/admin/berkas';
     };
+
+    const kindFilters: {
+        value: FileKind | '';
+        label: string;
+        count: number;
+    }[] = [
+        { value: '', label: 'Semua', count: summary.allCount },
+        { value: 'image', label: 'Gambar', count: summary.imageCount },
+        { value: 'pdf', label: 'PDF', count: summary.pdfCount },
+    ];
 
     const columns = [
         {
             key: 'file',
             header: 'Berkas & Tipe',
+            sortBy: (r: AdminUploadedFileRow) => r.fileName.toLowerCase(),
             cell: (r: AdminUploadedFileRow) => {
                 const isImage = r.fileType.startsWith('image/');
+                const shortType = shortFileTypeLabel(r.fileType);
                 return (
                     <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-[var(--surface)] text-muted-foreground">
-                            {isImage ? (
-                                <ImageIcon className="size-4 text-[var(--accent)]" />
-                            ) : (
-                                <FileText className="size-4 text-[var(--warning)]" />
+                        <span
+                            aria-hidden
+                            className={cn(
+                                'grid size-9 shrink-0 place-items-center rounded-lg border',
+                                isImage
+                                    ? 'border-[var(--accent)]/20 bg-[var(--accent-soft)] text-[var(--accent)]'
+                                    : 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]',
                             )}
-                        </div>
+                        >
+                            {isImage ? (
+                                <ImageIcon className="size-4" />
+                            ) : (
+                                <FileText className="size-4" />
+                            )}
+                        </span>
                         <div className="min-w-0">
                             <p
                                 className="max-w-[260px] truncate font-medium text-foreground"
@@ -93,9 +141,21 @@ export default async function AdminUploadedFilesPage({
                             >
                                 {r.fileName}
                             </p>
-                            <p className="font-mono text-[11px] text-muted-foreground">
-                                {r.fileType}
-                            </p>
+                            <div className="mt-0.5 flex items-center gap-1.5">
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold tracking-wide',
+                                        isImage
+                                            ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                            : 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]',
+                                    )}
+                                >
+                                    {shortType}
+                                </span>
+                                <span className="truncate font-mono text-[11px] text-muted-foreground">
+                                    {r.fileType}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 );
@@ -104,9 +164,10 @@ export default async function AdminUploadedFilesPage({
         {
             key: 'size',
             header: 'Ukuran',
-            className: 'w-28',
+            align: 'right' as const,
+            sortBy: (r: AdminUploadedFileRow) => r.fileSize,
             cell: (r: AdminUploadedFileRow) => (
-                <span className="font-mono text-[12px] text-foreground tabular-nums">
+                <span className="font-mono text-[12.5px] whitespace-nowrap text-foreground tabular-nums">
                     {formatBytes(r.fileSize)}
                 </span>
             ),
@@ -114,14 +175,18 @@ export default async function AdminUploadedFilesPage({
         {
             key: 'report',
             header: 'Laporan Terkait',
-            className: 'w-44',
+            sortBy: (r: AdminUploadedFileRow) =>
+                r.reportNumber ?? r.reportRSId ?? '',
             cell: (r: AdminUploadedFileRow) =>
                 r.reportRSId ? (
                     <Link
                         href={`/laporan/${r.reportRSId}`}
-                        className="font-mono text-[12px] text-[var(--accent)] underline-offset-4 hover:underline"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 font-mono text-[11.5px] font-medium whitespace-nowrap text-[var(--accent)] transition-colors hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)]"
                     >
-                        {r.reportNumber ?? r.reportRSId.slice(0, 8)}
+                        <span>
+                            {r.reportNumber ?? r.reportRSId.slice(0, 8)}
+                        </span>
+                        <ExternalLink className="size-3 shrink-0" aria-hidden />
                     </Link>
                 ) : (
                     <Dash />
@@ -130,12 +195,17 @@ export default async function AdminUploadedFilesPage({
         {
             key: 'uploader',
             header: 'Pengunggah',
+            sortBy: (r: AdminUploadedFileRow) =>
+                (r.uploaderName ?? r.uploaderEmail ?? '').toLowerCase(),
             cell: (r: AdminUploadedFileRow) => (
-                <div className="text-[12.5px]">
-                    <p className="font-medium text-foreground">
+                <div className="min-w-0 max-w-[220px]">
+                    <p className="truncate text-[13px] font-medium text-foreground">
                         {r.uploaderName ?? 'Pengguna'}
                     </p>
-                    <p className="text-[11.5px] text-muted-foreground">
+                    <p
+                        className="truncate font-mono text-[11.5px] text-muted-foreground"
+                        title={r.uploaderEmail ?? r.uploaderId}
+                    >
                         {r.uploaderEmail ?? r.uploaderId.slice(0, 8)}
                     </p>
                 </div>
@@ -144,9 +214,10 @@ export default async function AdminUploadedFilesPage({
         {
             key: 'createdAt',
             header: 'Waktu Unggah',
-            className: 'w-40',
+            align: 'right' as const,
+            sortBy: (r: AdminUploadedFileRow) => r.createdAt,
             cell: (r: AdminUploadedFileRow) => (
-                <div className="font-mono text-[12px] tabular-nums">
+                <div className="font-mono text-[12px] whitespace-nowrap tabular-nums">
                     <span className="text-foreground">
                         {formatDate(r.createdAt)}
                     </span>
@@ -160,7 +231,7 @@ export default async function AdminUploadedFilesPage({
             key: 'actions',
             header: 'Tindakan',
             align: 'right' as const,
-            className: 'w-44',
+            sortable: false,
             cell: (r: AdminUploadedFileRow) => (
                 <UploadedFileRowActions
                     row={{
@@ -183,112 +254,141 @@ export default async function AdminUploadedFilesPage({
         },
     ];
 
+    const panelTitle = `${formatNumber(total)} berkas${kind === 'image' ? ' · Gambar' : kind === 'pdf' ? ' · PDF' : ''}${q ? ` · “${q}”` : ''}`;
+
     return (
         <PageBody>
             <PageHeader
-                title="Berkas Unggahan Sistem"
+                title="Berkas Unggahan"
                 context="Daftar terpusat seluruh lampiran laporan (PDF & gambar) yang lolos Magic Byte Validator — akses khusus Administrator."
                 aside={
                     <Badge
                         variant="outline"
-                        className="gap-1.5 border-[var(--positive)]/40 bg-[var(--pill-positive-bg)] text-[var(--positive)]"
+                        className="gap-1.5 border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]"
                     >
-                        <ShieldCheck className="size-3.5" />
-                        Admin Only · Magic Byte Verified
+                        <ShieldCheck className="size-3.5" aria-hidden />
+                        Magic Byte Verified
                     </Badge>
                 }
-            />
-
-            <PageContent className="space-y-6">
-                <StatRow className="grid-cols-2 lg:grid-cols-4">
-                    <Stat
-                        label="Total Berkas"
-                        value={summary.allCount}
-                        hint="Seluruh lampiran tersimpan"
-                        icon={FolderOpen}
-                        signal="neutral"
-                    />
-                    <Stat
-                        label="Total Penyimpanan"
-                        value={formatBytes(summary.totalBytes)}
-                        hint="Tersimpan persisten di PostgreSQL & cache disk"
-                        icon={HardDrive}
-                        signal="neutral"
-                    />
-                    <Stat
-                        label="Berkas Gambar"
-                        value={summary.imageCount}
-                        hint="JPG, PNG, WEBP terverifikasi"
-                        icon={ImageIcon}
-                        signal="good"
-                    />
-                    <Stat
-                        label="Dokumen PDF"
-                        value={summary.pdfCount}
-                        hint="Lampiran PDF terproteksi CSP"
-                        icon={FileText}
-                        signal="neutral"
-                    />
-                </StatRow>
-
-                <Panel
-                    padded
-                    title="Inventaris Berkas Terunggah"
-                    aside={
-                        <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
-                            {total} berkas cocok
-                        </span>
-                    }
-                >
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <AutoFilterForm
-                        className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                        action="/admin/berkas"
                         debounceMs={300}
+                        className="flex flex-wrap items-center gap-2"
                     >
-                        <InputGroup className="max-w-md">
+                        {kind && (
+                            <input type="hidden" name="kind" value={kind} />
+                        )}
+                        <InputGroup className="h-9 w-full sm:w-[300px]">
                             <InputGroupAddon>
-                                <Search className="size-4 text-muted-foreground" />
+                                <Search className="size-4" aria-hidden />
                             </InputGroupAddon>
                             <InputGroupInput
+                                type="search"
                                 name="q"
                                 defaultValue={q}
                                 placeholder="Cari nama berkas, nomor laporan, pengunggah…"
                                 aria-label="Cari berkas"
                             />
                         </InputGroup>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            <select
-                                name="kind"
-                                defaultValue={kind ?? ''}
-                                aria-label="Filter tipe berkas"
-                                className="h-[var(--control-height)] rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-3 text-[13px] text-foreground"
-                            >
-                                <option value="">Semua Tipe Berkas</option>
-                                <option value="image">Gambar (JPG / PNG / WEBP)</option>
-                                <option value="pdf">Dokumen PDF</option>
-                            </select>
-
-                            {(q || kind) && (
-                                <Button asChild variant="ghost" size="sm">
-                                    <Link href="/admin/berkas">Reset</Link>
-                                </Button>
-                            )}
-                        </div>
+                        {(q || kind) && (
+                            <Button asChild variant="ghost" size="sm">
+                                <Link href="/admin/berkas">Reset</Link>
+                            </Button>
+                        )}
                     </AutoFilterForm>
 
-                    <DataTable
-                        columns={columns}
-                        rows={rows}
-                        empty="Belum ada berkas yang diunggah atau cocok dengan filter."
-                    />
-
-                    <div className="mt-4">
-                        <Pager
-                            info={{ page, perPage, total }}
-                            buildHref={buildHref}
-                            label="berkas"
-                        />
+                    <div
+                        role="group"
+                        aria-label="Filter tipe berkas"
+                        className="flex flex-wrap items-center gap-1.5"
+                    >
+                        {kindFilters.map((opt) => {
+                            const active = (kind ?? '') === opt.value;
+                            return (
+                                <Link
+                                    key={opt.value || 'all'}
+                                    href={buildHref({ kind: opt.value })}
+                                    className={cn(
+                                        'inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 text-[12.5px] font-medium transition-colors',
+                                        active
+                                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                            : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                    )}
+                                >
+                                    <span>{opt.label}</span>
+                                    <span
+                                        className={cn(
+                                            'text-[11px] tabular-nums',
+                                            active
+                                                ? 'text-[var(--accent)]/85'
+                                                : 'text-muted-foreground/70',
+                                        )}
+                                    >
+                                        {formatNumber(opt.count)}
+                                    </span>
+                                </Link>
+                            );
+                        })}
                     </div>
+                </div>
+            </PageHeader>
+
+            <PageContent className="space-y-5">
+                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Stat
+                        label="Total berkas"
+                        value={summary.allCount}
+                        hint="Seluruh lampiran tersimpan"
+                        icon={FolderOpen}
+                    />
+                    <Stat
+                        label="Total penyimpanan"
+                        value={formatBytes(summary.totalBytes)}
+                        hint="PostgreSQL persisten & cache disk"
+                        icon={HardDrive}
+                    />
+                    <Stat
+                        label="Berkas gambar"
+                        value={summary.imageCount}
+                        hint="JPG, PNG, WEBP terverifikasi"
+                        signal="good"
+                        icon={ImageIcon}
+                    />
+                    <Stat
+                        label="Dokumen PDF"
+                        value={summary.pdfCount}
+                        hint="Lampiran PDF terproteksi CSP"
+                        icon={FileText}
+                    />
+                </dl>
+
+                <Panel
+                    title={panelTitle}
+                    subtitle="Klik Detail untuk pratinjau atau periksa metadata lengkap sebelum mengunduh atau menghapus berkas."
+                    aside={
+                        <Link
+                            href="/admin/audit-log"
+                            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
+                        >
+                            <ShieldCheck className="size-3.5" aria-hidden />
+                            Lihat audit log
+                        </Link>
+                    }
+                >
+                    <DataTable<AdminUploadedFileRow>
+                        rows={rows}
+                        columns={columns}
+                        caption="Daftar berkas unggahan"
+                        empty="Belum ada berkas yang diunggah atau cocok dengan filter saat ini."
+                        className="rounded-none border-0 shadow-none"
+                    />
+                    <Pager
+                        info={{ page, perPage, total }}
+                        buildHref={(n) => buildHref({ page: n })}
+                        label="berkas"
+                    />
                 </Panel>
             </PageContent>
         </PageBody>

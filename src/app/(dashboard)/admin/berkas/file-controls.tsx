@@ -1,8 +1,17 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, Eye, FileText, Image as ImageIcon, Trash2 } from 'lucide-react';
+import {
+    AlertTriangle,
+    Download,
+    ExternalLink,
+    Eye,
+    FileText,
+    Image as ImageIcon,
+    Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,127 +58,190 @@ export function UploadedFileRowActions({
 
     return (
         <>
-            <div className="flex items-center justify-end gap-1">
+            <div className="inline-flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                 <Button
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    variant="outline"
+                    size="xs"
                     onClick={() => setPreviewOpen(true)}
-                    className="h-7 px-2 text-[12px]"
-                    title="Lihat detail & pratinjau"
+                    title={`Lihat detail ${row.fileName}`}
+                    aria-label={`Lihat detail ${row.fileName}`}
+                    className="text-foreground hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                 >
-                    <Eye className="size-3.5" />
-                    <span className="hidden sm:inline">Detail</span>
+                    <Eye className="size-3" aria-hidden />
+                    <span>Detail</span>
                 </Button>
-                <a
-                    href={row.href}
-                    className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2 text-[12px] font-medium text-foreground transition-colors hover:bg-muted"
-                    title="Unduh berkas"
+                <Button
+                    asChild
+                    variant="outline"
+                    size="xs"
+                    className="text-foreground hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                 >
-                    <Download className="size-3.5" />
-                    <span className="hidden sm:inline">Unduh</span>
-                </a>
+                    <a
+                        href={row.href}
+                        title={`Unduh ${row.fileName}`}
+                        aria-label={`Unduh ${row.fileName}`}
+                    >
+                        <Download className="size-3" aria-hidden />
+                        <span>Unduh</span>
+                    </a>
+                </Button>
                 <Button
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    variant="outline"
+                    size="xs"
                     onClick={() => setConfirmOpen(true)}
-                    className="h-7 px-2 text-[12px] text-[var(--negative)] hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
-                    title="Hapus berkas permanen"
+                    title={`Hapus ${row.fileName}`}
+                    aria-label={`Hapus ${row.fileName}`}
+                    className="text-muted-foreground hover:border-[var(--pill-negative-border)] hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
                 >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-3" aria-hidden />
+                    <span>Hapus</span>
                 </Button>
             </div>
 
             <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                    <DialogHeader className="min-w-0 pr-10">
-                        <DialogTitle className="flex items-center gap-2 text-[15px]">
-                            {isImage ? (
-                                <ImageIcon className="size-4 shrink-0 text-[var(--accent)]" />
-                            ) : (
-                                <FileText className="size-4 shrink-0 text-[var(--accent)]" />
-                            )}
+                <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                    <DialogHeader className="min-w-0 border-b border-[var(--rule)] bg-[var(--raised)]/45 px-5 py-4 pr-12">
+                        <div className="flex items-center gap-2">
+                            <span
+                                className={
+                                    isImage
+                                        ? 'inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-positive-ink)]'
+                                        : 'inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-warning-ink)]'
+                                }
+                            >
+                                {isImage ? (
+                                    <ImageIcon
+                                        className="size-3"
+                                        aria-hidden
+                                    />
+                                ) : (
+                                    <FileText
+                                        className="size-3"
+                                        aria-hidden
+                                    />
+                                )}
+                                {isImage ? 'Gambar Terverifikasi' : 'Dokumen PDF'}
+                            </span>
+                        </div>
+                        <DialogTitle className="mt-1.5 flex min-w-0 items-center gap-2 text-[15.5px] font-semibold">
                             <span className="truncate">{row.fileName}</span>
                         </DialogTitle>
-                        <DialogDescription>
-                            Metadata berkas tervalidasi Magic Byte Validator
+                        <DialogDescription className="text-[12.5px]">
+                            {formatBytes(row.fileSize)} · Diunggah{' '}
+                            {row.createdAtLabel}
                         </DialogDescription>
                     </DialogHeader>
 
-                    {isImage ? (
-                        <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-muted/40 p-2">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={row.href}
-                                alt={row.fileName}
-                                className="mx-auto max-h-72 w-auto rounded object-contain"
-                            />
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-[var(--surface)] p-4 text-[13px] text-muted-foreground">
-                            <FileText className="size-8 shrink-0 text-[var(--accent)]" />
-                            <div>
-                                <p className="font-medium text-foreground">
-                                    Dokumen PDF terproteksi sandbox CSP
-                                </p>
-                                <p className="text-[12px]">
-                                    Unduh berkas untuk membukanya dengan aman di penampil PDF lokal.
-                                </p>
+                    <div className="max-h-[min(68dvh,560px)] space-y-4 overflow-y-auto px-5 py-4">
+                        {isImage ? (
+                            <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-3">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={row.href}
+                                    alt={row.fileName}
+                                    className="mx-auto max-h-72 w-auto rounded-[var(--radius-control)] object-contain"
+                                />
                             </div>
-                        </div>
-                    )}
+                        ) : (
+                            <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-4 text-[13px] text-muted-foreground">
+                                <span
+                                    aria-hidden
+                                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]"
+                                >
+                                    <FileText className="size-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="font-medium text-foreground">
+                                        Dokumen PDF terproteksi sandbox CSP
+                                    </p>
+                                    <p className="mt-0.5 text-[12px]">
+                                        Unduh berkas untuk membukanya dengan
+                                        aman di penampil PDF lokal.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
 
-                    <dl className="grid min-w-0 grid-cols-1 gap-2 rounded-[var(--radius-card)] border border-border bg-[var(--surface)] p-3 text-[12.5px] sm:grid-cols-2">
-                        <div className="min-w-0">
-                            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                ID Berkas
-                            </dt>
-                            <dd className="break-all font-mono text-foreground">{row.id}</dd>
-                        </div>
-                        <div className="min-w-0">
-                            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Tipe MIME & Ukuran
-                            </dt>
-                            <dd className="break-words font-mono text-foreground tabular-nums">
-                                {row.fileType} · {formatBytes(row.fileSize)}
-                            </dd>
-                        </div>
-                        <div className="min-w-0">
-                            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Pengunggah
-                            </dt>
-                            <dd className="break-words text-foreground">
-                                {row.uploaderName || 'Pengguna'}{' '}
-                                {row.uploaderEmail ? `(${row.uploaderEmail})` : ''}
-                            </dd>
-                        </div>
-                        <div className="min-w-0">
-                            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Waktu Unggah
-                            </dt>
-                            <dd className="font-mono text-foreground tabular-nums">
-                                {row.createdAtLabel}
-                            </dd>
-                        </div>
-                        <div className="min-w-0 sm:col-span-2">
-                            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Lokasi Penyimpanan Server
-                            </dt>
-                            <dd className="break-all font-mono text-[11.5px] text-muted-foreground">
-                                PostgreSQL (persisten) · cache: uploads/{row.filePath}
-                            </dd>
-                        </div>
-                    </dl>
+                        <dl className="grid min-w-0 grid-cols-1 gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/35 p-3.5 text-[12.5px] sm:grid-cols-2">
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    Tipe MIME &amp; Ukuran
+                                </dt>
+                                <dd className="mt-0.5 font-mono break-words text-foreground tabular-nums">
+                                    {row.fileType} · {formatBytes(row.fileSize)}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    Laporan Terkait
+                                </dt>
+                                <dd className="mt-0.5">
+                                    {row.reportRSId ? (
+                                        <Link
+                                            href={`/laporan/${row.reportRSId}`}
+                                            onClick={() =>
+                                                setPreviewOpen(false)
+                                            }
+                                            className="inline-flex items-center gap-1 font-mono font-medium text-[var(--accent)] hover:underline"
+                                        >
+                                            <span>
+                                                {row.reportNumber ??
+                                                    row.reportRSId.slice(0, 8)}
+                                            </span>
+                                            <ExternalLink
+                                                className="size-3 shrink-0"
+                                                aria-hidden
+                                            />
+                                        </Link>
+                                    ) : (
+                                        <span className="text-muted-foreground">
+                                            Tidak tertaut laporan
+                                        </span>
+                                    )}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    Pengunggah
+                                </dt>
+                                <dd className="mt-0.5 break-words text-foreground">
+                                    {row.uploaderName || 'Pengguna'}{' '}
+                                    {row.uploaderEmail
+                                        ? `(${row.uploaderEmail})`
+                                        : ''}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    Waktu Unggah
+                                </dt>
+                                <dd className="mt-0.5 font-mono text-foreground tabular-nums">
+                                    {row.createdAtLabel}
+                                </dd>
+                            </div>
+                            <div className="min-w-0 sm:col-span-2">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    ID Berkas
+                                </dt>
+                                <dd className="mt-0.5 font-mono text-[11.5px] break-all text-foreground">
+                                    {row.id}
+                                </dd>
+                            </div>
+                            <div className="min-w-0 sm:col-span-2">
+                                <dt className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                                    Lokasi Penyimpanan Server
+                                </dt>
+                                <dd className="mt-0.5 font-mono text-[11.5px] break-all text-muted-foreground">
+                                    PostgreSQL (persisten) · cache: uploads/
+                                    {row.filePath}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
 
-                    <DialogFooter className="gap-2">
-                        <a
-                            href={row.href}
-                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-primary px-4 text-[13px] font-medium text-primary-foreground transition-colors hover:opacity-90"
-                        >
-                            <Download className="size-4" />
-                            Unduh Berkas
-                        </a>
+                    <DialogFooter className="mx-0 mb-0 gap-2 rounded-b-[var(--radius-card)] border-t border-[var(--rule)] bg-[var(--raised)]/65 px-5 py-3.5">
                         <Button
                             type="button"
                             variant="outline"
@@ -177,20 +249,47 @@ export function UploadedFileRowActions({
                         >
                             Tutup
                         </Button>
+                        <Button asChild>
+                            <a href={row.href}>
+                                <Download className="size-4" aria-hidden />
+                                Unduh Berkas
+                            </a>
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader className="min-w-0 pr-8">
-                        <DialogTitle>Hapus berkas unggahan?</DialogTitle>
-                        <DialogDescription>
-                            Berkas <strong className="break-words text-foreground">{row.fileName}</strong>{' '}
-                            akan dihapus permanen dari disk server dan database. Tindakan ini dicatat di Audit Log.
+                <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+                    <DialogHeader className="min-w-0 border-b border-[var(--rule)] bg-[var(--raised)]/45 px-5 py-4 pr-12">
+                        <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-negative-ink)]">
+                                <AlertTriangle
+                                    className="size-3"
+                                    aria-hidden
+                                />
+                                Hapus Permanen
+                            </span>
+                        </div>
+                        <DialogTitle className="mt-1.5 text-[15.5px] font-semibold">
+                            Hapus berkas unggahan?
+                        </DialogTitle>
+                        <DialogDescription className="text-[12.5px]">
+                            Tindakan ini tidak dapat dibatalkan dan dicatat di
+                            Audit Log.
                         </DialogDescription>
                     </DialogHeader>
-                    <DialogFooter className="gap-2">
+
+                    <div className="px-5 py-4 text-[13px] leading-relaxed text-muted-foreground">
+                        Berkas{' '}
+                        <strong className="break-words text-foreground">
+                            {row.fileName}
+                        </strong>{' '}
+                        ({formatBytes(row.fileSize)}) akan dihapus permanen dari
+                        penyimpanan server dan database.
+                    </div>
+
+                    <DialogFooter className="mx-0 mb-0 gap-2 rounded-b-[var(--radius-card)] border-t border-[var(--rule)] bg-[var(--raised)]/65 px-5 py-3.5">
                         <Button
                             type="button"
                             variant="outline"

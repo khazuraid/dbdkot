@@ -427,6 +427,139 @@ export function roleProfilesNeedInstitution(
     return base === 'PUSKESMAS' || base === 'RUMAH_SAKIT';
 }
 
+export type InstitutionType = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINAS_KESEHATAN';
+export type InstitutionFilterMode = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'ANY' | null;
+
+export function roleProfilesInstitutionFilter(
+    profiles: readonly RoleProfile[],
+): InstitutionFilterMode {
+    if (profiles.includes('SURVEILANS_PUSKESMAS')) return 'PUSKESMAS';
+    if (profiles.includes('SURVEILANS_RS')) return 'RUMAH_SAKIT';
+    if (profiles.length > 0 && !profiles.includes('SUPER_ADMIN')) {
+        return 'ANY';
+    }
+    return null;
+}
+
+export function accountNeedsInstitutionSelection(input: {
+    role: Role;
+    roleProfiles: readonly RoleProfile[];
+    institutionId: string | null | undefined;
+}): boolean {
+    if (input.institutionId) return false;
+    if (input.role === 'ADMIN' || input.roleProfiles.includes('SUPER_ADMIN')) {
+        return false;
+    }
+    if (
+        input.roleProfiles.includes('DINKES') ||
+        input.roleProfiles.includes('DINKES_LINSEK')
+    ) {
+        return false;
+    }
+    if (input.role === 'PUSKESMAS' || input.role === 'RUMAH_SAKIT') {
+        return true;
+    }
+    return input.roleProfiles.some(
+        (p) =>
+            p === 'SURVEILANS_PUSKESMAS' ||
+            p === 'SURVEILANS_RS' ||
+            p === 'ARBOVIROSIS' ||
+            p === 'ZOONOSIS' ||
+            p === 'PAGHBTB',
+    );
+}
+
+export function allowedInstitutionTypesForOnboarding(input: {
+    role: Role;
+    roleProfiles: readonly RoleProfile[];
+}): InstitutionType[] {
+    if (
+        input.roleProfiles.includes('SURVEILANS_PUSKESMAS') ||
+        input.role === 'PUSKESMAS'
+    ) {
+        return ['PUSKESMAS'];
+    }
+    if (
+        input.roleProfiles.includes('SURVEILANS_RS') ||
+        input.role === 'RUMAH_SAKIT'
+    ) {
+        return ['RUMAH_SAKIT'];
+    }
+    return ['PUSKESMAS', 'RUMAH_SAKIT', 'DINAS_KESEHATAN'];
+}
+
+export function resolveOnboardingInstitutionUpdate(input: {
+    currentRole: Role;
+    currentRoleProfiles: readonly RoleProfile[];
+    currentProgramScope: ProgramScope;
+    institutionId: string;
+    institutionType: InstitutionType;
+}): {
+    role: Role;
+    roleProfile: RoleProfile;
+    roleProfiles: RoleProfile[];
+    programScope: ProgramScope;
+    institutionId: string;
+} | null {
+    const allowed = allowedInstitutionTypesForOnboarding({
+        role: input.currentRole,
+        roleProfiles: input.currentRoleProfiles,
+    });
+    if (!allowed.includes(input.institutionType)) {
+        return null;
+    }
+
+    if (
+        input.currentRole === 'PUSKESMAS' ||
+        input.currentRoleProfiles.includes('SURVEILANS_PUSKESMAS') ||
+        input.currentRole === 'RUMAH_SAKIT' ||
+        input.currentRoleProfiles.includes('SURVEILANS_RS')
+    ) {
+        return {
+            role: input.currentRole,
+            roleProfile:
+                input.currentRoleProfiles[0] ??
+                inferRoleProfile(input.currentRole),
+            roleProfiles: [...input.currentRoleProfiles],
+            programScope: input.currentProgramScope,
+            institutionId: input.institutionId,
+        };
+    }
+
+    if (input.institutionType === 'DINAS_KESEHATAN') {
+        const nextProfiles: RoleProfile[] =
+            input.currentRoleProfiles.length > 0
+                ? [...input.currentRoleProfiles]
+                : ['DINKES'];
+        return {
+            role: 'DINKES',
+            roleProfile: nextProfiles[0] ?? 'DINKES',
+            roleProfiles: nextProfiles,
+            programScope: 'ALL',
+            institutionId: input.institutionId,
+        };
+    }
+
+    const hasArbo = input.currentRoleProfiles.includes('ARBOVIROSIS');
+    const hasZoo =
+        input.currentRoleProfiles.includes('ZOONOSIS') ||
+        input.currentRoleProfiles.includes('PAGHBTB');
+    const nextScope: ProgramScope =
+        hasArbo && !hasZoo ? 'DBD' : hasZoo && !hasArbo ? 'GHPR' : 'ALL';
+    const nextProfile: RoleProfile =
+        input.institutionType === 'PUSKESMAS'
+            ? 'SURVEILANS_PUSKESMAS'
+            : 'SURVEILANS_RS';
+
+    return {
+        role: input.institutionType,
+        roleProfile: nextProfile,
+        roleProfiles: [nextProfile],
+        programScope: nextScope,
+        institutionId: input.institutionId,
+    };
+}
+
 export function hasConflictingFacilityRoles(
     profiles: readonly RoleProfile[],
 ): boolean {

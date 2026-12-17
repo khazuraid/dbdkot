@@ -3,10 +3,11 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { users } from '@/db/schema';
+import { institutions, users } from '@/db/schema';
 import { auth } from './auth';
 import { getRolePermissionsMap } from './domain/role-permissions';
 import {
+    accountNeedsInstitutionSelection,
     defaultHomeForPermissions,
     hasAnyWritePermission,
     hasPermission,
@@ -68,7 +69,9 @@ export function actorIsReadOnly(actor: Actor): boolean {
  * prerendered or cached shell, so every screen that calls this calls
  * `connection()` and is dynamic by fact rather than by config flag.
  */
-export async function requireActor(): Promise<Actor> {
+export async function requireActor(opts?: {
+    allowMissingInstitution?: boolean;
+}): Promise<Actor> {
     await connection();
 
     let session;
@@ -98,32 +101,56 @@ export async function requireActor(): Promise<Actor> {
         redirect('/masuk?error=pending');
     }
 
-    const role = (user.role ?? 'PUSKESMAS') as Role;
-    const programScope = effectiveProgramScope(role, user.programScope);
-
     const [profileRow, templateByProfile] = await Promise.all([
         getDb()
             .select({
+                role: users.role,
+                programScope: users.programScope,
                 roleProfile: users.roleProfile,
                 roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
+                institutionId: users.institutionId,
+                existingInstitutionId: institutions.id,
             })
             .from(users)
+            .leftJoin(institutions, eq(institutions.id, users.institutionId))
             .where(eq(users.id, user.id))
             .limit(1)
             .catch(() => []),
         getRolePermissionsMap().catch(() => undefined),
     ]);
 
-    const storedProfile = profileRow[0]?.roleProfile ?? null;
-    const storedProfiles = profileRow[0]?.roleProfiles ?? null;
-    const customPermissions = profileRow[0]?.customPermissions ?? null;
+    const dbUser = profileRow[0];
+    const role = (dbUser?.role ?? user.role ?? 'PUSKESMAS') as Role;
+    const programScope = effectiveProgramScope(
+        role,
+        dbUser?.programScope ?? user.programScope,
+    );
+    const effectiveInstitutionId = dbUser
+        ? (dbUser.existingInstitutionId ?? null)
+        : (user.institutionId ?? null);
+
+    const storedProfile = dbUser?.roleProfile ?? null;
+    const storedProfiles = dbUser?.roleProfiles ?? null;
+    const customPermissions = dbUser?.customPermissions ?? null;
     const roleProfiles = inferRoleProfiles(
         role,
         storedProfiles,
         storedProfile,
     );
     const roleProfile = roleProfiles[0];
+
+    if (
+        !opts?.allowMissingInstitution &&
+        accountNeedsInstitutionSelection({
+            role,
+            roleProfiles,
+            institutionId: effectiveInstitutionId,
+        })
+    ) {
+        redirect('/pilih-instansi');
+    }
+
     const permissions = resolveEffectivePermissions({
         role,
         roleProfile: storedProfile,
@@ -141,7 +168,7 @@ export async function requireActor(): Promise<Actor> {
         permissions,
         isReadOnly: !hasAnyWritePermission(permissions),
         programScope,
-        institutionId: user.institutionId ?? null,
+        institutionId: effectiveInstitutionId,
         email: user.email,
     };
 }

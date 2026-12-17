@@ -3,17 +3,26 @@
 import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
+import {
+    Building2,
+    ChevronDown,
+    Eye,
+    EyeOff,
+    RefreshCw,
+    UserPlus,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
     countActiveMenus,
     deriveBaseRoleFromProfiles,
     isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
+    roleProfilesInstitutionFilter,
+    type InstitutionFilterMode,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
-import type { ProgramScope, Role } from '@/lib/roles';
+import type { ProgramScope } from '@/lib/roles';
 import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
 import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
@@ -35,14 +44,17 @@ import { createAccountAction, type ActionState } from '../actions';
 const initial: ActionState = { ok: false };
 
 const SELECT_CONTROL =
-    'h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[13.5px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
+    'h-[var(--control-height)] w-full appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 pr-9 pl-9 text-[13.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25';
 
 type Institution = { id: string; name: string; type: string };
 
-function institutionKind(role: Role) {
-    if (role === 'PUSKESMAS') return 'PUSKESMAS';
-    if (role === 'RUMAH_SAKIT') return 'RUMAH_SAKIT';
-    return null;
+function filterInstitutionsForMode(
+    institutions: Institution[],
+    mode: InstitutionFilterMode,
+): Institution[] {
+    if (!mode) return [];
+    if (mode === 'ANY') return institutions;
+    return institutions.filter((i) => i.type === mode);
 }
 
 function generatePassword(length = 12) {
@@ -54,6 +66,7 @@ function generatePassword(length = 12) {
 
 function useCreateAccountForm(
     onSuccess: () => void,
+    institutions: Institution[],
     rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>,
 ) {
     const [name, setName] = useState('');
@@ -107,14 +120,18 @@ function useCreateAccountForm(
         templatePreview,
         setRoleProfiles: (next: RoleProfile[]) => {
             if (next.length === 0) return;
-            const prevKind = institutionKind(
-                deriveBaseRoleFromProfiles(roleProfiles),
-            );
             const nextRole = deriveBaseRoleFromProfiles(next);
-            const nextKind = institutionKind(nextRole);
+            const nextFilter = roleProfilesInstitutionFilter(next);
             setRoleProfiles(next);
-            if (prevKind !== nextKind) {
+            if (nextFilter === null) {
                 setInstitutionId('');
+            } else if (nextFilter !== 'ANY') {
+                const current = institutions.find(
+                    (i) => i.id === institutionId,
+                );
+                if (current && current.type !== nextFilter) {
+                    setInstitutionId('');
+                }
             }
             if (!useCustomPermissions) {
                 setCustomPermissions(
@@ -164,8 +181,10 @@ function CreateAccountFields({
     form: ReturnType<typeof useCreateAccountForm>;
     idPrefix?: string;
 }) {
-    const kind = institutionKind(form.role);
-    const options = kind ? institutions.filter((i) => i.type === kind) : [];
+    const instFilter = roleProfilesInstitutionFilter(form.roleProfiles);
+    const institutionRequired =
+        form.role === 'PUSKESMAS' || form.role === 'RUMAH_SAKIT';
+    const options = filterInstitutionsForMode(institutions, instFilter);
     const fieldId = (field: string) => `${idPrefix}${field}`;
 
     return (
@@ -255,36 +274,97 @@ function CreateAccountFields({
                     disabled={form.pending}
                 />
 
-                {kind && (
+                {instFilter !== null && (
                     <div className="space-y-1.5">
                         <Label
                             htmlFor={fieldId('institutionId')}
                             className="text-[13px] font-medium"
                         >
-                            Institusi
+                            {institutionRequired
+                                ? 'Institusi'
+                                : 'Institusi / Faskes (Opsional)'}
                         </Label>
-                        <select
-                            id={fieldId('institutionId')}
-                            name="institutionId"
-                            required
-                            value={form.institutionId}
-                            onChange={(e) =>
-                                form.setInstitutionId(e.target.value)
-                            }
-                            className={SELECT_CONTROL}
-                        >
-                            <option value="" disabled>
-                                Pilih{' '}
-                                {kind === 'PUSKESMAS'
-                                    ? 'puskesmas'
-                                    : 'rumah sakit'}
-                            </option>
-                            {options.map((i) => (
-                                <option key={i.id} value={i.id}>
-                                    {i.name}
+                        <div className="relative">
+                            <Building2
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                            <select
+                                id={fieldId('institutionId')}
+                                name="institutionId"
+                                required={institutionRequired}
+                                value={form.institutionId}
+                                onChange={(e) =>
+                                    form.setInstitutionId(e.target.value)
+                                }
+                                className={SELECT_CONTROL}
+                            >
+                                <option
+                                    value=""
+                                    disabled={institutionRequired}
+                                >
+                                    {institutionRequired
+                                        ? `Pilih ${instFilter === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}`
+                                        : '-- Tanpa instansi (Tingkat Kota) --'}
                                 </option>
-                            ))}
-                        </select>
+                                {instFilter === 'ANY' ? (
+                                    <>
+                                        {(
+                                            [
+                                                {
+                                                    type: 'PUSKESMAS',
+                                                    label: 'Puskesmas',
+                                                },
+                                                {
+                                                    type: 'RUMAH_SAKIT',
+                                                    label: 'Rumah Sakit',
+                                                },
+                                                {
+                                                    type: 'DINAS_KESEHATAN',
+                                                    label: 'Dinas Kesehatan',
+                                                },
+                                            ] as const
+                                        ).map((g) => {
+                                            const items = options.filter(
+                                                (i) => i.type === g.type,
+                                            );
+                                            if (items.length === 0) return null;
+                                            return (
+                                                <optgroup
+                                                    key={g.type}
+                                                    label={g.label}
+                                                >
+                                                    {items.map((i) => (
+                                                        <option
+                                                            key={i.id}
+                                                            value={i.id}
+                                                        >
+                                                            {i.name}
+                                                        </option>
+                                                    ))}
+                                                </optgroup>
+                                            );
+                                        })}
+                                    </>
+                                ) : (
+                                    options.map((i) => (
+                                        <option key={i.id} value={i.id}>
+                                            {i.name}
+                                        </option>
+                                    ))
+                                )}
+                            </select>
+                            <ChevronDown
+                                aria-hidden
+                                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                        </div>
+                        {!institutionRequired && (
+                            <p className="text-[11.5px] text-muted-foreground">
+                                Pilih Puskesmas/RS bila petugas faskes, atau
+                                Dinas Kesehatan untuk petugas tingkat kota.
+                            </p>
+                        )}
                         {options.length === 0 && (
                             <p className="text-[12px] text-[var(--warning)]">
                                 Belum ada institusi jenis ini. Tambahkan lebih
@@ -432,6 +512,7 @@ export function CreateAccountForm({
     const router = useRouter();
     const form = useCreateAccountForm(
         () => router.push('/admin/pengguna'),
+        institutions,
         rolePermissionsMap,
     );
 
@@ -502,7 +583,11 @@ function CreateAccountDialogBody({
     institutions: Institution[];
     rolePermissionsMap?: Record<RoleProfile, PermissionKey[]>;
 }) {
-    const form = useCreateAccountForm(onCreated, rolePermissionsMap);
+    const form = useCreateAccountForm(
+        onCreated,
+        institutions,
+        rolePermissionsMap,
+    );
 
     return (
         <DialogContent
@@ -512,7 +597,7 @@ function CreateAccountDialogBody({
                     : 'gap-0 overflow-hidden p-0 sm:max-w-[600px]'
             }
         >
-            <DialogHeader className="border-b border-[var(--rule)] px-5 pt-5 pb-3.5">
+            <DialogHeader className="border-b border-[var(--rule)] bg-[var(--raised)]/45 px-5 py-4 pr-12">
                 <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
                         <UserPlus className="size-3" aria-hidden /> Akun baru
@@ -536,7 +621,7 @@ function CreateAccountDialogBody({
                     />
                 </div>
 
-                <DialogFooter className="mx-0 mb-0 rounded-none">
+                <DialogFooter className="mx-0 mb-0 rounded-b-[var(--radius-card)] border-t border-[var(--rule)] bg-[var(--raised)]/65 px-5 py-3.5">
                     <Button
                         type="button"
                         variant="outline"

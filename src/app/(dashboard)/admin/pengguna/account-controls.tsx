@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+    accountNeedsInstitutionSelection,
     countActiveMenus,
     deriveBaseRoleFromProfiles,
     formatRoleProfilesLabel,
@@ -30,7 +31,9 @@ import {
     isFacilityOnlyProfiles,
     resolveUnionTemplatePermissions,
     ROLE_PROFILE_LABEL,
+    roleProfilesInstitutionFilter,
     sanitizePermissions,
+    type InstitutionFilterMode,
     type PermissionKey,
     type RoleProfile,
 } from '@/lib/permissions';
@@ -63,16 +66,56 @@ const initial: ActionState = { ok: false };
 
 type Institution = { id: string; name: string; type: string };
 
-/**
- * Institution is not a free choice: a PUSKESMAS or RUMAH_SAKIT account without
- * one would read every tenant, so the options are filtered to the type the
- * chosen role implies and the server re-checks. ADMIN and DINKES have no
- * institution, so the field disappears rather than sitting disabled.
- */
-function institutionKind(role: Role) {
-    if (role === 'PUSKESMAS') return 'PUSKESMAS';
-    if (role === 'RUMAH_SAKIT') return 'RUMAH_SAKIT';
-    return null;
+function filterInstitutionsForMode(
+    institutions: Institution[],
+    mode: InstitutionFilterMode,
+): Institution[] {
+    if (!mode) return [];
+    if (mode === 'ANY') return institutions;
+    return institutions.filter((i) => i.type === mode);
+}
+
+function InstitutionSelectOptions({
+    institutions,
+    mode,
+}: {
+    institutions: Institution[];
+    mode: Exclude<InstitutionFilterMode, null>;
+}) {
+    if (mode !== 'ANY') {
+        return (
+            <>
+                {institutions.map((i) => (
+                    <option key={i.id} value={i.id}>
+                        {i.name}
+                    </option>
+                ))}
+            </>
+        );
+    }
+
+    const groups: { type: string; label: string }[] = [
+        { type: 'PUSKESMAS', label: 'Puskesmas' },
+        { type: 'RUMAH_SAKIT', label: 'Rumah Sakit' },
+        { type: 'DINAS_KESEHATAN', label: 'Dinas Kesehatan' },
+    ];
+    return (
+        <>
+            {groups.map((g) => {
+                const items = institutions.filter((i) => i.type === g.type);
+                if (items.length === 0) return null;
+                return (
+                    <optgroup key={g.type} label={g.label}>
+                        {items.map((i) => (
+                            <option key={i.id} value={i.id}>
+                                {i.name}
+                            </option>
+                        ))}
+                    </optgroup>
+                );
+            })}
+        </>
+    );
 }
 
 function useNotified(state: ActionState) {
@@ -83,7 +126,7 @@ function useNotified(state: ActionState) {
 }
 
 const SELECT_CONTROL =
-    'h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 pr-9 text-[13.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 disabled:pointer-events-none disabled:bg-[var(--raised)] disabled:opacity-60';
+    'h-[var(--control-height)] w-full appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 pr-9 text-[13.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 disabled:pointer-events-none disabled:bg-[var(--raised)] disabled:opacity-60';
 
 function initialsOf(name: string) {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -166,10 +209,8 @@ export function ApprovalRow({
         }
     }, [state.ok, rejectState.ok, router]);
 
-    const kind = institutionKind(selectedRole);
-    const options = kind
-        ? institutions.filter((i) => i.type === kind)
-        : institutions;
+    const instFilter = roleProfilesInstitutionFilter(selectedProfiles);
+    const options = filterInstitutionsForMode(institutions, instFilter);
 
     return (
         <li className="px-4 py-3.5 transition-colors hover:bg-[var(--raised)]/45">
@@ -319,7 +360,7 @@ export function ApprovalRow({
                                         )}
                                     />
                                 )}
-                                {kind && (
+                                {instFilter !== null && (
                                     <input
                                         type="hidden"
                                         name="institutionId"
@@ -358,8 +399,6 @@ export function ApprovalRow({
                             value={selectedProfiles}
                             onChange={(nextProfiles) => {
                                 setSelectedProfiles(nextProfiles);
-                                const nextRole =
-                                    deriveBaseRoleFromProfiles(nextProfiles);
                                 if (!useCustomPermissions) {
                                     setCustomPermissions(
                                         resolveUnionTemplatePermissions(
@@ -368,13 +407,25 @@ export function ApprovalRow({
                                         ),
                                     );
                                 }
-                                const nextKind = institutionKind(nextRole);
-                                const first = nextKind
-                                    ? institutions.find(
-                                          (i) => i.type === nextKind,
-                                      )
-                                    : null;
-                                setSelectedInstitutionId(first ? first.id : '');
+                                const nextFilter =
+                                    roleProfilesInstitutionFilter(nextProfiles);
+                                if (nextFilter === null) {
+                                    setSelectedInstitutionId('');
+                                    return;
+                                }
+                                if (nextFilter !== 'ANY') {
+                                    const current = institutions.find(
+                                        (i) => i.id === selectedInstitutionId,
+                                    );
+                                    if (!current || current.type !== nextFilter) {
+                                        const first = institutions.find(
+                                            (i) => i.type === nextFilter,
+                                        );
+                                        setSelectedInstitutionId(
+                                            first ? first.id : '',
+                                        );
+                                    }
+                                }
                             }}
                         />
                     </div>
@@ -386,37 +437,50 @@ export function ApprovalRow({
                         onChange={setSelectedScope}
                     />
 
-                    {kind && (
+                    {instFilter !== null && (
                         <div className="space-y-1.5">
                             <Label
                                 htmlFor={`inst-${userId}`}
                                 className="text-[12px] font-medium text-muted-foreground"
                             >
-                                Ubah Institusi / Faskes (Opsional)
+                                {instFilter === 'ANY'
+                                    ? 'Institusi / Faskes (Opsional)'
+                                    : 'Ubah Institusi / Faskes (Opsional)'}
                             </Label>
                             <div className="relative">
+                                <Building2
+                                    aria-hidden
+                                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
                                 <select
                                     id={`inst-${userId}`}
                                     value={selectedInstitutionId}
                                     onChange={(e) =>
                                         setSelectedInstitutionId(e.target.value)
                                     }
-                                    className={SELECT_CONTROL}
+                                    className={`${SELECT_CONTROL} pl-9`}
                                 >
                                     <option value="">
-                                        Gunakan faskes terdaftar
+                                        {instFilter === 'ANY'
+                                            ? '-- Tanpa instansi (Tingkat Kota) --'
+                                            : 'Gunakan faskes terdaftar'}
                                     </option>
-                                    {options.map((i) => (
-                                        <option key={i.id} value={i.id}>
-                                            {i.name}
-                                        </option>
-                                    ))}
+                                    <InstitutionSelectOptions
+                                        institutions={options}
+                                        mode={instFilter}
+                                    />
                                 </select>
                                 <ChevronDown
                                     aria-hidden
                                     className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                 />
                             </div>
+                            {instFilter === 'ANY' && (
+                                <p className="text-[11px] text-muted-foreground">
+                                    Pilih Puskesmas/RS bila petugas faskes, atau
+                                    Dinas Kesehatan untuk petugas tingkat kota.
+                                </p>
+                            )}
                         </div>
                     )}
 
@@ -459,10 +523,14 @@ export function ApprovalRow({
                         />
                     )}
 
-                    {options.length === 0 && kind && (
+                    {options.length === 0 && instFilter && (
                         <p className="text-[12px] text-[var(--warning)]">
                             Belum ada{' '}
-                            {kind === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}{' '}
+                            {instFilter === 'PUSKESMAS'
+                                ? 'puskesmas'
+                                : instFilter === 'RUMAH_SAKIT'
+                                  ? 'rumah sakit'
+                                  : 'institusi'}{' '}
                             aktif.
                         </p>
                     )}
@@ -878,12 +946,12 @@ function EditAccountDialogBody({
     }, [state, onSaved]);
 
     const canEditRole = account.status === 'APPROVED' && !self;
-    const kind = institutionKind(role);
-    const filteredOptions = kind
-        ? institutions.filter((i) => i.type === kind)
-        : [];
+    const instFilter = roleProfilesInstitutionFilter(roleProfiles);
+    const institutionRequired =
+        role === 'PUSKESMAS' || role === 'RUMAH_SAKIT';
+    const filteredOptions = filterInstitutionsForMode(institutions, instFilter);
     const options =
-        kind !== null &&
+        instFilter !== null &&
         role === account.role &&
         account.institutionId &&
         !filteredOptions.some((i) => i.id === account.institutionId)
@@ -892,7 +960,10 @@ function EditAccountDialogBody({
                   {
                       id: account.institutionId,
                       name: `${account.institutionName ?? 'Institusi saat ini'} (Nonaktif)`,
-                      type: kind,
+                      type:
+                          instFilter === 'ANY'
+                              ? 'PUSKESMAS'
+                              : instFilter,
                   },
               ]
             : filteredOptions;
@@ -1054,20 +1125,27 @@ function EditAccountDialogBody({
                                 <RoleProfileMultiSelect
                                     value={roleProfiles}
                                     onChange={(nextProfiles) => {
-                                        const prevKind = institutionKind(
-                                            deriveBaseRoleFromProfiles(
-                                                roleProfiles,
-                                            ),
-                                        );
                                         const nextRole =
                                             deriveBaseRoleFromProfiles(
                                                 nextProfiles,
                                             );
-                                        const nextKind =
-                                            institutionKind(nextRole);
+                                        const nextFilter =
+                                            roleProfilesInstitutionFilter(
+                                                nextProfiles,
+                                            );
                                         setRoleProfiles(nextProfiles);
-                                        if (prevKind !== nextKind) {
+                                        if (nextFilter === null) {
                                             setInstitutionId('');
+                                        } else if (nextFilter !== 'ANY') {
+                                            const current = institutions.find(
+                                                (i) => i.id === institutionId,
+                                            );
+                                            if (
+                                                current &&
+                                                current.type !== nextFilter
+                                            ) {
+                                                setInstitutionId('');
+                                            }
                                         }
                                         if (!useCustomPermissions) {
                                             setCustomPermissions(
@@ -1091,21 +1169,51 @@ function EditAccountDialogBody({
                                 onChange={setProgramScope}
                             />
 
-                            {kind !== null && (
-                                <div className="space-y-1.5">
+                            {instFilter !== null && (
+                                <div
+                                    className={
+                                        accountNeedsInstitutionSelection({
+                                            role,
+                                            roleProfiles,
+                                            institutionId,
+                                        })
+                                            ? 'space-y-1.5 rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-50/60 p-3 dark:bg-amber-950/25'
+                                            : 'space-y-1.5'
+                                    }
+                                >
                                     <Label
                                         htmlFor={fieldId('institution')}
                                         className="flex items-center gap-1 text-[12.5px] font-medium text-foreground"
                                     >
-                                        Institusi
-                                        <span
-                                            aria-hidden
-                                            className="text-[var(--negative)]"
-                                        >
-                                            *
-                                        </span>
+                                        {institutionRequired
+                                            ? 'Institusi'
+                                            : 'Institusi / Faskes (Opsional)'}
+                                        {institutionRequired && (
+                                            <span
+                                                aria-hidden
+                                                className="text-[var(--negative)]"
+                                            >
+                                                *
+                                            </span>
+                                        )}
                                     </Label>
+                                    {accountNeedsInstitutionSelection({
+                                        role,
+                                        roleProfiles,
+                                        institutionId,
+                                    }) && (
+                                        <p className="text-[11.5px] font-medium text-amber-800 dark:text-amber-300">
+                                            Akun ini belum terhubung ke instansi.
+                                            Pilih Puskesmas/RS di bawah agar nama
+                                            instansi tampil dan akun dapat
+                                            langsung mengakses portal.
+                                        </p>
+                                    )}
                                     <div className="relative">
+                                        <Building2
+                                            aria-hidden
+                                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                        />
                                         <select
                                             id={fieldId('institution')}
                                             name="institutionId"
@@ -1113,26 +1221,31 @@ function EditAccountDialogBody({
                                             onChange={(e) =>
                                                 setInstitutionId(e.target.value)
                                             }
-                                            required
-                                            className={SELECT_CONTROL}
+                                            required={institutionRequired}
+                                            className={`${SELECT_CONTROL} pl-9`}
                                         >
                                             <option value="">
-                                                Pilih{' '}
-                                                {kind === 'PUSKESMAS'
-                                                    ? 'puskesmas'
-                                                    : 'rumah sakit'}
+                                                {institutionRequired
+                                                    ? `Pilih ${instFilter === 'PUSKESMAS' ? 'puskesmas' : 'rumah sakit'}`
+                                                    : '-- Tanpa instansi (Tingkat Kota) --'}
                                             </option>
-                                            {options.map((i) => (
-                                                <option key={i.id} value={i.id}>
-                                                    {i.name}
-                                                </option>
-                                            ))}
+                                            <InstitutionSelectOptions
+                                                institutions={options}
+                                                mode={instFilter}
+                                            />
                                         </select>
                                         <ChevronDown
                                             aria-hidden
                                             className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                         />
                                     </div>
+                                    {!institutionRequired && (
+                                        <p className="text-[11.5px] text-muted-foreground">
+                                            Pilih Puskesmas/RS bila petugas
+                                            faskes, atau Dinas Kesehatan untuk
+                                            petugas tingkat kota.
+                                        </p>
+                                    )}
                                     {options.length === 0 && (
                                         <p className="text-[12px] text-[var(--warning)]">
                                             Belum ada institusi jenis ini di

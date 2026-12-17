@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
 import {
     AlertCircle,
+    Building2,
     Check,
     KeyRound,
     LogIn,
@@ -25,6 +26,21 @@ export function AuthTabNav() {
     const shouldReduceMotion = useReducedMotion();
     const isRegister = pathname.startsWith('/daftar');
     const isRecovery = pathname.startsWith('/lupa-password');
+    const isOnboarding = pathname.startsWith('/pilih-instansi');
+
+    if (isOnboarding) {
+        return (
+            <div className="mb-3 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px] shadow-xs">
+                <span className="flex items-center gap-2 font-semibold text-foreground">
+                    <Building2 className="size-3.5 text-[var(--accent)]" />
+                    Lengkapi Data Instansi
+                </span>
+                <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                    Wajib sebelum akses
+                </span>
+            </div>
+        );
+    }
 
     if (isRecovery) {
         return (

@@ -14,6 +14,7 @@ import { getPortalBranding } from '@/lib/branding';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { unreadNotifications } from '@/lib/domain/queries';
 import {
+    accountNeedsInstitutionSelection,
     inferRoleProfiles,
     resolveEffectivePermissions,
 } from '@/lib/permissions';
@@ -58,52 +59,65 @@ export default async function DashboardLayout({
         redirect('/masuk?error=pending');
     }
 
-    const role = (user.role ?? 'PUSKESMAS') as Role;
-    const programScope = effectiveProgramScope(role, user.programScope);
-    if (role === 'ADMIN') {
+    const initialRole = (user.role ?? 'PUSKESMAS') as Role;
+    if (initialRole === 'ADMIN') {
         await ensureDatabaseSchema();
     }
 
-    const [
-        institutionRow,
-        userProfileRow,
-        branding,
-        unreadCount,
-        roleTemplates,
-    ] = await Promise.all([
-        user.institutionId
-            ? getDb()
-                  .select({ name: institutions.name })
-                  .from(institutions)
-                  .where(eq(institutions.id, user.institutionId))
-                  .limit(1)
-            : Promise.resolve([]),
-        getDb()
-            .select({
-                actAsDinkes: users.actAsDinkes,
-                roleProfile: users.roleProfile,
-                roleProfiles: users.roleProfiles,
-                customPermissions: users.customPermissions,
-            })
-            .from(users)
-            .where(eq(users.id, user.id))
-            .limit(1)
-            .catch(() => []),
-        getPortalBranding(),
-        unreadNotifications(user.id).catch(() => 0),
-        getRolePermissionsMap().catch(() => undefined),
-    ]);
-    const institution: string | null = institutionRow[0]?.name ?? null;
-    const actAsDinkes =
-        role === 'ADMIN' && Boolean(userProfileRow[0]?.actAsDinkes);
-    const storedRoleProfile = userProfileRow[0]?.roleProfile ?? null;
-    const storedRoleProfiles = userProfileRow[0]?.roleProfiles ?? null;
-    const customPermissions = userProfileRow[0]?.customPermissions ?? null;
+    const [userProfileRow, branding, unreadCount, roleTemplates] =
+        await Promise.all([
+            getDb()
+                .select({
+                    role: users.role,
+                    programScope: users.programScope,
+                    actAsDinkes: users.actAsDinkes,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    customPermissions: users.customPermissions,
+                    institutionId: users.institutionId,
+                    existingInstitutionId: institutions.id,
+                    institutionName: institutions.name,
+                })
+                .from(users)
+                .leftJoin(institutions, eq(institutions.id, users.institutionId))
+                .where(eq(users.id, user.id))
+                .limit(1)
+                .catch(() => []),
+            getPortalBranding(),
+            unreadNotifications(user.id).catch(() => 0),
+            getRolePermissionsMap().catch(() => undefined),
+        ]);
+
+    const dbUser = userProfileRow[0];
+    const role = (dbUser?.role ?? initialRole) as Role;
+    const programScope = effectiveProgramScope(
+        role,
+        dbUser?.programScope ?? user.programScope,
+    );
+    const validInstitutionId = dbUser
+        ? (dbUser.existingInstitutionId ?? null)
+        : (user.institutionId ?? null);
+    const institution: string | null = dbUser?.institutionName ?? null;
+    const actAsDinkes = role === 'ADMIN' && Boolean(dbUser?.actAsDinkes);
+    const storedRoleProfile = dbUser?.roleProfile ?? null;
+    const storedRoleProfiles = dbUser?.roleProfiles ?? null;
+    const customPermissions = dbUser?.customPermissions ?? null;
     const roleProfiles = inferRoleProfiles(
         role,
         storedRoleProfiles,
         storedRoleProfile,
     );
+
+    if (
+        accountNeedsInstitutionSelection({
+            role,
+            roleProfiles,
+            institutionId: validInstitutionId,
+        })
+    ) {
+        redirect('/pilih-instansi');
+    }
+
     const roleProfile = roleProfiles[0];
     const permissions = resolveEffectivePermissions({
         role,

@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { isFacilityOnlyProfiles, type RoleProfile } from '@/lib/permissions';
 import {
     PROGRAM_SCOPE_LABEL,
@@ -31,27 +32,33 @@ export function ProgramScopeSelect({
         <div className="space-y-1.5">
             <label
                 htmlFor={id}
-                className="text-[12px] font-medium text-muted-foreground"
+                className="text-[12.5px] font-medium text-foreground"
             >
                 Kategori Petugas
             </label>
-            <select
-                id={id}
-                value={value}
-                disabled={disabled}
-                onChange={(e) => onChange(e.target.value as ProgramScope)}
-                className={cn(
-                    'h-9 w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-2.5 text-[13px] text-foreground',
-                    'focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:outline-none',
-                    'disabled:cursor-not-allowed disabled:opacity-60',
-                )}
-            >
-                {PROGRAM_SCOPES.map((scope) => (
-                    <option key={scope} value={scope}>
-                        {PROGRAM_SCOPE_LABEL[scope]}
-                    </option>
-                ))}
-            </select>
+            <div className="relative">
+                <select
+                    id={id}
+                    value={value}
+                    disabled={disabled}
+                    onChange={(e) => onChange(e.target.value as ProgramScope)}
+                    className={cn(
+                        'h-[var(--control-height)] w-full appearance-none truncate rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] text-foreground',
+                        'focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:outline-none',
+                        'disabled:cursor-not-allowed disabled:opacity-60',
+                    )}
+                >
+                    {PROGRAM_SCOPES.map((scope) => (
+                        <option key={scope} value={scope}>
+                            {PROGRAM_SCOPE_LABEL[scope]}
+                        </option>
+                    ))}
+                </select>
+                <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+            </div>
         </div>
     );
 }

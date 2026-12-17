@@ -35,6 +35,7 @@ import {
     inferRoleProfiles,
     resolveEffectivePermissions,
     ROLE_PROFILE_BASE_ROLE,
+    roleProfilesInstitutionFilter,
     sanitizePermissions,
     sanitizeRoleProfiles,
     type RoleProfile,
@@ -130,6 +131,50 @@ export async function createAccount(
         };
     }
 
+    const explicitProfiles = sanitizeRoleProfiles(input.roleProfiles);
+    const resolvedProfiles: RoleProfile[] =
+        explicitProfiles.length > 0
+            ? explicitProfiles
+            : [
+                  input.roleProfile ??
+                      inferRoleProfile(input.role ?? 'PUSKESMAS'),
+              ];
+    if (hasConflictingFacilityRoles(resolvedProfiles)) {
+        return {
+            ok: false,
+            error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+        };
+    }
+    const resolvedProfile: RoleProfile = resolvedProfiles[0];
+    const resolvedRole: Role =
+        explicitProfiles.length > 0 || input.roleProfile
+            ? deriveBaseRoleFromProfiles(resolvedProfiles)
+            : (input.role ?? 'PUSKESMAS');
+    const instFilter = roleProfilesInstitutionFilter(resolvedProfiles);
+    const resolvedInstId =
+        instFilter !== null && input.institutionId ? input.institutionId : null;
+
+    if (needsInstitution(resolvedRole) && !resolvedInstId) {
+        return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
+    }
+    if (resolvedInstId) {
+        const [inst] = await db
+            .select({ id: institutions.id, type: institutions.type })
+            .from(institutions)
+            .where(eq(institutions.id, resolvedInstId))
+            .limit(1);
+        if (
+            !inst ||
+            ((instFilter === 'PUSKESMAS' || instFilter === 'RUMAH_SAKIT') &&
+                inst.type !== instFilter)
+        ) {
+            return {
+                ok: false,
+                error: 'Institusi tidak sesuai dengan peran yang dipilih.',
+            };
+        }
+    }
+
     // The sign-up hook deliberately parks every new account at PENDING, so an
     // admin-made account is created first and then approved. If the approve
     // below fails it is rolled back: an account stuck at PENDING with an email
@@ -187,25 +232,6 @@ export async function createAccount(
             throw new Error('signUpEmail selesai tetapi user tidak ditemukan.');
         }
 
-        const explicitProfiles = sanitizeRoleProfiles(input.roleProfiles);
-        const resolvedProfiles: RoleProfile[] =
-            explicitProfiles.length > 0
-                ? explicitProfiles
-                : [
-                      input.roleProfile ??
-                          inferRoleProfile(input.role ?? 'PUSKESMAS'),
-                  ];
-        if (hasConflictingFacilityRoles(resolvedProfiles)) {
-            return {
-                ok: false,
-                error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
-            };
-        }
-        const resolvedProfile: RoleProfile = resolvedProfiles[0];
-        const resolvedRole: Role =
-            explicitProfiles.length > 0 || input.roleProfile
-                ? deriveBaseRoleFromProfiles(resolvedProfiles)
-                : (input.role ?? 'PUSKESMAS');
         const resolvedCustomPermissions =
             input.customPermissions === undefined ||
             input.customPermissions === null
@@ -250,10 +276,7 @@ export async function createAccount(
                 roleProfiles: resolvedProfiles,
                 customPermissions: resolvedCustomPermissions,
                 programScope: resolvedScope,
-                institutionId:
-                    needsInstitution(resolvedRole) && input.institutionId
-                        ? input.institutionId
-                        : null,
+                institutionId: resolvedInstId,
                 actAsDinkes,
                 status: 'APPROVED',
                 isActive: true,
@@ -383,8 +406,11 @@ export async function approveAccount(
                 ? null
                 : sanitizePermissions(customPermissions)
             : before.customPermissions;
-    const resolvedInstitutionId =
+    const instFilter = roleProfilesInstitutionFilter(resolvedProfiles);
+    const rawInstitutionId =
         institutionId !== undefined ? institutionId : before.institutionId;
+    const resolvedInstitutionId =
+        instFilter !== null ? (rawInstitutionId ?? null) : null;
 
     const templateByProfile = await getRolePermissionsMap();
     const effectivePerms = resolveEffectivePermissions({
@@ -407,6 +433,24 @@ export async function approveAccount(
         return { ok: false, error: 'Institusi wajib dipilih untuk peran ini' };
     }
 
+    if (resolvedInstitutionId) {
+        const [inst] = await db
+            .select({ id: institutions.id, type: institutions.type })
+            .from(institutions)
+            .where(eq(institutions.id, resolvedInstitutionId))
+            .limit(1);
+        if (
+            !inst ||
+            ((instFilter === 'PUSKESMAS' || instFilter === 'RUMAH_SAKIT') &&
+                inst.type !== instFilter)
+        ) {
+            return {
+                ok: false,
+                error: 'Institusi tidak sesuai dengan peran yang dipilih.',
+            };
+        }
+    }
+
     await db
         .update(users)
         .set({
@@ -417,9 +461,7 @@ export async function approveAccount(
             roleProfiles: resolvedProfiles,
             customPermissions: resolvedCustomPermissions,
             programScope: resolvedScope,
-            institutionId: needsInstitution(resolvedRole)
-                ? resolvedInstitutionId
-                : null,
+            institutionId: resolvedInstitutionId,
         })
         .where(eq(users.id, userId));
 
@@ -617,9 +659,12 @@ export async function updateAccount(
             nextRole = before.role;
             nextRoleProfiles = beforeProfiles;
             nextRoleProfile = beforeProfiles[0];
-            nextInstitutionId = needsInstitution(before.role)
-                ? (input.institutionId ?? before.institutionId)
-                : null;
+            const selfInstFilter =
+                roleProfilesInstitutionFilter(nextRoleProfiles);
+            nextInstitutionId =
+                selfInstFilter !== null
+                    ? (input.institutionId ?? before.institutionId)
+                    : null;
         } else {
             if (inputProfiles.length > 0) {
                 if (hasConflictingFacilityRoles(inputProfiles)) {
@@ -642,10 +687,14 @@ export async function updateAccount(
                     nextRoleProfiles = [nextRoleProfile];
                 }
             }
-            nextInstitutionId = needsInstitution(nextRole)
-                ? (input.institutionId ?? null)
-                : null;
+            const nextInstFilter =
+                roleProfilesInstitutionFilter(nextRoleProfiles);
+            nextInstitutionId =
+                nextInstFilter !== null ? (input.institutionId ?? null) : null;
         }
+
+        const effectiveInstFilter =
+            roleProfilesInstitutionFilter(nextRoleProfiles);
 
         if (needsInstitution(nextRole) && !nextInstitutionId) {
             return {
@@ -660,7 +709,12 @@ export async function updateAccount(
                 .from(institutions)
                 .where(eq(institutions.id, nextInstitutionId))
                 .limit(1);
-            if (!inst || inst.type !== nextRole) {
+            if (
+                !inst ||
+                ((effectiveInstFilter === 'PUSKESMAS' ||
+                    effectiveInstFilter === 'RUMAH_SAKIT') &&
+                    inst.type !== effectiveInstFilter)
+            ) {
                 return {
                     ok: false,
                     error: 'Institusi tidak sesuai dengan peran yang dipilih.',
