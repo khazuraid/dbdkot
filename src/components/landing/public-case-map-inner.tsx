@@ -610,7 +610,7 @@ export default function PublicCaseMapInner({
                             </span>
                             ${
                                 p.antivenomGiven
-                                    ? '<span style="font-size: 10px; background: #ede9fe; color: #5b21b6; padding: 2px 6px; border-radius: 999px; font-weight: 600;">SABU Diberikan</span>'
+                                    ? '<span style="font-size: 10px; background: #ede9fe; color: #5b21b6; padding: 2px 6px; border-radius: 999px; font-weight: 600;">Antivenom Diberikan</span>'
                                     : ''
                             }
                         </div>

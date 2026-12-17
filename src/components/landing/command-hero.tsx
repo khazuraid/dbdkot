@@ -429,7 +429,7 @@ export function CommandHero({
                                     </div>
                                     <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4">
                                         <dt className="text-[12px] font-medium text-muted-foreground">
-                                            Pemberian SABU
+                                            Pemberian Antivenom
                                         </dt>
                                         <dd
                                             data-numeric

@@ -533,7 +533,7 @@ export function ProgramOverviewSection({
                         </div>
                     </div>
 
-                    {/* Right: PAGHBTB Surveillance & SABU Summary */}
+                    {/* Right: PAGHBTB Surveillance & Antivenom Summary */}
                     <div
                         id="ringkasan-paghbtb"
                         className="min-w-0 scroll-mt-20 lg:col-span-6"
@@ -541,7 +541,7 @@ export function ProgramOverviewSection({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h2 className="text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground sm:text-[22px]">
-                                    PAGHBTB &amp; pemberian SABU
+                                    PAGHBTB &amp; pemberian antivenom
                                 </h2>
                                 <p className="mt-1 text-[13.5px] text-muted-foreground">
                                     Pajanan hewan berbisa, tumbuhan atau jamur
@@ -684,7 +684,7 @@ export function ProgramOverviewSection({
                                 </div>
                                 <div className="px-4 py-3">
                                     <dt className="text-[11px] text-muted-foreground">
-                                        Pemberian SABU
+                                        Pemberian Antivenom
                                     </dt>
                                     <dd
                                         data-numeric

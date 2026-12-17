@@ -21,7 +21,7 @@ import {
 const PROGRAM_TABS: readonly { id: ProgramTab; label: string }[] = [
     { id: 'DBD', label: 'DBD · KDRS & 3M' },
     { id: 'GHPR', label: 'GHPR · VAR & 14H' },
-    { id: 'PAGHBTB', label: 'PAGHBTB · SABU & Klinis' },
+    { id: 'PAGHBTB', label: 'PAGHBTB · Antivenom & Klinis' },
 ];
 
 export function OperationsAndEducationSection({
