@@ -3,6 +3,7 @@
 import { ChevronRight } from 'lucide-react';
 import {
     extractGhprOfficialMetricsCells,
+    sumGhprMetricsBlocks,
     type GhprMetricsBlock,
     type GhprSurveillanceRow,
 } from '@/lib/domain/ghpr-rekap-types';
@@ -23,18 +24,235 @@ const AGE_HEADERS = [
     '64 >',
 ] as const;
 
+function DataRow({
+    row,
+    rowNumber,
+    onDrillDown,
+}: {
+    row: GhprSurveillanceRow;
+    rowNumber: number;
+    onDrillDown?: (key: DrillKey) => void;
+}) {
+    const cells = extractGhprOfficialMetricsCells(row);
+    const clickable = Boolean(row.drillKey && onDrillDown);
+
+    return (
+        <tr
+            onClick={() => row.drillKey && onDrillDown?.(row.drillKey)}
+            className={cn(
+                'group transition-colors hover:bg-[var(--raised)]/70',
+                clickable && 'cursor-pointer',
+            )}
+        >
+            <td className="sticky left-0 z-10 border-r border-b border-[var(--rule)] bg-[var(--surface)] px-2 py-2 text-center font-mono text-muted-foreground tabular-nums group-hover:bg-[var(--raised)]">
+                {rowNumber}
+            </td>
+            <td
+                className={cn(
+                    'sticky left-[44px] z-10 border-r border-b border-[var(--rule)] bg-[var(--surface)] px-3 py-2 font-medium text-foreground group-hover:bg-[var(--raised)]',
+                    STICKY_RIGHT_SHADOW,
+                )}
+            >
+                <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <span className="truncate">{row.name}</span>
+                            {row.isOutsideWilayah && (
+                                <span className="shrink-0 rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                                    Luar
+                                </span>
+                            )}
+                        </div>
+                        {row.originRegion && (
+                            <p className="mt-0.5 truncate text-[10.5px] font-normal text-muted-foreground">
+                                {row.originRegion}
+                            </p>
+                        )}
+                    </div>
+                    {clickable && (
+                        <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                </div>
+            </td>
+            {cells.map((val, idx) => {
+                const colNum = idx + 3;
+                const isTotalCol = colNum === 17;
+                const isHighRiskCol = colNum === 20;
+                const isLyssaCol = colNum === 29;
+                return (
+                    <td
+                        key={colNum}
+                        className={cn(
+                            'border-b border-[var(--rule)] px-2 py-2 text-right font-mono tabular-nums',
+                            colNum < 35 && 'border-r',
+                            isTotalCol && 'font-semibold text-foreground',
+                            isHighRiskCol &&
+                                val > 0 &&
+                                'font-semibold text-rose-600 dark:text-rose-400',
+                            isLyssaCol && 'bg-sky-50/70 dark:bg-sky-950/30',
+                            isLyssaCol &&
+                                val > 0 &&
+                                'font-bold text-rose-600 dark:text-rose-400',
+                        )}
+                    >
+                        {formatNumber(val)}
+                    </td>
+                );
+            })}
+        </tr>
+    );
+}
+
+function SectionBannerRow({
+    variant,
+    title,
+    caseCount,
+    rowCount,
+}: {
+    variant: 'in' | 'out';
+    title: string;
+    caseCount: number;
+    rowCount: number;
+}) {
+    const isOut = variant === 'out';
+    return (
+        <tr>
+            <td
+                colSpan={2}
+                className={cn(
+                    'sticky left-0 z-10 border-r border-b border-[var(--border)] px-3 py-1.5 text-left text-[11px] font-semibold tracking-[0.02em]',
+                    STICKY_RIGHT_SHADOW,
+                    isOut
+                        ? 'bg-amber-50/90 text-amber-900 dark:bg-amber-950/45 dark:text-amber-200'
+                        : 'bg-emerald-50/90 text-emerald-900 dark:bg-emerald-950/45 dark:text-emerald-200',
+                )}
+            >
+                <span className="inline-flex items-center gap-2">
+                    <span
+                        className={cn(
+                            'inline-block size-2 rounded-full',
+                            isOut ? 'bg-amber-500' : 'bg-emerald-600',
+                        )}
+                        aria-hidden
+                    />
+                    <span>{title}</span>
+                    <span className="rounded-full bg-black/8 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums dark:bg-white/12">
+                        {rowCount} baris · {formatNumber(caseCount)} kasus
+                    </span>
+                </span>
+            </td>
+            <td
+                colSpan={33}
+                className={cn(
+                    'border-b border-[var(--border)] px-2 py-1.5',
+                    isOut
+                        ? 'bg-amber-50/40 dark:bg-amber-950/20'
+                        : 'bg-emerald-50/40 dark:bg-emerald-950/20',
+                )}
+            />
+        </tr>
+    );
+}
+
+function SubtotalRow({
+    label,
+    totals,
+    variant,
+}: {
+    label: string;
+    totals: GhprMetricsBlock;
+    variant: 'in' | 'out';
+}) {
+    const cells = extractGhprOfficialMetricsCells(totals);
+    const isOut = variant === 'out';
+    return (
+        <tr className="font-semibold text-foreground">
+            <td
+                className={cn(
+                    'sticky left-0 z-10 border-r border-b border-[var(--border)] px-2 py-2',
+                    isOut
+                        ? 'bg-amber-50/80 dark:bg-amber-950/35'
+                        : 'bg-emerald-50/80 dark:bg-emerald-950/35',
+                )}
+            />
+            <td
+                className={cn(
+                    'sticky left-[44px] z-10 border-r border-b border-[var(--border)] px-3 py-2 text-left text-[11.5px]',
+                    STICKY_RIGHT_SHADOW,
+                    isOut
+                        ? 'bg-amber-50/80 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100'
+                        : 'bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/35 dark:text-emerald-100',
+                )}
+            >
+                {label}
+            </td>
+            {cells.map((val, idx) => {
+                const colNum = idx + 3;
+                const isLyssaCol = colNum === 29;
+                return (
+                    <td
+                        key={colNum}
+                        className={cn(
+                            'border-b border-[var(--border)] px-2 py-2 text-right font-mono tabular-nums',
+                            colNum < 35 && 'border-r',
+                            isLyssaCol
+                                ? 'bg-sky-100/70 dark:bg-sky-950/40'
+                                : isOut
+                                  ? 'bg-amber-50/45 dark:bg-amber-950/20'
+                                  : 'bg-emerald-50/45 dark:bg-emerald-950/20',
+                        )}
+                    >
+                        {formatNumber(val)}
+                    </td>
+                );
+            })}
+        </tr>
+    );
+}
+
 export function GhprOfficialTable({
     column2Header,
     rows,
     totals,
+    inRegionTotals,
+    outsideRegionTotals,
+    regionFilter = 'all',
     onDrillDown,
 }: {
     column2Header: string;
     rows: GhprSurveillanceRow[];
     totals: GhprMetricsBlock;
+    inRegionTotals?: GhprMetricsBlock;
+    outsideRegionTotals?: GhprMetricsBlock;
+    regionFilter?: 'all' | 'in' | 'out';
     onDrillDown?: (key: DrillKey) => void;
 }) {
-    const totalCells = extractGhprOfficialMetricsCells(totals);
+    const inRows = rows.filter((r) => !r.isOutsideWilayah);
+    const outRows = rows.filter((r) => Boolean(r.isOutsideWilayah));
+
+    const computedInTotals = inRegionTotals ?? sumGhprMetricsBlocks(inRows);
+    const computedOutTotals = outsideRegionTotals ?? sumGhprMetricsBlocks(outRows);
+
+    const hasOutside = outRows.length > 0;
+    const showInSection =
+        regionFilter !== 'out' &&
+        (inRows.length > 0 || regionFilter === 'in');
+    const showOutSection =
+        regionFilter !== 'in' &&
+        (outRows.length > 0 || regionFilter === 'out');
+    const splitSections = hasOutside || regionFilter !== 'all';
+
+    const visibleRowsCount =
+        (showInSection ? inRows.length : 0) +
+        (showOutSection ? outRows.length : 0);
+
+    const footerTotals =
+        regionFilter === 'in'
+            ? computedInTotals
+            : regionFilter === 'out'
+              ? computedOutTotals
+              : totals;
+    const totalCells = extractGhprOfficialMetricsCells(footerTotals);
 
     return (
         <div className="overflow-x-auto">
@@ -51,7 +269,7 @@ export function GhprOfficialTable({
                         <th
                             rowSpan={3}
                             className={cn(
-                                'sticky left-[44px] z-30 min-w-[210px] max-w-[240px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left',
+                                'sticky left-[44px] z-30 w-[240px] min-w-[230px] max-w-[260px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left',
                                 STICKY_RIGHT_SHADOW,
                             )}
                         >
@@ -282,7 +500,7 @@ export function GhprOfficialTable({
                 </thead>
 
                 <tbody>
-                    {rows.length === 0 ? (
+                    {visibleRowsCount === 0 ? (
                         <tr>
                             <td
                                 colSpan={35}
@@ -292,73 +510,93 @@ export function GhprOfficialTable({
                                 periode dan filter yang dipilih.
                             </td>
                         </tr>
-                    ) : (
-                        rows.map((r) => {
-                            const cells = extractGhprOfficialMetricsCells(r);
-                            const clickable = Boolean(r.drillKey && onDrillDown);
-                            return (
-                                <tr
-                                    key={r.id}
-                                    onClick={() =>
-                                        r.drillKey && onDrillDown?.(r.drillKey)
-                                    }
-                                    className={cn(
-                                        'group transition-colors hover:bg-[var(--raised)]/70',
-                                        clickable && 'cursor-pointer',
-                                    )}
-                                >
-                                    <td className="sticky left-0 z-10 border-r border-b border-[var(--rule)] bg-[var(--surface)] px-2 py-2 text-center font-mono text-muted-foreground tabular-nums group-hover:bg-[var(--raised)]">
-                                        {r.no}
-                                    </td>
-                                    <td
-                                        className={cn(
-                                            'sticky left-[44px] z-10 border-r border-b border-[var(--rule)] bg-[var(--surface)] px-3 py-2 font-medium text-foreground group-hover:bg-[var(--raised)]',
-                                            STICKY_RIGHT_SHADOW,
-                                        )}
-                                    >
-                                        <span className="inline-flex items-center gap-1">
-                                            <span className="truncate">
-                                                {r.name}
-                                            </span>
-                                            {clickable && (
-                                                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-                                            )}
-                                        </span>
-                                    </td>
-                                    {cells.map((val, idx) => {
-                                        const colNum = idx + 3;
-                                        const isTotalCol = colNum === 17;
-                                        const isHighRiskCol = colNum === 20;
-                                        const isLyssaCol = colNum === 29;
-                                        return (
+                    ) : splitSections ? (
+                        <>
+                            {showInSection && (
+                                <>
+                                    <SectionBannerRow
+                                        variant="in"
+                                        title="A. DALAM WILAYAH"
+                                        rowCount={inRows.length}
+                                        caseCount={computedInTotals.totalCases}
+                                    />
+                                    {inRows.length === 0 ? (
+                                        <tr>
                                             <td
-                                                key={colNum}
-                                                className={cn(
-                                                    'border-b border-[var(--rule)] px-2 py-2 text-right font-mono tabular-nums',
-                                                    colNum < 35 && 'border-r',
-                                                    isTotalCol &&
-                                                        'font-semibold text-foreground',
-                                                    isHighRiskCol &&
-                                                        val > 0 &&
-                                                        'font-semibold text-rose-600 dark:text-rose-400',
-                                                    isLyssaCol &&
-                                                        'bg-sky-50/70 dark:bg-sky-950/30',
-                                                    isLyssaCol &&
-                                                        val > 0 &&
-                                                        'font-bold text-rose-600 dark:text-rose-400',
-                                                )}
+                                                colSpan={35}
+                                                className="border-b border-[var(--rule)] px-4 py-4 text-center text-[12px] text-muted-foreground"
                                             >
-                                                {formatNumber(val)}
+                                                Belum ada kasus dalam wilayah pada
+                                                pilihan filter ini.
                                             </td>
-                                        );
-                                    })}
-                                </tr>
-                            );
-                        })
+                                        </tr>
+                                    ) : (
+                                        inRows.map((r, idx) => (
+                                            <DataRow
+                                                key={r.id}
+                                                row={r}
+                                                rowNumber={idx + 1}
+                                                onDrillDown={onDrillDown}
+                                            />
+                                        ))
+                                    )}
+                                    <SubtotalRow
+                                        variant="in"
+                                        label="Subtotal Dalam Wilayah"
+                                        totals={computedInTotals}
+                                    />
+                                </>
+                            )}
+
+                            {showOutSection && (
+                                <>
+                                    <SectionBannerRow
+                                        variant="out"
+                                        title="B. LUAR WILAYAH"
+                                        rowCount={outRows.length}
+                                        caseCount={computedOutTotals.totalCases}
+                                    />
+                                    {outRows.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={35}
+                                                className="border-b border-[var(--rule)] px-4 py-4 text-center text-[12px] text-muted-foreground"
+                                            >
+                                                Tidak ada kasus luar wilayah pada
+                                                pilihan filter ini.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        outRows.map((r, idx) => (
+                                            <DataRow
+                                                key={r.id}
+                                                row={r}
+                                                rowNumber={idx + 1}
+                                                onDrillDown={onDrillDown}
+                                            />
+                                        ))
+                                    )}
+                                    <SubtotalRow
+                                        variant="out"
+                                        label="Subtotal Luar Wilayah"
+                                        totals={computedOutTotals}
+                                    />
+                                </>
+                            )}
+                        </>
+                    ) : (
+                        inRows.map((r, idx) => (
+                            <DataRow
+                                key={r.id}
+                                row={r}
+                                rowNumber={idx + 1}
+                                onDrillDown={onDrillDown}
+                            />
+                        ))
                     )}
                 </tbody>
 
-                {rows.length > 0 && (
+                {visibleRowsCount > 0 && (
                     <tfoot>
                         <tr className="bg-[var(--raised)] font-semibold text-foreground">
                             <td className="sticky left-0 z-10 border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5" />
@@ -368,7 +606,11 @@ export function GhprOfficialTable({
                                     STICKY_RIGHT_SHADOW,
                                 )}
                             >
-                                TOTAL KESELURUHAN
+                                {regionFilter === 'in'
+                                    ? 'TOTAL DALAM WILAYAH'
+                                    : regionFilter === 'out'
+                                      ? 'TOTAL LUAR WILAYAH'
+                                      : 'TOTAL KESELURUHAN'}
                             </td>
                             {totalCells.map((val, idx) => {
                                 const colNum = idx + 3;

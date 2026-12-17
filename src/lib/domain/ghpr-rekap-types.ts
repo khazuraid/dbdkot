@@ -157,6 +157,8 @@ export type GhprSurveillanceRow = GhprMetricsBlock & {
     kelurahanId?: string;
     rw?: string;
     rt?: string;
+    isOutsideWilayah?: boolean;
+    originRegion?: string;
     drillKey?: DrillKey;
 };
 
@@ -268,6 +270,8 @@ export type GhprOfficialTableData = {
     column2Header: string;
     rows: GhprSurveillanceRow[];
     totals: GhprMetricsBlock;
+    inRegionTotals: GhprMetricsBlock;
+    outsideRegionTotals: GhprMetricsBlock;
 };
 
 export type GhprSurveillanceRekapResult = {
@@ -367,6 +371,63 @@ export function createEmptyGhprMetrics(): GhprMetricsBlock {
         specimenPositiveCount: 0,
         lyssaOrDiedCount: 0,
     };
+}
+
+export function sumGhprMetricsBlocks(
+    blocks: readonly GhprMetricsBlock[],
+): GhprMetricsBlock {
+    const acc = createEmptyGhprMetrics();
+    for (const m of blocks) {
+        acc.totalCases += m.totalCases;
+        acc.maleCount += m.maleCount;
+        acc.femaleCount += m.femaleCount;
+        acc.under15Count += m.under15Count;
+        acc.age15PlusCount += m.age15PlusCount;
+        acc.ageUnder1 += m.ageUnder1;
+        acc.age1_4 += m.age1_4;
+        acc.age5_14 += m.age5_14;
+        acc.age15_44 += m.age15_44;
+        acc.ageOver44 += m.ageOver44;
+        acc.maleAge.u5 += m.maleAge.u5;
+        acc.maleAge.a5_9 += m.maleAge.a5_9;
+        acc.maleAge.a10_14 += m.maleAge.a10_14;
+        acc.maleAge.a15_19 += m.maleAge.a15_19;
+        acc.maleAge.a20_45 += m.maleAge.a20_45;
+        acc.maleAge.a46_64 += m.maleAge.a46_64;
+        acc.maleAge.over64 += m.maleAge.over64;
+        acc.femaleAge.u5 += m.femaleAge.u5;
+        acc.femaleAge.a5_9 += m.femaleAge.a5_9;
+        acc.femaleAge.a10_14 += m.femaleAge.a10_14;
+        acc.femaleAge.a15_19 += m.femaleAge.a15_19;
+        acc.femaleAge.a20_45 += m.femaleAge.a20_45;
+        acc.femaleAge.a46_64 += m.femaleAge.a46_64;
+        acc.femaleAge.over64 += m.femaleAge.over64;
+        acc.dogCount += m.dogCount;
+        acc.catCount += m.catCount;
+        acc.monkeyCount += m.monkeyCount;
+        acc.otherAnimalCount += m.otherAnimalCount;
+        acc.kat1Count += m.kat1Count;
+        acc.kat2Count += m.kat2Count;
+        acc.kat3Count += m.kat3Count;
+        acc.kat3HighRiskCount += m.kat3HighRiskCount;
+        acc.kat3NonHighRiskCount += m.kat3NonHighRiskCount;
+        acc.woundWashedCount += m.woundWashedCount;
+        acc.woundWashedLe12hCount += m.woundWashedLe12hCount;
+        acc.woundWashedGt12hCount += m.woundWashedGt12hCount;
+        acc.varH0Count += m.varH0Count;
+        acc.var1Dose1Count += m.var1Dose1Count;
+        acc.var1Dose2Count += m.var1Dose2Count;
+        acc.var2Count += m.var2Count;
+        acc.var3Count += m.var3Count;
+        acc.varCompletedCount += m.varCompletedCount;
+        acc.varStoppedHealthyCount += m.varStoppedHealthyCount;
+        acc.sarCount += m.sarCount;
+        acc.obsHealthy14dCount += m.obsHealthy14dCount;
+        acc.specimenTestedCount += m.specimenTestedCount;
+        acc.specimenPositiveCount += m.specimenPositiveCount;
+        acc.lyssaOrDiedCount += m.lyssaOrDiedCount;
+    }
+    return acc;
 }
 
 export type GhprVarDoseSummary = {

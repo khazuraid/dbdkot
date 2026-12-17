@@ -614,9 +614,56 @@ export async function getGhprSurveillanceRekap(
     // Tab 1: 3 Official Kemenkes/Dinkes GHPR Tables (Tabel 1, Tabel 2, Tabel 3)
     const actorInstId = actor.institutionId ?? null;
 
+    const toTitleCaseId = (raw: string): string => {
+        const cleaned = raw.trim().replace(/\s+/g, ' ');
+        if (!cleaned) return '';
+        return cleaned
+            .split(' ')
+            .map((word) => {
+                if (
+                    /^[IVXLCDM]+$/i.test(word) &&
+                    word.length <= 4 &&
+                    word === word.toUpperCase()
+                ) {
+                    return word;
+                }
+                return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+            })
+            .join(' ');
+    };
+
+    const isReportOutsideWilayah = (r: RawReportRow): boolean => {
+        if (actor.role === 'PUSKESMAS' && actorInstId !== null) {
+            return r.assignedPuskesmasId !== actorInstId;
+        }
+        return (
+            r.assignedPuskesmasId === null ||
+            Boolean(r.crossBorderTargetCity?.trim())
+        );
+    };
+
+    const formatOutsideOrigin = (
+        r: RawReportRow,
+        options: { includeKecamatan: boolean },
+    ): string => {
+        const outsideCity =
+            r.crossBorderTargetCity?.trim() || r.kota?.trim() || '';
+        const kec = r.kecamatan?.trim() || '';
+        const parts: string[] = [];
+        if (options.includeKecamatan && kec) {
+            parts.push(`Kec. ${toTitleCaseId(kec)}`);
+        }
+        if (outsideCity) {
+            parts.push(toTitleCaseId(outsideCity));
+        }
+        return parts.join(' · ') || 'Luar Wilayah Kerja';
+    };
+
     type GroupDescriptor = {
         key: string;
         name: string;
+        isOutsideWilayah: boolean;
+        originRegion?: string;
         drillKey?: GhprSurveillanceRow['drillKey'];
         kecamatan?: string;
         kelurahan?: string;
@@ -625,40 +672,46 @@ export async function getGhprSurveillanceRekap(
 
     const resolveWilayahGroup = (
         r: RawReportRow,
-        options: { includeCrossBorderNote: boolean },
+        options: { separateOutsideWilayah: boolean },
     ): GroupDescriptor => {
-        const isOutsidePuskesmas =
-            actor.role === 'PUSKESMAS' &&
-            actorInstId !== null &&
-            r.assignedPuskesmasId !== actorInstId;
-        const outsideCity =
-            r.crossBorderTargetCity?.trim() ||
-            (r.assignedPuskesmasId === null ? r.kota?.trim() : '') ||
-            '';
+        const outside =
+            options.separateOutsideWilayah && isReportOutsideWilayah(r);
+        const regionPrefix = outside ? 'out' : 'in';
 
         if (isDinkesOrAdmin && level === 'kelurahan') {
             const kelName = r.kelurahan?.trim();
             if (kelName) {
                 const kelRec = kelNameToRow.get(normText(kelName));
-                const baseName = kelRec?.name ?? kelName;
-                const suffix =
-                    options.includeCrossBorderNote && r.assignedPuskesmasId === null
-                        ? ` (${outsideCity || 'Luar Wilayah'})`
-                        : '';
+                const rawName = kelRec?.name ?? kelName;
+                const cleanName = kelRec ? rawName : toTitleCaseId(rawName);
+                const kec = kelRec?.kecamatan ?? r.kecamatan?.trim() ?? '';
                 return {
-                    key: `kel:${kelRec?.id ?? kelName.toLowerCase()}:${r.assignedPuskesmasId === null ? outsideCity.toLowerCase() : 'in'}`,
-                    name: `${baseName}${suffix}`,
-                    kelurahan: baseName,
-                    kelurahanId: kelRec?.id ?? kelName,
-                    kecamatan: kelRec?.kecamatan ?? r.kecamatan ?? undefined,
+                    key: `${regionPrefix}:kel:${kelRec?.id ?? cleanName.toLowerCase()}`,
+                    name: cleanName,
+                    isOutsideWilayah: outside,
+                    originRegion: outside
+                        ? formatOutsideOrigin(r, { includeKecamatan: true })
+                        : undefined,
+                    kelurahan: cleanName,
+                    kelurahanId: kelRec?.id ?? cleanName,
+                    kecamatan: kec || undefined,
                 };
             }
-            const fallbackLabel = outsideCity
-                ? `Luar Wilayah (${outsideCity})`
-                : 'Tidak Diketahui';
+            const kec = r.kecamatan?.trim();
+            const outsideCity =
+                r.crossBorderTargetCity?.trim() || r.kota?.trim() || '';
+            const cleanName = kec
+                ? `Kec. ${toTitleCaseId(kec)}`
+                : outsideCity
+                  ? toTitleCaseId(outsideCity)
+                  : 'Tidak Diketahui';
             return {
-                key: `kel-other:${fallbackLabel.toLowerCase()}`,
-                name: fallbackLabel,
+                key: `${regionPrefix}:kel-other:${cleanName.toLowerCase()}`,
+                name: cleanName,
+                isOutsideWilayah: outside,
+                originRegion: outside
+                    ? formatOutsideOrigin(r, { includeKecamatan: false })
+                    : undefined,
             };
         }
 
@@ -666,30 +719,23 @@ export async function getGhprSurveillanceRekap(
             const kelName = r.kelurahan?.trim();
             const kelRec = kelName ? kelNameToRow.get(normText(kelName)) : undefined;
             const kec = kelRec?.kecamatan ?? r.kecamatan?.trim() ?? '';
-            if (options.includeCrossBorderNote && isOutsidePuskesmas) {
-                const origin = [
-                    kelRec?.name ?? kelName,
-                    kec ? `Kec. ${kec}` : '',
-                    outsideCity,
-                ]
-                    .filter(Boolean)
-                    .join(', ');
-                const label = origin
-                    ? `Luar Wilayah · ${origin}`
-                    : 'Luar Wilayah Kerja';
-                return {
-                    key: `ext:${label.toLowerCase()}`,
-                    name: label,
-                    kecamatan: kec || undefined,
-                    kelurahan: kelRec?.name ?? kelName ?? undefined,
-                };
-            }
-            const name = kelRec?.name ?? kelName ?? 'Tidak Diketahui';
+            const rawName = kelRec?.name ?? kelName;
+            const cleanName = rawName
+                ? kelRec
+                    ? rawName
+                    : toTitleCaseId(rawName)
+                : kec
+                  ? `Kec. ${toTitleCaseId(kec)}`
+                  : 'Luar Wilayah';
             return {
-                key: `kel:${kelRec?.id ?? name.toLowerCase()}`,
-                name,
-                kelurahan: name,
-                kelurahanId: kelRec?.id ?? name,
+                key: `${regionPrefix}:pkm-kel:${kelRec?.id ?? cleanName.toLowerCase()}`,
+                name: cleanName,
+                isOutsideWilayah: outside,
+                originRegion: outside
+                    ? formatOutsideOrigin(r, { includeKecamatan: true })
+                    : undefined,
+                kelurahan: cleanName,
+                kelurahanId: kelRec?.id ?? cleanName,
                 kecamatan: kec || undefined,
             };
         }
@@ -697,28 +743,37 @@ export async function getGhprSurveillanceRekap(
         // Kecamatan / Wilayah Asal (Dinkes default or RS)
         const kec = r.kecamatan?.trim();
         if (kec) {
-            const suffix =
-                options.includeCrossBorderNote && outsideCity && r.assignedPuskesmasId === null
-                    ? ` (${outsideCity})`
-                    : '';
+            const cleanKec = toTitleCaseId(kec);
             return {
-                key: `kec:${kec.toLowerCase()}:${suffix.toLowerCase()}`,
-                name: `Kec. ${kec}${suffix}`,
-                kecamatan: kec,
-                drillKey: isDinkesOrAdmin
-                    ? { pk: scope.puskesmasId, kec }
+                key: `${regionPrefix}:kec:${cleanKec.toLowerCase()}`,
+                name: `Kec. ${cleanKec}`,
+                isOutsideWilayah: outside,
+                originRegion: outside
+                    ? formatOutsideOrigin(r, { includeKecamatan: false })
                     : undefined,
+                kecamatan: kec,
+                drillKey:
+                    isDinkesOrAdmin && !outside
+                        ? { pk: scope.puskesmasId, kec }
+                        : undefined,
             };
         }
+        const outsideCity =
+            r.crossBorderTargetCity?.trim() || r.kota?.trim() || '';
         if (outsideCity) {
+            const cleanCity = toTitleCaseId(outsideCity);
             return {
-                key: `city:${outsideCity.toLowerCase()}`,
-                name: `Luar Wilayah (${outsideCity})`,
+                key: `${regionPrefix}:city:${cleanCity.toLowerCase()}`,
+                name: cleanCity,
+                isOutsideWilayah: outside,
+                originRegion: outside ? 'Luar Kota / Kabupaten' : undefined,
             };
         }
         return {
-            key: 'wilayah:unknown',
+            key: `${regionPrefix}:unknown`,
             name: 'Tidak Diketahui',
+            isOutsideWilayah: outside,
+            originRegion: outside ? 'Luar Wilayah Kerja' : undefined,
         };
     };
 
@@ -738,14 +793,32 @@ export async function getGhprSurveillanceRekap(
     ): GhprOfficialTableData => {
         const map = new Map<string, GhprSurveillanceRow>();
         const totals = createEmptyGhprMetrics();
+        const inRegionTotals = createEmptyGhprMetrics();
+        const outsideRegionTotals = createEmptyGhprMetrics();
 
         for (const item of entries) {
-            applyReportToMetrics(totals, item.report, item.doseStat);
             const g = item.group;
+            applyReportToMetrics(totals, item.report, item.doseStat);
+            if (g.isOutsideWilayah) {
+                applyReportToMetrics(
+                    outsideRegionTotals,
+                    item.report,
+                    item.doseStat,
+                );
+            } else {
+                applyReportToMetrics(
+                    inRegionTotals,
+                    item.report,
+                    item.doseStat,
+                );
+            }
+
             const existing = map.get(g.key) ?? {
                 id: g.key,
                 no: 0,
                 name: g.name,
+                isOutsideWilayah: g.isOutsideWilayah,
+                originRegion: g.originRegion,
                 kecamatan: g.kecamatan,
                 kelurahan: g.kelurahan,
                 kelurahanId: g.kelurahanId,
@@ -756,9 +829,19 @@ export async function getGhprSurveillanceRekap(
             map.set(g.key, existing);
         }
 
+        let inNo = 0;
+        let outNo = 0;
         const rows = Array.from(map.values())
-            .sort((a, b) => a.name.localeCompare(b.name, 'id'))
-            .map((row, idx) => ({ ...row, no: idx + 1 }));
+            .sort(
+                (a, b) =>
+                    Number(Boolean(a.isOutsideWilayah)) -
+                        Number(Boolean(b.isOutsideWilayah)) ||
+                    a.name.localeCompare(b.name, 'id'),
+            )
+            .map((row) => ({
+                ...row,
+                no: row.isOutsideWilayah ? ++outNo : ++inNo,
+            }));
 
         return {
             id,
@@ -768,6 +851,8 @@ export async function getGhprSurveillanceRekap(
             column2Header: meta.column2Header,
             rows,
             totals,
+            inRegionTotals,
+            outsideRegionTotals,
         };
     };
 
@@ -801,6 +886,7 @@ export async function getGhprSurveillanceRekap(
             stoppedHealthy: dStat.stoppedHealthy,
             followUpInstitutionIds: dStat.followUpInstitutionIds,
         });
+        const outside = isReportOutsideWilayah(r);
 
         if (membership.tabel1) {
             const firstCareId = r.sourceInstitutionId ?? r.institutionId;
@@ -812,11 +898,22 @@ export async function getGhprSurveillanceRekap(
             const group: GroupDescriptor =
                 isDinkesOrAdmin && level === 'puskesmas'
                     ? {
-                          key: `t1-faskes:${firstCareId}`,
+                          key: `${outside ? 'out' : 'in'}:t1-faskes:${firstCareId}`,
                           name: firstCareName,
-                          drillKey: firstCareId ? { pk: firstCareId } : undefined,
+                          isOutsideWilayah: outside,
+                          originRegion: outside
+                              ? formatOutsideOrigin(r, {
+                                    includeKecamatan: true,
+                                })
+                              : undefined,
+                          drillKey:
+                              !outside && firstCareId
+                                  ? { pk: firstCareId }
+                                  : undefined,
                       }
-                    : resolveWilayahGroup(r, { includeCrossBorderNote: true });
+                    : resolveWilayahGroup(r, {
+                          separateOutsideWilayah: true,
+                      });
             tabel1Entries.push({ report: r, doseStat: dStat, group });
         }
 
@@ -835,11 +932,22 @@ export async function getGhprSurveillanceRekap(
             const group: GroupDescriptor =
                 isDinkesOrAdmin && level === 'puskesmas'
                     ? {
-                          key: `t2-faskes:${followUpId}`,
+                          key: `${outside ? 'out' : 'in'}:t2-faskes:${followUpId}`,
                           name: followUpName,
-                          drillKey: followUpId ? { pk: followUpId } : undefined,
+                          isOutsideWilayah: outside,
+                          originRegion: outside
+                              ? formatOutsideOrigin(r, {
+                                    includeKecamatan: true,
+                                })
+                              : undefined,
+                          drillKey:
+                              !outside && followUpId
+                                  ? { pk: followUpId }
+                                  : undefined,
                       }
-                    : resolveWilayahGroup(r, { includeCrossBorderNote: true });
+                    : resolveWilayahGroup(r, {
+                          separateOutsideWilayah: true,
+                      });
             tabel2Entries.push({ report: r, doseStat: dStat, group });
         }
 
@@ -847,24 +955,26 @@ export async function getGhprSurveillanceRekap(
             let group: GroupDescriptor;
             if (isDinkesOrAdmin && level === 'puskesmas') {
                 group = {
-                    key: `t3-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
+                    key: `in:t3-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
                     name:
                         r.assignedPuskesmasName ??
                         'Belum Dipetakan / Lintas Wilayah',
+                    isOutsideWilayah: false,
                     drillKey: r.assignedPuskesmasId
                         ? { pk: r.assignedPuskesmasId }
                         : undefined,
                 };
             } else if (isRs) {
                 group = {
-                    key: `t3-rs-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
+                    key: `in:t3-rs-pkm:${r.assignedPuskesmasId ?? 'unassigned'}`,
                     name:
                         r.assignedPuskesmasName ??
                         'Belum Dipetakan / Lintas Wilayah',
+                    isOutsideWilayah: false,
                 };
             } else {
                 group = resolveWilayahGroup(r, {
-                    includeCrossBorderNote: false,
+                    separateOutsideWilayah: false,
                 });
             }
             tabel3Entries.push({ report: r, doseStat: dStat, group });
@@ -874,8 +984,8 @@ export async function getGhprSurveillanceRekap(
     const tabel1Data = buildOfficialTable(
         'tabel1',
         {
-            title: 'Tabel 1 · Kasus GHPR Dilayani Pertama Kali (Semua Wilayah)',
-            shortTitle: 'Tabel 1 · Layanan Pertama',
+            title: 'Kasus GHPR Dilayani Pertama Kali (Semua Wilayah)',
+            shortTitle: 'Layanan Pertama',
             description:
                 'Semua kasus GHPR yang dilayani pertama kali dari wilayah mana saja (termasuk luar wilayah kerja / luar kota).',
             column2Header:
@@ -893,8 +1003,8 @@ export async function getGhprSurveillanceRekap(
     const tabel2Data = buildOfficialTable(
         'tabel2',
         {
-            title: 'Tabel 2 · Kasus GHPR Tatalaksana Lanjutan (Semua Wilayah)',
-            shortTitle: 'Tabel 2 · Tatalaksana Lanjutan',
+            title: 'Kasus GHPR Tatalaksana Lanjutan (Semua Wilayah)',
+            shortTitle: 'Tatalaksana Lanjutan',
             description:
                 'Semua kasus GHPR dari wilayah mana saja yang dilakukan tatalaksana lanjutan (VAR lanjutan / rujukan Rabies Center).',
             column2Header:
@@ -912,8 +1022,8 @@ export async function getGhprSurveillanceRekap(
     const tabel3Data = buildOfficialTable(
         'tabel3',
         {
-            title: 'Tabel 3 · Kasus GHPR Wilayah Kerja Puskesmas (Semua Penemuan & Layanan)',
-            shortTitle: 'Tabel 3 · Wilayah Kerja PKM',
+            title: 'Kasus GHPR Wilayah Kerja Puskesmas (Semua Penemuan & Layanan)',
+            shortTitle: 'Wilayah Kerja PKM',
             description:
                 'Semua kasus GHPR yang ditemukan di mana saja dan dilayani di mana saja, khusus berdomisili di wilayah kerja Puskesmas.',
             column2Header:

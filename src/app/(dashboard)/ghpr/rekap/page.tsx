@@ -23,7 +23,6 @@ import type {
     GhprAgeGroupFilter,
     GhprGroupBy,
     GhprOfficialTableId,
-    GhprRekapTab,
 } from '@/lib/domain/ghpr-rekap-types';
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
@@ -32,41 +31,16 @@ import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
 
-const VALID_TABS = new Set<GhprRekapTab>([
-    'rekap',
-    'faskes',
-    'epiweek',
-    'daily',
-    'stratification',
-    'compliance',
-]);
-
-function parseTab(
-    raw: string | undefined,
-    isDinkesOrAdmin: boolean,
-    isRs: boolean,
-): GhprRekapTab {
-    const clean = (raw ?? '').trim().toLowerCase() as GhprRekapTab;
-    if (!VALID_TABS.has(clean)) return 'rekap';
-    if (isRs && clean === 'faskes') return 'rekap';
-    if (!isDinkesOrAdmin && (clean === 'stratification' || clean === 'compliance')) {
-        return 'rekap';
-    }
-    return clean;
-}
-
 export default async function GhprRekapPage({
     searchParams,
 }: {
     searchParams: Promise<{
-        tab?: string;
         tbl?: string;
         gb?: string;
         p?: string;
         y?: string;
         v?: string;
         d?: string;
-        dm?: string;
         pk?: string;
         kec?: string;
         kel?: string;
@@ -90,12 +64,10 @@ export default async function GhprRekapPage({
 
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const activeTab = parseTab(sp.tab, isDinkesOrAdmin, isRs);
     const activeOfficialTable: GhprOfficialTableId =
         sp.tbl === 'tabel2' || sp.tbl === 'tabel3' ? sp.tbl : 'tabel1';
     const groupBy: GhprGroupBy =
         isDinkesOrAdmin &&
-        activeTab === 'rekap' &&
         (sp.gb === 'puskesmas' || sp.gb === 'kelurahan')
             ? sp.gb
             : 'wilayah';
@@ -109,12 +81,6 @@ export default async function GhprRekapPage({
         month: sp.month,
         year: sp.year,
     });
-
-    const parsedDm = sp.dm ? parseInt(sp.dm, 10) : NaN;
-    const dailyMonthOverride =
-        Number.isInteger(parsedDm) && parsedDm >= 1 && parsedDm <= 12
-            ? parsedDm
-            : undefined;
 
     const scope: WilayahScope = isRs
         ? {}
@@ -167,7 +133,6 @@ export default async function GhprRekapPage({
             getWilayahHierarchy(actor),
             getGhprSurveillanceRekap(actor, {
                 period: resolvedPeriod,
-                dailyMonthOverride,
                 scope,
                 groupBy,
                 filters: {
@@ -211,14 +176,12 @@ export default async function GhprRekapPage({
             </PageHeader>
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <GhprRekapView
-                    activeTab={activeTab}
                     activeOfficialTable={activeOfficialTable}
                     data={rekapData}
                     userRole={actor.role}
                     availableYears={availableYears}
                     kelurahanOptions={wilayahHierarchy.kelurahanList}
                     puskesmasOptions={puskesmasOptions}
-                    dailyMonthOverride={dailyMonthOverride}
                 />
             </div>
         </PageBody>

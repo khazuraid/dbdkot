@@ -193,10 +193,18 @@ function appendOfficialGhprSheet(
         }
     }
 
-    for (const r of table.rows) {
+    const inRows = table.rows.filter((r) => !r.isOutsideWilayah);
+    const outRows = table.rows.filter((r) => Boolean(r.isOutsideWilayah));
+    const hasOutside = outRows.length > 0;
+
+    const writeDataRow = (
+        rowNo: number,
+        displayName: string,
+        r: (typeof table.rows)[number],
+    ) => {
         const dataRow = ws.addRow([
-            r.no,
-            sanitizeExcelCell(r.name),
+            rowNo,
+            sanitizeExcelCell(displayName),
             ...extractGhprOfficialMetricsCells(r),
         ]);
         for (let col = 1; col <= 35; col++) {
@@ -215,6 +223,79 @@ function appendOfficialGhprSheet(
                 };
             }
         }
+    };
+
+    const writeSectionRow = (title: string, bgArgb: string) => {
+        const row = ws.addRow([sanitizeExcelCell(title)]);
+        row.font = { bold: true, size: 10 };
+        ws.mergeCells(row.number, 1, row.number, 35);
+        for (let col = 1; col <= 35; col++) {
+            const cell = row.getCell(col);
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: bgArgb },
+            };
+            cell.border = {
+                top: { style: 'thin' },
+                left: { style: 'thin' },
+                bottom: { style: 'thin' },
+                right: { style: 'thin' },
+            };
+        }
+    };
+
+    const writeSubtotalRow = (
+        label: string,
+        metrics: typeof table.totals,
+        bgArgb: string,
+    ) => {
+        const subRow = ws.addRow([
+            '',
+            label,
+            ...extractGhprOfficialMetricsCells(metrics),
+        ]);
+        subRow.font = { bold: true };
+        for (let col = 1; col <= 35; col++) {
+            const cell = subRow.getCell(col);
+            cell.border = {
+                top: { style: 'thin' },
+                left: { style: 'thin' },
+                bottom: { style: 'thin' },
+                right: { style: 'thin' },
+            };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: col === 29 ? 'FFCFE2F3' : bgArgb },
+            };
+        }
+    };
+
+    if (hasOutside) {
+        writeSectionRow('A. DALAM WILAYAH', 'FFE2EFDA');
+        inRows.forEach((r, idx) => writeDataRow(idx + 1, r.name, r));
+        writeSubtotalRow(
+            'SUBTOTAL DALAM WILAYAH',
+            table.inRegionTotals,
+            'FFEBF5E3',
+        );
+
+        writeSectionRow('B. LUAR WILAYAH', 'FFFFF2CC');
+        outRows.forEach((r, idx) =>
+            writeDataRow(
+                idx + 1,
+                r.originRegion ? `${r.name} (${r.originRegion})` : r.name,
+                r,
+            ),
+        );
+        writeSubtotalRow(
+            'SUBTOTAL LUAR WILAYAH',
+            table.outsideRegionTotals,
+            'FFFFF8DF',
+        );
+    } else {
+        table.rows.forEach((r, idx) => writeDataRow(idx + 1, r.name, r));
     }
 
     const totalRow = ws.addRow([
@@ -626,21 +707,21 @@ export async function generateGhprSurveillanceExcel(
     } else {
         appendOfficialGhprSheet(
             wb,
-            'Tabel 1 - Layanan Pertama',
+            'Layanan Pertama',
             data.rekap.tables.tabel1,
             data.periodLabel,
             data.locationName,
         );
         appendOfficialGhprSheet(
             wb,
-            'Tabel 2 - Tatalaksana Lanjutan',
+            'Tatalaksana Lanjutan',
             data.rekap.tables.tabel2,
             data.periodLabel,
             data.locationName,
         );
         appendOfficialGhprSheet(
             wb,
-            'Tabel 3 - Wilayah Kerja PKM',
+            'Wilayah Kerja PKM',
             data.rekap.tables.tabel3,
             data.periodLabel,
             data.locationName,
