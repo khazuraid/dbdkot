@@ -14,7 +14,7 @@ import {
 } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
-import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
+import { RoleProfileGroupedSelect } from '@/components/admin/role-profile-grouped-select';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -227,7 +227,8 @@ function CreateAccountFields({
                     <Label className="text-[13px] font-medium">
                         Peran / Multi-Role Akun
                     </Label>
-                    <RoleProfileMultiSelect
+                    <RoleProfileGroupedSelect
+                        allowSuperAdmin
                         value={form.roleProfiles}
                         onChange={form.setRoleProfiles}
                     />

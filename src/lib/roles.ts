@@ -7,15 +7,15 @@ export const PROGRAM_SCOPES = ['ALL', 'DBD', 'GHPR'] as const;
 export type ProgramScope = (typeof PROGRAM_SCOPES)[number];
 
 export const PROGRAM_SCOPE_LABEL: Record<ProgramScope, string> = {
-    ALL: 'Semua Program (DBD, GHPR & PAGHBTB)',
-    DBD: 'Petugas DBD',
-    GHPR: 'Petugas GHPR & PAGHBTB (Zoonosis)',
+    ALL: 'Semua Program (Arbovirosis, Zoonosis & PAGHBTB)',
+    DBD: 'Petugas Arbovirosis',
+    GHPR: 'Petugas Zoonosis & PAGHBTB',
 };
 
 export const PROGRAM_SCOPE_SHORT_LABEL: Record<ProgramScope, string> = {
     ALL: 'Semua',
-    DBD: 'DBD',
-    GHPR: 'GHPR',
+    DBD: 'Arbovirosis',
+    GHPR: 'Zoonosis',
 };
 
 /**

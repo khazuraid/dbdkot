@@ -39,17 +39,17 @@ export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
     SUPER_ADMIN:
         'Akses penuh seluruh modul sistem, manajemen pengguna, matriks role, berkas, dan audit log.',
     DINKES:
-        'Pengelola operasional Dinas Kesehatan lintas program (DBD, GHPR, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
+        'Pengelola operasional Dinas Kesehatan lintas program (Arbovirosis, Zoonosis, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
     DINKES_LINSEK:
         'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
     SURVEILANS_RS:
-        'Pelaporan kasus DBD, GHPR, dan PAGHBTB untuk fasilitas Rumah Sakit terkait.',
+        'Pelaporan kasus Arbovirosis, Zoonosis, dan PAGHBTB untuk fasilitas Rumah Sakit terkait.',
     SURVEILANS_PUSKESMAS:
         'Penyelidikan Epidemiologi, survei ABJ, fogging, dan surveilans kasus wilayah Puskesmas.',
     ARBOVIROSIS:
-        'Pengelola program DBD, PE, ABJ, dan vektor tingkat Dinas Kesehatan se-kota.',
+        'Pengelola program Arbovirosis (DBD), PE, ABJ, dan vektor tingkat Dinas Kesehatan se-kota.',
     ZOONOSIS:
-        'Pengelola program GHPR (Rabies) & stok VAR/SAR tingkat Dinas Kesehatan se-kota.',
+        'Pengelola program Zoonosis (GHPR/Rabies) & stok VAR/SAR tingkat Dinas Kesehatan se-kota.',
     PAGHBTB:
         'Pengelola program hewan berbisa, tumbuhan beracun & stok SABU tingkat Dinas Kesehatan se-kota.',
 };

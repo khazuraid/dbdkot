@@ -702,7 +702,7 @@ export function buildGhprManualNotifyTargets(params: {
         out.push({
             value: 'PUSKESMAS',
             label: params.puskesmasName ?? 'Puskesmas Domisili',
-            description: 'Kirim WA & notifikasi ke petugas GHPR Puskesmas domisili',
+            description: 'Kirim WA & notifikasi ke petugas Zoonosis Puskesmas domisili',
         });
     }
 

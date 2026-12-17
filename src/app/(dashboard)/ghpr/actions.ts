@@ -48,7 +48,7 @@ async function requireGhprActor(requiredPermission?: PermissionKey) {
     if (!canAccessGhpr(actor.role, actor.programScope, actor.permissions)) {
         return {
             ok: false as const,
-            error: 'Akses khusus petugas GHPR.',
+            error: 'Akses khusus petugas Zoonosis.',
         };
     }
     if (requiredPermission && !actorHasPermission(actor, requiredPermission)) {

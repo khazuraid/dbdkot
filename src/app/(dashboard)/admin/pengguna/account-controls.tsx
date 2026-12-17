@@ -35,7 +35,7 @@ import {
 } from '@/lib/permissions';
 import { type ProgramScope, type Role } from '@/lib/roles';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
-import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
+import { RoleProfileGroupedSelect } from '@/components/admin/role-profile-grouped-select';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -312,7 +312,8 @@ export function ApprovalRow({
                         <Label className="text-[12px] font-medium text-muted-foreground">
                             Pilih Role Profil / Multi-Role (Opsional)
                         </Label>
-                        <RoleProfileMultiSelect
+                        <RoleProfileGroupedSelect
+                            allowSuperAdmin
                             value={selectedProfiles}
                             onChange={(nextProfiles) => {
                                 setSelectedProfiles(nextProfiles);
@@ -968,7 +969,8 @@ function EditAccountDialogBody({
                                         *
                                     </span>
                                 </Label>
-                                <RoleProfileMultiSelect
+                                <RoleProfileGroupedSelect
+                            allowSuperAdmin
                                     value={roleProfiles}
                                     onChange={(nextProfiles) => {
                                         const prevKind = institutionKind(

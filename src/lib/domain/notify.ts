@@ -1304,7 +1304,7 @@ export async function sendGhprManualNotification(
             if (!officer) {
                 return {
                     ok: false,
-                    error: 'Petugas GHPR Puskesmas tidak ditemukan pada wilayah ini.',
+                    error: 'Petugas Zoonosis Puskesmas tidak ditemukan pada wilayah ini.',
                 };
             }
             const officerPhone =

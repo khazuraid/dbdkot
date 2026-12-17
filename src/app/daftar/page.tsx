@@ -6,7 +6,6 @@ import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
 import { FadeIn } from '@/components/shell/fade-in';
-import { AuthCardHeader } from '@/components/auth/auth-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RegisterForm } from './register-form';
 
@@ -44,16 +43,19 @@ async function RegisterFormContainer() {
 export default function DaftarPage() {
     return (
         <FadeIn className="w-full">
-            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_18px_46px_-22px_rgba(15,23,42,0.22)]">
-                <div className="h-1 w-full bg-gradient-to-r from-[#0E7467] via-teal-500 to-emerald-500" />
-                <AuthCardHeader
-                    icon="register"
-                    eyebrow="Permohonan Akun"
-                    title="Ajukan Akun Instansi"
-                    description="Pilih satu atau beberapa profil peran petugas (Puskesmas, Rumah Sakit, Dinkes, Arbovirosis, Zoonosis, PAGHBTB, atau Linsek). Kode OTP akan dikirim ke email untuk verifikasi."
-                />
+            <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]">
+                <header className="border-b border-[var(--rule)] px-6 pt-6 pb-5">
+                    <h1 className="text-[20px] md:text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+                        Ajukan akun instansi
+                    </h1>
+                    <p className="mt-1.5 max-w-[52ch] text-[13.5px] leading-relaxed text-muted-foreground">
+                        Pilih jenis instansi dan kategori petugas, lalu isi data
+                        akun. Kode OTP dikirim ke email untuk verifikasi,
+                        kemudian admin menyetujui akun Anda.
+                    </p>
+                </header>
 
-                <div className="px-6 py-5">
+                <div className="px-6 py-6">
                     <Suspense
                         fallback={
                             <div className="space-y-3 py-4">

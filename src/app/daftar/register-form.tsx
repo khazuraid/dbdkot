@@ -10,6 +10,9 @@ import {
     AtSign,
     Building2,
     CheckCircle2,
+    Hospital,
+    Landmark,
+    Stethoscope,
     Clock,
     Eye,
     EyeOff,
@@ -29,7 +32,6 @@ import {
 import { cn } from '@/lib/utils';
 import {
     registerSchema,
-    SELF_REGISTER_ROLE_PROFILES,
     verifyRegisterOtpSchema,
     type RegisterInput,
 } from '@/lib/auth-schemas';
@@ -39,11 +41,8 @@ import {
     roleProfilesNeedInstitution,
     type RoleProfile,
 } from '@/lib/permissions';
-import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
-import {
-    sendRegisterOtpAction,
-    verifyAndRegisterAction,
-} from './actions';
+import { PROGRAM_SCOPE_LABEL, type ProgramScope } from '@/lib/roles';
+import { sendRegisterOtpAction, verifyAndRegisterAction } from './actions';
 import {
     AuthCardFooter,
     AuthErrorAlert,
@@ -66,6 +65,84 @@ interface Props {
 
 const STEPS = ['Data Instansi', 'Verifikasi OTP', 'Selesai'] as const;
 
+const SELECT_CLASS =
+    'h-10.5 w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] text-[13.5px] font-medium text-foreground transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[var(--raised)] disabled:opacity-60';
+
+type Group = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINKES';
+
+const GROUP_OPTIONS: {
+    id: Group;
+    title: string;
+    hint: string;
+    icon: typeof Stethoscope;
+}[] = [
+    {
+        id: 'PUSKESMAS',
+        title: 'Puskesmas',
+        hint: 'Surveilans wilayah',
+        icon: Stethoscope,
+    },
+    {
+        id: 'RUMAH_SAKIT',
+        title: 'Rumah Sakit',
+        hint: 'Pelaporan kasus',
+        icon: Hospital,
+    },
+    {
+        id: 'DINKES',
+        title: 'Dinkes',
+        hint: 'Program tingkat kota',
+        icon: Landmark,
+    },
+];
+
+const GROUP_DEFAULT_PROFILE: Record<Group, RoleProfile> = {
+    PUSKESMAS: 'SURVEILANS_PUSKESMAS',
+    RUMAH_SAKIT: 'SURVEILANS_RS',
+    DINKES: 'DINKES',
+};
+
+/** Pilihan "Kategori Petugas": program lama (ALL/DBD/GHPR) atau profil role. */
+type Kategori = ProgramScope | RoleProfile;
+
+function kategoriOptions(group: Group): { value: Kategori; label: string }[] {
+    if (group === 'DINKES') {
+        return [
+            { value: 'DINKES', label: 'Dinkes P2' },
+            { value: 'DINKES_LINSEK', label: ROLE_PROFILE_LABEL.DINKES_LINSEK },
+        ];
+    }
+    if (group === 'RUMAH_SAKIT') {
+        return [
+            {
+                value: 'SURVEILANS_RS',
+                label: ROLE_PROFILE_LABEL.SURVEILANS_RS,
+            },
+        ];
+    }
+    const scopes = (['ALL', 'DBD', 'GHPR'] as const).map((v) => ({
+        value: v as Kategori,
+        label: PROGRAM_SCOPE_LABEL[v],
+    }));
+    return [
+        ...scopes,
+        {
+            value: 'SURVEILANS_PUSKESMAS',
+            label: ROLE_PROFILE_LABEL.SURVEILANS_PUSKESMAS,
+        },
+    ];
+}
+
+function defaultKategori(group: Group): Kategori {
+    if (group === 'DINKES') return 'DINKES';
+    if (group === 'RUMAH_SAKIT') return 'SURVEILANS_RS';
+    return 'ALL';
+}
+
+function isScope(k: Kategori): k is ProgramScope {
+    return k === 'ALL' || k === 'DBD' || k === 'GHPR';
+}
+
 export function RegisterForm({
     institutions = [],
     institutionName = 'Dinas Kesehatan',
@@ -73,9 +150,10 @@ export function RegisterForm({
     const router = useRouter();
 
     const [step, setStep] = useState<'FORM' | 'OTP' | 'SUCCESS'>('FORM');
-    const [roleProfiles, setRoleProfiles] = useState<RoleProfile[]>([
-        'SURVEILANS_PUSKESMAS',
-    ]);
+    const [group, setGroup] = useState<Group>('PUSKESMAS');
+    const [kategori, setKategori] = useState<Kategori>(
+        defaultKategori('PUSKESMAS'),
+    );
     const [institutionId, setInstitutionId] = useState<string>(
         () => institutions.find((i) => i.type === 'PUSKESMAS')?.id || '',
     );
@@ -93,6 +171,9 @@ export function RegisterForm({
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+    const roleProfiles: RoleProfile[] = isScope(kategori)
+        ? [GROUP_DEFAULT_PROFILE[group]]
+        : [kategori];
     const derivedRole = deriveBaseRoleFromProfiles(roleProfiles);
     const needsInstitution = roleProfilesNeedInstitution(roleProfiles);
     const filteredInstitutions = needsInstitution
@@ -116,22 +197,17 @@ export function RegisterForm({
         });
     };
 
-    const handleRoleProfilesChange = (nextProfiles: RoleProfile[]) => {
-        const sanitized = nextProfiles.filter((profile) =>
-            (SELF_REGISTER_ROLE_PROFILES as readonly string[]).includes(profile),
-        );
-        setRoleProfiles(sanitized);
-
-        const nextNeedsInst = roleProfilesNeedInstitution(sanitized);
-        const nextBaseRole = deriveBaseRoleFromProfiles(sanitized);
-        if (!nextNeedsInst) {
+    const handleGroupChange = (next: Group) => {
+        if (next === group) return;
+        setGroup(next);
+        setKategori(defaultKategori(next));
+        if (next === 'DINKES') {
             setInstitutionId('');
         } else {
-            const matching = institutions.filter((i) => i.type === nextBaseRole);
-            const stillValid = matching.some((i) => i.id === institutionId);
-            if (!stillValid) {
-                setInstitutionId(matching[0]?.id || '');
-            }
+            const type = next === 'RUMAH_SAKIT' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
+            setInstitutionId(
+                institutions.find((i) => i.type === type)?.id || '',
+            );
         }
         setError(null);
         setFieldErrors((prev) => ({
@@ -146,7 +222,9 @@ export function RegisterForm({
         username: username.trim().toLowerCase(),
         email,
         role: derivedRole === 'ADMIN' ? 'DINKES' : derivedRole,
-        roleProfiles: roleProfiles as RegisterInput['roleProfiles'],
+        ...(isScope(kategori)
+            ? { programScope: kategori }
+            : { roleProfiles: roleProfiles as RegisterInput['roleProfiles'] }),
         institutionId: needsInstitution ? institutionId : undefined,
         password,
         confirm,
@@ -206,7 +284,8 @@ export function RegisterForm({
         if (!parsed.success) {
             setFieldErrors(mapZodIssues(parsed.error.issues));
             setError(
-                parsed.error.issues[0]?.message || 'Data pendaftaran belum valid.',
+                parsed.error.issues[0]?.message ||
+                    'Data pendaftaran belum valid.',
             );
             return;
         }
@@ -266,7 +345,9 @@ export function RegisterForm({
     };
 
     const currentStepIndex = step === 'FORM' ? 0 : step === 'OTP' ? 1 : 2;
-    const selectedInstitution = institutions.find((i) => i.id === institutionId);
+    const selectedInstitution = institutions.find(
+        (i) => i.id === institutionId,
+    );
 
     if (step === 'SUCCESS') {
         return (
@@ -438,74 +519,161 @@ export function RegisterForm({
     }
 
     return (
-        <form onSubmit={handleSendOtp} noValidate className="space-y-4">
+        <form onSubmit={handleSendOtp} noValidate className="space-y-5">
             <AuthSteps steps={STEPS} currentIndex={currentStepIndex} />
             <AuthErrorAlert message={error} />
 
-            {/* Multi-role selector replacing legacy 3-role + programScope */}
-            <Field data-invalid={!!fieldErrors.roleProfiles || undefined}>
-                <FieldLabel>
-                    Peran & Program Kerja <span className="text-rose-500">*</span>
-                </FieldLabel>
-                <RoleProfileMultiSelect
-                    value={roleProfiles}
-                    onChange={handleRoleProfilesChange}
-                    allowedProfiles={SELF_REGISTER_ROLE_PROFILES}
-                    disabled={pending}
-                />
+            {/* Instansi & peran */}
+            <fieldset className="space-y-3">
+                <legend className="text-[14px] font-semibold text-foreground">
+                    Instansi dan peran
+                </legend>
+                <div
+                    role="radiogroup"
+                    aria-label="Jenis instansi"
+                    className="grid grid-cols-3 gap-2"
+                >
+                    {GROUP_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        const active = group === opt.id;
+                        return (
+                            <button
+                                key={opt.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                disabled={pending}
+                                onClick={() => handleGroupChange(opt.id)}
+                                className={cn(
+                                    'relative flex min-h-[84px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-2 py-3 text-center transition-colors duration-150 active:scale-[0.97]',
+                                    'focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none',
+                                    active
+                                        ? 'border-[var(--accent)] bg-[var(--active)]'
+                                        : 'border-[var(--control)] bg-[var(--surface)] [@media(hover:hover)]:hover:border-[var(--accent)]/60',
+                                )}
+                            >
+                                {active && (
+                                    <CheckCircle2
+                                        aria-hidden
+                                        className="absolute top-1.5 right-1.5 size-4 text-[var(--accent)]"
+                                    />
+                                )}
+                                <Icon
+                                    aria-hidden
+                                    className={cn(
+                                        'size-5',
+                                        active
+                                            ? 'text-[var(--accent)]'
+                                            : 'text-muted-foreground',
+                                    )}
+                                />
+                                <span className="text-[13px] leading-tight font-semibold text-foreground">
+                                    {opt.title}
+                                </span>
+                                <span className="hidden text-[12px] leading-tight text-muted-foreground sm:block">
+                                    {opt.hint}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
                 {fieldErrors.roleProfiles && (
                     <FieldError>{fieldErrors.roleProfiles}</FieldError>
                 )}
-            </Field>
 
-            {/* Facility picker rendered only for Puskesmas or RS profiles */}
-            {needsInstitution && (
-                <Field data-invalid={!!fieldErrors.institutionId || undefined}>
-                    <FieldLabel htmlFor="institutionId">
-                        {derivedRole === 'RUMAH_SAKIT'
-                            ? 'Nama Rumah Sakit'
-                            : 'Nama Puskesmas'}{' '}
-                        <span className="text-rose-500">*</span>
-                    </FieldLabel>
-                    <div className="relative">
-                        <Building2 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <select
-                            id="institutionId"
-                            value={institutionId}
-                            onChange={(e) => {
-                                setInstitutionId(e.target.value);
-                                clearFieldError('institutionId');
-                            }}
-                            disabled={pending}
-                            aria-invalid={!!fieldErrors.institutionId || undefined}
-                            className="h-10.5 w-full rounded-lg border border-[var(--border)] bg-[var(--ground)] pr-3 pl-10 text-[13px] font-medium text-foreground focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 focus:outline-none"
+                <div
+                    className={cn(
+                        'grid gap-3.5',
+                        needsInstitution && 'sm:grid-cols-2',
+                    )}
+                >
+                    {/* Facility picker rendered only for Puskesmas or RS profiles */}
+                    {needsInstitution && (
+                        <Field
+                            data-invalid={
+                                !!fieldErrors.institutionId || undefined
+                            }
                         >
-                            <option value="">
-                                -- Pilih{' '}
+                            <FieldLabel htmlFor="institutionId">
                                 {derivedRole === 'RUMAH_SAKIT'
-                                    ? 'Rumah Sakit'
-                                    : 'Puskesmas'}{' '}
-                                --
-                            </option>
-                            {filteredInstitutions.map((inst) => (
-                                <option key={inst.id} value={inst.id}>
-                                    {inst.name}
-                                    {inst.city ? ` (${inst.city})` : ''}
+                                    ? 'Nama Rumah Sakit'
+                                    : 'Nama Puskesmas'}{' '}
+                                <span className="text-rose-500">*</span>
+                            </FieldLabel>
+                            <div className="relative">
+                                <Building2 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <select
+                                    id="institutionId"
+                                    value={institutionId}
+                                    onChange={(e) => {
+                                        setInstitutionId(e.target.value);
+                                        clearFieldError('institutionId');
+                                    }}
+                                    disabled={pending}
+                                    aria-invalid={
+                                        !!fieldErrors.institutionId || undefined
+                                    }
+                                    className={cn(SELECT_CLASS, 'pr-3 pl-10')}
+                                >
+                                    <option value="">
+                                        -- Pilih{' '}
+                                        {derivedRole === 'RUMAH_SAKIT'
+                                            ? 'Rumah Sakit'
+                                            : 'Puskesmas'}{' '}
+                                        --
+                                    </option>
+                                    {filteredInstitutions.map((inst) => (
+                                        <option key={inst.id} value={inst.id}>
+                                            {inst.name}
+                                            {inst.city ? ` (${inst.city})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            {fieldErrors.institutionId && (
+                                <FieldError>
+                                    {fieldErrors.institutionId}
+                                </FieldError>
+                            )}
+                        </Field>
+                    )}
+
+                    {/* Kategori Petugas */}
+                    <Field>
+                        <FieldLabel htmlFor="kategori-petugas">
+                            Kategori Petugas
+                        </FieldLabel>
+                        <select
+                            id="kategori-petugas"
+                            value={kategori}
+                            onChange={(e) =>
+                                setKategori(e.target.value as Kategori)
+                            }
+                            disabled={pending}
+                            className={cn(SELECT_CLASS, 'px-3')}
+                        >
+                            {kategoriOptions(group).map((o) => (
+                                <option key={o.value} value={o.value}>
+                                    {o.label}
                                 </option>
                             ))}
                         </select>
-                    </div>
-                    {fieldErrors.institutionId && (
-                        <FieldError>{fieldErrors.institutionId}</FieldError>
-                    )}
-                </Field>
-            )}
+                    </Field>
+                </div>
+            </fieldset>
+
+            <div className="border-t border-[var(--rule)] pt-5">
+                <h2 className="text-[14px] font-semibold text-foreground">
+                    Data akun
+                </h2>
+            </div>
 
             <FieldGroup className="gap-3.5">
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <Field data-invalid={!!fieldErrors.name || undefined}>
                         <FieldLabel htmlFor="name">
-                            Nama Lengkap <span className="text-rose-500">*</span>
+                            Nama Lengkap{' '}
+                            <span className="text-rose-500">*</span>
                         </FieldLabel>
                         <Input
                             id="name"
@@ -542,7 +710,9 @@ export function RegisterForm({
                                 }}
                                 placeholder="sari.surveilans"
                                 disabled={pending}
-                                aria-invalid={!!fieldErrors.username || undefined}
+                                aria-invalid={
+                                    !!fieldErrors.username || undefined
+                                }
                                 className="h-10.5 bg-[var(--ground)] pl-8.5 font-mono text-[12.5px]"
                             />
                         </div>
@@ -611,7 +781,10 @@ export function RegisterForm({
                             )}
                         </button>
                     </div>
-                    <PasswordRequirements id="password-rules" password={password} />
+                    <PasswordRequirements
+                        id="password-rules"
+                        password={password}
+                    />
                     {fieldErrors.password && (
                         <FieldError id="password-error">
                             {fieldErrors.password}

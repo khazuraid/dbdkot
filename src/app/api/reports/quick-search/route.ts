@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
     if (!canAccessDbd(actor.role, actor.programScope, actor.permissions)) {
         return NextResponse.json(
-            { error: 'Akses khusus petugas DBD.' },
+            { error: 'Akses khusus petugas Arbovirosis.' },
             { status: 403 },
         );
     }

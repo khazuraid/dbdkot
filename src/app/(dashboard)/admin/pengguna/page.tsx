@@ -257,9 +257,9 @@ export default async function PenggunaPage({
                             className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)]"
                         >
                             <option value="">Semua Kategori Petugas</option>
-                            <option value="ALL">Semua Program (DBD &amp; GHPR)</option>
-                            <option value="DBD">Petugas DBD</option>
-                            <option value="GHPR">Petugas GHPR</option>
+                            <option value="ALL">Semua Program (Arbovirosis &amp; Zoonosis)</option>
+                            <option value="DBD">Petugas Arbovirosis</option>
+                            <option value="GHPR">Petugas Zoonosis</option>
                         </select>
                         {selectedInstitution && (
                             <span className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-[12px] font-medium text-[var(--accent)]">

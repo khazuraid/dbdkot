@@ -332,7 +332,7 @@ export function GhprManualNotifyButton({
                                 <Label
                                     htmlFor={`ghpr-notify-officer-${reportId}`}
                                 >
-                                    Petugas GHPR Puskesmas Wilayah
+                                    Petugas Zoonosis Puskesmas Wilayah
                                 </Label>
                                 {puskesmasOfficers.length > 0 ? (
                                     <>
@@ -348,7 +348,7 @@ export function GhprManualNotifyButton({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="ALL">
-                                                    Semua petugas GHPR opt-in (
+                                                    Semua petugas Zoonosis opt-in (
                                                     {puskesmasOfficers.length}{' '}
                                                     nomor)
                                                 </SelectItem>
@@ -370,7 +370,7 @@ export function GhprManualNotifyButton({
                                     </>
                                 ) : (
                                     <p className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 px-3 py-2 text-[12px] text-muted-foreground">
-                                        Belum ada petugas GHPR{' '}
+                                        Belum ada petugas Zoonosis{' '}
                                         {puskesmasName ?? 'Puskesmas wilayah'}{' '}
                                         dengan nomor WhatsApp opt-in aktif.
                                         Notifikasi tetap dikirim ke in-app.

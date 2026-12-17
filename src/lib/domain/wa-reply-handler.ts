@@ -549,7 +549,7 @@ export async function handleInboundWaReplyCommand(params: {
                 title: '[VEKTORIS] Akses Konfirmasi Tidak Tersedia',
                 recipientName: officer.name,
                 bodyLines: [
-                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas Puskesmas (sesuai program DBD/GHPR) atau Administrator.',
+                    'Konfirmasi penerimaan/penolakan penugasan kasus via WhatsApp hanya dapat dilakukan oleh petugas Puskesmas (sesuai program Arbovirosis/Zoonosis) atau Administrator.',
                 ],
             }),
         );
