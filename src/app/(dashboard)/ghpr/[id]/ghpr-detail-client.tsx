@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import { cn } from '@/lib/utils';
 import { GhprObservationTab } from './ghpr-observation-tab';
 import { GhprSummaryTab } from './ghpr-summary-tab';
@@ -21,32 +22,42 @@ type DetailTab = 'summary' | 'var' | 'observation';
 export function GhprDetailClient({
     detail,
     actorName,
+    actorInstitutionId,
     actorInstitutionName,
     puskesmasOptions,
     rabiesCenters,
+    varStockSources = [],
     canAcceptOrReject,
     canRecordDose,
     canReferRabiesCenter,
     canManageObservation,
+    canManageAnimalMonitoring,
+    isDkpppMode = false,
     canVerify,
 }: {
     detail: GhprReportDetail;
     actorName: string;
+    actorInstitutionId?: string | null;
     actorInstitutionName: string | null;
     puskesmasOptions: Array<{ id: string; name: string }>;
     rabiesCenters: Array<{ id: string; name: string; isRabiesCenter: boolean }>;
+    varStockSources?: VarStockInstitutionSummary[];
     canAcceptOrReject: boolean;
     canRecordDose: boolean;
     canReferRabiesCenter: boolean;
     canManageObservation: boolean;
+    canManageAnimalMonitoring: boolean;
+    isDkpppMode?: boolean;
     canVerify: boolean;
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
-    const [activeTab, setActiveTab] = useState<DetailTab>('summary');
+    const [activeTab, setActiveTab] = useState<DetailTab>(
+        isDkpppMode ? 'observation' : 'summary',
+    );
 
     function runAction(
-        fn: () => Promise<{ ok: boolean; error?: string }>,
+        fn: () => Promise<{ ok: boolean; error?: string; stockNote?: string }>,
         okMsg: string,
     ) {
         startTransition(async () => {
@@ -55,7 +66,7 @@ export function GhprDetailClient({
                 toast.error(res.error ?? 'Operasi gagal.');
                 return;
             }
-            toast.success(okMsg);
+            toast.success(res.stockNote ? `${okMsg} ${res.stockNote}` : okMsg);
             router.refresh();
         });
     }
@@ -163,8 +174,10 @@ export function GhprDetailClient({
                         <GhprVarTab
                             detail={detail}
                             actorName={actorName}
+                            actorInstitutionId={actorInstitutionId}
                             actorInstitutionName={actorInstitutionName}
                             rabiesCenters={rabiesCenters}
+                            varStockSources={varStockSources}
                             canRecordDose={canRecordDose}
                             canManageObservation={canManageObservation}
                             pending={pending}
@@ -174,7 +187,11 @@ export function GhprDetailClient({
                     {activeTab === 'observation' && (
                         <GhprObservationTab
                             detail={detail}
+                            actorName={actorName}
                             canManageObservation={canManageObservation}
+                            canManageAnimalMonitoring={
+                                canManageAnimalMonitoring
+                            }
                             pending={pending}
                             runAction={runAction}
                         />

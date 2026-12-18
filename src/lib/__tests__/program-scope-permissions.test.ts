@@ -4,8 +4,10 @@ import {
     accountNeedsOnboarding,
     accountNeedsWhatsAppNumber,
     allowedInstitutionTypesForOnboarding,
+    DEFAULT_ROLE_PERMISSIONS,
     deriveProgramScopeFromPermissions,
     hasPermission,
+    isDkpppOnlyActor,
     isFacilityOnlyProfiles,
     isValidIndonesianWhatsAppPhone,
     normalizeWhatsAppPhoneInput,
@@ -15,7 +17,13 @@ import {
     roleProfilesInstitutionFilter,
     roleProfilesRequireInstitution,
 } from '../permissions';
-import { canAccessDbd, canAccessGhpr, canAccessPaghbtb } from '../roles';
+import { getNavForActor } from '../nav';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    canAccessPaghbtb,
+    defaultHomeFor,
+} from '../roles';
 
 function facilityPerms(
     profile: 'SURVEILANS_PUSKESMAS' | 'SURVEILANS_RS',
@@ -461,5 +469,62 @@ describe('institution selection & onboarding helpers', () => {
             needsWhatsApp: false,
             needsAny: false,
         });
+    });
+
+    it('treats DKPPP as city-level animal health actor without facility binding and scopes nav to /ghpr', () => {
+        expect(roleProfilesInstitutionFilter(['DKPPP'])).toBeNull();
+        expect(roleProfilesRequireInstitution(['DKPPP'])).toBe(false);
+        expect(roleProfilesAutoDinkesInstitution(['DKPPP'])).toBe(false);
+        expect(
+            accountNeedsInstitutionSelection({
+                role: 'DINKES',
+                roleProfiles: ['DKPPP'],
+                institutionId: null,
+            }),
+        ).toBe(false);
+        expect(
+            accountNeedsOnboarding({
+                role: 'DINKES',
+                roleProfiles: ['DKPPP'],
+                institutionId: null,
+                whatsappPhone: null,
+            }),
+        ).toEqual({
+            needsInstitution: false,
+            needsWhatsApp: true,
+            needsAny: true,
+        });
+
+        expect(
+            defaultHomeFor('DINKES', 'ALL', DEFAULT_ROLE_PERMISSIONS.DKPPP),
+        ).toBe('/ghpr');
+        expect(
+            isDkpppOnlyActor({
+                roleProfiles: ['DKPPP'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.DKPPP,
+            }),
+        ).toBe(true);
+        expect(
+            isDkpppOnlyActor({
+                roleProfiles: ['DINKES'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.DINKES,
+            }),
+        ).toBe(false);
+        expect(
+            isDkpppOnlyActor({
+                roleProfiles: ['DKPPP', 'ZOONOSIS'],
+                permissions: [
+                    ...DEFAULT_ROLE_PERMISSIONS.DKPPP,
+                    ...DEFAULT_ROLE_PERMISSIONS.ZOONOSIS,
+                ],
+            }),
+        ).toBe(false);
+
+        const navHrefs = getNavForActor(
+            'DINKES',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.DKPPP,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(navHrefs).toEqual(['/ghpr', '/pengumuman', '/panduan']);
     });
 });

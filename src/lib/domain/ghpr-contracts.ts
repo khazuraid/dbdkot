@@ -123,6 +123,7 @@ export const createGhprReportSchema = z
         varDay0Date: trimOptional(30),
         varDay0Brand: trimOptional(100),
         varDay0Batch: trimOptional(100),
+        varStockSourceInstitutionId: z.uuid().optional().nullable(),
         sarGiven: z.boolean().default(false),
         sarType: z.enum(['HETEROLOG_KUDA', 'HOMOLOG_HRIG']).optional(),
         sarDate: trimOptional(30),
@@ -324,6 +325,7 @@ export const recordGhprDoseSchema = z
         facilityMode: z.enum(['SELF', 'REGISTERED', 'EXTERNAL']).default('SELF'),
         administeredInstitutionId: z.uuid().optional(),
         administeredFacilityName: trimOptional(160),
+        stockSourceInstitutionId: z.uuid().optional(),
     })
     .superRefine((data, ctx) => {
         if (data.facilityMode === 'REGISTERED' && !data.administeredInstitutionId) {
@@ -362,6 +364,40 @@ export const updateGhprObservationSchema = z.object({
     patientOutcome: z.enum(GHPR_PATIENT_OUTCOMES),
     outcomeNotes: trimOptional(500),
 });
+
+export const completeGhprAnimalMonitoringSchema = z
+    .object({
+        reportId: z.uuid('ID laporan tidak valid'),
+        observationResult: z.enum([
+            'OBSERVING',
+            'HEALTHY_14D',
+            'RABIES_SYMPTOMS',
+            'DIED',
+            'ESCAPED_LOST',
+        ]),
+        observationNotes: z
+            .string()
+            .trim()
+            .max(1000, 'Keterangan maksimal 1000 karakter'),
+        disnakOfficerName: trimOptional(120),
+        labSpecimenTested: z.boolean().default(false),
+        labSpecimenResult: z
+            .enum(['PENDING', 'POSITIVE', 'NEGATIVE'])
+            .optional(),
+    })
+    .superRefine((data, ctx) => {
+        if (data.observationNotes.length < 5) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['observationNotes'],
+                message:
+                    'Catat keterangan tindak lanjut pemantauan hewan minimal 5 karakter.',
+            });
+        }
+    });
+export type CompleteGhprAnimalMonitoringInput = z.infer<
+    typeof completeGhprAnimalMonitoringSchema
+>;
 
 export const verifyGhprSchema = z.object({
     id: z.uuid(),

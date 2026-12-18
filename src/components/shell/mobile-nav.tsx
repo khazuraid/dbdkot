@@ -302,13 +302,15 @@ export function MobileNav({
                             <div className="min-w-0">
                                 <p className="truncate text-[12px] font-medium text-foreground">
                                     {institution ??
-                                        (role === 'DINKES'
-                                            ? 'Dinas Kesehatan'
-                                            : role === 'ADMIN'
-                                              ? actAsDinkes
-                                                  ? 'Dinas Kesehatan · Pusat Administrator'
-                                                  : 'Pusat Administrator'
-                                              : 'Fasilitas Kesehatan')}
+                                        (activeProfiles.includes('DKPPP')
+                                            ? 'DKPPP (Kesehatan Hewan)'
+                                            : role === 'DINKES'
+                                              ? 'Dinas Kesehatan'
+                                              : role === 'ADMIN'
+                                                ? actAsDinkes
+                                                    ? 'Dinas Kesehatan · Pusat Administrator'
+                                                    : 'Pusat Administrator'
+                                                : 'Fasilitas Kesehatan')}
                                 </p>
                                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                                     <span className="inline-block size-1.5 rounded-full bg-[var(--accent)]" />

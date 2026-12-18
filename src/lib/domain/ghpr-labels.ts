@@ -314,6 +314,33 @@ export const GHPR_OBSERVATION_LABEL: Record<GhprObservationResult, string> = {
     ESCAPED_LOST: 'HPR Kabur / Hilang',
 };
 
+export const GHPR_COMPLETED_OBSERVATION_RESULTS = [
+    'HEALTHY_14D',
+    'RABIES_SYMPTOMS',
+    'DIED',
+    'ESCAPED_LOST',
+] as const;
+
+export function isGhprAnimalMonitoringCompleted(
+    result: GhprObservationResult,
+): boolean {
+    return (
+        result === 'HEALTHY_14D' ||
+        result === 'RABIES_SYMPTOMS' ||
+        result === 'DIED' ||
+        result === 'ESCAPED_LOST'
+    );
+}
+
+export const GHPR_OBSERVATION_TONE: Record<GhprObservationResult, StatusTone> = {
+    NOT_STARTED: 'neutral',
+    OBSERVING: 'warn',
+    HEALTHY_14D: 'good',
+    RABIES_SYMPTOMS: 'bad',
+    DIED: 'bad',
+    ESCAPED_LOST: 'warn',
+};
+
 export const GHPR_PATIENT_OUTCOMES = [
     'MONITORING',
     'RECOVERED_COMPLETED',

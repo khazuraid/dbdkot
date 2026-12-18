@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    completeGhprAnimalMonitoringSchema,
     createGhprReportSchema,
     initiateGhprVarScheduleSchema,
     recordGhprDoseSchema,
@@ -7,6 +8,7 @@ import {
     updateGhprObservationSchema,
     updateGhprRabiesCenterSchema,
 } from '../domain/ghpr-contracts';
+import { isGhprAnimalMonitoringCompleted } from '../domain/ghpr-labels';
 
 const BASE_VALID = {
     submitMode: 'SUBMIT' as const,
@@ -154,6 +156,41 @@ describe('GHPR Zod form contracts', () => {
                 patientOutcome: 'RECOVERED_COMPLETED',
             }).success,
         ).toBe(true);
+
+        expect(
+            completeGhprAnimalMonitoringSchema.safeParse({
+                reportId: '11111111-1111-4111-8111-111111111111',
+                observationResult: 'HEALTHY_14D',
+                observationNotes:
+                    'HPR dikandangkan 14 hari di pemilik dalam kondisi sehat dan sudah divaksin.',
+                disnakOfficerName: 'drh. Budi (DKPPP)',
+                labSpecimenTested: false,
+            }).success,
+        ).toBe(true);
+
+        expect(
+            completeGhprAnimalMonitoringSchema.safeParse({
+                reportId: '11111111-1111-4111-8111-111111111111',
+                observationResult: 'DIED',
+                observationNotes: 'HPR mati hari ke-5, sampel otak dikirim.',
+                labSpecimenTested: true,
+                labSpecimenResult: 'PENDING',
+            }).success,
+        ).toBe(true);
+
+        const shortNotes = completeGhprAnimalMonitoringSchema.safeParse({
+            reportId: '11111111-1111-4111-8111-111111111111',
+            observationResult: 'HEALTHY_14D',
+            observationNotes: 'ok',
+        });
+        expect(shortNotes.success).toBe(false);
+
+        expect(isGhprAnimalMonitoringCompleted('NOT_STARTED')).toBe(false);
+        expect(isGhprAnimalMonitoringCompleted('OBSERVING')).toBe(false);
+        expect(isGhprAnimalMonitoringCompleted('HEALTHY_14D')).toBe(true);
+        expect(isGhprAnimalMonitoringCompleted('RABIES_SYMPTOMS')).toBe(true);
+        expect(isGhprAnimalMonitoringCompleted('DIED')).toBe(true);
+        expect(isGhprAnimalMonitoringCompleted('ESCAPED_LOST')).toBe(true);
 
         expect(
             updateGhprRabiesCenterSchema.safeParse({

@@ -9,10 +9,12 @@ export function GhprModuleNav({
     active,
     role,
     canViewStock,
+    canViewRekap = true,
 }: {
     active: GhprModuleTab;
     role: Role;
     canViewStock?: boolean;
+    canViewRekap?: boolean;
 }) {
     const showStock = canViewStock ?? (role === 'ADMIN' || role === 'DINKES');
     const items: Array<{
@@ -27,12 +29,16 @@ export function GhprModuleNav({
             label: 'Daftar Kasus',
             icon: ClipboardList,
         },
-        {
-            key: 'rekap',
-            href: '/ghpr/rekap',
-            label: 'Rekap & Excel',
-            icon: FileSpreadsheet,
-        },
+        ...(canViewRekap
+            ? [
+                  {
+                      key: 'rekap' as const,
+                      href: '/ghpr/rekap',
+                      label: 'Rekap & Excel',
+                      icon: FileSpreadsheet,
+                  },
+              ]
+            : []),
         ...(showStock
             ? [
                   {

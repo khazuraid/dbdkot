@@ -243,6 +243,7 @@ export async function institutionChoices() {
             id: institutions.id,
             name: institutions.name,
             type: institutions.type,
+            isRabiesCenter: institutions.isRabiesCenter,
         })
         .from(institutions)
         .where(eq(institutions.isActive, true))

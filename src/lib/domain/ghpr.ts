@@ -17,6 +17,7 @@ import {
     enqueueGhprVarReminder,
 } from '@/lib/queue';
 import { escapeLike, isValidUuid } from '@/lib/security';
+import { hasPermission, isDkpppOnlyActor } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
@@ -36,7 +37,10 @@ import {
     generateVarScheduleSlots,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
+    GHPR_COMPLETED_OBSERVATION_RESULTS,
     GHPR_NEED_ACTION_STATUSES,
+    GHPR_OBSERVATION_LABEL,
+    isGhprAnimalMonitoringCompleted,
     type GhprAnimalType,
     type GhprDoseDayLabel,
     type GhprDoseStatus,
@@ -46,7 +50,15 @@ import {
     type GhprReportStatus,
     type GhprVarRegimen,
 } from './ghpr-labels';
-import type { CreateGhprReportInput } from './ghpr-contracts';
+import type {
+    CompleteGhprAnimalMonitoringInput,
+    CreateGhprReportInput,
+} from './ghpr-contracts';
+import {
+    deductVarStockForDoseStrict,
+    InsufficientVarStockError,
+    refundVarStockForReport,
+} from './ghpr-serum';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { isCityCrossBorder } from './report-create';
 import { resolveNewCaseWaTargets } from './wa-routing';
@@ -110,6 +122,10 @@ export type GhprListRow = {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    incidentKelurahan: string | null;
+    incidentKecamatan: string | null;
+    incidentKota: string | null;
+    crossBorderTargetCity: string | null;
     treatmentDate: Date | null;
     incidentAt: Date;
     animalType: GhprAnimalType;
@@ -120,6 +136,12 @@ export type GhprListRow = {
     varRegimen: GhprVarRegimen;
     sarGiven: boolean;
     observationResult: GhprObservationResult;
+    observationTargetEndDate: Date | null;
+    observationNotes: string | null;
+    disnakOfficerName: string | null;
+    labSpecimenTested: boolean;
+    labSpecimenResult: string | null;
+    animalMonitoringCompletedAt: Date | null;
     patientOutcome: GhprPatientOutcome;
     isKlbAlert: boolean;
     status: GhprReportStatus;
@@ -149,6 +171,8 @@ export type GhprDoseRow = {
     batchNumber: string | null;
     route: string | null;
     notes: string | null;
+    stockSourceInstitutionId: string | null;
+    stockDeductedQty: number;
 };
 
 export type GhprReportDetail = {
@@ -213,6 +237,9 @@ export type GhprReportDetail = {
     observationResult: GhprObservationResult;
     observationNotes: string | null;
     disnakOfficerName: string | null;
+    animalMonitoringCompletedAt: Date | null;
+    animalMonitoringCompletedById: string | null;
+    animalMonitoringCompletedByName: string | null;
     labSpecimenTested: boolean;
     labSpecimenResult: string | null;
     patientOutcome: GhprPatientOutcome;
@@ -252,7 +279,7 @@ export type GhprReportDetail = {
 };
 
 export type GhprMutationResult =
-    | { ok: true; id: string; reportNumber?: string }
+    | { ok: true; id: string; reportNumber?: string; stockNote?: string }
     | { ok: false; error: string };
 
 type ResolvedGhprSource =
@@ -795,163 +822,266 @@ export async function createGhprReport(
         ? (input.patientAddress ?? '')
         : (input.incidentAddress ?? '');
 
-    const [created] = await db
-        .insert(ghprReports)
-        .values({
-            reportNumber,
-            medicalRecordNumber: input.medicalRecordNumber ?? null,
-            patientNameEncrypted: encryptPii(input.patientName),
-            patientNikEncrypted: input.patientNik
-                ? encryptPii(input.patientNik)
-                : null,
-            patientNikHash: input.patientNik ? hashPii(input.patientNik) : null,
-            patientBirthPlace: input.patientBirthPlace ?? null,
-            patientBirthDate: validBirthDate,
-            patientAge: computedAge,
-            patientGender: input.patientGender,
-            patientOccupation: input.patientOccupation ?? null,
-            phonePrimaryEncrypted: input.phonePrimary
-                ? encryptPii(input.phonePrimary)
-                : null,
-            phoneSecondaryEncrypted: input.phoneSecondary
-                ? encryptPii(input.phoneSecondary)
-                : null,
-            patientAddressEncrypted: encryptPii(input.patientAddress ?? '-'),
-            incidentAddressEncrypted: resolvedIncidentAddress
-                ? encryptPii(resolvedIncidentAddress)
-                : null,
-            incidentSameAsDomicile: input.incidentSameAsDomicile,
-            provinsi: input.provinsi ?? null,
-            kota: input.kota ?? null,
-            kecamatan: input.kecamatan ?? null,
-            kelurahan: input.kelurahan ?? null,
-            rt: normalizeRtRw(input.rt) ?? null,
-            rw: normalizeRtRw(input.rw) ?? null,
-            latitude: input.latitude ?? null,
-            longitude: input.longitude ?? null,
-            incidentKelurahan: input.incidentSameAsDomicile
-                ? (input.kelurahan ?? null)
-                : (input.incidentKelurahan ?? null),
-            incidentKecamatan: input.incidentSameAsDomicile
-                ? (input.kecamatan ?? null)
-                : (input.incidentKecamatan ?? null),
-            incidentKota: input.incidentSameAsDomicile
-                ? (input.kota ?? null)
-                : (input.incidentKota ?? null),
-            treatmentDate,
-            incidentAt,
-            chronology: input.chronology ?? null,
-            hasProvocation: input.hasProvocation,
-            animalType: input.animalType,
-            animalTypeOther: input.animalTypeOther ?? null,
-            animalOwnership: input.animalOwnership,
-            animalConditionAtIncident: input.animalConditionAtIncident ?? null,
-            animalVaccinatedLastYear: input.animalVaccinatedLastYear,
-            exposureCategory: input.exposureCategory,
-            isHighRiskWound: input.isHighRiskWound,
-            woundBodyAreas: input.woundBodyAreas,
-            woundAreaSpecific: input.woundAreaSpecific ?? null,
-            woundType: input.woundType ?? null,
-            deferralAnimalHealthyOwned: input.deferralAnimalHealthyOwned,
-            deferralObservable14d: input.deferralObservable14d,
-            prepStatus: input.prepStatus,
-            pepStatus: input.pepStatus,
-            previousExposureInterval: input.previousExposureInterval ?? null,
-            woundWashTiming: input.woundWashTiming,
-            woundWashWithSoap15m: input.woundWashWithSoap15m,
-            woundAntisepticGiven: input.woundAntisepticGiven,
-            varGiven: input.varGiven,
-            varActionType: input.varGiven ? (input.varActionType ?? 'VAR') : null,
-            varInitialDay: input.varGiven ? (input.varInitialDay ?? 0) : null,
-            varRegimen: input.varGiven ? input.varRegimen : 'NONE',
-            varRoute: input.varGiven ? (input.varRoute ?? 'IM') : null,
-            sarGiven: input.sarGiven,
-            sarType: input.sarGiven ? (input.sarType ?? null) : null,
-            sarDate:
-                input.sarGiven && input.sarDate
-                    ? new Date(input.sarDate)
-                    : input.sarGiven
-                      ? validDay0
-                      : null,
-            sarDose: input.sarGiven ? (input.sarDose ?? null) : null,
-            sarSkinTestResult: input.sarGiven
-                ? (input.sarSkinTestResult ?? null)
-                : null,
-            observationStartDate: incidentAt,
-            observationTargetEndDate,
-            observationResult,
-            sourceType: resolvedSource.sourceType,
-            sourceInstitutionId: resolvedSource.sourceInstitutionId,
-            sourceFacilityName: resolvedSource.sourceFacilityName,
-            institutionId: inst.id,
-            assignedPuskesmasId,
-            assignedToId,
-            rabiesCenterInstitutionId:
-                input.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null,
-            crossBorderTargetCity: crossBorder ? (input.kota ?? null) : null,
-            status,
-            assignedAt: assignedPuskesmasId ? new Date() : null,
-            createdById: actor.userId,
-            updatedById: actor.userId,
-        })
-        .returning({ id: ghprReports.id, reportNumber: ghprReports.reportNumber });
+    let txOutcome: {
+        created: { id: string; reportNumber: string };
+        insertedDoses: Array<{
+            id: string;
+            dayLabel: string;
+            status: GhprDoseStatus;
+            scheduledDate: Date | null;
+        }>;
+        stockNote: string;
+    };
 
-    const slots = generateVarScheduleSlots(
-        validDay0,
-        input.varGiven ? input.varRegimen : 'NONE',
-        input.varGiven,
-        input.varActionType ?? 'VAR',
-    );
+    try {
+        txOutcome = await db.transaction(async (tx) => {
+            const [created] = await tx
+                .insert(ghprReports)
+                .values({
+                    reportNumber,
+                    medicalRecordNumber: input.medicalRecordNumber ?? null,
+                    patientNameEncrypted: encryptPii(input.patientName),
+                    patientNikEncrypted: input.patientNik
+                        ? encryptPii(input.patientNik)
+                        : null,
+                    patientNikHash: input.patientNik
+                        ? hashPii(input.patientNik)
+                        : null,
+                    patientBirthPlace: input.patientBirthPlace ?? null,
+                    patientBirthDate: validBirthDate,
+                    patientAge: computedAge,
+                    patientGender: input.patientGender,
+                    patientOccupation: input.patientOccupation ?? null,
+                    phonePrimaryEncrypted: input.phonePrimary
+                        ? encryptPii(input.phonePrimary)
+                        : null,
+                    phoneSecondaryEncrypted: input.phoneSecondary
+                        ? encryptPii(input.phoneSecondary)
+                        : null,
+                    patientAddressEncrypted: encryptPii(
+                        input.patientAddress ?? '-',
+                    ),
+                    incidentAddressEncrypted: resolvedIncidentAddress
+                        ? encryptPii(resolvedIncidentAddress)
+                        : null,
+                    incidentSameAsDomicile: input.incidentSameAsDomicile,
+                    provinsi: input.provinsi ?? null,
+                    kota: input.kota ?? null,
+                    kecamatan: input.kecamatan ?? null,
+                    kelurahan: input.kelurahan ?? null,
+                    rt: normalizeRtRw(input.rt) ?? null,
+                    rw: normalizeRtRw(input.rw) ?? null,
+                    latitude: input.latitude ?? null,
+                    longitude: input.longitude ?? null,
+                    incidentKelurahan: input.incidentSameAsDomicile
+                        ? (input.kelurahan ?? null)
+                        : (input.incidentKelurahan ?? null),
+                    incidentKecamatan: input.incidentSameAsDomicile
+                        ? (input.kecamatan ?? null)
+                        : (input.incidentKecamatan ?? null),
+                    incidentKota: input.incidentSameAsDomicile
+                        ? (input.kota ?? null)
+                        : (input.incidentKota ?? null),
+                    treatmentDate,
+                    incidentAt,
+                    chronology: input.chronology ?? null,
+                    hasProvocation: input.hasProvocation,
+                    animalType: input.animalType,
+                    animalTypeOther: input.animalTypeOther ?? null,
+                    animalOwnership: input.animalOwnership,
+                    animalConditionAtIncident:
+                        input.animalConditionAtIncident ?? null,
+                    animalVaccinatedLastYear: input.animalVaccinatedLastYear,
+                    exposureCategory: input.exposureCategory,
+                    isHighRiskWound: input.isHighRiskWound,
+                    woundBodyAreas: input.woundBodyAreas,
+                    woundAreaSpecific: input.woundAreaSpecific ?? null,
+                    woundType: input.woundType ?? null,
+                    deferralAnimalHealthyOwned:
+                        input.deferralAnimalHealthyOwned,
+                    deferralObservable14d: input.deferralObservable14d,
+                    prepStatus: input.prepStatus,
+                    pepStatus: input.pepStatus,
+                    previousExposureInterval:
+                        input.previousExposureInterval ?? null,
+                    woundWashTiming: input.woundWashTiming,
+                    woundWashWithSoap15m: input.woundWashWithSoap15m,
+                    woundAntisepticGiven: input.woundAntisepticGiven,
+                    varGiven: input.varGiven,
+                    varActionType: input.varGiven
+                        ? (input.varActionType ?? 'VAR')
+                        : null,
+                    varInitialDay: input.varGiven
+                        ? (input.varInitialDay ?? 0)
+                        : null,
+                    varRegimen: input.varGiven ? input.varRegimen : 'NONE',
+                    varRoute: input.varGiven ? (input.varRoute ?? 'IM') : null,
+                    sarGiven: input.sarGiven,
+                    sarType: input.sarGiven ? (input.sarType ?? null) : null,
+                    sarDate:
+                        input.sarGiven && input.sarDate
+                            ? new Date(input.sarDate)
+                            : input.sarGiven
+                              ? validDay0
+                              : null,
+                    sarDose: input.sarGiven ? (input.sarDose ?? null) : null,
+                    sarSkinTestResult: input.sarGiven
+                        ? (input.sarSkinTestResult ?? null)
+                        : null,
+                    observationStartDate: incidentAt,
+                    observationTargetEndDate,
+                    observationResult,
+                    sourceType: resolvedSource.sourceType,
+                    sourceInstitutionId: resolvedSource.sourceInstitutionId,
+                    sourceFacilityName: resolvedSource.sourceFacilityName,
+                    institutionId: inst.id,
+                    assignedPuskesmasId,
+                    assignedToId,
+                    rabiesCenterInstitutionId:
+                        input.rabiesCenterInstitutionId ??
+                        assignedPuskesmasId ??
+                        null,
+                    crossBorderTargetCity: crossBorder
+                        ? (input.kota ?? null)
+                        : null,
+                    status,
+                    assignedAt: assignedPuskesmasId ? new Date() : null,
+                    createdById: actor.userId,
+                    updatedById: actor.userId,
+                })
+                .returning({
+                    id: ghprReports.id,
+                    reportNumber: ghprReports.reportNumber,
+                });
 
-    const insertedDoses = await db
-        .insert(ghprVarDoses)
-        .values(
-            slots.map((slot) => {
-                const isInitialGiven =
-                    input.varGiven &&
-                    slot.status === 'SCHEDULED' &&
-                    slot.dayNumber === (input.varInitialDay ?? 0);
-                return {
-                    ghprReportId: created.id,
-                    dayLabel: slot.dayLabel,
-                    dayNumber: slot.dayNumber,
-                    doseType: slot.doseType,
-                    doseCount: slot.doseCount,
-                    scheduledDate: slot.scheduledDate,
-                    administeredAt: isInitialGiven ? validDay0 : null,
-                    status: isInitialGiven ? ('COMPLETED' as const) : slot.status,
-                    administeredInstitutionId: isInitialGiven ? inst.id : null,
-                    administeredFacilityName: isInitialGiven ? inst.name : null,
-                    administeredByName: isInitialGiven ? actorDisplayName : null,
-                    vaccineBrand: isInitialGiven
-                        ? (input.varDay0Brand ?? null)
-                        : null,
-                    batchNumber: isInitialGiven
-                        ? (input.varDay0Batch ?? null)
-                        : null,
-                    route: isInitialGiven ? (input.varRoute ?? 'IM') : null,
-                    recordedById: isInitialGiven ? actor.userId : null,
-                };
-            }),
-        )
-        .returning({
-            id: ghprVarDoses.id,
-            dayLabel: ghprVarDoses.dayLabel,
-            status: ghprVarDoses.status,
-            scheduledDate: ghprVarDoses.scheduledDate,
+            const slots = generateVarScheduleSlots(
+                validDay0,
+                input.varGiven ? input.varRegimen : 'NONE',
+                input.varGiven,
+                input.varActionType ?? 'VAR',
+            );
+
+            const insertedDoses = await tx
+                .insert(ghprVarDoses)
+                .values(
+                    slots.map((slot) => {
+                        const isInitialGiven =
+                            input.varGiven &&
+                            slot.status === 'SCHEDULED' &&
+                            slot.dayNumber === (input.varInitialDay ?? 0);
+                        return {
+                            ghprReportId: created.id,
+                            dayLabel: slot.dayLabel,
+                            dayNumber: slot.dayNumber,
+                            doseType: slot.doseType,
+                            doseCount: slot.doseCount,
+                            scheduledDate: slot.scheduledDate,
+                            administeredAt: isInitialGiven ? validDay0 : null,
+                            status: isInitialGiven
+                                ? ('COMPLETED' as const)
+                                : slot.status,
+                            administeredInstitutionId: isInitialGiven
+                                ? inst.id
+                                : null,
+                            administeredFacilityName: isInitialGiven
+                                ? inst.name
+                                : null,
+                            administeredByName: isInitialGiven
+                                ? actorDisplayName
+                                : null,
+                            vaccineBrand: isInitialGiven
+                                ? (input.varDay0Brand ?? null)
+                                : null,
+                            batchNumber: isInitialGiven
+                                ? (input.varDay0Batch ?? null)
+                                : null,
+                            route: isInitialGiven
+                                ? (input.varRoute ?? 'IM')
+                                : null,
+                            recordedById: isInitialGiven ? actor.userId : null,
+                            stockSourceInstitutionId: isInitialGiven
+                                ? (input.varStockSourceInstitutionId ?? null)
+                                : null,
+                        };
+                    }),
+                )
+                .returning({
+                    id: ghprVarDoses.id,
+                    dayLabel: ghprVarDoses.dayLabel,
+                    doseCount: ghprVarDoses.doseCount,
+                    status: ghprVarDoses.status,
+                    scheduledDate: ghprVarDoses.scheduledDate,
+                    administeredInstitutionId:
+                        ghprVarDoses.administeredInstitutionId,
+                    administeredFacilityName:
+                        ghprVarDoses.administeredFacilityName,
+                    stockSourceInstitutionId:
+                        ghprVarDoses.stockSourceInstitutionId,
+                    batchNumber: ghprVarDoses.batchNumber,
+                });
+
+            let stockNote = '';
+            if (!isDraft) {
+                for (const d of insertedDoses) {
+                    if (
+                        d.status === 'COMPLETED' &&
+                        d.administeredInstitutionId
+                    ) {
+                        const ded = await deductVarStockForDoseStrict(tx, {
+                            actorUserId: actor.userId,
+                            reportId: created.id,
+                            reportNumber: created.reportNumber,
+                            doseId: d.id,
+                            dayLabel: d.dayLabel,
+                            neededQty: d.doseCount,
+                            administeredInstitutionId:
+                                d.administeredInstitutionId,
+                            administeredFacilityName:
+                                d.administeredFacilityName,
+                            stockSourceInstitutionId:
+                                d.stockSourceInstitutionId,
+                            rabiesCenterInstitutionId:
+                                input.rabiesCenterInstitutionId ??
+                                assignedPuskesmasId ??
+                                null,
+                            preferredBatchNumber: d.batchNumber,
+                        });
+                        if (ded.stockNote) stockNote = ded.stockNote;
+                    }
+                }
+            }
+
+            await tx.insert(entityHistory).values({
+                entityType: 'GHPR_REPORT',
+                entityId: created.id,
+                eventType: 'REPORT_CREATED',
+                description: isDraft
+                    ? `Draf laporan GHPR ${created.reportNumber} dibuat oleh ${resolvedSource.sourceFacilityName}.`
+                    : `Laporan GHPR ${created.reportNumber} dikirim oleh ${resolvedSource.sourceFacilityName}.`,
+                performedById: actor.userId,
+                newValue: status,
+                category: 'STATUS',
+            });
+
+            return {
+                created,
+                insertedDoses: insertedDoses.map((d) => ({
+                    id: d.id,
+                    dayLabel: d.dayLabel,
+                    status: d.status,
+                    scheduledDate: d.scheduledDate,
+                })),
+                stockNote,
+            };
         });
+    } catch (err) {
+        if (err instanceof InsufficientVarStockError) {
+            return { ok: false, error: err.message };
+        }
+        throw err;
+    }
 
-    await db.insert(entityHistory).values({
-        entityType: 'GHPR_REPORT',
-        entityId: created.id,
-        eventType: 'REPORT_CREATED',
-        description: isDraft
-            ? `Draf laporan GHPR ${created.reportNumber} dibuat oleh ${resolvedSource.sourceFacilityName}.`
-            : `Laporan GHPR ${created.reportNumber} dikirim oleh ${resolvedSource.sourceFacilityName}.`,
-        performedById: actor.userId,
-        newValue: status,
-        category: 'STATUS',
-    });
+    const { created, insertedDoses, stockNote } = txOutcome;
 
     await audit({
         actor,
@@ -1003,6 +1133,7 @@ export async function createGhprReport(
         ok: true,
         id: created.id,
         reportNumber: created.reportNumber,
+        stockNote: stockNote || undefined,
     };
 }
 
@@ -1152,182 +1283,322 @@ export async function updateGhprReport(
             ? input.rabiesCenterInstitutionId
             : existing.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null;
 
-    await db
-        .update(ghprReports)
-        .set({
-            medicalRecordNumber: input.medicalRecordNumber ?? null,
-            patientNameEncrypted: encryptPii(input.patientName),
-            patientNikEncrypted: input.patientNik
-                ? encryptPii(input.patientNik)
-                : null,
-            patientNikHash: input.patientNik ? hashPii(input.patientNik) : null,
-            patientBirthPlace: input.patientBirthPlace ?? null,
-            patientBirthDate: validBirthDate,
-            patientAge: computedAge,
-            patientGender: input.patientGender,
-            patientOccupation: input.patientOccupation ?? null,
-            phonePrimaryEncrypted: input.phonePrimary
-                ? encryptPii(input.phonePrimary)
-                : null,
-            phoneSecondaryEncrypted: input.phoneSecondary
-                ? encryptPii(input.phoneSecondary)
-                : null,
-            patientAddressEncrypted: encryptPii(input.patientAddress ?? '-'),
-            incidentAddressEncrypted: resolvedIncidentAddress
-                ? encryptPii(resolvedIncidentAddress)
-                : null,
-            incidentSameAsDomicile: input.incidentSameAsDomicile,
-            provinsi: input.provinsi ?? null,
-            kota: input.kota ?? null,
-            kecamatan: input.kecamatan ?? null,
-            kelurahan: input.kelurahan ?? null,
-            incidentKelurahan: input.incidentSameAsDomicile
-                ? (input.kelurahan ?? null)
-                : (input.incidentKelurahan ?? null),
-            incidentKecamatan: input.incidentSameAsDomicile
-                ? (input.kecamatan ?? null)
-                : (input.incidentKecamatan ?? null),
-            incidentKota: input.incidentSameAsDomicile
-                ? (input.kota ?? null)
-                : (input.incidentKota ?? null),
-            treatmentDate,
-            incidentAt,
-            chronology: input.chronology ?? null,
-            hasProvocation: input.hasProvocation,
-            animalType: input.animalType,
-            animalTypeOther: input.animalTypeOther ?? null,
-            animalOwnership: input.animalOwnership,
-            animalConditionAtIncident: input.animalConditionAtIncident ?? null,
-            animalVaccinatedLastYear: input.animalVaccinatedLastYear,
-            exposureCategory: input.exposureCategory,
-            isHighRiskWound: input.isHighRiskWound,
-            woundBodyAreas: input.woundBodyAreas,
-            woundAreaSpecific: input.woundAreaSpecific ?? null,
-            woundType: input.woundType ?? null,
-            deferralAnimalHealthyOwned: input.deferralAnimalHealthyOwned,
-            deferralObservable14d: input.deferralObservable14d,
-            prepStatus: input.prepStatus,
-            pepStatus: input.pepStatus,
-            previousExposureInterval: input.previousExposureInterval ?? null,
-            woundWashTiming: input.woundWashTiming,
-            woundWashWithSoap15m: input.woundWashWithSoap15m,
-            woundAntisepticGiven: input.woundAntisepticGiven,
-            varGiven: input.varGiven,
-            varActionType: input.varGiven
-                ? (input.varActionType ?? 'VAR')
-                : null,
-            varInitialDay: input.varGiven ? (input.varInitialDay ?? 0) : null,
-            varRegimen: input.varGiven ? input.varRegimen : 'NONE',
-            varRoute: input.varGiven ? (input.varRoute ?? 'IM') : null,
-            sarGiven: input.sarGiven,
-            sarType: input.sarGiven ? (input.sarType ?? null) : null,
-            sarDate:
-                input.sarGiven && input.sarDate
-                    ? new Date(input.sarDate)
-                    : input.sarGiven
-                      ? validDay0
-                      : null,
-            sarDose: input.sarGiven ? (input.sarDose ?? null) : null,
-            sarSkinTestResult: input.sarGiven
-                ? (input.sarSkinTestResult ?? null)
-                : null,
-            sourceType: resolvedSource.sourceType,
-            sourceInstitutionId: resolvedSource.sourceInstitutionId,
-            sourceFacilityName: resolvedSource.sourceFacilityName,
-            assignedPuskesmasId,
-            assignedToId,
-            assignedAt,
-            rabiesCenterInstitutionId: nextRcId,
-            crossBorderTargetCity: crossBorder ? (input.kota ?? null) : null,
-            status: nextStatus,
-            updatedById: actor.userId,
-        })
-        .where(eq(ghprReports.id, existing.id));
+    let updateOutcome: {
+        syncedDoses: Array<{
+            id: string;
+            dayLabel: string;
+            status: string;
+            scheduledDate: Date | null;
+        }>;
+        stockNote: string;
+    };
 
-    // Sync dose slots only if no follow-up dose (dayNumber > 0) is completed yet
-    const existingDoses = await db
-        .select()
-        .from(ghprVarDoses)
-        .where(eq(ghprVarDoses.ghprReportId, existing.id));
-    const hasCompletedFollowUp = existingDoses.some(
-        (d) => d.dayNumber > 0 && d.status === 'COMPLETED',
-    );
-    let syncedDoses: Array<{
-        id: string;
-        dayLabel: string;
-        status: string;
-        scheduledDate: Date | null;
-    }> = existingDoses;
+    try {
+        updateOutcome = await db.transaction(async (tx) => {
+            await tx
+                .update(ghprReports)
+                .set({
+                    medicalRecordNumber: input.medicalRecordNumber ?? null,
+                    patientNameEncrypted: encryptPii(input.patientName),
+                    patientNikEncrypted: input.patientNik
+                        ? encryptPii(input.patientNik)
+                        : null,
+                    patientNikHash: input.patientNik
+                        ? hashPii(input.patientNik)
+                        : null,
+                    patientBirthPlace: input.patientBirthPlace ?? null,
+                    patientBirthDate: validBirthDate,
+                    patientAge: computedAge,
+                    patientGender: input.patientGender,
+                    patientOccupation: input.patientOccupation ?? null,
+                    phonePrimaryEncrypted: input.phonePrimary
+                        ? encryptPii(input.phonePrimary)
+                        : null,
+                    phoneSecondaryEncrypted: input.phoneSecondary
+                        ? encryptPii(input.phoneSecondary)
+                        : null,
+                    patientAddressEncrypted: encryptPii(
+                        input.patientAddress ?? '-',
+                    ),
+                    incidentAddressEncrypted: resolvedIncidentAddress
+                        ? encryptPii(resolvedIncidentAddress)
+                        : null,
+                    incidentSameAsDomicile: input.incidentSameAsDomicile,
+                    provinsi: input.provinsi ?? null,
+                    kota: input.kota ?? null,
+                    kecamatan: input.kecamatan ?? null,
+                    kelurahan: input.kelurahan ?? null,
+                    incidentKelurahan: input.incidentSameAsDomicile
+                        ? (input.kelurahan ?? null)
+                        : (input.incidentKelurahan ?? null),
+                    incidentKecamatan: input.incidentSameAsDomicile
+                        ? (input.kecamatan ?? null)
+                        : (input.incidentKecamatan ?? null),
+                    incidentKota: input.incidentSameAsDomicile
+                        ? (input.kota ?? null)
+                        : (input.incidentKota ?? null),
+                    treatmentDate,
+                    incidentAt,
+                    chronology: input.chronology ?? null,
+                    hasProvocation: input.hasProvocation,
+                    animalType: input.animalType,
+                    animalTypeOther: input.animalTypeOther ?? null,
+                    animalOwnership: input.animalOwnership,
+                    animalConditionAtIncident:
+                        input.animalConditionAtIncident ?? null,
+                    animalVaccinatedLastYear: input.animalVaccinatedLastYear,
+                    exposureCategory: input.exposureCategory,
+                    isHighRiskWound: input.isHighRiskWound,
+                    woundBodyAreas: input.woundBodyAreas,
+                    woundAreaSpecific: input.woundAreaSpecific ?? null,
+                    woundType: input.woundType ?? null,
+                    deferralAnimalHealthyOwned:
+                        input.deferralAnimalHealthyOwned,
+                    deferralObservable14d: input.deferralObservable14d,
+                    prepStatus: input.prepStatus,
+                    pepStatus: input.pepStatus,
+                    previousExposureInterval:
+                        input.previousExposureInterval ?? null,
+                    woundWashTiming: input.woundWashTiming,
+                    woundWashWithSoap15m: input.woundWashWithSoap15m,
+                    woundAntisepticGiven: input.woundAntisepticGiven,
+                    varGiven: input.varGiven,
+                    varActionType: input.varGiven
+                        ? (input.varActionType ?? 'VAR')
+                        : null,
+                    varInitialDay: input.varGiven
+                        ? (input.varInitialDay ?? 0)
+                        : null,
+                    varRegimen: input.varGiven ? input.varRegimen : 'NONE',
+                    varRoute: input.varGiven ? (input.varRoute ?? 'IM') : null,
+                    sarGiven: input.sarGiven,
+                    sarType: input.sarGiven ? (input.sarType ?? null) : null,
+                    sarDate:
+                        input.sarGiven && input.sarDate
+                            ? new Date(input.sarDate)
+                            : input.sarGiven
+                              ? validDay0
+                              : null,
+                    sarDose: input.sarGiven ? (input.sarDose ?? null) : null,
+                    sarSkinTestResult: input.sarGiven
+                        ? (input.sarSkinTestResult ?? null)
+                        : null,
+                    sourceType: resolvedSource.sourceType,
+                    sourceInstitutionId: resolvedSource.sourceInstitutionId,
+                    sourceFacilityName: resolvedSource.sourceFacilityName,
+                    assignedPuskesmasId,
+                    assignedToId,
+                    assignedAt,
+                    rabiesCenterInstitutionId: nextRcId,
+                    crossBorderTargetCity: crossBorder
+                        ? (input.kota ?? null)
+                        : null,
+                    status: nextStatus,
+                    updatedById: actor.userId,
+                })
+                .where(eq(ghprReports.id, existing.id));
 
-    if (!hasCompletedFollowUp) {
-        await db
-            .delete(ghprVarDoses)
-            .where(eq(ghprVarDoses.ghprReportId, existing.id));
-        const slots = generateVarScheduleSlots(
-            validDay0,
-            input.varGiven ? input.varRegimen : 'NONE',
-            input.varGiven,
-            input.varActionType ?? 'VAR',
-        );
-        syncedDoses = await db
-            .insert(ghprVarDoses)
-            .values(
-                slots.map((slot) => {
-                    const isInitialGiven =
-                        input.varGiven &&
-                        slot.status === 'SCHEDULED' &&
-                        slot.dayNumber === (input.varInitialDay ?? 0);
-                    return {
-                        ghprReportId: existing.id,
-                        dayLabel: slot.dayLabel,
-                        dayNumber: slot.dayNumber,
-                        doseType: slot.doseType,
-                        doseCount: slot.doseCount,
-                        scheduledDate: slot.scheduledDate,
-                        administeredAt: isInitialGiven ? validDay0 : null,
-                        status: isInitialGiven
-                            ? ('COMPLETED' as const)
-                            : slot.status,
-                        administeredInstitutionId: isInitialGiven
-                            ? inst.id
-                            : null,
-                        administeredFacilityName: isInitialGiven
-                            ? resolvedSource.sourceFacilityName
-                            : null,
-                        administeredByName: isInitialGiven
-                            ? actorDisplayName
-                            : null,
-                        vaccineBrand: isInitialGiven
-                            ? (input.varDay0Brand ?? null)
-                            : null,
-                        batchNumber: isInitialGiven
-                            ? (input.varDay0Batch ?? null)
-                            : null,
-                        route: isInitialGiven ? (input.varRoute ?? 'IM') : null,
-                        recordedById: isInitialGiven ? actor.userId : null,
-                    };
-                }),
-            )
-            .returning({
-                id: ghprVarDoses.id,
-                dayLabel: ghprVarDoses.dayLabel,
-                status: ghprVarDoses.status,
-                scheduledDate: ghprVarDoses.scheduledDate,
+            // Sync dose slots only if no follow-up dose (dayNumber > 0) is completed yet
+            const existingDoses = await tx
+                .select()
+                .from(ghprVarDoses)
+                .where(eq(ghprVarDoses.ghprReportId, existing.id));
+            const hasCompletedFollowUp = existingDoses.some(
+                (d) => d.dayNumber > 0 && d.status === 'COMPLETED',
+            );
+            let syncedDoses: Array<{
+                id: string;
+                dayLabel: string;
+                status: string;
+                scheduledDate: Date | null;
+            }> = existingDoses;
+            let stockNote = '';
+
+            if (!hasCompletedFollowUp) {
+                const slots = generateVarScheduleSlots(
+                    validDay0,
+                    input.varGiven ? input.varRegimen : 'NONE',
+                    input.varGiven,
+                    input.varActionType ?? 'VAR',
+                );
+                const prevDeducted = existingDoses.find(
+                    (d) => d.status === 'COMPLETED' && d.stockDeductedQty > 0,
+                );
+                const newInitialSlot =
+                    nextStatus !== 'DRAFT' && input.varGiven
+                        ? slots.find(
+                              (slot) =>
+                                  slot.status === 'SCHEDULED' &&
+                                  slot.dayNumber === (input.varInitialDay ?? 0),
+                          )
+                        : undefined;
+                const requestedSourceId =
+                    input.varStockSourceInstitutionId !== undefined
+                        ? (input.varStockSourceInstitutionId ?? null)
+                        : (prevDeducted?.stockSourceInstitutionId ?? null);
+
+                const keepExistingDeduction = Boolean(
+                    prevDeducted &&
+                        newInitialSlot &&
+                        prevDeducted.dayLabel === newInitialSlot.dayLabel &&
+                        prevDeducted.doseCount === newInitialSlot.doseCount &&
+                        prevDeducted.administeredInstitutionId === inst.id &&
+                        (prevDeducted.batchNumber ?? null) ===
+                            (input.varDay0Batch ?? null) &&
+                        (!input.varStockSourceInstitutionId ||
+                            input.varStockSourceInstitutionId ===
+                                prevDeducted.stockSourceInstitutionId),
+                );
+
+                if (
+                    !keepExistingDeduction &&
+                    existingDoses.some((d) => d.stockDeductedQty > 0)
+                ) {
+                    await refundVarStockForReport(tx, {
+                        actorUserId: actor.userId,
+                        reportId: existing.id,
+                        reportNumber: existing.reportNumber,
+                        reason: 'Penyesuaian ulang dosis/regimen laporan GHPR',
+                    });
+                }
+
+                await tx
+                    .delete(ghprVarDoses)
+                    .where(eq(ghprVarDoses.ghprReportId, existing.id));
+
+                const inserted = await tx
+                    .insert(ghprVarDoses)
+                    .values(
+                        slots.map((slot) => {
+                            const isInitialGiven =
+                                input.varGiven &&
+                                slot.status === 'SCHEDULED' &&
+                                slot.dayNumber === (input.varInitialDay ?? 0);
+                            const preserveMeta =
+                                isInitialGiven &&
+                                keepExistingDeduction &&
+                                prevDeducted;
+                            return {
+                                ghprReportId: existing.id,
+                                dayLabel: slot.dayLabel,
+                                dayNumber: slot.dayNumber,
+                                doseType: slot.doseType,
+                                doseCount: slot.doseCount,
+                                scheduledDate: slot.scheduledDate,
+                                administeredAt: isInitialGiven
+                                    ? validDay0
+                                    : null,
+                                status: isInitialGiven
+                                    ? ('COMPLETED' as const)
+                                    : slot.status,
+                                administeredInstitutionId: isInitialGiven
+                                    ? inst.id
+                                    : null,
+                                administeredFacilityName: isInitialGiven
+                                    ? resolvedSource.sourceFacilityName
+                                    : null,
+                                administeredByName: isInitialGiven
+                                    ? actorDisplayName
+                                    : null,
+                                vaccineBrand: isInitialGiven
+                                    ? (input.varDay0Brand ?? null)
+                                    : null,
+                                batchNumber: isInitialGiven
+                                    ? (input.varDay0Batch ?? null)
+                                    : null,
+                                route: isInitialGiven
+                                    ? (input.varRoute ?? 'IM')
+                                    : null,
+                                recordedById: isInitialGiven
+                                    ? actor.userId
+                                    : null,
+                                serumStockId: preserveMeta
+                                    ? prevDeducted.serumStockId
+                                    : null,
+                                stockSourceInstitutionId: isInitialGiven
+                                    ? requestedSourceId
+                                    : null,
+                                stockDeductedQty: preserveMeta
+                                    ? prevDeducted.stockDeductedQty
+                                    : 0,
+                            };
+                        }),
+                    )
+                    .returning({
+                        id: ghprVarDoses.id,
+                        dayLabel: ghprVarDoses.dayLabel,
+                        doseCount: ghprVarDoses.doseCount,
+                        status: ghprVarDoses.status,
+                        scheduledDate: ghprVarDoses.scheduledDate,
+                        administeredInstitutionId:
+                            ghprVarDoses.administeredInstitutionId,
+                        administeredFacilityName:
+                            ghprVarDoses.administeredFacilityName,
+                        stockSourceInstitutionId:
+                            ghprVarDoses.stockSourceInstitutionId,
+                        stockDeductedQty: ghprVarDoses.stockDeductedQty,
+                        batchNumber: ghprVarDoses.batchNumber,
+                    });
+
+                if (nextStatus !== 'DRAFT' && !keepExistingDeduction) {
+                    for (const d of inserted) {
+                        if (
+                            d.status === 'COMPLETED' &&
+                            d.stockDeductedQty === 0 &&
+                            d.administeredInstitutionId
+                        ) {
+                            const ded = await deductVarStockForDoseStrict(tx, {
+                                actorUserId: actor.userId,
+                                reportId: existing.id,
+                                reportNumber: existing.reportNumber,
+                                doseId: d.id,
+                                dayLabel: d.dayLabel,
+                                neededQty: d.doseCount,
+                                administeredInstitutionId:
+                                    d.administeredInstitutionId,
+                                administeredFacilityName:
+                                    d.administeredFacilityName,
+                                stockSourceInstitutionId:
+                                    d.stockSourceInstitutionId,
+                                rabiesCenterInstitutionId: nextRcId,
+                                preferredBatchNumber: d.batchNumber,
+                            });
+                            if (ded.stockNote) stockNote = ded.stockNote;
+                        }
+                    }
+                }
+
+                syncedDoses = inserted.map((d) => ({
+                    id: d.id,
+                    dayLabel: d.dayLabel,
+                    status: d.status,
+                    scheduledDate: d.scheduledDate,
+                }));
+            }
+
+            await tx.insert(entityHistory).values({
+                entityType: 'GHPR_REPORT',
+                entityId: existing.id,
+                eventType: 'REPORT_UPDATED',
+                description: promotingFromDraft
+                    ? `Draf GHPR ${existing.reportNumber} diperbarui dan dikirim ke surveilans.`
+                    : `Data laporan GHPR ${existing.reportNumber} diperbarui oleh ${actorDisplayName}.`,
+                performedById: actor.userId,
+                previousValue: existing.status,
+                newValue: nextStatus,
+                category: 'ADMINISTRATION',
             });
+
+            return { syncedDoses, stockNote };
+        });
+    } catch (err) {
+        if (err instanceof InsufficientVarStockError) {
+            return { ok: false, error: err.message };
+        }
+        throw err;
     }
 
-    await db.insert(entityHistory).values({
-        entityType: 'GHPR_REPORT',
-        entityId: existing.id,
-        eventType: 'REPORT_UPDATED',
-        description: promotingFromDraft
-            ? `Draf GHPR ${existing.reportNumber} diperbarui dan dikirim ke surveilans.`
-            : `Data laporan GHPR ${existing.reportNumber} diperbarui oleh ${actorDisplayName}.`,
-        performedById: actor.userId,
-        previousValue: existing.status,
-        newValue: nextStatus,
-        category: 'ADMINISTRATION',
-    });
+    const { syncedDoses, stockNote } = updateOutcome;
 
     await audit({
         actor,
@@ -1378,7 +1649,12 @@ export async function updateGhprReport(
         });
     }
 
-    return { ok: true, id: existing.id, reportNumber: existing.reportNumber };
+    return {
+        ok: true,
+        id: existing.id,
+        reportNumber: existing.reportNumber,
+        stockNote: stockNote || undefined,
+    };
 }
 
 export async function submitDraftGhprReport(
@@ -1459,39 +1735,105 @@ export async function submitDraftGhprReport(
     const nextRcId =
         report.rabiesCenterInstitutionId ?? assignedPuskesmasId ?? null;
 
-    await db
-        .update(ghprReports)
-        .set({
-            status,
-            assignedPuskesmasId,
-            assignedToId,
-            assignedAt: assignedPuskesmasId ? new Date() : null,
-            rabiesCenterInstitutionId: nextRcId,
-            crossBorderTargetCity: crossBorder ? (report.kota ?? null) : null,
-            updatedById: actor.userId,
-        })
-        .where(eq(ghprReports.id, report.id));
+    let submitOutcome: {
+        doses: Array<{
+            id: string;
+            dayLabel: string;
+            status: GhprDoseStatus;
+            scheduledDate: Date | null;
+        }>;
+        stockNote: string;
+    };
 
-    const doses = await db
-        .select({
-            id: ghprVarDoses.id,
-            dayLabel: ghprVarDoses.dayLabel,
-            status: ghprVarDoses.status,
-            scheduledDate: ghprVarDoses.scheduledDate,
-        })
-        .from(ghprVarDoses)
-        .where(eq(ghprVarDoses.ghprReportId, report.id));
+    try {
+        submitOutcome = await db.transaction(async (tx) => {
+            await tx
+                .update(ghprReports)
+                .set({
+                    status,
+                    assignedPuskesmasId,
+                    assignedToId,
+                    assignedAt: assignedPuskesmasId ? new Date() : null,
+                    rabiesCenterInstitutionId: nextRcId,
+                    crossBorderTargetCity: crossBorder
+                        ? (report.kota ?? null)
+                        : null,
+                    updatedById: actor.userId,
+                })
+                .where(eq(ghprReports.id, report.id));
 
-    await db.insert(entityHistory).values({
-        entityType: 'GHPR_REPORT',
-        entityId: report.id,
-        eventType: 'STATUS_CHANGE',
-        description: `Draf laporan GHPR ${report.reportNumber} resmi dikirim ke surveilans.`,
-        performedById: actor.userId,
-        previousValue: 'DRAFT',
-        newValue: status,
-        category: 'STATUS',
-    });
+            const doses = await tx
+                .select({
+                    id: ghprVarDoses.id,
+                    dayLabel: ghprVarDoses.dayLabel,
+                    doseCount: ghprVarDoses.doseCount,
+                    status: ghprVarDoses.status,
+                    scheduledDate: ghprVarDoses.scheduledDate,
+                    administeredInstitutionId:
+                        ghprVarDoses.administeredInstitutionId,
+                    administeredFacilityName:
+                        ghprVarDoses.administeredFacilityName,
+                    stockSourceInstitutionId:
+                        ghprVarDoses.stockSourceInstitutionId,
+                    stockDeductedQty: ghprVarDoses.stockDeductedQty,
+                    batchNumber: ghprVarDoses.batchNumber,
+                })
+                .from(ghprVarDoses)
+                .where(eq(ghprVarDoses.ghprReportId, report.id));
+
+            let stockNote = '';
+            for (const d of doses) {
+                if (
+                    d.status === 'COMPLETED' &&
+                    d.stockDeductedQty === 0 &&
+                    d.administeredInstitutionId
+                ) {
+                    const ded = await deductVarStockForDoseStrict(tx, {
+                        actorUserId: actor.userId,
+                        reportId: report.id,
+                        reportNumber: report.reportNumber,
+                        doseId: d.id,
+                        dayLabel: d.dayLabel,
+                        neededQty: d.doseCount,
+                        administeredInstitutionId: d.administeredInstitutionId,
+                        administeredFacilityName: d.administeredFacilityName,
+                        stockSourceInstitutionId: d.stockSourceInstitutionId,
+                        rabiesCenterInstitutionId: nextRcId,
+                        preferredBatchNumber: d.batchNumber,
+                    });
+                    if (ded.stockNote) stockNote = ded.stockNote;
+                }
+            }
+
+            await tx.insert(entityHistory).values({
+                entityType: 'GHPR_REPORT',
+                entityId: report.id,
+                eventType: 'STATUS_CHANGE',
+                description: `Draf laporan GHPR ${report.reportNumber} resmi dikirim ke surveilans.`,
+                performedById: actor.userId,
+                previousValue: 'DRAFT',
+                newValue: status,
+                category: 'STATUS',
+            });
+
+            return {
+                doses: doses.map((d) => ({
+                    id: d.id,
+                    dayLabel: d.dayLabel,
+                    status: d.status,
+                    scheduledDate: d.scheduledDate,
+                })),
+                stockNote,
+            };
+        });
+    } catch (err) {
+        if (err instanceof InsufficientVarStockError) {
+            return { ok: false, error: err.message };
+        }
+        throw err;
+    }
+
+    const { doses, stockNote: submitStockNote } = submitOutcome;
 
     await audit({
         actor,
@@ -1536,7 +1878,12 @@ export async function submitDraftGhprReport(
         doses,
     });
 
-    return { ok: true, id: report.id, reportNumber: report.reportNumber };
+    return {
+        ok: true,
+        id: report.id,
+        reportNumber: report.reportNumber,
+        stockNote: submitStockNote || undefined,
+    };
 }
 
 export async function deleteGhprReport(
@@ -1574,7 +1921,15 @@ export async function deleteGhprReport(
         };
     }
 
-    await db.delete(ghprReports).where(eq(ghprReports.id, report.id));
+    await db.transaction(async (tx) => {
+        await refundVarStockForReport(tx, {
+            actorUserId: actor.userId,
+            reportId: report.id,
+            reportNumber: report.reportNumber,
+            reason: 'Pengembalian otomatis — laporan GHPR dihapus',
+        });
+        await tx.delete(ghprReports).where(eq(ghprReports.id, report.id));
+    });
 
     await audit({
         actor,
@@ -1590,8 +1945,17 @@ export async function deleteGhprReport(
     return { ok: true, id: report.id, reportNumber: report.reportNumber };
 }
 
+export type GhprWilayahFilter = 'dalam' | 'luar' | 'semua';
+
 export type GhprListFilters = {
-    tab?: 'semua' | 'tindakan' | 'lintas_wilayah';
+    tab?:
+        | 'semua'
+        | 'tindakan'
+        | 'lintas_wilayah'
+        | 'pemantauan_belum'
+        | 'pemantauan_selesai';
+    wilayah?: GhprWilayahFilter;
+    observationResult?: GhprObservationResult;
     status?: GhprReportStatus;
     exposureCategory?: GhprExposureCategory;
     animalType?: GhprAnimalType;
@@ -1599,6 +1963,16 @@ export type GhprListFilters = {
     page?: number;
     perPage?: number;
 };
+
+export function ghprWilayahScopeSql(wilayah?: GhprWilayahFilter): SQL | null {
+    if (wilayah === 'dalam') {
+        return sql`(${ghprReports.assignedPuskesmasId} is not null and (${ghprReports.crossBorderTargetCity} is null or btrim(${ghprReports.crossBorderTargetCity}) = ''))`;
+    }
+    if (wilayah === 'luar') {
+        return sql`(${ghprReports.assignedPuskesmasId} is null or (${ghprReports.crossBorderTargetCity} is not null and btrim(${ghprReports.crossBorderTargetCity}) <> ''))`;
+    }
+    return null;
+}
 
 export async function listGhprReports(
     actor: Actor,
@@ -1618,6 +1992,13 @@ export async function listGhprReports(
     const scope = ghprTenantScopeSql(actor);
     if (scope) conditions.push(scope);
 
+    if (isDkpppOnlyActor(actor)) {
+        conditions.push(sql`${ghprReports.status} <> 'DRAFT'`);
+    }
+
+    const wilayahSql = ghprWilayahScopeSql(filters.wilayah);
+    if (wilayahSql) conditions.push(wilayahSql);
+
     if (filters.tab === 'tindakan') {
         const statuses =
             GHPR_NEED_ACTION_STATUSES[actor.role] ?? ['ASSIGNED', 'SUBMITTED'];
@@ -1630,8 +2011,26 @@ export async function listGhprReports(
                 'SUBMITTED',
             ]),
         );
+    } else if (filters.tab === 'pemantauan_belum') {
+        conditions.push(
+            inArray(ghprReports.observationResult, [
+                'NOT_STARTED',
+                'OBSERVING',
+            ]),
+        );
+    } else if (filters.tab === 'pemantauan_selesai') {
+        conditions.push(
+            inArray(ghprReports.observationResult, [
+                ...GHPR_COMPLETED_OBSERVATION_RESULTS,
+            ]),
+        );
     }
 
+    if (filters.observationResult) {
+        conditions.push(
+            eq(ghprReports.observationResult, filters.observationResult),
+        );
+    }
     if (filters.status) {
         conditions.push(eq(ghprReports.status, filters.status));
     }
@@ -1669,6 +2068,10 @@ export async function listGhprReports(
                 kelurahan: ghprReports.kelurahan,
                 kecamatan: ghprReports.kecamatan,
                 kota: ghprReports.kota,
+                incidentKelurahan: ghprReports.incidentKelurahan,
+                incidentKecamatan: ghprReports.incidentKecamatan,
+                incidentKota: ghprReports.incidentKota,
+                crossBorderTargetCity: ghprReports.crossBorderTargetCity,
                 treatmentDate: ghprReports.treatmentDate,
                 incidentAt: ghprReports.incidentAt,
                 animalType: ghprReports.animalType,
@@ -1679,6 +2082,13 @@ export async function listGhprReports(
                 varRegimen: ghprReports.varRegimen,
                 sarGiven: ghprReports.sarGiven,
                 observationResult: ghprReports.observationResult,
+                observationTargetEndDate: ghprReports.observationTargetEndDate,
+                observationNotes: ghprReports.observationNotes,
+                disnakOfficerName: ghprReports.disnakOfficerName,
+                labSpecimenTested: ghprReports.labSpecimenTested,
+                labSpecimenResult: ghprReports.labSpecimenResult,
+                animalMonitoringCompletedAt:
+                    ghprReports.animalMonitoringCompletedAt,
                 patientOutcome: ghprReports.patientOutcome,
                 isKlbAlert: ghprReports.isKlbAlert,
                 status: ghprReports.status,
@@ -1743,6 +2153,10 @@ export async function listGhprReports(
             kelurahan: r.kelurahan,
             kecamatan: r.kecamatan,
             kota: r.kota,
+            incidentKelurahan: r.incidentKelurahan,
+            incidentKecamatan: r.incidentKecamatan,
+            incidentKota: r.incidentKota,
+            crossBorderTargetCity: r.crossBorderTargetCity,
             treatmentDate: r.treatmentDate,
             incidentAt: r.incidentAt,
             animalType: r.animalType,
@@ -1753,6 +2167,12 @@ export async function listGhprReports(
             varRegimen: r.varRegimen,
             sarGiven: r.sarGiven,
             observationResult: r.observationResult,
+            observationTargetEndDate: r.observationTargetEndDate,
+            observationNotes: r.observationNotes,
+            disnakOfficerName: r.disnakOfficerName,
+            labSpecimenTested: r.labSpecimenTested,
+            labSpecimenResult: r.labSpecimenResult,
+            animalMonitoringCompletedAt: r.animalMonitoringCompletedAt,
             patientOutcome: r.patientOutcome,
             isKlbAlert: r.isKlbAlert,
             status: r.status,
@@ -1774,10 +2194,21 @@ export async function listGhprReports(
     };
 }
 
-export async function getGhprStats(actor: Actor) {
+export async function getGhprStats(
+    actor: Actor,
+    opts?: { wilayah?: GhprWilayahFilter },
+) {
     await ensureDatabaseSchema();
     const db = getDb();
+    const conditions: SQL[] = [];
     const scope = ghprTenantScopeSql(actor);
+    if (scope) conditions.push(scope);
+    if (isDkpppOnlyActor(actor)) {
+        conditions.push(sql`${ghprReports.status} <> 'DRAFT'`);
+    }
+    const wilayahSql = ghprWilayahScopeSql(opts?.wilayah);
+    if (wilayahSql) conditions.push(wilayahSql);
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
     const actionStatuses =
         GHPR_NEED_ACTION_STATUSES[actor.role] ?? ['ASSIGNED', 'SUBMITTED'];
 
@@ -1790,6 +2221,18 @@ export async function getGhprStats(actor: Actor) {
             )}))`.mapWith(Number),
             observing14d:
                 sql<number>`count(*) filter (where ${ghprReports.observationResult} = 'OBSERVING')`.mapWith(
+                    Number,
+                ),
+            animalPending:
+                sql<number>`count(*) filter (where ${ghprReports.observationResult} in ('NOT_STARTED', 'OBSERVING'))`.mapWith(
+                    Number,
+                ),
+            animalCompleted:
+                sql<number>`count(*) filter (where ${ghprReports.observationResult} in ('HEALTHY_14D', 'RABIES_SYMPTOMS', 'DIED', 'ESCAPED_LOST'))`.mapWith(
+                    Number,
+                ),
+            animalAlert:
+                sql<number>`count(*) filter (where ${ghprReports.observationResult} in ('RABIES_SYMPTOMS', 'DIED') or ${ghprReports.labSpecimenResult} = 'POSITIVE')`.mapWith(
                     Number,
                 ),
             highRiskOrKat3:
@@ -1806,12 +2249,15 @@ export async function getGhprStats(actor: Actor) {
                 ),
         })
         .from(ghprReports)
-        .where(scope ?? undefined);
+        .where(whereClause);
 
     return {
         total: Number(row?.total ?? 0),
         needAction: Number(row?.needAction ?? 0),
         observing14d: Number(row?.observing14d ?? 0),
+        animalPending: Number(row?.animalPending ?? 0),
+        animalCompleted: Number(row?.animalCompleted ?? 0),
+        animalAlert: Number(row?.animalAlert ?? 0),
         highRiskOrKat3: Number(row?.highRiskOrKat3 ?? 0),
         klbAlertCount: Number(row?.klbAlertCount ?? 0),
         crossBorderOrRejected: Number(row?.crossBorderOrRejected ?? 0),
@@ -1825,14 +2271,18 @@ export async function getGhprReportDetail(
     if (!isValidUuid(id)) return null;
     await ensureDatabaseSchema();
     const db = getDb();
+    const conditions: SQL[] = [eq(ghprReports.id, id)];
     const scope = ghprTenantScopeSql(actor);
-    const where = scope
-        ? and(eq(ghprReports.id, id), scope)
-        : eq(ghprReports.id, id);
+    if (scope) conditions.push(scope);
+    if (isDkpppOnlyActor(actor)) {
+        conditions.push(sql`${ghprReports.status} <> 'DRAFT'`);
+    }
+    const where = and(...conditions);
 
     const reporterInst = alias(institutions, 'ghpr_det_inst');
     const assignedInst = alias(institutions, 'ghpr_det_pkm');
     const rcInst = alias(institutions, 'ghpr_det_rc');
+    const animalMonitorUser = alias(users, 'ghpr_det_animal_monitor_user');
 
     const [row] = await db
         .select({
@@ -1843,6 +2293,7 @@ export async function getGhprReportDetail(
             instPhone: reporterInst.phoneNumber,
             pkmName: assignedInst.name,
             rcName: rcInst.name,
+            animalMonitorName: animalMonitorUser.name,
         })
         .from(ghprReports)
         .leftJoin(reporterInst, eq(reporterInst.id, ghprReports.institutionId))
@@ -1851,6 +2302,10 @@ export async function getGhprReportDetail(
             eq(assignedInst.id, ghprReports.assignedPuskesmasId),
         )
         .leftJoin(rcInst, eq(rcInst.id, ghprReports.rabiesCenterInstitutionId))
+        .leftJoin(
+            animalMonitorUser,
+            eq(animalMonitorUser.id, ghprReports.animalMonitoringCompletedById),
+        )
         .where(where)
         .limit(1);
 
@@ -1949,6 +2404,9 @@ export async function getGhprReportDetail(
         observationResult: r.observationResult,
         observationNotes: r.observationNotes,
         disnakOfficerName: r.disnakOfficerName,
+        animalMonitoringCompletedAt: r.animalMonitoringCompletedAt,
+        animalMonitoringCompletedById: r.animalMonitoringCompletedById,
+        animalMonitoringCompletedByName: row.animalMonitorName ?? null,
         labSpecimenTested: r.labSpecimenTested,
         labSpecimenResult: r.labSpecimenResult,
         patientOutcome: r.patientOutcome,
@@ -1994,6 +2452,8 @@ export async function getGhprReportDetail(
             batchNumber: d.batchNumber,
             route: d.route,
             notes: d.notes,
+            stockSourceInstitutionId: d.stockSourceInstitutionId ?? null,
+            stockDeductedQty: d.stockDeductedQty,
         })),
         history: historyRows,
     };
@@ -2686,6 +3146,7 @@ export async function recordGhprVarDose(
         facilityMode?: 'SELF' | 'REGISTERED' | 'EXTERNAL';
         administeredInstitutionId?: string;
         administeredFacilityName?: string;
+        stockSourceInstitutionId?: string;
     },
 ): Promise<GhprMutationResult> {
     if (!isValidUuid(input.reportId) || !isValidUuid(input.doseId)) {
@@ -2784,65 +3245,111 @@ export async function recordGhprVarDose(
         resolvedFacilityName = manualFacility;
     }
 
-    await db
-        .update(ghprVarDoses)
-        .set({
-            status: 'COMPLETED',
-            administeredAt: adminDate,
-            administeredInstitutionId: resolvedInstitutionId,
-            administeredFacilityName: resolvedFacilityName,
-            administeredByName: input.administeredByName.trim(),
-            vaccineBrand: input.vaccineBrand?.trim() ?? null,
-            batchNumber: input.batchNumber?.trim() ?? null,
-            route: input.route,
-            notes: input.notes?.trim() ?? null,
-            recordedById: actor.userId,
-        })
-        .where(eq(ghprVarDoses.id, dose.id));
+    let stockNote = '';
+    try {
+        await db.transaction(async (tx) => {
+            await tx
+                .update(ghprVarDoses)
+                .set({
+                    status: 'COMPLETED',
+                    administeredAt: adminDate,
+                    administeredInstitutionId: resolvedInstitutionId,
+                    administeredFacilityName: resolvedFacilityName,
+                    administeredByName: input.administeredByName.trim(),
+                    vaccineBrand: input.vaccineBrand?.trim() ?? null,
+                    batchNumber: input.batchNumber?.trim() ?? null,
+                    route: input.route,
+                    notes: input.notes?.trim() ?? null,
+                    recordedById: actor.userId,
+                    ...(dose.stockDeductedQty === 0
+                        ? {
+                              stockSourceInstitutionId:
+                                  mode !== 'EXTERNAL'
+                                      ? (input.stockSourceInstitutionId ?? null)
+                                      : null,
+                          }
+                        : {}),
+                })
+                .where(eq(ghprVarDoses.id, dose.id));
 
-    const remaining = await db
-        .select({ id: ghprVarDoses.id })
-        .from(ghprVarDoses)
-        .where(
-            and(
-                eq(ghprVarDoses.ghprReportId, report.id),
-                eq(ghprVarDoses.status, 'SCHEDULED'),
-            ),
-        );
+            if (
+                dose.stockDeductedQty === 0 &&
+                mode !== 'EXTERNAL' &&
+                resolvedInstitutionId !== null
+            ) {
+                const ded = await deductVarStockForDoseStrict(tx, {
+                    actorUserId: actor.userId,
+                    reportId: report.id,
+                    reportNumber: report.reportNumber,
+                    doseId: dose.id,
+                    dayLabel: dose.dayLabel,
+                    neededQty: dose.doseCount,
+                    administeredInstitutionId: resolvedInstitutionId,
+                    administeredFacilityName: resolvedFacilityName,
+                    stockSourceInstitutionId:
+                        input.stockSourceInstitutionId ?? null,
+                    rabiesCenterInstitutionId: report.rabiesCenterInstitutionId,
+                    preferredBatchNumber: input.batchNumber?.trim() ?? null,
+                });
+                if (ded.stockNote) stockNote = ded.stockNote;
+            }
 
-    const nextStatus: GhprReportStatus =
-        remaining.length === 0 ? 'FOLLOW_UP_COMPLETED' : 'IN_FOLLOW_UP';
+            const remaining = await tx
+                .select({ id: ghprVarDoses.id })
+                .from(ghprVarDoses)
+                .where(
+                    and(
+                        eq(ghprVarDoses.ghprReportId, report.id),
+                        eq(ghprVarDoses.status, 'SCHEDULED'),
+                    ),
+                );
 
-    await db
-        .update(ghprReports)
-        .set({
-            varGiven: true,
-            status:
-                report.status === 'VERIFIED' || report.status === 'CLOSED'
-                    ? report.status
-                    : nextStatus,
-            updatedById: actor.userId,
-        })
-        .where(eq(ghprReports.id, report.id));
+            const nextStatus: GhprReportStatus =
+                remaining.length === 0 ? 'FOLLOW_UP_COMPLETED' : 'IN_FOLLOW_UP';
 
-    const recordedContext =
-        mode === 'EXTERNAL'
-            ? ` (faskes luar, dicatat oleh ${actorInstName})`
-            : mode === 'REGISTERED' &&
-                resolvedInstitutionId !== actor.institutionId
-              ? ` (dicatat oleh ${actorInstName})`
-              : '';
+            await tx
+                .update(ghprReports)
+                .set({
+                    varGiven: true,
+                    status:
+                        report.status === 'VERIFIED' ||
+                        report.status === 'CLOSED'
+                            ? report.status
+                            : nextStatus,
+                    updatedById: actor.userId,
+                })
+                .where(eq(ghprReports.id, report.id));
 
-    await db.insert(entityHistory).values({
-        entityType: 'GHPR_REPORT',
-        entityId: report.id,
-        eventType: 'FINDINGS_RECORDED',
-        description: `Dosis ${dose.doseType} (${dose.dayLabel}) dicatat diberikan di ${resolvedFacilityName} oleh ${input.administeredByName.trim()}${recordedContext}.`,
-        performedById: actor.userId,
-        category: 'INVESTIGATION',
-    });
+            const recordedContext =
+                mode === 'EXTERNAL'
+                    ? ` (faskes luar, dicatat oleh ${actorInstName})`
+                    : mode === 'REGISTERED' &&
+                        resolvedInstitutionId !== actor.institutionId
+                      ? ` (dicatat oleh ${actorInstName})`
+                      : '';
 
-    return { ok: true, id: report.id, reportNumber: report.reportNumber };
+            await tx.insert(entityHistory).values({
+                entityType: 'GHPR_REPORT',
+                entityId: report.id,
+                eventType: 'FINDINGS_RECORDED',
+                description: `Dosis ${dose.doseType} (${dose.dayLabel}) dicatat diberikan di ${resolvedFacilityName} oleh ${input.administeredByName.trim()}${recordedContext}.`,
+                performedById: actor.userId,
+                category: 'INVESTIGATION',
+            });
+        });
+    } catch (err) {
+        if (err instanceof InsufficientVarStockError) {
+            return { ok: false, error: err.message };
+        }
+        throw err;
+    }
+
+    return {
+        ok: true,
+        id: report.id,
+        reportNumber: report.reportNumber,
+        stockNote: stockNote || undefined,
+    };
 }
 
 export async function stopRemainingVarHealthyHpr(
@@ -3035,6 +3542,182 @@ export async function updateGhprObservation(
                     'Segera koordinasikan respons KLB W1/SKDR.',
             }),
         });
+    }
+
+    return { ok: true, id: report.id, reportNumber: report.reportNumber };
+}
+
+export async function completeGhprAnimalMonitoring(
+    actor: Actor,
+    input: CompleteGhprAnimalMonitoringInput,
+): Promise<GhprMutationResult> {
+    if (!isValidUuid(input.reportId)) {
+        return { ok: false, error: 'ID laporan tidak valid.' };
+    }
+
+    const hasAnimalPerm = hasPermission(actor.permissions, 'ghpr_hewan:update');
+    const hasClinicalPerm = hasPermission(actor.permissions, 'ghpr:update');
+    if (!hasAnimalPerm && !hasClinicalPerm) {
+        return {
+            ok: false,
+            error: 'Tidak berwenang memperbarui pemantauan hewan.',
+        };
+    }
+
+    await ensureDatabaseSchema();
+    const db = getDb();
+
+    const [report] = await db
+        .select()
+        .from(ghprReports)
+        .where(eq(ghprReports.id, input.reportId))
+        .limit(1);
+    if (!report) return { ok: false, error: 'Laporan GHPR tidak ditemukan.' };
+    if (report.status === 'DRAFT') {
+        return {
+            ok: false,
+            error: 'Laporan masih berstatus Draf dan belum dapat ditindaklanjuti.',
+        };
+    }
+
+    const isCityActor = actor.role === 'ADMIN' || actor.role === 'DINKES';
+    if (
+        !isCityActor &&
+        !canManageGhprReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: report.institutionId,
+            assignedPuskesmasId: report.assignedPuskesmasId,
+            rabiesCenterInstitutionId: report.rabiesCenterInstitutionId,
+        })
+    ) {
+        return {
+            ok: false,
+            error: 'Tidak berwenang memperbarui pemantauan hewan pada kasus ini.',
+        };
+    }
+
+    let resolvedOfficerName = input.disnakOfficerName?.trim() || '';
+    if (!resolvedOfficerName) {
+        const [u] = await db
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1);
+        resolvedOfficerName = u?.name?.trim() || actor.email;
+    }
+
+    const completed = isGhprAnimalMonitoringCompleted(input.observationResult);
+    const completedAt = completed ? new Date() : null;
+    const completedById = completed ? actor.userId : null;
+    const isSpecimenPositive =
+        input.labSpecimenTested && input.labSpecimenResult === 'POSITIVE';
+    const cleanNotes = input.observationNotes.trim();
+    const nextLabResult = input.labSpecimenTested
+        ? (input.labSpecimenResult ?? 'PENDING')
+        : null;
+
+    await db
+        .update(ghprReports)
+        .set({
+            observationResult: input.observationResult,
+            observationNotes: cleanNotes,
+            disnakOfficerName: resolvedOfficerName,
+            labSpecimenTested: input.labSpecimenTested,
+            labSpecimenResult: nextLabResult,
+            animalMonitoringCompletedAt: completedAt,
+            animalMonitoringCompletedById: completedById,
+            isKlbAlert: report.isKlbAlert || isSpecimenPositive,
+            updatedById: actor.userId,
+        })
+        .where(eq(ghprReports.id, report.id));
+
+    const resultLabel = GHPR_OBSERVATION_LABEL[input.observationResult];
+    const labSummary = input.labSpecimenTested
+        ? `; Lab spesimen: ${nextLabResult}`
+        : '';
+
+    await db.insert(entityHistory).values({
+        entityType: 'GHPR_REPORT',
+        entityId: report.id,
+        eventType: 'FINDINGS_RECORDED',
+        description: `Tindak lanjut pemantauan hewan (${resolvedOfficerName}): ${resultLabel}${labSummary}. Keterangan: ${cleanNotes}`,
+        performedById: actor.userId,
+        category: 'INVESTIGATION',
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'GHPR_REPORT',
+        entityId: report.id,
+        changes: {
+            observationResult: {
+                from: report.observationResult,
+                to: input.observationResult,
+            },
+            observationNotes: {
+                from: report.observationNotes,
+                to: cleanNotes,
+            },
+            disnakOfficerName: {
+                from: report.disnakOfficerName,
+                to: resolvedOfficerName,
+            },
+            animalMonitoringCompletedAt: {
+                from: report.animalMonitoringCompletedAt?.toISOString() ?? null,
+                to: completedAt?.toISOString() ?? null,
+            },
+        },
+    });
+
+    if (isSpecimenPositive && !report.isKlbAlert) {
+        await insertNotifications(
+            { kind: 'ROLE', role: 'DINKES' },
+            {
+                title: 'ALERT KLB 24 Jam: Spesimen HPR Positif Rabies',
+                message: `Kasus GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}) mencatat spesimen HPR positif rabies oleh ${resolvedOfficerName}.`,
+                type: 'GHPR_LYSSA_KLB_ALERT',
+                entityType: 'GHPR_REPORT',
+                entityId: report.id,
+            },
+        );
+        await enqueueWaSafe({
+            recipientPhone: '',
+            recipientRole: 'DINKES',
+            ghprReportId: report.id,
+            eventKind: 'GHPR_LYSSA_KLB_ALERT',
+            bypassCooldown: true,
+            message: buildWaGhprMessage({
+                eventKind: 'GHPR_LYSSA_KLB_ALERT',
+                ghprReportId: report.id,
+                reportNumber: report.reportNumber,
+                patientName: decryptPiiSafe(report.patientNameEncrypted),
+                patientNik: decryptPiiSafe(report.patientNikEncrypted),
+                patientAddress: decryptPiiSafe(report.patientAddressEncrypted),
+                kelurahan: report.kelurahan,
+                kecamatan: report.kecamatan,
+                kota: report.kota,
+                treatmentDate: report.treatmentDate,
+                incidentAt: report.incidentAt,
+                note: cleanNotes || 'Segera koordinasikan respons KLB W1/SKDR.',
+            }),
+        });
+    } else if (completed) {
+        const notifPayload = {
+            title: 'Pemantauan Hewan GHPR Selesai (DKPPP)',
+            message: `Kasus ${report.reportNumber} (${report.kelurahan ?? '-'}): ${resultLabel} oleh ${resolvedOfficerName}.`,
+            type: 'GHPR_ANIMAL_MONITORING_COMPLETED',
+            entityType: 'GHPR_REPORT',
+            entityId: report.id,
+        };
+        await insertNotifications({ kind: 'ROLE', role: 'DINKES' }, notifPayload);
+        if (report.assignedPuskesmasId) {
+            await insertNotifications(
+                { kind: 'INSTITUTION', institutionId: report.assignedPuskesmasId },
+                notifPayload,
+            );
+        }
     }
 
     return { ok: true, id: report.id, reportNumber: report.reportNumber };

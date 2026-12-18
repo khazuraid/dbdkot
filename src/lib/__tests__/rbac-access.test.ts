@@ -427,9 +427,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(pkmDbdHrefs).not.toContain('/ghpr/rekap');
     });
 
-    it('supports all 8 role profiles (Super Admin + Dinkes split) and multi-role union', () => {
-        expect(ROLE_PROFILES).toHaveLength(8);
-        expect(PERMISSION_MENUS).toHaveLength(13);
+    it('supports all 9 role profiles (Super Admin + Dinkes split + DKPPP) and multi-role union', () => {
+        expect(ROLE_PROFILES).toHaveLength(9);
+        expect(PERMISSION_MENUS).toHaveLength(14);
 
         // Legacy DINKES_ADMIN normalizes cleanly to SUPER_ADMIN
         expect(normalizeRoleProfile('DINKES_ADMIN')).toBe('SUPER_ADMIN');
@@ -573,5 +573,24 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
         expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['dbd:view'])).toBe('DBD');
         expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view'])).toBe('GHPR');
+
+        // 9. DKPPP (Keswan): city-wide GHPR view + animal monitoring update only (no clinical ghpr:update, DBD, PAGHBTB, or Admin)
+        const dkpppPerms = resolveEffectivePermissions({
+            role: 'DINKES',
+            roleProfile: 'DKPPP',
+        });
+        expect(hasPermission(dkpppPerms, 'ghpr:view')).toBe(true);
+        expect(hasPermission(dkpppPerms, 'ghpr:export')).toBe(true);
+        expect(hasPermission(dkpppPerms, 'ghpr_hewan:view')).toBe(true);
+        expect(hasPermission(dkpppPerms, 'ghpr_hewan:update')).toBe(true);
+        expect(hasPermission(dkpppPerms, 'pengumuman:view')).toBe(true);
+        expect(hasPermission(dkpppPerms, 'ghpr:create')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'ghpr:update')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'ghpr:delete')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'dbd:view')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'paghbtb:view')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'stok:view')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'rekap:view')).toBe(false);
+        expect(hasPermission(dkpppPerms, 'admin:view')).toBe(false);
     });
 });

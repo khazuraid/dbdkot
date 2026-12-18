@@ -7,6 +7,7 @@ import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
 import { canEditOrDeleteGhprReport } from '@/lib/domain/ghpr-labels';
+import { listVarStockSummaryByInstitution } from '@/lib/domain/ghpr-serum';
 import {
     listActiveRabiesCenters,
     listHospitalOptions,
@@ -51,6 +52,7 @@ export default async function GhprEditPage({
     const [
         kelurahanOptions,
         rabiesCenters,
+        varStockSources,
         hospitalOptions,
         puskesmasOptions,
         branding,
@@ -58,6 +60,7 @@ export default async function GhprEditPage({
     ] = await Promise.all([
         listKelurahanOptions(),
         listActiveRabiesCenters(),
+        listVarStockSummaryByInstitution(),
         actor.role !== 'RUMAH_SAKIT' ? listHospitalOptions() : Promise.resolve([]),
         isCity
             ? getDb()
@@ -78,6 +81,7 @@ export default async function GhprEditPage({
                       id: institutions.id,
                       name: institutions.name,
                       city: institutions.city,
+                      isRabiesCenter: institutions.isRabiesCenter,
                   })
                   .from(institutions)
                   .where(eq(institutions.id, actor.institutionId))
@@ -109,9 +113,12 @@ export default async function GhprEditPage({
                     initialData={detail}
                     kelurahanOptions={kelurahanOptions}
                     rabiesCenters={rabiesCenters}
+                    varStockSources={varStockSources}
                     hospitalOptions={hospitalOptions}
                     puskesmasOptions={puskesmasOptions}
                     actorRole={actor.role}
+                    actorInstitutionId={actor.institutionId}
+                    actorIsRabiesCenter={Boolean(actorInst?.isRabiesCenter)}
                     actorInstitutionName={
                         actorInst?.name ?? branding.institutionName
                     }

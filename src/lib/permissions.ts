@@ -7,6 +7,7 @@ export const ROLE_PROFILES = [
     'ZOONOSIS',
     'PAGHBTB',
     'DINKES_LINSEK',
+    'DKPPP',
     'SURVEILANS_PUSKESMAS',
     'SURVEILANS_RS',
 ] as const;
@@ -20,6 +21,7 @@ export const SELF_REGISTER_ROLE_PROFILES = [
     'ZOONOSIS',
     'PAGHBTB',
     'DINKES_LINSEK',
+    'DKPPP',
 ] as const;
 export type SelfRegisterRoleProfile =
     (typeof SELF_REGISTER_ROLE_PROFILES)[number];
@@ -28,6 +30,7 @@ export const ROLE_PROFILE_LABEL: Record<RoleProfile, string> = {
     SUPER_ADMIN: 'Super Admin',
     DINKES: 'Dinkes',
     DINKES_LINSEK: 'Dinkes Linsek',
+    DKPPP: 'DKPPP (Keswan)',
     SURVEILANS_RS: 'Surveilans RS',
     SURVEILANS_PUSKESMAS: 'Surveilans Puskesmas',
     ARBOVIROSIS: 'Arbovirosis',
@@ -41,6 +44,8 @@ export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
     DINKES: 'Pengelola operasional Dinas Kesehatan lintas program (Arbovirosis, Zoonosis, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
     DINKES_LINSEK:
         'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
+    DKPPP:
+        'Pemantauan hewan penular rabies (HPR) 14 hari & tindak lanjut lintas sektor DKPPP pada kasus GHPR tingkat kota.',
     SURVEILANS_RS:
         'Pelaporan kasus Arbovirosis, Zoonosis, dan PAGHBTB untuk fasilitas Rumah Sakit terkait.',
     SURVEILANS_PUSKESMAS:
@@ -57,6 +62,7 @@ export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
     SUPER_ADMIN: 'ADMIN',
     DINKES: 'DINKES',
     DINKES_LINSEK: 'DINKES',
+    DKPPP: 'DINKES',
     SURVEILANS_RS: 'RUMAH_SAKIT',
     SURVEILANS_PUSKESMAS: 'PUSKESMAS',
     ARBOVIROSIS: 'DINKES',
@@ -121,6 +127,13 @@ export const PERMISSION_MENUS = [
         label: 'Surveilans GHPR (Rabies)',
         subtitle: 'Kasus gigitan HPR, VAR/SAR & observasi 14 hari',
         actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
+        id: 'ghpr_hewan',
+        label: 'Pemantauan Hewan GHPR (DKPPP)',
+        subtitle:
+            'Tindak lanjut observasi HPR 14 hari, spesimen lab & keterangan',
+        actions: ['view', 'update'] as const,
     },
     {
         id: 'paghbtb',
@@ -230,10 +243,18 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'dbd:export',
         'ghpr:view',
         'ghpr:export',
+        'ghpr_hewan:view',
         'paghbtb:view',
         'paghbtb:export',
         'rekap:view',
         'rekap:export',
+        'pengumuman:view',
+    ],
+    DKPPP: [
+        'ghpr:view',
+        'ghpr:export',
+        'ghpr_hewan:view',
+        'ghpr_hewan:update',
         'pengumuman:view',
     ],
     SURVEILANS_RS: [
@@ -248,6 +269,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
+        'ghpr_hewan:view',
         'paghbtb:view',
         'paghbtb:create',
         'paghbtb:export',
@@ -284,6 +306,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
+        'ghpr_hewan:view',
+        'ghpr_hewan:update',
         'paghbtb:view',
         'paghbtb:create',
         'paghbtb:export',
@@ -331,6 +355,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
+        'ghpr_hewan:view',
+        'ghpr_hewan:update',
         'stok:view',
         'stok:create',
         'stok:update',
@@ -410,7 +436,8 @@ export function deriveBaseRoleFromProfiles(
                 p === 'ARBOVIROSIS' ||
                 p === 'ZOONOSIS' ||
                 p === 'PAGHBTB' ||
-                p === 'DINKES_LINSEK',
+                p === 'DINKES_LINSEK' ||
+                p === 'DKPPP',
         )
     ) {
         return 'DINKES';
@@ -438,7 +465,11 @@ export function roleProfilesInstitutionFilter(
     }
     if (profiles.includes('SURVEILANS_PUSKESMAS')) return 'PUSKESMAS';
     if (profiles.includes('SURVEILANS_RS')) return 'RUMAH_SAKIT';
-    if (profiles.includes('DINKES') || profiles.includes('DINKES_LINSEK')) {
+    if (
+        profiles.includes('DINKES') ||
+        profiles.includes('DINKES_LINSEK') ||
+        profiles.includes('DKPPP')
+    ) {
         return null;
     }
     if (
@@ -479,7 +510,8 @@ export function accountNeedsInstitutionSelection(input: {
     }
     if (
         input.roleProfiles.includes('DINKES') ||
-        input.roleProfiles.includes('DINKES_LINSEK')
+        input.roleProfiles.includes('DINKES_LINSEK') ||
+        input.roleProfiles.includes('DKPPP')
     ) {
         return false;
     }
@@ -546,6 +578,16 @@ export function accountNeedsOnboarding(input: {
         needsWhatsApp,
         needsAny: needsInstitution || needsWhatsApp,
     };
+}
+
+export function isDkpppOnlyActor(input: {
+    roleProfiles?: readonly RoleProfile[];
+    permissions?: readonly PermissionKey[];
+}): boolean {
+    return (
+        Boolean(input.roleProfiles?.includes('DKPPP')) &&
+        !hasPermission(input.permissions, 'ghpr:update')
+    );
 }
 
 export function allowedInstitutionTypesForOnboarding(input: {
@@ -741,7 +783,10 @@ export function resolveEffectivePermissions(opts: {
     if (isFacilityOnly) {
         if (opts.programScope === 'DBD') {
             return base.filter(
-                (k) => !k.startsWith('ghpr:') && !k.startsWith('paghbtb:'),
+                (k) =>
+                    !k.startsWith('ghpr:') &&
+                    !k.startsWith('ghpr_hewan:') &&
+                    !k.startsWith('paghbtb:'),
             );
         }
         if (opts.programScope === 'GHPR') {

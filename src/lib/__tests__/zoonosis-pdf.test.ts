@@ -85,6 +85,9 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
             observationNotes:
                 'Tim Dinas Peternakan & Puskeswan sudah turun melakukan pelacakan hewan penular rabies di radius 500m.',
             disnakOfficerName: 'drh. Budi Hartono (DKPPP Kota Cirebon)',
+            animalMonitoringCompletedAt: null,
+            animalMonitoringCompletedById: null,
+            animalMonitoringCompletedByName: null,
             labSpecimenTested: false,
             labSpecimenResult: null,
             patientOutcome: 'MONITORING',
@@ -132,6 +135,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     batchNumber: 'VRB-2026-881A',
                     route: 'IM',
                     notes: null,
+                    stockSourceInstitutionId: null,
+                    stockDeductedQty: 0,
                 },
                 {
                     id: 'dose-3',
@@ -150,6 +155,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     batchNumber: 'CHR-9942',
                     route: 'IM',
                     notes: null,
+                    stockSourceInstitutionId: null,
+                    stockDeductedQty: 0,
                 },
                 {
                     id: 'dose-7',
@@ -168,6 +175,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     batchNumber: null,
                     route: null,
                     notes: null,
+                    stockSourceInstitutionId: null,
+                    stockDeductedQty: 0,
                 },
                 {
                     id: 'dose-14',
@@ -186,6 +195,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     batchNumber: null,
                     route: null,
                     notes: null,
+                    stockSourceInstitutionId: null,
+                    stockDeductedQty: 0,
                 },
                 {
                     id: 'dose-28',
@@ -204,6 +215,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     batchNumber: null,
                     route: null,
                     notes: null,
+                    stockSourceInstitutionId: null,
+                    stockDeductedQty: 0,
                 },
             ],
             history: [],

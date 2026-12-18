@@ -5,6 +5,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users, waDispatches } from '@/db/schema';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
+import { listVarStockSummaryByInstitution } from '@/lib/domain/ghpr-serum';
 import {
     buildGhprManualNotifyTargets,
     canEditOrDeleteGhprReport,
@@ -26,8 +27,10 @@ import {
     extractWaErrorSummary,
     getWhatsAppGatewaySummary,
 } from '@/lib/whatsapp';
+import { GhprAnimalMonitoringDialog } from '@/components/ghpr/ghpr-animal-monitoring-dialog';
 import { GhprCrudToolbar } from '@/components/ghpr/ghpr-crud-toolbar';
 import { GhprManualNotifyButton } from '@/components/ghpr/ghpr-manual-notify-button';
+import { isDkpppOnlyActor } from '@/lib/permissions';
 import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import {
     PageBody,
@@ -53,35 +56,42 @@ export default async function GhprDetailPage({
     const canVerifyGhpr =
         canUpdateGhpr && canVerifyGhprReport(actor.role);
 
-    const [detail, actorRows, actorInstRows, puskesmasOptions, rabiesCenters] =
-        await Promise.all([
-            getGhprReportDetail(actor, id),
-            getDb()
-                .select({ name: users.name })
-                .from(users)
-                .where(eq(users.id, actor.userId))
-                .limit(1),
-            actor.institutionId
-                ? getDb()
-                      .select({ name: institutions.name })
-                      .from(institutions)
-                      .where(eq(institutions.id, actor.institutionId))
-                      .limit(1)
-                : Promise.resolve([]),
-            canVerifyGhpr
-                ? getDb()
-                      .select({ id: institutions.id, name: institutions.name })
-                      .from(institutions)
-                      .where(
-                          and(
-                              eq(institutions.type, 'PUSKESMAS'),
-                              eq(institutions.isActive, true),
-                          ),
-                      )
-                      .orderBy(asc(institutions.name))
-                : Promise.resolve([]),
-            listActiveRabiesCenters(),
-        ]);
+    const [
+        detail,
+        actorRows,
+        actorInstRows,
+        puskesmasOptions,
+        rabiesCenters,
+        varStockSources,
+    ] = await Promise.all([
+        getGhprReportDetail(actor, id),
+        getDb()
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, actor.userId))
+            .limit(1),
+        actor.institutionId
+            ? getDb()
+                  .select({ name: institutions.name })
+                  .from(institutions)
+                  .where(eq(institutions.id, actor.institutionId))
+                  .limit(1)
+            : Promise.resolve([]),
+        canVerifyGhpr
+            ? getDb()
+                  .select({ id: institutions.id, name: institutions.name })
+                  .from(institutions)
+                  .where(
+                      and(
+                          eq(institutions.type, 'PUSKESMAS'),
+                          eq(institutions.isActive, true),
+                      ),
+                  )
+                  .orderBy(asc(institutions.name))
+            : Promise.resolve([]),
+        listActiveRabiesCenters(),
+        listVarStockSummaryByInstitution(),
+    ]);
     const actorName = actorRows[0]?.name ?? actor.email;
     const actorInstitutionName = actorInstRows[0]?.name ?? null;
 
@@ -116,6 +126,7 @@ export default async function GhprDetailPage({
             actor.institutionId === detail.assignedPuskesmasId) ||
             actor.role === 'ADMIN');
 
+    const isDkpppMode = isDkpppOnlyActor(actor);
     const canManageObservation =
         canUpdateGhpr &&
         (actor.role === 'ADMIN' ||
@@ -124,6 +135,17 @@ export default async function GhprDetailPage({
                 (actor.institutionId === detail.assignedPuskesmasId ||
                     actor.institutionId ===
                         detail.rabiesCenterInstitutionId)));
+
+    const canManageAnimalMonitoring =
+        detail.status !== 'DRAFT' &&
+        (canManageObservation ||
+            (actorHasPermission(actor, 'ghpr_hewan:update') &&
+                (actor.role === 'ADMIN' ||
+                    actor.role === 'DINKES' ||
+                    (actor.role === 'PUSKESMAS' &&
+                        (actor.institutionId === detail.assignedPuskesmasId ||
+                            actor.institutionId ===
+                                detail.rabiesCenterInstitutionId)))));
 
     const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
         getWhatsAppGatewaySummary(),
@@ -195,6 +217,17 @@ export default async function GhprDetailPage({
         ? `Ya (${detail.varActionType ?? 'VAR'} · ${detail.varRegimen})`
         : 'Tidak / Ditunda';
     const ghprShortPath = await getOrCreateShortPath(`/ghpr/${detail.id}`);
+    const locationLabel = [
+        detail.incidentKelurahan ?? detail.kelurahan
+            ? `Kel. ${detail.incidentKelurahan ?? detail.kelurahan}`
+            : null,
+        detail.incidentKecamatan ?? detail.kecamatan
+            ? `Kec. ${detail.incidentKecamatan ?? detail.kecamatan}`
+            : null,
+        detail.crossBorderTargetCity ?? detail.incidentKota ?? detail.kota,
+    ]
+        .filter(Boolean)
+        .join(', ') || '-';
 
     return (
         <PageBody>
@@ -206,7 +239,27 @@ export default async function GhprDetailPage({
                         <StatusText tone={GHPR_STATUS_TONE[detail.status]}>
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
-                        {detail.status !== 'DRAFT' &&
+                        {isDkpppMode && canManageAnimalMonitoring && (
+                            <GhprAnimalMonitoringDialog
+                                reportId={detail.id}
+                                reportNumber={detail.reportNumber}
+                                incidentAt={detail.incidentAt}
+                                locationLabel={locationLabel}
+                                animalSummary={animalInfo}
+                                observationTargetEndDate={
+                                    detail.observationTargetEndDate
+                                }
+                                currentResult={detail.observationResult}
+                                currentNotes={detail.observationNotes}
+                                currentOfficerName={detail.disnakOfficerName}
+                                currentLabTested={detail.labSpecimenTested}
+                                currentLabResult={detail.labSpecimenResult}
+                                defaultOfficerName={actorName}
+                                triggerVariant="header"
+                            />
+                        )}
+                        {canUpdateGhpr &&
+                            detail.status !== 'DRAFT' &&
                             notifyTargets.length > 0 && (
                                 <GhprManualNotifyButton
                                     reportId={detail.id}
@@ -289,13 +342,17 @@ export default async function GhprDetailPage({
                 <GhprDetailClient
                     detail={detail}
                     actorName={actorName}
+                    actorInstitutionId={actor.institutionId}
                     actorInstitutionName={actorInstitutionName}
                     puskesmasOptions={puskesmasOptions}
                     rabiesCenters={rabiesCenters}
+                    varStockSources={varStockSources}
                     canAcceptOrReject={canAcceptOrReject}
                     canRecordDose={canRecordDose}
                     canReferRabiesCenter={canReferRabiesCenter}
                     canManageObservation={canManageObservation}
+                    canManageAnimalMonitoring={canManageAnimalMonitoring}
+                    isDkpppMode={isDkpppMode}
                     canVerify={canVerifyGhpr}
                 />
 

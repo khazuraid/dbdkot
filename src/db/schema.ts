@@ -19,6 +19,7 @@ import {
     timestamp,
     unique,
     uuid,
+    type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{
@@ -1391,6 +1392,15 @@ export const ghprReports = pgTable(
             .default('NOT_STARTED'),
         observationNotes: text('observation_notes'),
         disnakOfficerName: text('disnak_officer_name'),
+        animalMonitoringCompletedAt: timestamp(
+            'animal_monitoring_completed_at',
+            {
+                withTimezone: true,
+            },
+        ),
+        animalMonitoringCompletedById: uuid(
+            'animal_monitoring_completed_by_id',
+        ).references(() => users.id, { onDelete: 'set null' }),
         labSpecimenTested: boolean('lab_specimen_tested')
             .notNull()
             .default(false),
@@ -1474,6 +1484,15 @@ export const ghprVarDoses = pgTable(
         recordedById: uuid('recorded_by_id').references(() => users.id, {
             onDelete: 'set null',
         }),
+        serumStockId: uuid('serum_stock_id').references(
+            (): AnyPgColumn => ghprSerumStocks.id,
+            { onDelete: 'set null' },
+        ),
+        stockSourceInstitutionId: uuid('stock_source_institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        stockDeductedQty: integer('stock_deducted_qty').notNull().default(0),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
     },
@@ -1894,6 +1913,13 @@ export const ghprSerumMovements = pgTable(
         stockBefore: integer('stock_before').notNull(),
         stockAfter: integer('stock_after').notNull(),
         reason: text('reason').notNull(),
+        ghprReportId: uuid('ghpr_report_id').references(() => ghprReports.id, {
+            onDelete: 'set null',
+        }),
+        ghprVarDoseId: uuid('ghpr_var_dose_id').references(
+            () => ghprVarDoses.id,
+            { onDelete: 'set null' },
+        ),
         performedById: uuid('performed_by_id')
             .notNull()
             .references(() => users.id),
@@ -1902,6 +1928,7 @@ export const ghprSerumMovements = pgTable(
     (t) => [
         index('ghpr_serum_movements_stock_idx').on(t.stockId),
         index('ghpr_serum_movements_created_idx').on(t.createdAt),
+        index('ghpr_serum_movements_report_idx').on(t.ghprReportId),
     ],
 );
 

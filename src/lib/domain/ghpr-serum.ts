@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, type DB } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     ghprSerumMovements,
     ghprSerumStocks,
+    ghprVarDoses,
     institutions,
     users,
 } from '@/db/schema';
@@ -14,9 +15,24 @@ import {
     adjustGhprSerumStockSchema,
     createGhprSerumStockSchema,
     getSerumExpiryStatus,
+    planFefoStockDeduction,
+    transferGhprSerumStockSchema,
     updateGhprSerumStockSchema,
     type GhprSerumProductType,
 } from './ghpr-serum-contracts';
+import { insertNotifications } from './notify';
+
+export class InsufficientVarStockError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InsufficientVarStockError';
+    }
+}
+
+export type DbRunner = Pick<
+    DB,
+    'select' | 'insert' | 'update' | 'delete'
+>;
 
 function canManageSerumStock(role: string): boolean {
     return role === 'ADMIN' || role === 'DINKES';
@@ -55,8 +71,17 @@ export type SerumMovementRow = {
     stockBefore: number;
     stockAfter: number;
     reason: string;
+    ghprReportId: string | null;
     performedByName: string;
     createdAt: Date;
+};
+
+export type VarStockInstitutionSummary = {
+    institutionId: string;
+    institutionName: string;
+    institutionType: 'RUMAH_SAKIT' | 'PUSKESMAS' | 'DINAS_KESEHATAN';
+    isRabiesCenter: boolean;
+    availableVarStock: number;
 };
 
 export type SerumStockListResult = {
@@ -171,6 +196,7 @@ export async function listGhprSerumStocks(
                 stockBefore: ghprSerumMovements.stockBefore,
                 stockAfter: ghprSerumMovements.stockAfter,
                 reason: ghprSerumMovements.reason,
+                ghprReportId: ghprSerumMovements.ghprReportId,
                 performedByName: users.name,
                 createdAt: ghprSerumMovements.createdAt,
             })
@@ -590,4 +616,530 @@ export async function deleteGhprSerumStock(
     });
 
     return { ok: true };
+}
+
+export async function listVarStockSummaryByInstitution(): Promise<
+    VarStockInstitutionSummary[]
+> {
+    await ensureDatabaseSchema();
+    const db = getDb();
+    const now = new Date();
+
+    const [instRows, varStocks] = await Promise.all([
+        db
+            .select({
+                id: institutions.id,
+                name: institutions.name,
+                type: institutions.type,
+                isRabiesCenter: institutions.isRabiesCenter,
+            })
+            .from(institutions)
+            .where(eq(institutions.isActive, true))
+            .orderBy(asc(institutions.type), asc(institutions.name)),
+        db
+            .select({
+                institutionId: ghprSerumStocks.institutionId,
+                currentStock: ghprSerumStocks.currentStock,
+                expiryDate: ghprSerumStocks.expiryDate,
+            })
+            .from(ghprSerumStocks)
+            .where(
+                and(
+                    eq(ghprSerumStocks.productType, 'VAR'),
+                    eq(ghprSerumStocks.isActive, true),
+                ),
+            ),
+    ]);
+
+    const stockByInst = new Map<string, number>();
+    for (const row of varStocks) {
+        if (getSerumExpiryStatus(row.expiryDate, now) === 'EXPIRED') continue;
+        stockByInst.set(
+            row.institutionId,
+            (stockByInst.get(row.institutionId) ?? 0) + row.currentStock,
+        );
+    }
+
+    return instRows
+        .filter(
+            (inst) =>
+                inst.type === 'DINAS_KESEHATAN' ||
+                inst.isRabiesCenter ||
+                (stockByInst.get(inst.id) ?? 0) > 0,
+        )
+        .map((inst) => ({
+            institutionId: inst.id,
+            institutionName: inst.name,
+            institutionType: inst.type,
+            isRabiesCenter: inst.isRabiesCenter,
+            availableVarStock: stockByInst.get(inst.id) ?? 0,
+        }));
+}
+
+export async function transferGhprSerumStock(
+    actor: Actor,
+    raw: unknown,
+): Promise<
+    | {
+          ok: true;
+          sourceStockId: string;
+          targetStockId: string;
+          sourceStockAfter: number;
+          targetStockAfter: number;
+          message: string;
+      }
+    | { ok: false; error: string }
+> {
+    if (!canManageSerumStock(actor.role)) {
+        return {
+            ok: false,
+            error: 'Hanya Admin atau Dinas Kesehatan yang berwenang mendistribusikan stok.',
+        };
+    }
+
+    const parsed = transferGhprSerumStockSchema.safeParse(raw);
+    if (!parsed.success) {
+        return {
+            ok: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Data distribusi stok tidak valid.',
+        };
+    }
+
+    const { sourceStockId, targetInstitutionId, quantity, reason } = parsed.data;
+    await ensureDatabaseSchema();
+    const db = getDb();
+
+    const txResult = await db.transaction(async (tx) => {
+        const [[source], [targetInst]] = await Promise.all([
+            tx
+                .select({
+                    stock: ghprSerumStocks,
+                    instName: institutions.name,
+                })
+                .from(ghprSerumStocks)
+                .innerJoin(
+                    institutions,
+                    eq(institutions.id, ghprSerumStocks.institutionId),
+                )
+                .where(eq(ghprSerumStocks.id, sourceStockId))
+                .limit(1),
+            tx
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    type: institutions.type,
+                    isActive: institutions.isActive,
+                    isRabiesCenter: institutions.isRabiesCenter,
+                })
+                .from(institutions)
+                .where(eq(institutions.id, targetInstitutionId))
+                .limit(1),
+        ]);
+
+        if (!source || !source.stock.isActive) {
+            return {
+                ok: false as const,
+                error: 'Batch stok asal tidak ditemukan atau sudah tidak aktif.',
+            };
+        }
+
+        if (!targetInst || !targetInst.isActive) {
+            return {
+                ok: false as const,
+                error: 'Faskes tujuan tidak ditemukan atau nonaktif.',
+            };
+        }
+
+        if (targetInst.id === source.stock.institutionId) {
+            return {
+                ok: false as const,
+                error: 'Faskes tujuan harus berbeda dengan gudang asal.',
+            };
+        }
+
+        if (
+            (targetInst.type !== 'PUSKESMAS' &&
+                targetInst.type !== 'RUMAH_SAKIT') ||
+            !targetInst.isRabiesCenter
+        ) {
+            return {
+                ok: false as const,
+                error: 'Distribusi stok hanya dapat dikirim ke Puskesmas Rabies Center atau RS Rabies Center aktif.',
+            };
+        }
+
+        const [updatedSource] = await tx
+            .update(ghprSerumStocks)
+            .set({
+                currentStock: sql`${ghprSerumStocks.currentStock} - ${quantity}`,
+                updatedById: actor.userId,
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(ghprSerumStocks.id, source.stock.id),
+                    sql`${ghprSerumStocks.currentStock} >= ${quantity}`,
+                ),
+            )
+            .returning({ currentStock: ghprSerumStocks.currentStock });
+
+        if (!updatedSource) {
+            return {
+                ok: false as const,
+                error: `Stok asal tidak mencukupi (tersisa ${source.stock.currentStock} ${source.stock.unit}).`,
+            };
+        }
+
+        const sourceAfter = updatedSource.currentStock;
+        const sourceBefore = sourceAfter + quantity;
+
+        await tx.insert(ghprSerumMovements).values({
+            stockId: source.stock.id,
+            movementType: 'OUT',
+            quantity,
+            stockBefore: sourceBefore,
+            stockAfter: sourceAfter,
+            reason: `Distribusi ke ${targetInst.name} — ${reason}`,
+            performedById: actor.userId,
+        });
+
+        const [existingTarget] = await tx
+            .select()
+            .from(ghprSerumStocks)
+            .where(
+                and(
+                    eq(ghprSerumStocks.institutionId, targetInst.id),
+                    eq(ghprSerumStocks.productType, source.stock.productType),
+                    eq(ghprSerumStocks.batchNumber, source.stock.batchNumber),
+                    eq(ghprSerumStocks.isActive, true),
+                ),
+            )
+            .limit(1);
+
+        let targetStockId: string;
+        let targetBefore = 0;
+        let targetAfter = quantity;
+
+        if (existingTarget) {
+            const [updatedTarget] = await tx
+                .update(ghprSerumStocks)
+                .set({
+                    currentStock: sql`${ghprSerumStocks.currentStock} + ${quantity}`,
+                    expiryDate: source.stock.expiryDate,
+                    updatedById: actor.userId,
+                    updatedAt: new Date(),
+                })
+                .where(eq(ghprSerumStocks.id, existingTarget.id))
+                .returning({ currentStock: ghprSerumStocks.currentStock });
+
+            targetStockId = existingTarget.id;
+            targetAfter = updatedTarget.currentStock;
+            targetBefore = targetAfter - quantity;
+        } else {
+            const [createdTarget] = await tx
+                .insert(ghprSerumStocks)
+                .values({
+                    code: generateStockCode(source.stock.productType),
+                    name: source.stock.name,
+                    productType: source.stock.productType,
+                    sarSubtype: source.stock.sarSubtype,
+                    brand: source.stock.brand,
+                    batchNumber: source.stock.batchNumber,
+                    expiryDate: source.stock.expiryDate,
+                    unit: source.stock.unit,
+                    currentStock: quantity,
+                    minimumStock: Math.min(source.stock.minimumStock, 3),
+                    institutionId: targetInst.id,
+                    notes: source.stock.notes,
+                    isActive: true,
+                    createdById: actor.userId,
+                    updatedById: actor.userId,
+                })
+                .returning({ id: ghprSerumStocks.id });
+
+            targetStockId = createdTarget.id;
+        }
+
+        await tx.insert(ghprSerumMovements).values({
+            stockId: targetStockId,
+            movementType: 'IN',
+            quantity,
+            stockBefore: targetBefore,
+            stockAfter: targetAfter,
+            reason: `Penerimaan distribusi dari ${source.instName} — ${reason}`,
+            performedById: actor.userId,
+        });
+
+        return {
+            ok: true as const,
+            sourceStockId: source.stock.id,
+            targetStockId,
+            sourceBefore,
+            sourceStockAfter: sourceAfter,
+            targetStockAfter: targetAfter,
+            productType: source.stock.productType,
+            batchNumber: source.stock.batchNumber,
+            unit: source.stock.unit,
+            targetInstId: targetInst.id,
+            targetInstName: targetInst.name,
+        };
+    });
+
+    if (!txResult.ok) return txResult;
+
+    await Promise.all([
+        audit({
+            actor,
+            action: 'UPDATE',
+            entityType: 'GHPR_SERUM_STOCK',
+            entityId: txResult.sourceStockId,
+            changes: {
+                currentStock: {
+                    from: txResult.sourceBefore,
+                    to: txResult.sourceStockAfter,
+                },
+                distributedTo: {
+                    from: null,
+                    to: `${txResult.targetInstName} (${quantity} ${txResult.unit})`,
+                },
+            },
+        }),
+        insertNotifications(
+            { kind: 'INSTITUTION', institutionId: txResult.targetInstId },
+            {
+                title: `Penerimaan Distribusi Stok ${txResult.productType}`,
+                message: `Dinas Kesehatan mengirim ${quantity} ${txResult.unit} ${txResult.productType} (Batch ${txResult.batchNumber}) ke ${txResult.targetInstName}.`,
+                type: 'SERUM_STOCK_TRANSFER',
+                entityType: 'GHPR_SERUM_STOCK',
+                entityId: txResult.targetStockId,
+            },
+        ),
+    ]);
+
+    return {
+        ok: true,
+        sourceStockId: txResult.sourceStockId,
+        targetStockId: txResult.targetStockId,
+        sourceStockAfter: txResult.sourceStockAfter,
+        targetStockAfter: txResult.targetStockAfter,
+        message: `${quantity} ${txResult.unit} ${txResult.productType} berhasil dikirim ke ${txResult.targetInstName}.`,
+    };
+}
+
+export async function deductVarStockForDoseStrict(
+    tx: DbRunner,
+    params: {
+        actorUserId: string;
+        reportId: string;
+        reportNumber: string;
+        doseId: string;
+        dayLabel: string;
+        neededQty: number;
+        administeredInstitutionId?: string | null;
+        administeredFacilityName?: string | null;
+        stockSourceInstitutionId?: string | null;
+        rabiesCenterInstitutionId?: string | null;
+        preferredBatchNumber?: string | null;
+    },
+): Promise<{ ok: true; deductedQty: number; stockNote: string }> {
+    const neededQty = Math.max(0, Math.floor(params.neededQty));
+    if (neededQty === 0) {
+        return { ok: true, deductedQty: 0, stockNote: '' };
+    }
+
+    const rawVarRows = await tx
+        .select({
+            id: ghprSerumStocks.id,
+            institutionId: ghprSerumStocks.institutionId,
+            institutionName: institutions.name,
+            institutionType: institutions.type,
+            batchNumber: ghprSerumStocks.batchNumber,
+            expiryDate: ghprSerumStocks.expiryDate,
+            currentStock: ghprSerumStocks.currentStock,
+            unit: ghprSerumStocks.unit,
+            isActive: ghprSerumStocks.isActive,
+        })
+        .from(ghprSerumStocks)
+        .innerJoin(
+            institutions,
+            eq(institutions.id, ghprSerumStocks.institutionId),
+        )
+        .where(
+            and(
+                eq(ghprSerumStocks.productType, 'VAR'),
+                eq(ghprSerumStocks.isActive, true),
+                eq(institutions.isActive, true),
+            ),
+        );
+
+    const explicitSourceId = params.stockSourceInstitutionId?.trim() || null;
+    const preferredInstitutionIds = explicitSourceId
+        ? [explicitSourceId]
+        : [
+              params.administeredInstitutionId,
+              params.rabiesCenterInstitutionId,
+          ].filter((v): v is string => Boolean(v && v.trim()));
+
+    const plan = planFefoStockDeduction({
+        candidates: rawVarRows,
+        neededQty,
+        preferredInstitutionIds,
+        preferredBatchNumber: params.preferredBatchNumber,
+        allowDinkesFallback: !explicitSourceId,
+    });
+
+    if (!plan.ok) {
+        let scopeHint = '';
+        if (explicitSourceId) {
+            const matchedInst = rawVarRows.find(
+                (r) => r.institutionId === explicitSourceId,
+            );
+            if (matchedInst) {
+                scopeHint = ` pada ${matchedInst.institutionName}`;
+            } else {
+                const [inst] = await tx
+                    .select({ name: institutions.name })
+                    .from(institutions)
+                    .where(eq(institutions.id, explicitSourceId))
+                    .limit(1);
+                if (inst?.name) scopeHint = ` pada ${inst.name}`;
+            }
+        }
+        throw new InsufficientVarStockError(
+            `Stok VAR aktif tidak mencukupi${scopeHint} (butuh ${neededQty} vial, tersedia ${plan.totalAvailable} vial). Harap isi atau distribusikan stok VAR terlebih dahulu di menu Stok VAR, atau pilih asal stok Rabies Center lain yang tersedia.`,
+        );
+    }
+
+    const facilityContext =
+        params.administeredFacilityName?.trim() || 'Faskes Pelaksana';
+
+    for (const alloc of plan.allocations) {
+        const [updated] = await tx
+            .update(ghprSerumStocks)
+            .set({
+                currentStock: sql`${ghprSerumStocks.currentStock} - ${alloc.quantity}`,
+                updatedById: params.actorUserId,
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(ghprSerumStocks.id, alloc.stockId),
+                    sql`${ghprSerumStocks.currentStock} >= ${alloc.quantity}`,
+                ),
+            )
+            .returning({ currentStock: ghprSerumStocks.currentStock });
+
+        if (!updated) {
+            throw new InsufficientVarStockError(
+                `Stok VAR batch ${alloc.batchNumber} (${alloc.institutionName}) berubah saat disimpan. Silakan coba lagi.`,
+            );
+        }
+
+        const stockAfter = updated.currentStock;
+        const stockBefore = stockAfter + alloc.quantity;
+        const sourceSuffix =
+            explicitSourceId &&
+            params.administeredInstitutionId &&
+            explicitSourceId !== params.administeredInstitutionId
+                ? ` · Pelayanan: ${facilityContext} (Asal stok: ${alloc.institutionName})`
+                : ` · ${alloc.institutionName}`;
+
+        await tx.insert(ghprSerumMovements).values({
+            stockId: alloc.stockId,
+            movementType: 'OUT',
+            quantity: alloc.quantity,
+            stockBefore,
+            stockAfter,
+            reason: `Pemakaian VAR ${params.dayLabel} (${alloc.quantity} ${alloc.unit}) · Kasus ${params.reportNumber}${sourceSuffix}`,
+            ghprReportId: params.reportId,
+            ghprVarDoseId: params.doseId,
+            performedById: params.actorUserId,
+        });
+    }
+
+    const primaryAlloc = plan.allocations[0];
+    await tx
+        .update(ghprVarDoses)
+        .set({
+            serumStockId: primaryAlloc.stockId,
+            stockSourceInstitutionId: primaryAlloc.institutionId,
+            stockDeductedQty: neededQty,
+        })
+        .where(eq(ghprVarDoses.id, params.doseId));
+
+    const sourceSummary = Array.from(
+        new Set(plan.allocations.map((a) => a.institutionName)),
+    ).join(', ');
+
+    return {
+        ok: true,
+        deductedQty: neededQty,
+        stockNote: `Stok VAR otomatis terpotong ${neededQty} vial (${sourceSummary}).`,
+    };
+}
+
+export async function refundVarStockForReport(
+    tx: DbRunner,
+    params: {
+        actorUserId: string;
+        reportId: string;
+        reportNumber: string;
+        reason: string;
+    },
+): Promise<number> {
+    const movements = await tx
+        .select({
+            stockId: ghprSerumMovements.stockId,
+            movementType: ghprSerumMovements.movementType,
+            quantity: ghprSerumMovements.quantity,
+        })
+        .from(ghprSerumMovements)
+        .where(eq(ghprSerumMovements.ghprReportId, params.reportId));
+
+    const netOutByStock = new Map<string, number>();
+    for (const m of movements) {
+        const prev = netOutByStock.get(m.stockId) ?? 0;
+        if (m.movementType === 'OUT') {
+            netOutByStock.set(m.stockId, prev + m.quantity);
+        } else if (m.movementType === 'IN') {
+            netOutByStock.set(m.stockId, prev - m.quantity);
+        }
+    }
+
+    let totalRefunded = 0;
+    for (const [stockId, netQty] of netOutByStock.entries()) {
+        if (netQty <= 0) continue;
+
+        const [updated] = await tx
+            .update(ghprSerumStocks)
+            .set({
+                currentStock: sql`${ghprSerumStocks.currentStock} + ${netQty}`,
+                updatedById: params.actorUserId,
+                updatedAt: new Date(),
+            })
+            .where(eq(ghprSerumStocks.id, stockId))
+            .returning({ currentStock: ghprSerumStocks.currentStock });
+
+        if (!updated) continue;
+
+        const stockAfter = updated.currentStock;
+        const stockBefore = stockAfter - netQty;
+
+        await tx.insert(ghprSerumMovements).values({
+            stockId,
+            movementType: 'IN',
+            quantity: netQty,
+            stockBefore,
+            stockAfter,
+            reason: `${params.reason} · Kasus ${params.reportNumber}`,
+            ghprReportId: params.reportId,
+            performedById: params.actorUserId,
+        });
+
+        totalRefunded += netQty;
+    }
+
+    return totalRefunded;
 }

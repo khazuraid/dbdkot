@@ -35,6 +35,7 @@ export default async function HakAksesPage() {
         SUPER_ADMIN: 0,
         DINKES: 0,
         DINKES_LINSEK: 0,
+        DKPPP: 0,
         SURVEILANS_RS: 0,
         SURVEILANS_PUSKESMAS: 0,
         ARBOVIROSIS: 0,
@@ -61,7 +62,7 @@ export default async function HakAksesPage() {
         <PageBody>
             <PageHeader
                 title="Matriks Role & Hak Akses"
-                context="Atur akses Lihat, Tambah, Cetak, Ubah, dan Hapus untuk ke-8 profil role sistem."
+                context="Atur akses Lihat, Tambah, Cetak, Ubah, dan Hapus untuk ke-9 profil role sistem."
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild variant="outline" size="sm">

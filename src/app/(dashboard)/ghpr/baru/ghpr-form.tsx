@@ -48,6 +48,7 @@ import {
     type GhprVarRegimen,
 } from '@/lib/domain/ghpr-labels';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import type {
     HospitalOption,
     KelurahanOptionWithRtRw,
@@ -108,9 +109,12 @@ function toDateTimeLocalValue(d: Date | string | null | undefined): string {
 export function GhprForm({
     kelurahanOptions,
     rabiesCenters,
+    varStockSources = [],
     hospitalOptions = [],
     puskesmasOptions = [],
     actorRole = 'PUSKESMAS',
+    actorInstitutionId = null,
+    actorIsRabiesCenter = false,
     actorInstitutionName,
     actorInstitutionCity,
     mode = 'create',
@@ -119,9 +123,12 @@ export function GhprForm({
 }: {
     kelurahanOptions: KelurahanOptionWithRtRw[];
     rabiesCenters: RabiesCenterOption[];
+    varStockSources?: VarStockInstitutionSummary[];
     hospitalOptions?: HospitalOption[];
     puskesmasOptions?: Array<{ id: string; name: string }>;
     actorRole?: Role;
+    actorInstitutionId?: string | null;
+    actorIsRabiesCenter?: boolean;
     actorInstitutionName: string;
     actorInstitutionCity: string;
     mode?: 'create' | 'edit';
@@ -370,6 +377,8 @@ export function GhprForm({
     const [varDay0Batch, setVarDay0Batch] = useState(
         h0Dose?.batchNumber ?? '',
     );
+    const [varStockSourceInstitutionId, setVarStockSourceInstitutionId] =
+        useState(h0Dose?.stockSourceInstitutionId ?? '');
     const [sarGiven, setSarGiven] = useState(initialData?.sarGiven ?? false);
     const [sarType, setSarType] = useState<'HETEROLOG_KUDA' | 'HOMOLOG_HRIG'>(
         (initialData?.sarType as 'HETEROLOG_KUDA' | 'HOMOLOG_HRIG') ||
@@ -663,6 +672,9 @@ export function GhprForm({
             varDay0Date: varGiven ? varDay0Date : undefined,
             varDay0Brand: varGiven ? varDay0Brand : undefined,
             varDay0Batch: varGiven ? varDay0Batch : undefined,
+            varStockSourceInstitutionId: varGiven
+                ? varStockSourceInstitutionId || undefined
+                : undefined,
             sarGiven,
             sarType: sarGiven ? sarType : undefined,
             sarDose: sarGiven ? sarDose : undefined,
@@ -789,12 +801,18 @@ export function GhprForm({
                 return;
             }
             if (isEditMode) {
-                toast.success(`Laporan GHPR ${res.reportNumber} diperbarui.`);
-            } else {
                 toast.success(
+                    res.stockNote
+                        ? `Laporan GHPR ${res.reportNumber} diperbarui. ${res.stockNote}`
+                        : `Laporan GHPR ${res.reportNumber} diperbarui.`,
+                );
+            } else {
+                const baseMsg =
                     submitMode === 'DRAFT'
                         ? `Draf ${res.reportNumber} disimpan.`
-                        : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`,
+                        : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`;
+                toast.success(
+                    res.stockNote ? `${baseMsg} ${res.stockNote}` : baseMsg,
                 );
             }
             router.push(`/ghpr/${res.id}`);
@@ -2529,6 +2547,154 @@ export function GhprForm({
                                                 placeholder="Contoh: Verorab / Chirorab"
                                             />
                                         </FormField>
+                                        {varStockSources.length > 0 && (() => {
+                                            const neededQty =
+                                                varRegimen === 'ZAGREB_211' &&
+                                                Number(varInitialDay || 0) === 0
+                                                    ? 2
+                                                    : 1;
+                                            const stockByInst = new Map(
+                                                varStockSources.map((s) => [
+                                                    s.institutionId,
+                                                    s.availableVarStock,
+                                                ]),
+                                            );
+                                            const effectiveSourceId =
+                                                varStockSourceInstitutionId ||
+                                                rabiesCenterInstitutionId ||
+                                                actorInstitutionId ||
+                                                '';
+                                            const selectedAvail = varStockSourceInstitutionId
+                                                ? (stockByInst.get(
+                                                      varStockSourceInstitutionId,
+                                                  ) ?? 0)
+                                                : (actorInstitutionId
+                                                      ? (stockByInst.get(
+                                                            actorInstitutionId,
+                                                        ) ?? 0)
+                                                      : 0) ||
+                                                  (rabiesCenterInstitutionId
+                                                      ? (stockByInst.get(
+                                                            rabiesCenterInstitutionId,
+                                                        ) ?? 0)
+                                                      : 0) ||
+                                                  varStockSources
+                                                      .filter(
+                                                          (s) =>
+                                                              s.institutionType ===
+                                                              'DINAS_KESEHATAN',
+                                                      )
+                                                      .reduce(
+                                                          (acc, s) =>
+                                                              acc +
+                                                              s.availableVarStock,
+                                                          0,
+                                                      );
+                                            const isShort =
+                                                selectedAvail < neededQty;
+                                            return (
+                                                <div className="space-y-2 sm:col-span-2">
+                                                    <FormField
+                                                        label="Asal Stok VAR (Otomatis Terpotong saat Kirim)"
+                                                        htmlFor="ghpr-var-stock-src"
+                                                        hint={
+                                                            actorIsRabiesCenter
+                                                                ? 'Default memakai stok faskes Anda atau fallback Gudang Dinkes. Bisa pilih RC lain bila bon vial lintas wilayah.'
+                                                                : 'Khusus faskes non-Rabies Center: pilih Rabies Center (bebas lintas kecamatan) atau Gudang Dinkes asal vial VAR.'
+                                                        }
+                                                    >
+                                                        <select
+                                                            id="ghpr-var-stock-src"
+                                                            value={
+                                                                varStockSourceInstitutionId
+                                                            }
+                                                            onChange={(e) =>
+                                                                setVarStockSourceInstitutionId(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className={SELECT_CLS}
+                                                        >
+                                                            <option value="">
+                                                                Otomatis (
+                                                                {actorIsRabiesCenter
+                                                                    ? `${actorInstitutionName}`
+                                                                    : 'Faskes / Rujukan RC'}
+                                                                {' → '}Gudang
+                                                                Dinkes)
+                                                            </option>
+                                                            {varStockSources.map(
+                                                                (src) => (
+                                                                    <option
+                                                                        key={
+                                                                            src.institutionId
+                                                                        }
+                                                                        value={
+                                                                            src.institutionId
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            src.institutionName
+                                                                        }
+                                                                        {src.isRabiesCenter
+                                                                            ? ' ★'
+                                                                            : ''}
+                                                                        {' · '}
+                                                                        Stok VAR:{' '}
+                                                                        {
+                                                                            src.availableVarStock
+                                                                        }{' '}
+                                                                        vial
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                    </FormField>
+                                                    {isShort &&
+                                                        !(
+                                                            isEditMode &&
+                                                            (h0Dose?.stockDeductedQty ??
+                                                                0) > 0 &&
+                                                            (!effectiveSourceId ||
+                                                                effectiveSourceId ===
+                                                                    (h0Dose?.stockSourceInstitutionId ??
+                                                                        effectiveSourceId))
+                                                        ) && (
+                                                            <div className="rounded-[var(--radius-control)] border border-rose-500/40 bg-rose-50/80 px-3 py-2 text-[12px] text-rose-900 dark:bg-rose-950/35 dark:text-rose-200">
+                                                                Stok VAR aktif
+                                                                di sumber
+                                                                terpilih saat
+                                                                ini{' '}
+                                                                <strong>
+                                                                    {
+                                                                        selectedAvail
+                                                                    }{' '}
+                                                                    vial
+                                                                </strong>{' '}
+                                                                (butuh{' '}
+                                                                <strong>
+                                                                    {neededQty}{' '}
+                                                                    vial
+                                                                </strong>
+                                                                ). Wajib isi
+                                                                atau
+                                                                distribusikan
+                                                                stok VAR dulu di{' '}
+                                                                <strong>
+                                                                    Stok VAR
+                                                                </strong>
+                                                                , pilih Rabies
+                                                                Center lain yang
+                                                                stoknya
+                                                                tersedia, atau
+                                                                simpan sebagai
+                                                                Draf.
+                                                            </div>
+                                                        )}
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 )}
                             </div>
@@ -2648,14 +2814,22 @@ export function GhprForm({
                                     <option value="">
                                         Otomatis Puskesmas Domisili Pasien
                                     </option>
-                                    {rabiesCenters.map((rc) => (
-                                        <option key={rc.id} value={rc.id}>
-                                            {rc.name}
-                                            {rc.isRabiesCenter
-                                                ? ' ★ (Rabies Center)'
-                                                : ''}
-                                        </option>
-                                    ))}
+                                    {rabiesCenters.map((rc) => {
+                                        const stockCount = varStockSources.find(
+                                            (s) => s.institutionId === rc.id,
+                                        )?.availableVarStock;
+                                        return (
+                                            <option key={rc.id} value={rc.id}>
+                                                {rc.name}
+                                                {rc.isRabiesCenter
+                                                    ? ' ★ (Rabies Center)'
+                                                    : ''}
+                                                {stockCount !== undefined
+                                                    ? ` · Stok VAR: ${stockCount} vial`
+                                                    : ''}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                             </FormField>
 

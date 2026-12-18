@@ -111,6 +111,7 @@ function kategoriOptions(group: Group): { value: Kategori; label: string }[] {
         return [
             { value: 'DINKES', label: 'Dinkes P2' },
             { value: 'DINKES_LINSEK', label: ROLE_PROFILE_LABEL.DINKES_LINSEK },
+            { value: 'DKPPP', label: ROLE_PROFILE_LABEL.DKPPP },
         ];
     }
     if (group === 'RUMAH_SAKIT') {

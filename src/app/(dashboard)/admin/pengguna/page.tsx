@@ -102,6 +102,9 @@ function profileBadgeClass(profile: RoleProfile) {
     if (profile === 'DINKES_LINSEK') {
         return 'border-slate-500/35 bg-slate-50 text-slate-700 dark:bg-slate-900/50 dark:text-slate-300';
     }
+    if (profile === 'DKPPP') {
+        return 'border-emerald-500/35 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
+    }
     if (
         profile === 'DINKES' ||
         profile === 'ARBOVIROSIS' ||
@@ -606,6 +609,19 @@ export default async function PenggunaPage({
                                                             aria-hidden
                                                         />
                                                         Belum pilih instansi
+                                                    </span>
+                                                ) : profiles.includes(
+                                                      'DKPPP',
+                                                  ) ? (
+                                                    <span className="inline-flex max-w-[220px] items-center gap-1 text-[12px] text-muted-foreground">
+                                                        <Building2
+                                                            className="size-3 shrink-0 opacity-70"
+                                                            aria-hidden
+                                                        />
+                                                        <span className="truncate">
+                                                            DKPPP (Kesehatan
+                                                            Hewan)
+                                                        </span>
                                                     </span>
                                                 ) : (
                                                     <span className="text-[12px] text-muted-foreground">

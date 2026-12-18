@@ -239,13 +239,15 @@ export function Sidebar({
                         <div className="min-w-0">
                             <p className="truncate text-[12px] leading-tight font-medium text-foreground">
                                 {institution ??
-                                    (role === 'DINKES'
-                                        ? 'Dinas Kesehatan'
-                                        : role === 'ADMIN'
-                                          ? actAsDinkes
-                                              ? 'Dinas Kesehatan · Pusat Administrator'
-                                              : 'Pusat Administrator'
-                                          : 'Fasilitas Kesehatan')}
+                                    (activeProfiles.includes('DKPPP')
+                                        ? 'DKPPP (Kesehatan Hewan)'
+                                        : role === 'DINKES'
+                                          ? 'Dinas Kesehatan'
+                                          : role === 'ADMIN'
+                                            ? actAsDinkes
+                                                ? 'Dinas Kesehatan · Pusat Administrator'
+                                                : 'Pusat Administrator'
+                                            : 'Fasilitas Kesehatan')}
                             </p>
                             <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
                                 {roleLabel}

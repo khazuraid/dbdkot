@@ -5,12 +5,15 @@ import {
     adjustGhprSerumStock,
     createGhprSerumStock,
     deleteGhprSerumStock,
+    transferGhprSerumStock,
     updateGhprSerumStock,
 } from '@/lib/domain/ghpr-serum';
 import { requirePermission } from '@/lib/session';
 
 function revalidateSerum() {
     revalidatePath('/ghpr/stok');
+    revalidatePath('/ghpr/baru');
+    revalidatePath('/ghpr');
 }
 
 export async function createSerumStockAction(raw: unknown) {
@@ -30,6 +33,13 @@ export async function updateSerumStockAction(raw: unknown) {
 export async function adjustSerumStockAction(raw: unknown) {
     const actor = await requirePermission('stok:update');
     const res = await adjustGhprSerumStock(actor, raw);
+    if (res.ok) revalidateSerum();
+    return res;
+}
+
+export async function transferSerumStockAction(raw: unknown) {
+    const actor = await requirePermission('stok:update');
+    const res = await transferGhprSerumStock(actor, raw);
     if (res.ok) revalidateSerum();
     return res;
 }

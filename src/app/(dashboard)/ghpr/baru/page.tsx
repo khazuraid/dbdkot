@@ -5,6 +5,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
+import { listVarStockSummaryByInstitution } from '@/lib/domain/ghpr-serum';
 import {
     listActiveRabiesCenters,
     listHospitalOptions,
@@ -33,6 +34,7 @@ export default async function GhprBaruPage() {
     const [
         kelurahanOptions,
         rabiesCenters,
+        varStockSources,
         hospitalOptions,
         puskesmasOptions,
         branding,
@@ -40,6 +42,7 @@ export default async function GhprBaruPage() {
     ] = await Promise.all([
         listKelurahanOptions(),
         listActiveRabiesCenters(),
+        listVarStockSummaryByInstitution(),
         actor.role !== 'RUMAH_SAKIT' ? listHospitalOptions() : Promise.resolve([]),
         isCity
             ? getDb()
@@ -62,6 +65,7 @@ export default async function GhprBaruPage() {
                       address: institutions.address,
                       phoneNumber: institutions.phoneNumber,
                       city: institutions.city,
+                      isRabiesCenter: institutions.isRabiesCenter,
                   })
                   .from(institutions)
                   .where(eq(institutions.id, actor.institutionId))
@@ -90,9 +94,12 @@ export default async function GhprBaruPage() {
                 <GhprForm
                     kelurahanOptions={kelurahanOptions}
                     rabiesCenters={rabiesCenters}
+                    varStockSources={varStockSources}
                     hospitalOptions={hospitalOptions}
                     puskesmasOptions={puskesmasOptions}
                     actorRole={actor.role}
+                    actorInstitutionId={actor.institutionId}
+                    actorIsRabiesCenter={Boolean(actorInst?.isRabiesCenter)}
                     actorInstitutionName={
                         actorInst?.name ?? branding.institutionName
                     }

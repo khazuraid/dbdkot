@@ -6,6 +6,7 @@ import { canAccessGhpr } from '@/lib/roles';
 import { actorHasPermission, requireActor } from '@/lib/session';
 import {
     acceptGhprReport,
+    completeGhprAnimalMonitoring,
     createGhprReport,
     deleteGhprReport,
     disposeCrossBorderGhpr,
@@ -21,6 +22,7 @@ import {
     verifyGhprReport,
 } from '@/lib/domain/ghpr';
 import {
+    completeGhprAnimalMonitoringSchema,
     createGhprReportSchema,
     disposeCrossBorderGhprSchema,
     initiateGhprVarScheduleSchema,
@@ -39,6 +41,7 @@ import { sendGhprManualNotification } from '@/lib/domain/notify';
 function revalidateGhpr(id?: string) {
     revalidatePath('/ghpr');
     revalidatePath('/ghpr/rekap');
+    revalidatePath('/ghpr/stok');
     revalidatePath('/dasbor');
     if (id) revalidatePath(`/ghpr/${id}`);
 }
@@ -229,6 +232,38 @@ export async function updateObservationAction(raw: unknown) {
         };
     }
     const res = await updateGhprObservation(gate.actor, parsed.data);
+    if (res.ok) revalidateGhpr(parsed.data.reportId);
+    return res;
+}
+
+export async function completeAnimalMonitoringAction(raw: unknown) {
+    const actor = await requireActor();
+    if (!canAccessGhpr(actor.role, actor.programScope, actor.permissions)) {
+        return {
+            ok: false as const,
+            error: 'Akses khusus surveilans GHPR.',
+        };
+    }
+    if (
+        !actorHasPermission(actor, 'ghpr_hewan:update') &&
+        !actorHasPermission(actor, 'ghpr:update')
+    ) {
+        return {
+            ok: false as const,
+            error: 'Anda tidak memiliki izin memperbarui pemantauan hewan.',
+        };
+    }
+
+    const parsed = completeGhprAnimalMonitoringSchema.safeParse(raw);
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Data tindak lanjut pemantauan hewan tidak valid.',
+        };
+    }
+    const res = await completeGhprAnimalMonitoring(actor, parsed.data);
     if (res.ok) revalidateGhpr(parsed.data.reportId);
     return res;
 }

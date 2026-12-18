@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
@@ -12,6 +13,7 @@ import {
     Pencil,
     Plus,
     Search,
+    Send,
     Syringe,
     Trash2,
     X,
@@ -39,6 +41,7 @@ import {
     GHPR_SERUM_MOVEMENT_LABEL,
     GHPR_SERUM_PRODUCT_LABEL,
     GHPR_SERUM_PRODUCT_TYPES,
+    transferGhprSerumStockSchema,
     updateGhprSerumStockSchema,
     type GhprSarSubtype,
     type GhprSerumProductType,
@@ -49,6 +52,7 @@ import {
     adjustSerumStockAction,
     createSerumStockAction,
     deleteSerumStockAction,
+    transferSerumStockAction,
     updateSerumStockAction,
 } from './actions';
 
@@ -56,6 +60,7 @@ type InstitutionChoice = {
     id: string;
     name: string;
     type: string;
+    isRabiesCenter?: boolean;
 };
 
 const SELECT_CLS =
@@ -69,6 +74,10 @@ type FormMode =
 type AdjustMode =
     | { kind: 'closed' }
     | { kind: 'open'; item: SerumStockRow; direction: 'IN' | 'OUT' };
+
+type TransferMode =
+    | { kind: 'closed' }
+    | { kind: 'open'; item: SerumStockRow };
 
 export function SerumStockClient({
     initialData,
@@ -112,6 +121,27 @@ export function SerumStockClient({
     const [adjReason, setAdjReason] = useState('');
     const [adjErrors, setAdjErrors] = useState<Record<string, string>>({});
 
+    // 1-Step Transfer to Puskesmas RC / RS RC State
+    const [transferMode, setTransferMode] = useState<TransferMode>({
+        kind: 'closed',
+    });
+    const [transferTargetId, setTransferTargetId] = useState('');
+    const [transferQty, setTransferQty] = useState('1');
+    const [transferReason, setTransferReason] = useState('');
+    const [transferErrors, setTransferErrors] = useState<
+        Record<string, string>
+    >({});
+
+    const rabiesCenterTargets = useMemo(
+        () =>
+            institutions.filter(
+                (inst) =>
+                    inst.isRabiesCenter === true &&
+                    (inst.type === 'PUSKESMAS' || inst.type === 'RUMAH_SAKIT'),
+            ),
+        [institutions],
+    );
+
     // Tab Switcher State
     const [activeTab, setActiveTab] = useState<'stok' | 'mutasi'>('stok');
 
@@ -134,6 +164,7 @@ export function SerumStockClient({
         setFNotes('');
         setFActive(true);
         setAdjustMode({ kind: 'closed' });
+        setTransferMode({ kind: 'closed' });
         setFormMode({ kind: 'create' });
     }
 
@@ -169,7 +200,66 @@ export function SerumStockClient({
                   : 'Distribusi / pemakaian kasus GHPR',
         );
         setFormMode({ kind: 'closed' });
+        setTransferMode({ kind: 'closed' });
         setAdjustMode({ kind: 'open', item, direction });
+    }
+
+    function openTransfer(item: SerumStockRow) {
+        const availableTargets = rabiesCenterTargets.filter(
+            (t) => t.id !== item.institutionId,
+        );
+        setTransferErrors({});
+        setTransferTargetId(availableTargets[0]?.id ?? '');
+        setTransferQty('1');
+        setTransferReason(`Distribusi rutin ${item.productType} dari gudang`);
+        setFormMode({ kind: 'closed' });
+        setAdjustMode({ kind: 'closed' });
+        setTransferMode({ kind: 'open', item });
+    }
+
+    function handleTransferSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        if (transferMode.kind !== 'open') return;
+        setTransferErrors({});
+
+        const payload = {
+            sourceStockId: transferMode.item.id,
+            targetInstitutionId: transferTargetId,
+            quantity: Number(transferQty),
+            reason: transferReason,
+        };
+        const parsed = transferGhprSerumStockSchema.safeParse(payload);
+        if (!parsed.success) {
+            const errs: Record<string, string> = {};
+            for (const iss of parsed.error.issues) {
+                const k = String(iss.path[0] ?? 'form');
+                errs[k] ??= iss.message;
+            }
+            setTransferErrors(errs);
+            toast.error(
+                parsed.error.issues[0]?.message ??
+                    'Data distribusi stok tidak valid.',
+            );
+            return;
+        }
+
+        if (parsed.data.quantity > transferMode.item.currentStock) {
+            const msg = `Jumlah kirim melebihi stok asal (${transferMode.item.currentStock} ${transferMode.item.unit}).`;
+            setTransferErrors({ quantity: msg });
+            toast.error(msg);
+            return;
+        }
+
+        startTransition(async () => {
+            const res = await transferSerumStockAction(parsed.data);
+            if (!res.ok) {
+                toast.error(res.error);
+                return;
+            }
+            toast.success(res.message);
+            setTransferMode({ kind: 'closed' });
+            router.refresh();
+        });
     }
 
     function handleSaveItem(e: React.FormEvent) {
@@ -547,6 +637,134 @@ export function SerumStockClient({
                             </Button>
                         </div>
                     </form>
+                </Panel>
+            )}
+
+            {/* 1-Step Transfer Panel to Puskesmas RC / RS RC */}
+            {transferMode.kind === 'open' && (
+                <Panel
+                    padded
+                    title={
+                        <span className="flex items-center gap-2">
+                            <Send className="size-4 text-[var(--accent)]" />
+                            <span>
+                                Kirim / Distribusi Stok ke Rabies Center:{' '}
+                                {transferMode.item.name}
+                            </span>
+                        </span>
+                    }
+                    subtitle={`Asal: ${transferMode.item.institutionName} · Batch ${transferMode.item.batchNumber} · Tersedia: ${transferMode.item.currentStock} ${transferMode.item.unit}`}
+                    aside={
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => setTransferMode({ kind: 'closed' })}
+                            aria-label="Tutup form kirim stok"
+                        >
+                            <X className="size-4" />
+                        </Button>
+                    }
+                >
+                    {rabiesCenterTargets.filter(
+                        (t) => t.id !== transferMode.item.institutionId,
+                    ).length === 0 ? (
+                        <div className="rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-50/70 p-3 text-[12.5px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                            Belum ada Puskesmas Rabies Center atau RS Rabies
+                            Center aktif yang terdaftar di Master Institusi.
+                        </div>
+                    ) : (
+                        <form
+                            onSubmit={handleTransferSubmit}
+                            className="grid grid-cols-1 gap-4 sm:grid-cols-[1.3fr_140px_1.2fr_auto]"
+                        >
+                            <div className="space-y-1.5">
+                                <Label htmlFor="trf-target">
+                                    Rabies Center Tujuan (Puskesmas / RS) *
+                                </Label>
+                                <select
+                                    id="trf-target"
+                                    value={transferTargetId}
+                                    onChange={(e) =>
+                                        setTransferTargetId(e.target.value)
+                                    }
+                                    className={SELECT_CLS}
+                                >
+                                    {rabiesCenterTargets
+                                        .filter(
+                                            (t) =>
+                                                t.id !==
+                                                transferMode.item.institutionId,
+                                        )
+                                        .map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ★ (
+                                                {t.type === 'RUMAH_SAKIT'
+                                                    ? 'RS RC'
+                                                    : 'PKM RC'}
+                                                )
+                                            </option>
+                                        ))}
+                                </select>
+                                {transferErrors.targetInstitutionId && (
+                                    <p className="text-[11.5px] text-[var(--negative)]">
+                                        {transferErrors.targetInstitutionId}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="trf-qty">
+                                    Jumlah ({transferMode.item.unit}) *
+                                </Label>
+                                <Input
+                                    id="trf-qty"
+                                    type="number"
+                                    min={1}
+                                    max={Math.max(
+                                        1,
+                                        transferMode.item.currentStock,
+                                    )}
+                                    value={transferQty}
+                                    onChange={(e) =>
+                                        setTransferQty(e.target.value)
+                                    }
+                                />
+                                {transferErrors.quantity && (
+                                    <p className="text-[11.5px] text-[var(--negative)]">
+                                        {transferErrors.quantity}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="trf-reason">
+                                    Keterangan / No. SBBK *
+                                </Label>
+                                <Input
+                                    id="trf-reason"
+                                    value={transferReason}
+                                    onChange={(e) =>
+                                        setTransferReason(e.target.value)
+                                    }
+                                    placeholder="Mis. SBBK No. 12 / dropping bulanan"
+                                />
+                                {transferErrors.reason && (
+                                    <p className="text-[11.5px] text-[var(--negative)]">
+                                        {transferErrors.reason}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="flex items-end">
+                                <Button type="submit" disabled={pending}>
+                                    {pending ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <Send className="size-4" />
+                                    )}
+                                    Kirim ke RC
+                                </Button>
+                            </div>
+                        </form>
+                    )}
                 </Panel>
             )}
 
@@ -1076,6 +1294,24 @@ export function SerumStockClient({
                                                     <Button
                                                         type="button"
                                                         size="xs"
+                                                        variant="secondary"
+                                                        disabled={
+                                                            pending ||
+                                                            !row.isActive ||
+                                                            row.currentStock <=
+                                                                0
+                                                        }
+                                                        onClick={() =>
+                                                            openTransfer(row)
+                                                        }
+                                                        title="Kirim stok ke Puskesmas Rabies Center atau RS Rabies Center"
+                                                    >
+                                                        <Send className="size-3" />
+                                                        Kirim
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="xs"
                                                         variant="ghost"
                                                         disabled={pending}
                                                         onClick={() =>
@@ -1230,7 +1466,18 @@ export function SerumStockClient({
                                                 </strong>
                                             </td>
                                             <td className="px-3.5 py-2 text-foreground">
-                                                {m.reason}
+                                                <span>{m.reason}</span>
+                                                {m.ghprReportId && (
+                                                    <>
+                                                        {' · '}
+                                                        <Link
+                                                            href={`/ghpr/${m.ghprReportId}`}
+                                                            className="font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                                        >
+                                                            Lihat Kasus
+                                                        </Link>
+                                                    </>
+                                                )}
                                             </td>
                                             <td className="px-3.5 py-2 text-muted-foreground">
                                                 {m.performedByName}

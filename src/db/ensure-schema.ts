@@ -466,6 +466,8 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             "observation_result" "GhprObservationResult" DEFAULT 'NOT_STARTED' NOT NULL,
             "observation_notes" text,
             "disnak_officer_name" text,
+            "animal_monitoring_completed_at" timestamp with time zone,
+            "animal_monitoring_completed_by_id" uuid REFERENCES "public"."users"("id") ON DELETE SET NULL,
             "lab_specimen_tested" boolean DEFAULT false NOT NULL,
             "lab_specimen_result" text,
             "patient_outcome" "GhprPatientOutcome" DEFAULT 'MONITORING' NOT NULL,
@@ -520,6 +522,14 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
         sqlText: `CREATE INDEX IF NOT EXISTS "ghpr_reports_incident_at_idx" ON "ghpr_reports" ("incident_at")`,
     },
     {
+        label: 'ghpr_reports_animal_monitoring_completed_at_col',
+        sqlText: `ALTER TABLE "ghpr_reports" ADD COLUMN IF NOT EXISTS "animal_monitoring_completed_at" timestamp with time zone`,
+    },
+    {
+        label: 'ghpr_reports_animal_monitoring_completed_by_col',
+        sqlText: `ALTER TABLE "ghpr_reports" ADD COLUMN IF NOT EXISTS "animal_monitoring_completed_by_id" uuid REFERENCES "public"."users"("id") ON DELETE SET NULL`,
+    },
+    {
         label: 'ghpr_var_doses_table',
         sqlText: `CREATE TABLE IF NOT EXISTS "ghpr_var_doses" (
             "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -539,6 +549,9 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             "route" text,
             "notes" text,
             "recorded_by_id" uuid REFERENCES "public"."users"("id") ON DELETE SET NULL,
+            "serum_stock_id" uuid,
+            "stock_source_institution_id" uuid REFERENCES "public"."institutions"("id") ON DELETE SET NULL,
+            "stock_deducted_qty" integer DEFAULT 0 NOT NULL,
             "created_at" timestamp with time zone DEFAULT now() NOT NULL,
             "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
             CONSTRAINT "ghpr_var_doses_report_day_key" UNIQUE("ghpr_report_id", "day_label")
@@ -621,6 +634,8 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
             "stock_before" integer NOT NULL,
             "stock_after" integer NOT NULL,
             "reason" text NOT NULL,
+            "ghpr_report_id" uuid REFERENCES "public"."ghpr_reports"("id") ON DELETE SET NULL,
+            "ghpr_var_dose_id" uuid REFERENCES "public"."ghpr_var_doses"("id") ON DELETE SET NULL,
             "performed_by_id" uuid NOT NULL REFERENCES "public"."users"("id"),
             "created_at" timestamp with time zone DEFAULT now() NOT NULL
         )`,
@@ -876,6 +891,30 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
     {
         label: 'backfill_users_role_profiles',
         sqlText: `UPDATE "users" SET "role_profiles" = ARRAY["role_profile"] WHERE "role_profiles" IS NULL AND "role_profile" IS NOT NULL`,
+    },
+    {
+        label: 'ghpr_var_doses_serum_stock_id_col',
+        sqlText: `ALTER TABLE "ghpr_var_doses" ADD COLUMN IF NOT EXISTS "serum_stock_id" uuid REFERENCES "public"."ghpr_serum_stocks"("id") ON DELETE SET NULL`,
+    },
+    {
+        label: 'ghpr_var_doses_stock_source_inst_col',
+        sqlText: `ALTER TABLE "ghpr_var_doses" ADD COLUMN IF NOT EXISTS "stock_source_institution_id" uuid REFERENCES "public"."institutions"("id") ON DELETE SET NULL`,
+    },
+    {
+        label: 'ghpr_var_doses_stock_deducted_qty_col',
+        sqlText: `ALTER TABLE "ghpr_var_doses" ADD COLUMN IF NOT EXISTS "stock_deducted_qty" integer DEFAULT 0 NOT NULL`,
+    },
+    {
+        label: 'ghpr_serum_movements_ghpr_report_id_col',
+        sqlText: `ALTER TABLE "ghpr_serum_movements" ADD COLUMN IF NOT EXISTS "ghpr_report_id" uuid REFERENCES "public"."ghpr_reports"("id") ON DELETE SET NULL`,
+    },
+    {
+        label: 'ghpr_serum_movements_ghpr_var_dose_id_col',
+        sqlText: `ALTER TABLE "ghpr_serum_movements" ADD COLUMN IF NOT EXISTS "ghpr_var_dose_id" uuid REFERENCES "public"."ghpr_var_doses"("id") ON DELETE SET NULL`,
+    },
+    {
+        label: 'ghpr_serum_movements_report_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "ghpr_serum_movements_report_idx" ON "ghpr_serum_movements" ("ghpr_report_id")`,
     },
 ];
 

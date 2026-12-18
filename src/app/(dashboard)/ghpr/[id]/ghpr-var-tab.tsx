@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Syringe } from 'lucide-react';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import {
     GHPR_DOSE_DAY_DISPLAY,
     GHPR_DOSE_STATUS_LABEL,
@@ -25,15 +26,17 @@ import {
 } from '../actions';
 
 type RunActionFn = (
-    fn: () => Promise<{ ok: boolean; error?: string }>,
+    fn: () => Promise<{ ok: boolean; error?: string; stockNote?: string }>,
     okMsg: string,
 ) => void;
 
 export function GhprVarTab({
     detail,
     actorName,
+    actorInstitutionId = null,
     actorInstitutionName,
     rabiesCenters,
+    varStockSources = [],
     canRecordDose,
     canManageObservation,
     pending,
@@ -41,8 +44,10 @@ export function GhprVarTab({
 }: {
     detail: GhprReportDetail;
     actorName: string;
+    actorInstitutionId?: string | null;
     actorInstitutionName: string | null;
     rabiesCenters: Array<{ id: string; name: string; isRabiesCenter: boolean }>;
+    varStockSources?: VarStockInstitutionSummary[];
     canRecordDose: boolean;
     canManageObservation: boolean;
     pending: boolean;
@@ -61,6 +66,8 @@ export function GhprVarTab({
     const [administeredInstitutionId, setAdministeredInstitutionId] =
         useState('');
     const [administeredFacilityName, setAdministeredFacilityName] =
+        useState('');
+    const [stockSourceInstitutionId, setStockSourceInstitutionId] =
         useState('');
 
     const [showInitiateBox, setShowInitiateBox] = useState(false);
@@ -118,6 +125,7 @@ export function GhprVarTab({
         setFacilityMode('SELF');
         setAdministeredInstitutionId('');
         setAdministeredFacilityName('');
+        setStockSourceInstitutionId('');
     }
 
     return (
@@ -453,6 +461,17 @@ export function GhprVarTab({
                                                         Faskes Luar
                                                     </Badge>
                                                 )}
+                                            {dose.status === 'COMPLETED' &&
+                                                dose.stockDeductedQty > 0 && (
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="border-emerald-500/40 bg-emerald-50 text-[10.5px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                                    >
+                                                        Stok terpotong:{' '}
+                                                        {dose.stockDeductedQty}{' '}
+                                                        vial
+                                                    </Badge>
+                                                )}
                                         </span>
                                     )}
                                 </div>
@@ -523,17 +542,29 @@ export function GhprVarTab({
                                                         Pilih RS / Puskesmas
                                                         pemberi VAR…
                                                     </option>
-                                                    {rabiesCenters.map((rc) => (
-                                                        <option
-                                                            key={rc.id}
-                                                            value={rc.id}
-                                                        >
-                                                            {rc.name}
-                                                            {rc.isRabiesCenter
-                                                                ? ' ★'
-                                                                : ''}
-                                                        </option>
-                                                    ))}
+                                                    {rabiesCenters.map((rc) => {
+                                                        const stockCount =
+                                                            varStockSources.find(
+                                                                (s) =>
+                                                                    s.institutionId ===
+                                                                    rc.id,
+                                                            )?.availableVarStock;
+                                                        return (
+                                                            <option
+                                                                key={rc.id}
+                                                                value={rc.id}
+                                                            >
+                                                                {rc.name}
+                                                                {rc.isRabiesCenter
+                                                                    ? ' ★'
+                                                                    : ''}
+                                                                {stockCount !==
+                                                                undefined
+                                                                    ? ` · Stok VAR: ${stockCount} vial`
+                                                                    : ''}
+                                                            </option>
+                                                        );
+                                                    })}
                                                 </select>
                                             </div>
                                         )}
@@ -554,6 +585,133 @@ export function GhprVarTab({
                                                 />
                                             </div>
                                         )}
+
+                                        {facilityMode !== 'EXTERNAL' &&
+                                            dose.stockDeductedQty === 0 &&
+                                            varStockSources.length > 0 &&
+                                            (() => {
+                                                const stockByInst = new Map(
+                                                    varStockSources.map((s) => [
+                                                        s.institutionId,
+                                                        s.availableVarStock,
+                                                    ]),
+                                                );
+                                                const targetFacilityId =
+                                                    facilityMode === 'REGISTERED'
+                                                        ? administeredInstitutionId
+                                                        : actorInstitutionId;
+                                                const avail =
+                                                    stockSourceInstitutionId
+                                                        ? (stockByInst.get(
+                                                              stockSourceInstitutionId,
+                                                          ) ?? 0)
+                                                        : (targetFacilityId
+                                                              ? (stockByInst.get(
+                                                                    targetFacilityId,
+                                                                ) ?? 0)
+                                                              : 0) ||
+                                                          (detail.rabiesCenterInstitutionId
+                                                              ? (stockByInst.get(
+                                                                    detail.rabiesCenterInstitutionId,
+                                                                ) ?? 0)
+                                                              : 0) ||
+                                                          varStockSources
+                                                              .filter(
+                                                                  (s) =>
+                                                                      s.institutionType ===
+                                                                      'DINAS_KESEHATAN',
+                                                              )
+                                                              .reduce(
+                                                                  (acc, s) =>
+                                                                      acc +
+                                                                      s.availableVarStock,
+                                                                  0,
+                                                              );
+                                                const isShort =
+                                                    avail < dose.doseCount;
+                                                return (
+                                                    <div className="space-y-1.5 sm:col-span-2">
+                                                        <label
+                                                            htmlFor={`dose-src-${dose.id}`}
+                                                            className="text-[11.5px] font-medium text-muted-foreground"
+                                                        >
+                                                            Asal Stok VAR
+                                                            (Potong Otomatis)
+                                                        </label>
+                                                        <select
+                                                            id={`dose-src-${dose.id}`}
+                                                            value={
+                                                                stockSourceInstitutionId
+                                                            }
+                                                            onChange={(e) =>
+                                                                setStockSourceInstitutionId(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px]"
+                                                        >
+                                                            <option value="">
+                                                                Otomatis (Faskes
+                                                                Pemberi / RC
+                                                                Rujukan → Gudang
+                                                                Dinkes)
+                                                            </option>
+                                                            {varStockSources.map(
+                                                                (src) => (
+                                                                    <option
+                                                                        key={
+                                                                            src.institutionId
+                                                                        }
+                                                                        value={
+                                                                            src.institutionId
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            src.institutionName
+                                                                        }
+                                                                        {src.isRabiesCenter
+                                                                            ? ' ★'
+                                                                            : ''}
+                                                                        {' · '}
+                                                                        Stok VAR:{' '}
+                                                                        {
+                                                                            src.availableVarStock
+                                                                        }{' '}
+                                                                        vial
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                        {isShort && (
+                                                            <p className="rounded-[var(--radius-control)] border border-rose-500/40 bg-rose-50/80 px-2.5 py-1.5 text-[11.5px] text-rose-900 dark:bg-rose-950/35 dark:text-rose-200">
+                                                                Stok VAR aktif
+                                                                tidak mencukupi
+                                                                (tersedia{' '}
+                                                                <strong>
+                                                                    {avail} vial
+                                                                </strong>
+                                                                , butuh{' '}
+                                                                <strong>
+                                                                    {
+                                                                        dose.doseCount
+                                                                    }{' '}
+                                                                    vial
+                                                                </strong>
+                                                                ). Wajib isi
+                                                                atau
+                                                                distribusikan
+                                                                stok dulu di
+                                                                menu Stok VAR,
+                                                                atau pilih asal
+                                                                stok Rabies
+                                                                Center lain yang
+                                                                tersedia.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
 
                                         <Input
                                             type="date"
@@ -657,6 +815,12 @@ export function GhprVarTab({
                                                                         facilityMode ===
                                                                         'EXTERNAL'
                                                                             ? administeredFacilityName
+                                                                            : undefined,
+                                                                    stockSourceInstitutionId:
+                                                                        facilityMode !==
+                                                                            'EXTERNAL' &&
+                                                                        stockSourceInstitutionId
+                                                                            ? stockSourceInstitutionId
                                                                             : undefined,
                                                                 },
                                                             );
