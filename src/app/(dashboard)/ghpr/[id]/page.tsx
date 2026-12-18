@@ -41,6 +41,7 @@ import {
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { GhprDetailClient } from './ghpr-detail-client';
+import { formatDate } from '@/lib/format';
 
 export const instant = false;
 
@@ -233,13 +234,13 @@ export default async function GhprDetailPage({
         <PageBody>
             <PageHeader
                 title={`${detail.patientName} · ${detail.reportNumber}`}
-                context={`Pelapor: ${detail.sourceFacilityName ?? detail.institutionName ?? '-'} · Domisili: ${detail.assignedPuskesmasName ?? 'Belum dipetakan'}`}
+                context={`No. ${detail.reportNumber} · Pelapor: ${detail.sourceFacilityName ?? detail.institutionName ?? '-'} · Puskesmas: ${detail.assignedPuskesmasName ?? 'Belum dipetakan'} · Kejadian: ${formatDate(detail.incidentAt)}`}
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
                         <StatusText tone={GHPR_STATUS_TONE[detail.status]}>
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
-                        {isDkpppMode && canManageAnimalMonitoring && (
+                        {canManageAnimalMonitoring && (
                             <GhprAnimalMonitoringDialog
                                 reportId={detail.id}
                                 reportNumber={detail.reportNumber}
@@ -305,7 +306,7 @@ export default async function GhprDetailPage({
                             </a>
                         </Button>
                         <Button asChild variant="ghost" size="sm">
-                            <Link href="/ghpr">
+                            <Link href={isDkpppMode ? '/ghpr/pemantauan' : '/ghpr'}>
                                 <ArrowLeft className="size-3.5" aria-hidden />
                                 Kembali
                             </Link>

@@ -250,6 +250,10 @@ export default async function GhprWorkspacePage({
                     role={actor.role}
                     canViewStock={actorHasPermission(actor, 'stok:view')}
                     canViewRekap={canViewRekap}
+                    canViewPemantauan={actorHasPermission(
+                        actor,
+                        'ghpr_hewan:view',
+                    )}
                 />
             </PageHeader>
 

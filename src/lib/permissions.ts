@@ -862,6 +862,13 @@ export function defaultHomeForPermissions(
         return '/dasbor';
     }
     if (permissions.includes('dbd:view')) return '/dasbor';
+    if (
+        !permissions.includes('ghpr:create') &&
+        !permissions.includes('rekap:view') &&
+        permissions.includes('ghpr_hewan:view')
+    ) {
+        return '/ghpr/pemantauan';
+    }
     if (permissions.includes('ghpr:view')) return '/ghpr';
     if (permissions.includes('paghbtb:view')) return '/paghbtb';
     if (permissions.includes('dasbor:view')) return '/dasbor';

@@ -1,20 +1,27 @@
 import Link from 'next/link';
-import { ClipboardList, FileSpreadsheet, Syringe } from 'lucide-react';
+import {
+    ClipboardList,
+    FileSpreadsheet,
+    PawPrint,
+    Syringe,
+} from 'lucide-react';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
-export type GhprModuleTab = 'kasus' | 'rekap' | 'stok';
+export type GhprModuleTab = 'kasus' | 'pemantauan' | 'rekap' | 'stok';
 
 export function GhprModuleNav({
     active,
     role,
     canViewStock,
     canViewRekap = true,
+    canViewPemantauan = true,
 }: {
     active: GhprModuleTab;
     role: Role;
     canViewStock?: boolean;
     canViewRekap?: boolean;
+    canViewPemantauan?: boolean;
 }) {
     const showStock = canViewStock ?? (role === 'ADMIN' || role === 'DINKES');
     const items: Array<{
@@ -29,6 +36,16 @@ export function GhprModuleNav({
             label: 'Daftar Kasus',
             icon: ClipboardList,
         },
+        ...(canViewPemantauan
+            ? [
+                  {
+                      key: 'pemantauan' as const,
+                      href: '/ghpr/pemantauan',
+                      label: 'Pemantauan Hewan',
+                      icon: PawPrint,
+                  },
+              ]
+            : []),
         ...(canViewRekap
             ? [
                   {

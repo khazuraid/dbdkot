@@ -2,14 +2,26 @@
 
 import { useState } from 'react';
 import {
+    Building2,
     CheckCircle2,
     Loader2,
+    MapPin,
+    PawPrint,
     Pencil,
     ShieldCheck,
+    Star,
     XCircle,
 } from 'lucide-react';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import {
+    GHPR_OBSERVATION_LABEL,
+    GHPR_OBSERVATION_TONE,
+    isGhprAnimalMonitoringCompleted,
+} from '@/lib/domain/ghpr-labels';
+import { formatDate } from '@/lib/format';
 import { Panel } from '@/components/shell/page';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -93,35 +105,58 @@ export function GhprWorkflowSidebar({
         detail.rabiesCenterName ??
         detail.assignedPuskesmasName ??
         'Belum ditetapkan';
+    const animalCompleted = isGhprAnimalMonitoringCompleted(
+        detail.observationResult,
+    );
 
     return (
         <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
-            {/* Card 1: Rujukan & Pemetaan */}
+            {/* Card 1: Rujukan & Pemetaan (3-step vertical routing chain) */}
             <Panel padded title="Alur & Rujukan">
-                <dl className="space-y-3 text-[12.5px]">
-                    <div>
-                        <dt className="text-[11px] font-medium text-muted-foreground">
-                            Fasilitas Pelapor
-                        </dt>
-                        <dd className="mt-0.5 font-medium text-foreground">
+                <ol className="relative ml-2 space-y-4 border-l border-[var(--border)] pl-5 text-[12.5px]">
+                    <li className="relative">
+                        <span
+                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-sky-500 ring-4 ring-[var(--surface)]"
+                            aria-hidden
+                        />
+                        <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                            <Building2 className="size-3" aria-hidden />
+                            1. Fasilitas Pelapor
+                        </p>
+                        <p className="mt-0.5 font-medium text-foreground">
                             {detail.sourceFacilityName ??
                                 detail.institutionName ??
                                 '—'}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-[11px] font-medium text-muted-foreground">
-                            Puskesmas Domisili
-                        </dt>
-                        <dd className="mt-0.5 font-medium text-foreground">
+                        </p>
+                    </li>
+
+                    <li className="relative">
+                        <span
+                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-emerald-500 ring-4 ring-[var(--surface)]"
+                            aria-hidden
+                        />
+                        <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                            <MapPin className="size-3" aria-hidden />
+                            2. Puskesmas Domisili
+                        </p>
+                        <p className="mt-0.5 font-medium text-foreground">
                             {detail.assignedPuskesmasName ?? 'Belum dipetakan'}
-                        </dd>
-                    </div>
-                    <div>
+                        </p>
+                    </li>
+
+                    <li className="relative">
+                        <span
+                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-[var(--accent)] ring-4 ring-[var(--surface)]"
+                            aria-hidden
+                        />
                         <div className="flex items-center justify-between gap-2">
-                            <dt className="text-[11px] font-medium text-muted-foreground">
-                                Rujukan Rabies Center
-                            </dt>
+                            <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                                <Star
+                                    className="size-3 text-amber-500"
+                                    aria-hidden
+                                />
+                                3. Rujukan Rabies Center
+                            </p>
                             {canReferRabiesCenter && (
                                 <button
                                     type="button"
@@ -133,11 +168,21 @@ export function GhprWorkflowSidebar({
                                 </button>
                             )}
                         </div>
-                        <dd className="mt-0.5 font-medium text-foreground">
-                            {currentRcName}
-                        </dd>
-                    </div>
-                </dl>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-foreground">
+                                {currentRcName}
+                            </span>
+                            {detail.rabiesCenterName && (
+                                <Badge
+                                    variant="outline"
+                                    className="border-amber-500/40 bg-amber-50 px-1.5 py-0 text-[10px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                >
+                                    RC ★
+                                </Badge>
+                            )}
+                        </div>
+                    </li>
+                </ol>
 
                 {canReferRabiesCenter && showEditRc && (
                     <div className="mt-3 space-y-2 border-t border-[var(--rule)] pt-3">
@@ -484,6 +529,52 @@ export function GhprWorkflowSidebar({
                     </div>
                 </Panel>
             )}
+
+            {/* Card 3: Ringkasan Pemantauan Hewan */}
+            <Panel
+                padded
+                title={
+                    <span className="flex items-center gap-2">
+                        <PawPrint
+                            className="size-4 text-emerald-600"
+                            aria-hidden
+                        />
+                        <span>Ringkasan Pemantauan Hewan</span>
+                    </span>
+                }
+            >
+                <div className="space-y-2.5 text-[12.5px]">
+                    <StatusText
+                        tone={GHPR_OBSERVATION_TONE[detail.observationResult]}
+                    >
+                        {GHPR_OBSERVATION_LABEL[detail.observationResult]}
+                    </StatusText>
+
+                    <div className="space-y-1 text-[12px] text-muted-foreground">
+                        {detail.disnakOfficerName && (
+                            <p>
+                                Petugas:{' '}
+                                <strong className="text-foreground">
+                                    {detail.disnakOfficerName}
+                                </strong>
+                            </p>
+                        )}
+                        <p>
+                            {animalCompleted && detail.animalMonitoringCompletedAt
+                                ? `Selesai: ${formatDate(detail.animalMonitoringCompletedAt)}`
+                                : detail.observationTargetEndDate
+                                  ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
+                                  : `Kejadian: ${formatDate(detail.incidentAt)}`}
+                        </p>
+                    </div>
+
+                    {detail.observationNotes && (
+                        <p className="line-clamp-3 rounded-lg border border-[var(--border)] bg-[var(--ground)]/60 p-2.5 text-[12px] text-muted-foreground">
+                            {detail.observationNotes}
+                        </p>
+                    )}
+                </div>
+            </Panel>
         </aside>
     );
 }

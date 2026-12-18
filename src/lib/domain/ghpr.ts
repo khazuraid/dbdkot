@@ -1953,8 +1953,10 @@ export type GhprListFilters = {
         | 'tindakan'
         | 'lintas_wilayah'
         | 'pemantauan_belum'
-        | 'pemantauan_selesai';
+        | 'pemantauan_selesai'
+        | 'pemantauan_alert';
     wilayah?: GhprWilayahFilter;
+    excludeDrafts?: boolean;
     observationResult?: GhprObservationResult;
     status?: GhprReportStatus;
     exposureCategory?: GhprExposureCategory;
@@ -1992,7 +1994,7 @@ export async function listGhprReports(
     const scope = ghprTenantScopeSql(actor);
     if (scope) conditions.push(scope);
 
-    if (isDkpppOnlyActor(actor)) {
+    if (filters.excludeDrafts || isDkpppOnlyActor(actor)) {
         conditions.push(sql`${ghprReports.status} <> 'DRAFT'`);
     }
 
@@ -2023,6 +2025,10 @@ export async function listGhprReports(
             inArray(ghprReports.observationResult, [
                 ...GHPR_COMPLETED_OBSERVATION_RESULTS,
             ]),
+        );
+    } else if (filters.tab === 'pemantauan_alert') {
+        conditions.push(
+            sql`(${ghprReports.observationResult} in ('RABIES_SYMPTOMS', 'DIED') or ${ghprReports.labSpecimenResult} = 'POSITIVE')`,
         );
     }
 
@@ -2196,14 +2202,14 @@ export async function listGhprReports(
 
 export async function getGhprStats(
     actor: Actor,
-    opts?: { wilayah?: GhprWilayahFilter },
+    opts?: { wilayah?: GhprWilayahFilter; excludeDrafts?: boolean },
 ) {
     await ensureDatabaseSchema();
     const db = getDb();
     const conditions: SQL[] = [];
     const scope = ghprTenantScopeSql(actor);
     if (scope) conditions.push(scope);
-    if (isDkpppOnlyActor(actor)) {
+    if (opts?.excludeDrafts || isDkpppOnlyActor(actor)) {
         conditions.push(sql`${ghprReports.status} <> 'DRAFT'`);
     }
     const wilayahSql = ghprWilayahScopeSql(opts?.wilayah);

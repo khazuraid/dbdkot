@@ -29,7 +29,15 @@ export default async function GhprStokPage() {
                 context="Kelola persediaan SAR/VAR (GHPR) & SABU Anti Bisa Ular (PAGHBTB), mutasi, dan kedaluwarsa per gudang."
             >
                 {actorHasPermission(actor, 'ghpr:view') ? (
-                    <GhprModuleNav active="stok" role={actor.role} canViewStock />
+                    <GhprModuleNav
+                        active="stok"
+                        role={actor.role}
+                        canViewStock
+                        canViewPemantauan={actorHasPermission(
+                            actor,
+                            'ghpr_hewan:view',
+                        )}
+                    />
                 ) : actorHasPermission(actor, 'paghbtb:view') ? (
                     <PaghbtbModuleNav
                         active="stok"

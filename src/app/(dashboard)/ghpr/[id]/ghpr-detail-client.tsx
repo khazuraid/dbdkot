@@ -5,12 +5,27 @@ import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     ClipboardList,
+    MapPin,
+    PawPrint,
+    ShieldAlert,
     Stethoscope,
     Syringe,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
+import {
+    formatGhprExposureLabel,
+    GHPR_ANIMAL_LABEL,
+    GHPR_ANIMAL_OWNERSHIP_LABEL,
+    GHPR_OBSERVATION_LABEL,
+    GHPR_OBSERVATION_TONE,
+    GHPR_VAR_REGIMEN_LABEL,
+    isGhprAnimalMonitoringCompleted,
+} from '@/lib/domain/ghpr-labels';
+import { formatDate } from '@/lib/format';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { GhprObservationTab } from './ghpr-observation-tab';
 import { GhprSummaryTab } from './ghpr-summary-tab';
@@ -78,11 +93,59 @@ export function GhprDetailClient({
         (d) =>
             d.status !== 'NOT_REQUIRED' && d.status !== 'STOPPED_HEALTHY_HPR',
     ).length;
+    const dosePct =
+        activeDoses > 0 ? Math.round((completedDoses / activeDoses) * 100) : 0;
+
+    const animalCompleted = isGhprAnimalMonitoringCompleted(
+        detail.observationResult,
+    );
+    const isAnimalAlert =
+        detail.observationResult === 'RABIES_SYMPTOMS' ||
+        detail.observationResult === 'DIED' ||
+        detail.labSpecimenResult === 'POSITIVE';
+
+    const obsDotClass = isAnimalAlert
+        ? 'bg-rose-500'
+        : animalCompleted
+          ? 'bg-emerald-500'
+          : 'bg-amber-500';
+
+    const woundSummary = detail.woundAreaSpecific
+        ? detail.woundAreaSpecific
+        : detail.woundBodyAreas.length > 0
+          ? detail.woundBodyAreas.join(', ')
+          : 'Area luka belum dirinci';
+
+    const washSummary =
+        detail.woundWashTiming === 'LE_12H'
+            ? 'Cuci luka ≤12 jam'
+            : detail.woundWashTiming === 'GT_12H'
+              ? 'Cuci luka >12 jam'
+              : 'Belum cuci luka';
+
+    const locPrimary =
+        [
+            detail.incidentKelurahan ?? detail.kelurahan
+                ? `Kel. ${detail.incidentKelurahan ?? detail.kelurahan}`
+                : null,
+            detail.incidentKecamatan ?? detail.kecamatan
+                ? `Kec. ${detail.incidentKecamatan ?? detail.kecamatan}`
+                : null,
+        ]
+            .filter(Boolean)
+            .join(', ') ||
+        detail.crossBorderTargetCity ||
+        detail.kota ||
+        'Wilayah belum tercatat';
+
+    const rcDisplay =
+        detail.rabiesCenterName ?? detail.assignedPuskesmasName ?? 'Belum ada';
 
     const tabs: Array<{
         id: DetailTab;
         label: string;
         badge?: string;
+        statusDot?: string;
         icon: typeof ClipboardList;
     }> = [
         {
@@ -101,7 +164,9 @@ export function GhprDetailClient({
         },
         {
             id: 'observation',
-            label: 'Observasi 14H & Riwayat',
+            label: 'Pemantauan Hewan 14H & Riwayat',
+            badge: GHPR_OBSERVATION_LABEL[detail.observationResult],
+            statusDot: obsDotClass,
             icon: Stethoscope,
         },
     ];
@@ -131,12 +196,168 @@ export function GhprDetailClient({
                 </div>
             )}
 
+            {/* 4-Card Case Snapshot Vitals Strip */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {/* Card 1: Pajanan & Risiko */}
+                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
+                    <div className="flex items-start gap-3">
+                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                            <ShieldAlert className="size-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                Pajanan & Risiko
+                            </p>
+                            <Badge
+                                variant="outline"
+                                className={cn(
+                                    'max-w-full truncate text-[11px]',
+                                    detail.exposureCategory === 'KATEGORI_3' ||
+                                        detail.isHighRiskWound
+                                        ? 'border-rose-500/40 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                        : detail.exposureCategory ===
+                                            'KATEGORI_2'
+                                          ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                                          : '',
+                                )}
+                            >
+                                {formatGhprExposureLabel(
+                                    detail.exposureCategory,
+                                    detail.isHighRiskWound,
+                                )}
+                            </Badge>
+                            <p className="truncate text-[11.5px] text-muted-foreground">
+                                {woundSummary} · {washSummary}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Card 2: Hewan & Observasi 14H */}
+                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
+                    <div className="flex items-start gap-3">
+                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            <PawPrint className="size-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                Hewan & Observasi 14H
+                            </p>
+                            <p className="truncate text-[13px] font-semibold text-foreground">
+                                {GHPR_ANIMAL_LABEL[detail.animalType]} ·{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    {
+                                        GHPR_ANIMAL_OWNERSHIP_LABEL[
+                                            detail.animalOwnership
+                                        ]
+                                    }
+                                </span>
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <StatusText
+                                    tone={
+                                        GHPR_OBSERVATION_TONE[
+                                            detail.observationResult
+                                        ]
+                                    }
+                                >
+                                    {
+                                        GHPR_OBSERVATION_LABEL[
+                                            detail.observationResult
+                                        ]
+                                    }
+                                </StatusText>
+                            </div>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                                {detail.animalMonitoringCompletedAt
+                                    ? `Selesai ${formatDate(detail.animalMonitoringCompletedAt)}`
+                                    : detail.observationTargetEndDate
+                                      ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
+                                      : `Kejadian ${formatDate(detail.incidentAt)}`}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Card 3: Progres VAR & SAR */}
+                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
+                    <div className="flex items-start gap-3">
+                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                            <Syringe className="size-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                    Progres VAR & SAR
+                                </p>
+                                {detail.sarGiven && (
+                                    <Badge
+                                        variant="outline"
+                                        className="border-[var(--accent)]/40 bg-[var(--accent-soft)] px-1.5 py-0 text-[10px] text-[var(--accent)]"
+                                    >
+                                        + SAR
+                                    </Badge>
+                                )}
+                            </div>
+                            <p className="text-[13px] font-semibold text-foreground">
+                                {detail.varGiven && activeDoses > 0
+                                    ? `VAR ${completedDoses}/${activeDoses} dosis`
+                                    : detail.varGiven
+                                      ? 'VAR diberikan'
+                                      : 'Tanpa VAR'}
+                            </p>
+                            {activeDoses > 0 ? (
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--raised)]">
+                                    <div
+                                        className={cn(
+                                            'h-full rounded-full transition-all',
+                                            dosePct === 100
+                                                ? 'bg-emerald-500'
+                                                : 'bg-[var(--accent)]',
+                                        )}
+                                        style={{ width: `${dosePct}%` }}
+                                    />
+                                </div>
+                            ) : null}
+                            <p className="truncate text-[11px] text-muted-foreground">
+                                {detail.varGiven
+                                    ? GHPR_VAR_REGIMEN_LABEL[detail.varRegimen]
+                                    : 'Observasi / protokol non-VAR'}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Card 4: Lokasi & Penanggung Jawab */}
+                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
+                    <div className="flex items-start gap-3">
+                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                            <MapPin className="size-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                Lokasi & Penanggung Jawab
+                            </p>
+                            <p className="truncate text-[13px] font-semibold text-foreground">
+                                {locPrimary}
+                            </p>
+                            <p className="truncate text-[11.5px] text-muted-foreground">
+                                PKM: {detail.assignedPuskesmasName ?? 'Belum dipetakan'}
+                            </p>
+                            <p className="truncate text-[11px] text-[var(--accent)]">
+                                RC: {rcDisplay}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-4">
                     <div
                         role="tablist"
                         aria-label="Bagian detail kasus GHPR"
-                        className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-1"
+                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-1.5"
                     >
                         {tabs.map((tab) => {
                             const Icon = tab.icon;
@@ -149,16 +370,25 @@ export function GhprDetailClient({
                                     aria-selected={active}
                                     onClick={() => setActiveTab(tab.id)}
                                     className={cn(
-                                        'inline-flex cursor-pointer items-center gap-1.5 rounded-[calc(var(--radius-card)-4px)] px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+                                        'inline-flex cursor-pointer items-center gap-1.5 rounded-[calc(var(--radius-card)-4px)] px-3 py-1.5 text-[12.5px] font-medium transition-all',
                                         active
-                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs ring-1 ring-[var(--border)]'
                                             : 'text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
                                     )}
                                 >
                                     <Icon className="size-3.5" aria-hidden />
                                     <span>{tab.label}</span>
                                     {tab.badge && (
-                                        <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--raised)] px-2 py-0.5 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                                            {tab.statusDot && (
+                                                <span
+                                                    className={cn(
+                                                        'size-1.5 rounded-full',
+                                                        tab.statusDot,
+                                                    )}
+                                                    aria-hidden
+                                                />
+                                            )}
                                             {tab.badge}
                                         </span>
                                     )}

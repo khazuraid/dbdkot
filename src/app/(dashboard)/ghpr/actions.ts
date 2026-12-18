@@ -40,6 +40,7 @@ import { sendGhprManualNotification } from '@/lib/domain/notify';
 
 function revalidateGhpr(id?: string) {
     revalidatePath('/ghpr');
+    revalidatePath('/ghpr/pemantauan');
     revalidatePath('/ghpr/rekap');
     revalidatePath('/ghpr/stok');
     revalidatePath('/dasbor');

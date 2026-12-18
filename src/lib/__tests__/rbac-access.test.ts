@@ -186,6 +186,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             const hrefs = NAV[role].flatMap((g) => g.items.map((i) => i.href));
             expect(new Set(hrefs).size).toBe(hrefs.length);
             expect(hrefs).toContain('/ghpr');
+            expect(hrefs).toContain('/ghpr/pemantauan');
             expect(hrefs).toContain('/ghpr/rekap');
             expect(hrefs).not.toContain('/ghpr/baru');
             expect(hrefs).not.toContain('/logistik');
@@ -205,6 +206,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             '/abj',
             '/aset',
             '/ghpr',
+            '/ghpr/pemantauan',
             '/ghpr/rekap',
             '/pesan',
             '/admin/koreksi-wilayah',
@@ -224,6 +226,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             false,
         );
         expect(rsHrefs).toContain('/ghpr');
+        expect(rsHrefs).toContain('/ghpr/pemantauan');
         expect(rsHrefs).toContain('/ghpr/rekap');
         expect(rsHrefs).not.toContain('/ghpr/baru');
     });

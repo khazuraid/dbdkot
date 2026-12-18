@@ -172,6 +172,10 @@ export default async function GhprRekapPage({
                     active="rekap"
                     role={actor.role}
                     canViewStock={actorHasPermission(actor, 'stok:view')}
+                    canViewPemantauan={actorHasPermission(
+                        actor,
+                        'ghpr_hewan:view',
+                    )}
                 />
             </PageHeader>
             <div className="min-w-0 p-4 md:p-[var(--pad)]">

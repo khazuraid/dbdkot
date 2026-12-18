@@ -28,6 +28,7 @@ const ROUTE_TITLES: Record<string, string> = {
     baru: 'Formulir Baru',
     edit: 'Ubah Data',
     ghpr: 'Surveilans GHPR (Rabies)',
+    pemantauan: 'Pemantauan Hewan',
     paghbtb: 'Surveilans PAGHBTB',
     stok: 'Stok SAR & VAR',
     pe: 'Penyelidikan Epidemiologi',

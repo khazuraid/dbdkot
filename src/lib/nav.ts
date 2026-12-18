@@ -44,6 +44,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
             ],
         },
@@ -90,6 +91,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
             ],
         },
@@ -139,6 +141,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
                 { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
             ],
@@ -200,6 +203,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
+                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
                 { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
             ],
@@ -286,6 +290,8 @@ function isNavItemPermitted(
             return hasPermission(perms, 'fogging_aset:view');
         case '/ghpr':
             return hasPermission(perms, 'ghpr:view');
+        case '/ghpr/pemantauan':
+            return hasPermission(perms, 'ghpr_hewan:view');
         case '/ghpr/rekap':
             return (
                 hasPermission(perms, 'ghpr:view') &&

@@ -497,7 +497,7 @@ describe('institution selection & onboarding helpers', () => {
 
         expect(
             defaultHomeFor('DINKES', 'ALL', DEFAULT_ROLE_PERMISSIONS.DKPPP),
-        ).toBe('/ghpr');
+        ).toBe('/ghpr/pemantauan');
         expect(
             isDkpppOnlyActor({
                 roleProfiles: ['DKPPP'],
@@ -525,6 +525,11 @@ describe('institution selection & onboarding helpers', () => {
             'ALL',
             DEFAULT_ROLE_PERMISSIONS.DKPPP,
         ).flatMap((g) => g.items.map((i) => i.href));
-        expect(navHrefs).toEqual(['/ghpr', '/pengumuman', '/panduan']);
+        expect(navHrefs).toEqual([
+            '/ghpr',
+            '/ghpr/pemantauan',
+            '/pengumuman',
+            '/panduan',
+        ]);
     });
 });
