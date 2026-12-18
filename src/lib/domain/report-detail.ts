@@ -1,10 +1,13 @@
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
+    auditLogs,
+    entityHistory,
     foggingCycles,
     institutions,
     reportsPE,
     reportsRS,
+    users,
     waDispatches,
 } from '@/db/schema';
 import { decryptPii, encryptPii, hashPii } from '@/lib/crypto';
@@ -44,6 +47,10 @@ import {
     lockNikHashInTransaction,
     type PatientDbdEpisodeItem,
 } from './report-nik';
+import {
+    buildDbdHandlingHistory,
+    type CaseHandlingHistoryItem,
+} from './case-history';
 
 export type ReportDetail = {
     id: string;
@@ -150,6 +157,7 @@ export type ReportDetail = {
     episodeNumber: number | null;
     totalEpisodes: number;
     patientHistory: PatientDbdEpisodeItem[];
+    handlingHistory: CaseHandlingHistoryItem[];
 };
 
 const decryptOrHide = (payload: string | null) => {
@@ -253,45 +261,117 @@ export async function getReport(
               .limit(10)
         : [];
 
-    const [cycles, waLogs, historyData] = await Promise.all([
-        db
-            .select({
-                id: foggingCycles.id,
-                cycleNumber: foggingCycles.cycleNumber,
-                status: foggingCycles.status,
-                scheduledDate: foggingCycles.scheduledDate,
-                executedAt: foggingCycles.executedAt,
-                totalBudget: foggingCycles.totalBudget,
-            })
-            .from(foggingCycles)
-            .where(eq(foggingCycles.reportRSId, id)),
-        db
-            .select({
-                id: waDispatches.id,
-                eventKind: waDispatches.eventKind,
-                recipientPhone: waDispatches.recipientPhone,
-                recipientRole: waDispatches.recipientRole,
-                providerMode: waDispatches.providerMode,
-                status: waDispatches.deliveryStatus,
-                message: waDispatches.message,
-                responseMeta: waDispatches.responseMeta,
-                createdAt: waDispatches.createdAt,
-            })
-            .from(waDispatches)
-            .where(eq(waDispatches.reportRSId, id))
-            .orderBy(desc(waDispatches.createdAt))
-            .limit(20),
-        row.r.patientNikHash
-            ? getPatientDbdHistoryByNikHash(db, row.r.patientNikHash, {
-                  currentReportId: id,
-                  viewerActor: actor,
-              })
-            : Promise.resolve({
-                  episodes: [] as PatientDbdEpisodeItem[],
-                  currentEpisodeNumber: null,
-                  totalEpisodes: 0,
-              }),
-    ]);
+    const [cycles, waLogs, historyData, auditRows, entityHistoryRows] =
+        await Promise.all([
+            db
+                .select({
+                    id: foggingCycles.id,
+                    cycleNumber: foggingCycles.cycleNumber,
+                    status: foggingCycles.status,
+                    scheduledDate: foggingCycles.scheduledDate,
+                    executedAt: foggingCycles.executedAt,
+                    totalBudget: foggingCycles.totalBudget,
+                })
+                .from(foggingCycles)
+                .where(eq(foggingCycles.reportRSId, id)),
+            db
+                .select({
+                    id: waDispatches.id,
+                    eventKind: waDispatches.eventKind,
+                    recipientPhone: waDispatches.recipientPhone,
+                    recipientRole: waDispatches.recipientRole,
+                    providerMode: waDispatches.providerMode,
+                    status: waDispatches.deliveryStatus,
+                    message: waDispatches.message,
+                    responseMeta: waDispatches.responseMeta,
+                    createdAt: waDispatches.createdAt,
+                })
+                .from(waDispatches)
+                .where(eq(waDispatches.reportRSId, id))
+                .orderBy(desc(waDispatches.createdAt))
+                .limit(20),
+            row.r.patientNikHash
+                ? getPatientDbdHistoryByNikHash(db, row.r.patientNikHash, {
+                      currentReportId: id,
+                      viewerActor: actor,
+                  })
+                : Promise.resolve({
+                      episodes: [] as PatientDbdEpisodeItem[],
+                      currentEpisodeNumber: null,
+                      totalEpisodes: 0,
+                  }),
+            db
+                .select({
+                    id: auditLogs.id,
+                    action: auditLogs.action,
+                    entityType: auditLogs.entityType,
+                    actorName: users.name,
+                    actorRole: users.role,
+                    changes: auditLogs.changes,
+                    createdAt: auditLogs.createdAt,
+                })
+                .from(auditLogs)
+                .leftJoin(users, eq(users.id, auditLogs.userId))
+                .where(
+                    and(
+                        ne(auditLogs.action, 'READ_PII'),
+                        peRow?.id
+                            ? or(
+                                  and(
+                                      eq(auditLogs.entityType, 'REPORT_RS'),
+                                      eq(auditLogs.entityId, id),
+                                  ),
+                                  and(
+                                      eq(auditLogs.entityType, 'REPORT_PE'),
+                                      eq(auditLogs.entityId, peRow.id),
+                                  ),
+                              )
+                            : and(
+                                  eq(auditLogs.entityType, 'REPORT_RS'),
+                                  eq(auditLogs.entityId, id),
+                              ),
+                    ),
+                )
+                .orderBy(desc(auditLogs.createdAt))
+                .limit(50),
+            db
+                .select({
+                    id: entityHistory.id,
+                    eventType: entityHistory.eventType,
+                    description: entityHistory.description,
+                    actorName: users.name,
+                    actorRole: users.role,
+                    createdAt: entityHistory.createdAt,
+                })
+                .from(entityHistory)
+                .leftJoin(users, eq(users.id, entityHistory.performedById))
+                .where(
+                    or(
+                        and(
+                            eq(entityHistory.entityType, 'REPORT_RS'),
+                            eq(entityHistory.entityId, id),
+                        ),
+                        eq(entityHistory.relatedReportId, id),
+                    ),
+                )
+                .orderBy(desc(entityHistory.createdAt))
+                .limit(50),
+        ]);
+
+    const sortedFoggingCycles = cycles.sort(
+        (a, b) => a.cycleNumber - b.cycleNumber,
+    );
+    const handlingHistory = buildDbdHandlingHistory({
+        auditRows,
+        entityHistoryRows,
+        fallback: {
+            reportNumber: row.r.reportNumber,
+            createdAt: row.r.createdAt,
+            acceptedAt: row.r.acceptedAt,
+            peDate: peRow?.peDate ?? null,
+            foggingCycles: sortedFoggingCycles,
+        },
+    });
 
     await audit({
         actor,
@@ -358,7 +438,7 @@ export async function getReport(
               }
             : null,
         clusterSiblings,
-        foggingCycles: cycles.sort((a, b) => a.cycleNumber - b.cycleNumber),
+        foggingCycles: sortedFoggingCycles,
         waDispatches: waLogs.map((w) => ({
             id: w.id,
             eventKind: w.eventKind,
@@ -376,6 +456,7 @@ export async function getReport(
         episodeNumber: historyData.currentEpisodeNumber,
         totalEpisodes: historyData.totalEpisodes,
         patientHistory: historyData.episodes,
+        handlingHistory,
     };
 }
 

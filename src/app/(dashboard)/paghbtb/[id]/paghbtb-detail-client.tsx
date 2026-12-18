@@ -8,6 +8,7 @@ import {
     History,
     MessageSquare,
 } from 'lucide-react';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import {
     WaDispatchLog,
     type WaDispatchLogEntry,
@@ -19,18 +20,6 @@ import { PaghbtbSummaryTab } from './paghbtb-summary-tab';
 import { PaghbtbWorkflowSidebar } from './paghbtb-workflow-sidebar';
 
 type TabKey = 'ringkasan' | 'klinis' | 'wa' | 'audit';
-
-function formatAuditTime(d: Date): string {
-    return new Intl.DateTimeFormat('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-    }).format(d);
-}
 
 function extractErrorSummary(meta: unknown): string | null {
     if (!meta || typeof meta !== 'object') return null;
@@ -74,7 +63,7 @@ export function PaghbtbDetailClient({
         },
         {
             key: 'audit',
-            label: `Riwayat Audit (${detail.auditTrail.length})`,
+            label: `Riwayat Penanganan (${detail.handlingHistory.length})`,
             icon: History,
         },
     ];
@@ -135,42 +124,10 @@ export function PaghbtbDetailClient({
                     />
                 )}
                 {tab === 'audit' && (
-                    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-4">
-                        <h3 className="text-[13px] font-semibold text-[var(--ink)]">
-                            Jejak Audit Perubahan
-                        </h3>
-                        {detail.auditTrail.length === 0 ? (
-                            <p className="mt-2 text-[12px] text-[var(--ink-3)]">
-                                Belum ada catatan audit.
-                            </p>
-                        ) : (
-                            <ul className="mt-3 divide-y divide-[var(--border)] text-[12px]">
-                                {detail.auditTrail.map((a) => (
-                                    <li key={a.id} className="py-2">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="font-medium text-[var(--ink)]">
-                                                {a.action} ·{' '}
-                                                {a.actorName ?? 'Sistem'} (
-                                                {a.actorRole ?? '-'})
-                                            </span>
-                                            <span className="text-[11.5px] text-[var(--ink-3)]">
-                                                {formatAuditTime(a.createdAt)}
-                                            </span>
-                                        </div>
-                                        {Boolean(a.changes) && (
-                                            <pre className="mt-1 overflow-x-auto rounded bg-[var(--raised)] p-2 text-[11px] text-[var(--ink-2)]">
-                                                {JSON.stringify(
-                                                    a.changes,
-                                                    null,
-                                                    2,
-                                                )}
-                                            </pre>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
+                    <CaseHandlingTimeline
+                        entries={detail.handlingHistory}
+                        subtitle="Kronologi pelaporan, disposisi Puskesmas, tatalaksana klinis/SABU, dan verifikasi kasus PAGHBTB"
+                    />
                 )}
             </div>
 

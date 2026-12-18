@@ -5,6 +5,7 @@ import {
     gte,
     inArray,
     lte,
+    ne,
     or,
     sql,
     type SQL,
@@ -32,6 +33,10 @@ import {
     type NotifyTarget,
 } from './notify';
 import { resolveNewCaseWaTargets } from './wa-routing';
+import {
+    buildPaghbtbHandlingHistory,
+    type CaseHandlingHistoryItem,
+} from './case-history';
 import {
     createPaghbtbReportSchema,
     disposeCrossBorderPaghbtbSchema,
@@ -1488,6 +1493,7 @@ export type PaghbtbReportDetail = {
         changes: unknown;
         createdAt: Date;
     }>;
+    handlingHistory: CaseHandlingHistoryItem[];
     puskesmasOfficers: Array<{
         id: string;
         name: string;
@@ -1564,6 +1570,7 @@ export async function getPaghbtbReportDetail(
                 and(
                     eq(auditLogs.entityType, 'PAGHBTB_REPORT'),
                     eq(auditLogs.entityId, r.id),
+                    ne(auditLogs.action, 'READ_PII'),
                 ),
             )
             .orderBy(desc(auditLogs.createdAt))
@@ -1629,6 +1636,16 @@ export async function getPaghbtbReportDetail(
         agentType: r.agentType,
         envenomationGrade: r.envenomationGrade as PaghbtbEnvenomationGrade,
         symptomTags: r.symptomTags,
+    });
+
+    const handlingHistory = buildPaghbtbHandlingHistory({
+        auditRows,
+        fallback: {
+            reportNumber: r.reportNumber,
+            createdAt: r.createdAt,
+            acceptedAt: r.acceptedAt,
+            verifiedAt: r.verifiedAt,
+        },
     });
 
     return {
@@ -1718,6 +1735,7 @@ export async function getPaghbtbReportDetail(
         },
         waDispatches: waRows,
         auditTrail: auditRows,
+        handlingHistory,
         puskesmasOfficers: officerRows,
     };
 }

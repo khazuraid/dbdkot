@@ -41,6 +41,7 @@ import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -1451,6 +1452,12 @@ export default async function LaporanDetailPage({
                         </div>
                     </Panel>
                 )}
+
+                {/* Case Handling Timeline */}
+                <CaseHandlingTimeline
+                    entries={report.handlingHistory}
+                    subtitle="Kronologi pelaporan, penerimaan Puskesmas, penyelidikan epidemiologi (PE), fogging, dan verifikasi kasus DBD"
+                />
 
                 {/* WhatsApp Dispatch Logs */}
                 {(report.waDispatches.length > 0 ||
