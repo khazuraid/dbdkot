@@ -37,6 +37,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { checkDuplicateNikAction } from '@/app/(dashboard)/laporan/baru/actions';
 import { updateDraftReportAction } from '../actions';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import type { ReportDetail } from '@/lib/domain/report-detail';
 import type {
     HospitalOption,
@@ -131,6 +132,22 @@ export function EditReportForm({
         return '';
     });
 
+    const initialKelNorm = (report.kelurahan ?? '').trim().toLowerCase();
+    const initialKelIdx = initialKelNorm
+        ? kelurahanOptions.findIndex(
+              (k) => k.name.trim().toLowerCase() === initialKelNorm,
+          )
+        : -1;
+    const initialOutsideCity =
+        Boolean(
+            report.kota && report.kota.trim().toLowerCase() !== 'kota cirebon',
+        ) ||
+        (Boolean(report.kelurahan?.trim()) && initialKelIdx < 0);
+
+    const [isOutsideCity, setIsOutsideCity] = useState(initialOutsideCity);
+    const [selectedPreset, setSelectedPreset] = useState(() =>
+        !initialOutsideCity && initialKelIdx >= 0 ? String(initialKelIdx) : '',
+    );
     const [kelurahan, setKelurahan] = useState(report.kelurahan ?? '');
     const [kecamatan, setKecamatan] = useState(report.kecamatan ?? '');
     const [kota, setKota] = useState(report.kota ?? 'Kota Cirebon');
@@ -264,8 +281,20 @@ export function EditReportForm({
             : 0;
     }, [activeRtCounts, rw]);
 
+    const lockInCityDomicile = !isOutsideCity && kelurahanOptions.length > 0;
+
     const handleApplyPreset = (idxStr: string) => {
-        if (!idxStr) return;
+        setSelectedPreset(idxStr);
+        setManualRtRw(false);
+        if (!idxStr) {
+            setKelurahan('');
+            setKecamatan('');
+            setKota('Kota Cirebon');
+            setProvinsi('Jawa Barat');
+            setRw('');
+            setRt('');
+            return;
+        }
         const opt = kelurahanOptions[Number(idxStr)];
         if (!opt) return;
         setKelurahan(opt.name);
@@ -274,7 +303,6 @@ export function EditReportForm({
         setProvinsi(opt.provinsi);
         setRw('');
         setRt('');
-        setManualRtRw(false);
     };
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -297,6 +325,10 @@ export function EditReportForm({
             dischargeStatus === 'MASIH_DIRAWAT' ? '' : dischargeDate,
         );
         formData.set('dischargeStatus', dischargeStatus);
+        formData.set('kelurahan', kelurahan);
+        formData.set('kecamatan', kecamatan);
+        formData.set('kota', kota);
+        formData.set('provinsi', provinsi);
         formData.set('rw', rw);
         formData.set('rt', rt);
 
@@ -640,37 +672,125 @@ export function EditReportForm({
                 }
             >
                 <div className="space-y-4">
-                    {kelurahanOptions.length > 0 && (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="kelurahanPreset">
-                                Isi Cepat dari Daftar Kelurahan Terdaftar
-                            </Label>
-                            <div className="relative">
-                                <select
-                                    id="kelurahanPreset"
-                                    defaultValue=""
-                                    onChange={(e) =>
-                                        handleApplyPreset(e.target.value)
-                                    }
-                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
-                                >
-                                    <option value="">
-                                        — Pilih kelurahan terdaftar bila ingin
-                                        mengisi cepat —
-                                    </option>
-                                    {kelurahanOptions.map((k, idx) => (
-                                        <option
-                                            key={`${k.name}-${k.kecamatan}`}
-                                            value={idx}
-                                        >
-                                            {k.name} · Kec. {k.kecamatan} (
-                                            {k.kota})
-                                        </option>
-                                    ))}
-                                </select>
-                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                            </div>
+                    <div className="space-y-1.5">
+                        <Label className="text-[12.5px] font-semibold">
+                            Cakupan Wilayah Domisili
+                        </Label>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!isOutsideCity) return;
+                                    setIsOutsideCity(false);
+                                    setManualRtRw(false);
+                                    setSelectedPreset('');
+                                    setKelurahan('');
+                                    setKecamatan('');
+                                    setKota('Kota Cirebon');
+                                    setProvinsi('Jawa Barat');
+                                    setRw('');
+                                    setRt('');
+                                }}
+                                className={cn(
+                                    'h-9 cursor-pointer rounded-[var(--radius-control)] border px-3 text-[12.5px] font-medium transition-colors',
+                                    !isOutsideCity
+                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                        : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                Dalam Wilayah (Kota Cirebon)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isOutsideCity) return;
+                                    setIsOutsideCity(true);
+                                    setManualRtRw(true);
+                                    setSelectedPreset('');
+                                    setKelurahan('');
+                                    setKecamatan('');
+                                    setKota('');
+                                    setProvinsi('');
+                                    setRw('');
+                                    setRt('');
+                                }}
+                                className={cn(
+                                    'h-9 cursor-pointer rounded-[var(--radius-control)] border px-3 text-[12.5px] font-medium transition-colors',
+                                    isOutsideCity
+                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                        : 'border-[var(--border)] bg-[var(--surface)] text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                Luar Wilayah / Lintas Kota
+                            </button>
                         </div>
+                    </div>
+
+                    {isOutsideCity ? (
+                        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                            <Label className="text-[12.5px] font-semibold">
+                                Pilih Wilayah Administratif Indonesia (Luar
+                                Wilayah)
+                            </Label>
+                            <WilayahCascadingSelect
+                                maxLevel="kota"
+                                initialSelection={{
+                                    provinsi,
+                                    kota,
+                                }}
+                                onSelect={(sel) => {
+                                    setProvinsi(sel.provinsi ?? '');
+                                    setKota(sel.kota ?? '');
+                                }}
+                            />
+                        </div>
+                    ) : (
+                        kelurahanOptions.length > 0 && (
+                            <div className="space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--raised)]/45 p-3.5">
+                                <Label
+                                    htmlFor="kelurahanPreset"
+                                    className="text-[12.5px] font-semibold"
+                                >
+                                    Pilih Kelurahan Domisili (Kota Cirebon){' '}
+                                    <span
+                                        className="text-[var(--negative)]"
+                                        aria-hidden
+                                    >
+                                        *
+                                    </span>
+                                </Label>
+                                <div className="relative">
+                                    <select
+                                        id="kelurahanPreset"
+                                        value={selectedPreset}
+                                        onChange={(e) =>
+                                            handleApplyPreset(e.target.value)
+                                        }
+                                        className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] pr-9 pl-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                    >
+                                        <option value="">
+                                            — Pilih kelurahan terdaftar (Kota
+                                            Cirebon) —
+                                        </option>
+                                        {kelurahanOptions.map((k, idx) => (
+                                            <option
+                                                key={`${k.name}-${k.kecamatan}`}
+                                                value={idx}
+                                            >
+                                                {k.name} · Kec. {k.kecamatan} (
+                                                {k.kota})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                </div>
+                                <p className="text-[11.5px] text-muted-foreground">
+                                    Kelurahan, Kecamatan, Kota, dan Provinsi
+                                    terisi otomatis sesuai kelurahan yang
+                                    dipilih.
+                                </p>
+                            </div>
+                        )
                     )}
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -680,7 +800,20 @@ export function EditReportForm({
                                 id="kelurahan"
                                 name="kelurahan"
                                 value={kelurahan}
+                                readOnly={lockInCityDomicile}
+                                tabIndex={lockInCityDomicile ? -1 : undefined}
+                                aria-readonly={lockInCityDomicile || undefined}
+                                placeholder={
+                                    lockInCityDomicile
+                                        ? 'Otomatis dari pilihan kelurahan'
+                                        : undefined
+                                }
                                 onChange={(e) => setKelurahan(e.target.value)}
+                                className={
+                                    lockInCityDomicile
+                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                        : undefined
+                                }
                                 required
                             />
                         </div>
@@ -691,7 +824,20 @@ export function EditReportForm({
                                 id="kecamatan"
                                 name="kecamatan"
                                 value={kecamatan}
+                                readOnly={lockInCityDomicile}
+                                tabIndex={lockInCityDomicile ? -1 : undefined}
+                                aria-readonly={lockInCityDomicile || undefined}
+                                placeholder={
+                                    lockInCityDomicile
+                                        ? 'Otomatis dari pilihan kelurahan'
+                                        : undefined
+                                }
                                 onChange={(e) => setKecamatan(e.target.value)}
+                                className={
+                                    lockInCityDomicile
+                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                        : undefined
+                                }
                                 required
                             />
                         </div>
@@ -702,7 +848,15 @@ export function EditReportForm({
                                 id="kota"
                                 name="kota"
                                 value={kota}
+                                readOnly={lockInCityDomicile}
+                                tabIndex={lockInCityDomicile ? -1 : undefined}
+                                aria-readonly={lockInCityDomicile || undefined}
                                 onChange={(e) => setKota(e.target.value)}
+                                className={
+                                    lockInCityDomicile
+                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                        : undefined
+                                }
                                 required
                             />
                         </div>
@@ -713,7 +867,15 @@ export function EditReportForm({
                                 id="provinsi"
                                 name="provinsi"
                                 value={provinsi}
+                                readOnly={lockInCityDomicile}
+                                tabIndex={lockInCityDomicile ? -1 : undefined}
+                                aria-readonly={lockInCityDomicile || undefined}
                                 onChange={(e) => setProvinsi(e.target.value)}
+                                className={
+                                    lockInCityDomicile
+                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                        : undefined
+                                }
                                 required
                             />
                         </div>

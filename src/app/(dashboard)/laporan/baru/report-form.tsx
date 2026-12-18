@@ -165,6 +165,8 @@ export function ReportForm({
             ns1Result: 'TIDAK_DIPERIKSA',
             igmResult: 'TIDAK_DIPERIKSA',
             iggResult: 'TIDAK_DIPERIKSA',
+            kota: 'Kota Cirebon',
+            provinsi: 'Jawa Barat',
             admissionDate:
                 defaultAdmissionDate ?? toDateIsoJakarta(new Date()),
         },
@@ -508,10 +510,20 @@ export function ReportForm({
         ],
     );
 
+    const lockInCityDomicile = !isOutsideCity && kelurahanOptions.length > 0;
+
     const applyKelurahanPreset = (idxStr: string) => {
         setSelectedPreset(idxStr);
         setManualRtRwOverride(false);
-        if (!idxStr) return;
+        if (!idxStr) {
+            setValue('kelurahan', '');
+            setValue('kecamatan', '');
+            setValue('kota', 'Kota Cirebon', { shouldValidate: true });
+            setValue('provinsi', 'Jawa Barat', { shouldValidate: true });
+            setValue('rw', '');
+            setValue('rt', '');
+            return;
+        }
         const opt = kelurahanOptions[Number(idxStr)];
         if (!opt) return;
         setValue('kelurahan', opt.name, { shouldValidate: true });
@@ -1462,15 +1474,20 @@ export function ReportForm({
                                     <button
                                         type="button"
                                         onClick={() => {
+                                            if (!isOutsideCity) return;
                                             setIsOutsideCity(false);
                                             setManualRtRwOverride(false);
                                             setSelectedPreset('');
+                                            setValue('kelurahan', '');
+                                            setValue('kecamatan', '');
                                             setValue('kota', 'Kota Cirebon', {
                                                 shouldValidate: true,
                                             });
                                             setValue('provinsi', 'Jawa Barat', {
                                                 shouldValidate: true,
                                             });
+                                            setValue('rw', '');
+                                            setValue('rt', '');
                                         }}
                                         className={cn(
                                             'h-9 cursor-pointer rounded-[var(--radius-control)] border px-3 text-[12.5px] font-medium transition-colors',
@@ -1484,6 +1501,7 @@ export function ReportForm({
                                     <button
                                         type="button"
                                         onClick={() => {
+                                            if (isOutsideCity) return;
                                             setIsOutsideCity(true);
                                             setManualRtRwOverride(true);
                                             setSelectedPreset('');
@@ -1537,8 +1555,15 @@ export function ReportForm({
                                             htmlFor="kelurahan-preset"
                                             className="text-[12.5px] font-semibold"
                                         >
-                                            Isi Cepat dari Daftar Kelurahan
-                                            Terdaftar
+                                            Pilih Kelurahan Domisili (Kota
+                                            Cirebon)
+                                            <span
+                                                className="text-[var(--negative)]"
+                                                aria-hidden
+                                            >
+                                                {' '}
+                                                *
+                                            </span>
                                         </Label>
                                         <div className="relative">
                                             <select
@@ -1549,12 +1574,17 @@ export function ReportForm({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
+                                                className={cn(
+                                                    'h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]',
+                                                    lockInCityDomicile &&
+                                                        (errors.kelurahan ||
+                                                            errors.kecamatan) &&
+                                                        'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                                )}
                                             >
                                                 <option value="">
-                                                    — Pilih kelurahan untuk
-                                                    melengkapi kecamatan/kota &amp;
-                                                    opsi RT/RW otomatis —
+                                                    — Pilih kelurahan terdaftar
+                                                    (Kota Cirebon) —
                                                 </option>
                                                 {kelurahanOptions.map(
                                                     (opt, idx) => (
@@ -1571,6 +1601,11 @@ export function ReportForm({
                                             </select>
                                             <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
                                         </div>
+                                        <p className="text-[11.5px] text-muted-foreground">
+                                            Kelurahan, Kecamatan, Kota, dan
+                                            Provinsi terisi otomatis sesuai
+                                            kelurahan yang dipilih.
+                                        </p>
                                     </div>
                                 )
                             )}
@@ -1579,20 +1614,31 @@ export function ReportForm({
                                 <Field
                                     label="Kelurahan"
                                     required
-                                    placeholder="Contoh: Kesambi"
+                                    readOnly={lockInCityDomicile}
+                                    placeholder={
+                                        lockInCityDomicile
+                                            ? 'Otomatis dari pilihan kelurahan'
+                                            : 'Contoh: Kesambi'
+                                    }
                                     error={errors.kelurahan?.message}
                                     reg={register('kelurahan')}
                                 />
                                 <Field
                                     label="Kecamatan"
                                     required
-                                    placeholder="Contoh: Kesambi"
+                                    readOnly={lockInCityDomicile}
+                                    placeholder={
+                                        lockInCityDomicile
+                                            ? 'Otomatis dari pilihan kelurahan'
+                                            : 'Contoh: Kesambi'
+                                    }
                                     error={errors.kecamatan?.message}
                                     reg={register('kecamatan')}
                                 />
                                 <Field
                                     label="Kota / Kabupaten"
                                     required
+                                    readOnly={lockInCityDomicile}
                                     placeholder="Contoh: Kota Cirebon"
                                     error={errors.kota?.message}
                                     reg={register('kota')}
@@ -1600,6 +1646,7 @@ export function ReportForm({
                                 <Field
                                     label="Provinsi"
                                     required
+                                    readOnly={lockInCityDomicile}
                                     placeholder="Contoh: Jawa Barat"
                                     error={errors.provinsi?.message}
                                     reg={register('provinsi')}

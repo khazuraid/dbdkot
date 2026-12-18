@@ -563,8 +563,21 @@ export function GhprForm({
         }
     }
 
+    const lockInCityDomicile = !isOutsideCity && kelurahanOptions.length > 0;
+
     function handleLocalKelurahanChange(id: string) {
         setSelectedKelId(id);
+        if (!id) {
+            setKelurahan('');
+            setKecamatan('');
+            if (fieldErrors.kelurahan) {
+                validateSingleField('kelurahan', { kelurahan: '' });
+            }
+            if (fieldErrors.kecamatan) {
+                validateSingleField('kecamatan', { kecamatan: '' });
+            }
+            return;
+        }
         const found = kelurahanOptions.find((k) => k.id === id);
         if (found) {
             setKelurahan(found.name);
@@ -1632,8 +1645,10 @@ export function GhprForm({
                                 <div className="space-y-4">
                                     {kelurahanOptions.length > 0 && (
                                         <FormField
-                                            label={`Isi Cepat Kelurahan Terdaftar (${actorInstitutionCity})`}
+                                            label={`Pilih Kelurahan Terdaftar (${actorInstitutionCity})`}
                                             htmlFor="ghpr-kel-preset"
+                                            required
+                                            hint="Kelurahan, Kecamatan, Kota, dan Provinsi terisi otomatis sesuai pilihan kelurahan."
                                         >
                                             <select
                                                 id="ghpr-kel-preset"
@@ -1643,10 +1658,17 @@ export function GhprForm({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className={SELECT_CLS}
+                                                className={cn(
+                                                    SELECT_CLS,
+                                                    lockInCityDomicile &&
+                                                        (fieldErrors.kelurahan ||
+                                                            fieldErrors.kecamatan) &&
+                                                        'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                                )}
                                             >
                                                 <option value="">
-                                                    — Pilih dari master kelurahan untuk isi cepat (atau ketik manual di bawah) —
+                                                    — Pilih kelurahan terdaftar (
+                                                    {actorInstitutionCity}) —
                                                 </option>
                                                 {kelurahanOptions.map((k) => (
                                                     <option
@@ -1671,6 +1693,16 @@ export function GhprForm({
                                             <Input
                                                 id="ghpr-kel-input"
                                                 value={kelurahan}
+                                                readOnly={lockInCityDomicile}
+                                                tabIndex={
+                                                    lockInCityDomicile
+                                                        ? -1
+                                                        : undefined
+                                                }
+                                                aria-readonly={
+                                                    lockInCityDomicile ||
+                                                    undefined
+                                                }
                                                 onChange={(e) => {
                                                     const val = e.target.value;
                                                     setKelurahan(val);
@@ -1711,7 +1743,16 @@ export function GhprForm({
                                                         fieldErrors.kelurahan,
                                                     ) || undefined
                                                 }
-                                                placeholder="Ketik nama kelurahan / desa"
+                                                placeholder={
+                                                    lockInCityDomicile
+                                                        ? 'Otomatis dari pilihan kelurahan'
+                                                        : 'Ketik nama kelurahan / desa'
+                                                }
+                                                className={
+                                                    lockInCityDomicile
+                                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                                        : undefined
+                                                }
                                             />
                                         </FormField>
                                         <FormField
@@ -1723,6 +1764,16 @@ export function GhprForm({
                                             <Input
                                                 id="ghpr-kec"
                                                 value={kecamatan}
+                                                readOnly={lockInCityDomicile}
+                                                tabIndex={
+                                                    lockInCityDomicile
+                                                        ? -1
+                                                        : undefined
+                                                }
+                                                aria-readonly={
+                                                    lockInCityDomicile ||
+                                                    undefined
+                                                }
                                                 onChange={(e) => {
                                                     const val = e.target.value;
                                                     setKecamatan(val);
@@ -1743,7 +1794,16 @@ export function GhprForm({
                                                         fieldErrors.kecamatan,
                                                     ) || undefined
                                                 }
-                                                placeholder="Ketik nama kecamatan"
+                                                placeholder={
+                                                    lockInCityDomicile
+                                                        ? 'Otomatis dari pilihan kelurahan'
+                                                        : 'Ketik nama kecamatan'
+                                                }
+                                                className={
+                                                    lockInCityDomicile
+                                                        ? 'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75'
+                                                        : undefined
+                                                }
                                             />
                                         </FormField>
                                     </div>
@@ -1759,7 +1819,9 @@ export function GhprForm({
                                                 id="ghpr-kota"
                                                 value={kota}
                                                 readOnly
-                                                className="bg-[var(--raised)]/40 text-muted-foreground"
+                                                tabIndex={-1}
+                                                aria-readonly={true}
+                                                className="pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75"
                                             />
                                         </FormField>
                                         <FormField
@@ -1772,7 +1834,9 @@ export function GhprForm({
                                                 id="ghpr-prov"
                                                 value={provinsi}
                                                 readOnly
-                                                className="bg-[var(--raised)]/40 text-muted-foreground"
+                                                tabIndex={-1}
+                                                aria-readonly={true}
+                                                className="pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75"
                                             />
                                         </FormField>
                                     </div>

@@ -292,8 +292,10 @@ export function Field({
     label,
     placeholder,
     error,
+    hint,
     reg,
     required = false,
+    readOnly = false,
     type = 'text',
     min,
     max,
@@ -304,8 +306,10 @@ export function Field({
     label: string;
     placeholder?: string;
     error?: string;
+    hint?: string;
     reg: UseFormRegisterReturn;
     required?: boolean;
+    readOnly?: boolean;
     type?: string;
     min?: number;
     max?: number;
@@ -335,11 +339,16 @@ export function Field({
                     max={max}
                     step={step}
                     placeholder={placeholder}
+                    readOnly={readOnly}
+                    tabIndex={readOnly ? -1 : undefined}
+                    aria-readonly={readOnly || undefined}
                     aria-invalid={invalid ? true : undefined}
                     aria-describedby={invalid ? `${id}-err` : undefined}
                     {...reg}
                     className={cn(
                         suffix && 'pr-14',
+                        readOnly &&
+                            'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75',
                         invalid &&
                             'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
                     )}
@@ -350,7 +359,7 @@ export function Field({
                     </span>
                 )}
             </div>
-            {error && (
+            {error ? (
                 <p
                     id={`${id}-err`}
                     role="alert"
@@ -358,7 +367,11 @@ export function Field({
                 >
                     {error}
                 </p>
-            )}
+            ) : hint ? (
+                <p className="mt-1 text-[11.5px] text-muted-foreground">
+                    {hint}
+                </p>
+            ) : null}
         </div>
     );
 }
