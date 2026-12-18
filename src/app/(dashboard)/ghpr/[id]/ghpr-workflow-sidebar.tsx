@@ -46,6 +46,7 @@ export function GhprWorkflowSidebar({
     canAcceptOrReject,
     canReferRabiesCenter,
     canVerify,
+    canViewAnimalMonitoring = false,
     pending,
     runAction,
 }: {
@@ -55,6 +56,7 @@ export function GhprWorkflowSidebar({
     canAcceptOrReject: boolean;
     canReferRabiesCenter: boolean;
     canVerify: boolean;
+    canViewAnimalMonitoring?: boolean;
     pending: boolean;
     runAction: RunActionFn;
 }) {
@@ -531,50 +533,55 @@ export function GhprWorkflowSidebar({
             )}
 
             {/* Card 3: Ringkasan Pemantauan Hewan */}
-            <Panel
-                padded
-                title={
-                    <span className="flex items-center gap-2">
-                        <PawPrint
-                            className="size-4 text-emerald-600"
-                            aria-hidden
-                        />
-                        <span>Ringkasan Pemantauan Hewan</span>
-                    </span>
-                }
-            >
-                <div className="space-y-2.5 text-[12.5px]">
-                    <StatusText
-                        tone={GHPR_OBSERVATION_TONE[detail.observationResult]}
-                    >
-                        {GHPR_OBSERVATION_LABEL[detail.observationResult]}
-                    </StatusText>
+            {canViewAnimalMonitoring && (
+                <Panel
+                    padded
+                    title={
+                        <span className="flex items-center gap-2">
+                            <PawPrint
+                                className="size-4 text-emerald-600"
+                                aria-hidden
+                            />
+                            <span>Ringkasan Pemantauan Hewan</span>
+                        </span>
+                    }
+                >
+                    <div className="space-y-2.5 text-[12.5px]">
+                        <StatusText
+                            tone={
+                                GHPR_OBSERVATION_TONE[detail.observationResult]
+                            }
+                        >
+                            {GHPR_OBSERVATION_LABEL[detail.observationResult]}
+                        </StatusText>
 
-                    <div className="space-y-1 text-[12px] text-muted-foreground">
-                        {detail.disnakOfficerName && (
+                        <div className="space-y-1 text-[12px] text-muted-foreground">
+                            {detail.disnakOfficerName && (
+                                <p>
+                                    Petugas:{' '}
+                                    <strong className="text-foreground">
+                                        {detail.disnakOfficerName}
+                                    </strong>
+                                </p>
+                            )}
                             <p>
-                                Petugas:{' '}
-                                <strong className="text-foreground">
-                                    {detail.disnakOfficerName}
-                                </strong>
+                                {animalCompleted &&
+                                detail.animalMonitoringCompletedAt
+                                    ? `Selesai: ${formatDate(detail.animalMonitoringCompletedAt)}`
+                                    : detail.observationTargetEndDate
+                                      ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
+                                      : `Kejadian: ${formatDate(detail.incidentAt)}`}
+                            </p>
+                        </div>
+
+                        {detail.observationNotes && (
+                            <p className="line-clamp-3 rounded-lg border border-[var(--border)] bg-[var(--ground)]/60 p-2.5 text-[12px] text-muted-foreground">
+                                {detail.observationNotes}
                             </p>
                         )}
-                        <p>
-                            {animalCompleted && detail.animalMonitoringCompletedAt
-                                ? `Selesai: ${formatDate(detail.animalMonitoringCompletedAt)}`
-                                : detail.observationTargetEndDate
-                                  ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
-                                  : `Kejadian: ${formatDate(detail.incidentAt)}`}
-                        </p>
                     </div>
-
-                    {detail.observationNotes && (
-                        <p className="line-clamp-3 rounded-lg border border-[var(--border)] bg-[var(--ground)]/60 p-2.5 text-[12px] text-muted-foreground">
-                            {detail.observationNotes}
-                        </p>
-                    )}
-                </div>
-            </Panel>
+                </Panel>
+            )}
         </aside>
     );
 }

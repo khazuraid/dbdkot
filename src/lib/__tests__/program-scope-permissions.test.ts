@@ -526,7 +526,6 @@ describe('institution selection & onboarding helpers', () => {
             DEFAULT_ROLE_PERMISSIONS.DKPPP,
         ).flatMap((g) => g.items.map((i) => i.href));
         expect(navHrefs).toEqual([
-            '/ghpr',
             '/ghpr/pemantauan',
             '/pengumuman',
             '/panduan',

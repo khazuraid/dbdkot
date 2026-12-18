@@ -234,8 +234,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     RoleProfile,
     readonly PermissionKey[]
 > = {
-    SUPER_ADMIN: [...ALL_PERMISSION_KEYS],
-    DINKES: ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:')),
+    SUPER_ADMIN: ALL_PERMISSION_KEYS.filter((k) => k !== 'ghpr_hewan:update'),
+    DINKES: ALL_PERMISSION_KEYS.filter(
+        (k) => !k.startsWith('admin:') && k !== 'ghpr_hewan:update',
+    ),
     DINKES_LINSEK: [
         'dasbor:view',
         'dasbor:export',
@@ -269,7 +271,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
-        'ghpr_hewan:view',
         'paghbtb:view',
         'paghbtb:create',
         'paghbtb:export',
@@ -306,8 +307,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
-        'ghpr_hewan:view',
-        'ghpr_hewan:update',
         'paghbtb:view',
         'paghbtb:create',
         'paghbtb:export',
@@ -356,7 +355,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:update',
         'ghpr:delete',
         'ghpr_hewan:view',
-        'ghpr_hewan:update',
         'stok:view',
         'stok:create',
         'stok:update',
@@ -401,7 +399,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
  * full multi-program Dinkes access (without `admin:*`).
  */
 const LEGACY_DINKES_PERMISSIONS: readonly PermissionKey[] =
-    ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:'));
+    ALL_PERMISSION_KEYS.filter(
+        (k) => !k.startsWith('admin:') && k !== 'ghpr_hewan:update',
+    );
 
 export function inferRoleProfile(
     role: Role,
@@ -587,6 +587,26 @@ export function isDkpppOnlyActor(input: {
     return (
         Boolean(input.roleProfiles?.includes('DKPPP')) &&
         !hasPermission(input.permissions, 'ghpr:update')
+    );
+}
+
+export function canViewGhprAnimalMonitoring(input: {
+    role: Role;
+    roleProfiles?: readonly RoleProfile[];
+    permissions?: readonly PermissionKey[];
+}): boolean {
+    if (input.role !== 'ADMIN' && input.role !== 'DINKES') return false;
+    return hasPermission(input.permissions, 'ghpr_hewan:view');
+}
+
+export function canInputGhprAnimalMonitoring(input: {
+    role: Role;
+    roleProfiles?: readonly RoleProfile[];
+    permissions?: readonly PermissionKey[];
+}): boolean {
+    return (
+        Boolean(input.roleProfiles?.includes('DKPPP')) &&
+        hasPermission(input.permissions, 'ghpr_hewan:update')
     );
 }
 

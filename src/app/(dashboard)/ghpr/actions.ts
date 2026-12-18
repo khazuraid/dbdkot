@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { PermissionKey } from '@/lib/permissions';
+import { canInputGhprAnimalMonitoring } from '@/lib/permissions';
 import { canAccessGhpr } from '@/lib/roles';
 import { actorHasPermission, requireActor } from '@/lib/session';
 import {
@@ -245,13 +246,10 @@ export async function completeAnimalMonitoringAction(raw: unknown) {
             error: 'Akses khusus surveilans GHPR.',
         };
     }
-    if (
-        !actorHasPermission(actor, 'ghpr_hewan:update') &&
-        !actorHasPermission(actor, 'ghpr:update')
-    ) {
+    if (!canInputGhprAnimalMonitoring(actor)) {
         return {
             ok: false as const,
-            error: 'Anda tidak memiliki izin memperbarui pemantauan hewan.',
+            error: 'Pemantauan hewan hanya dapat diinput oleh petugas DKPPP.',
         };
     }
 

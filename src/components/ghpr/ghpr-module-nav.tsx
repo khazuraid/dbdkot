@@ -13,12 +13,14 @@ export type GhprModuleTab = 'kasus' | 'pemantauan' | 'rekap' | 'stok';
 export function GhprModuleNav({
     active,
     role,
+    canViewKasus = true,
     canViewStock,
     canViewRekap = true,
     canViewPemantauan = true,
 }: {
     active: GhprModuleTab;
     role: Role;
+    canViewKasus?: boolean;
     canViewStock?: boolean;
     canViewRekap?: boolean;
     canViewPemantauan?: boolean;
@@ -30,12 +32,16 @@ export function GhprModuleNav({
         label: string;
         icon: typeof ClipboardList;
     }> = [
-        {
-            key: 'kasus',
-            href: '/ghpr',
-            label: 'Daftar Kasus',
-            icon: ClipboardList,
-        },
+        ...(canViewKasus
+            ? [
+                  {
+                      key: 'kasus' as const,
+                      href: '/ghpr',
+                      label: 'Daftar Kasus',
+                      icon: ClipboardList,
+                  },
+              ]
+            : []),
         ...(canViewPemantauan
             ? [
                   {
@@ -67,6 +73,10 @@ export function GhprModuleNav({
               ]
             : []),
     ];
+
+    if (items.length <= 1) {
+        return null;
+    }
 
     return (
         <nav

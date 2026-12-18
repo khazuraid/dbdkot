@@ -24,6 +24,8 @@ import {
     needsProgramScope,
 } from '../roles';
 import {
+    canInputGhprAnimalMonitoring,
+    canViewGhprAnimalMonitoring,
     DEFAULT_ROLE_PERMISSIONS,
     deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
@@ -186,9 +188,13 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             const hrefs = NAV[role].flatMap((g) => g.items.map((i) => i.href));
             expect(new Set(hrefs).size).toBe(hrefs.length);
             expect(hrefs).toContain('/ghpr');
-            expect(hrefs).toContain('/ghpr/pemantauan');
             expect(hrefs).toContain('/ghpr/rekap');
             expect(hrefs).not.toContain('/ghpr/baru');
+            if (role === 'ADMIN' || role === 'DINKES') {
+                expect(hrefs).toContain('/ghpr/pemantauan');
+            } else {
+                expect(hrefs).not.toContain('/ghpr/pemantauan');
+            }
             expect(hrefs).not.toContain('/logistik');
             expect(hrefs).not.toContain('/laporan/perlu-action');
             expect(hrefs).not.toContain('/laporan/lintas-wilayah');
@@ -226,8 +232,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             false,
         );
         expect(rsHrefs).toContain('/ghpr');
-        expect(rsHrefs).toContain('/ghpr/pemantauan');
         expect(rsHrefs).toContain('/ghpr/rekap');
+        expect(rsHrefs).not.toContain('/ghpr/pemantauan');
         expect(rsHrefs).not.toContain('/ghpr/baru');
     });
 
@@ -595,5 +601,70 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(dkpppPerms, 'stok:view')).toBe(false);
         expect(hasPermission(dkpppPerms, 'rekap:view')).toBe(false);
         expect(hasPermission(dkpppPerms, 'admin:view')).toBe(false);
+
+        // Animal monitoring access: view for DKPPP, Dinkes, Zoonosis, Admin; input ONLY for DKPPP
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DKPPP'],
+                permissions: dkpppPerms,
+            }),
+        ).toBe(true);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DKPPP'],
+                permissions: dkpppPerms,
+            }),
+        ).toBe(true);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'ADMIN',
+                roleProfiles: ['SUPER_ADMIN'],
+                permissions: superAdminPerms,
+            }),
+        ).toBe(true);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'ADMIN',
+                roleProfiles: ['SUPER_ADMIN'],
+                permissions: superAdminPerms,
+            }),
+        ).toBe(false);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DINKES'],
+                permissions: dinkesPerms,
+            }),
+        ).toBe(true);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DINKES'],
+                permissions: dinkesPerms,
+            }),
+        ).toBe(false);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'PUSKESMAS',
+                roleProfiles: ['SURVEILANS_PUSKESMAS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
+            }),
+        ).toBe(false);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'PUSKESMAS',
+                roleProfiles: ['SURVEILANS_PUSKESMAS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
+            }),
+        ).toBe(false);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'RUMAH_SAKIT',
+                roleProfiles: ['SURVEILANS_RS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
+            }),
+        ).toBe(false);
     });
 });

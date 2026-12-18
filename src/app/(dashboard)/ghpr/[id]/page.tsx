@@ -27,10 +27,13 @@ import {
     extractWaErrorSummary,
     getWhatsAppGatewaySummary,
 } from '@/lib/whatsapp';
-import { GhprAnimalMonitoringDialog } from '@/components/ghpr/ghpr-animal-monitoring-dialog';
 import { GhprCrudToolbar } from '@/components/ghpr/ghpr-crud-toolbar';
 import { GhprManualNotifyButton } from '@/components/ghpr/ghpr-manual-notify-button';
-import { isDkpppOnlyActor } from '@/lib/permissions';
+import {
+    canInputGhprAnimalMonitoring,
+    canViewGhprAnimalMonitoring,
+    isDkpppOnlyActor,
+} from '@/lib/permissions';
 import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import {
     PageBody,
@@ -137,16 +140,9 @@ export default async function GhprDetailPage({
                     actor.institutionId ===
                         detail.rabiesCenterInstitutionId)));
 
+    const canViewAnimalMonitoring = canViewGhprAnimalMonitoring(actor);
     const canManageAnimalMonitoring =
-        detail.status !== 'DRAFT' &&
-        (canManageObservation ||
-            (actorHasPermission(actor, 'ghpr_hewan:update') &&
-                (actor.role === 'ADMIN' ||
-                    actor.role === 'DINKES' ||
-                    (actor.role === 'PUSKESMAS' &&
-                        (actor.institutionId === detail.assignedPuskesmasId ||
-                            actor.institutionId ===
-                                detail.rabiesCenterInstitutionId)))));
+        detail.status !== 'DRAFT' && canInputGhprAnimalMonitoring(actor);
 
     const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
         getWhatsAppGatewaySummary(),
@@ -218,17 +214,6 @@ export default async function GhprDetailPage({
         ? `Ya (${detail.varActionType ?? 'VAR'} · ${detail.varRegimen})`
         : 'Tidak / Ditunda';
     const ghprShortPath = await getOrCreateShortPath(`/ghpr/${detail.id}`);
-    const locationLabel = [
-        detail.incidentKelurahan ?? detail.kelurahan
-            ? `Kel. ${detail.incidentKelurahan ?? detail.kelurahan}`
-            : null,
-        detail.incidentKecamatan ?? detail.kecamatan
-            ? `Kec. ${detail.incidentKecamatan ?? detail.kecamatan}`
-            : null,
-        detail.crossBorderTargetCity ?? detail.incidentKota ?? detail.kota,
-    ]
-        .filter(Boolean)
-        .join(', ') || '-';
 
     return (
         <PageBody>
@@ -240,25 +225,6 @@ export default async function GhprDetailPage({
                         <StatusText tone={GHPR_STATUS_TONE[detail.status]}>
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
-                        {canManageAnimalMonitoring && (
-                            <GhprAnimalMonitoringDialog
-                                reportId={detail.id}
-                                reportNumber={detail.reportNumber}
-                                incidentAt={detail.incidentAt}
-                                locationLabel={locationLabel}
-                                animalSummary={animalInfo}
-                                observationTargetEndDate={
-                                    detail.observationTargetEndDate
-                                }
-                                currentResult={detail.observationResult}
-                                currentNotes={detail.observationNotes}
-                                currentOfficerName={detail.disnakOfficerName}
-                                currentLabTested={detail.labSpecimenTested}
-                                currentLabResult={detail.labSpecimenResult}
-                                defaultOfficerName={actorName}
-                                triggerVariant="header"
-                            />
-                        )}
                         {canUpdateGhpr &&
                             detail.status !== 'DRAFT' &&
                             notifyTargets.length > 0 && (
@@ -352,6 +318,7 @@ export default async function GhprDetailPage({
                     canRecordDose={canRecordDose}
                     canReferRabiesCenter={canReferRabiesCenter}
                     canManageObservation={canManageObservation}
+                    canViewAnimalMonitoring={canViewAnimalMonitoring}
                     canManageAnimalMonitoring={canManageAnimalMonitoring}
                     isDkpppMode={isDkpppMode}
                     canVerify={canVerifyGhpr}

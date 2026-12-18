@@ -5,7 +5,6 @@ import {
     CheckCircle2,
     ClipboardList,
     Clock,
-    PawPrint,
     Search,
     ShieldAlert,
 } from 'lucide-react';
@@ -50,6 +49,11 @@ import {
     type GhprExposureCategory,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
+import {
+    canInputGhprAnimalMonitoring,
+    canViewGhprAnimalMonitoring,
+    isDkpppOnlyActor,
+} from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
@@ -114,15 +118,14 @@ export default async function GhprAnimalMonitoringPage({
     }>;
 }) {
     const actor = await requireProgram('GHPR');
-    if (!actorHasPermission(actor, 'ghpr_hewan:view')) {
+    if (!canViewGhprAnimalMonitoring(actor)) {
         redirect('/ghpr?error=unauthorized');
     }
 
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const canManageAnimalMonitoring =
-        actorHasPermission(actor, 'ghpr_hewan:update') ||
-        actorHasPermission(actor, 'ghpr:update');
+    const isDkpppMode = isDkpppOnlyActor(actor);
+    const canManageAnimalMonitoring = canInputGhprAnimalMonitoring(actor);
     const canViewRekap = actorHasPermission(actor, 'rekap:view');
     const canViewStock = actorHasPermission(actor, 'stok:view');
 
@@ -227,18 +230,11 @@ export default async function GhprAnimalMonitoringPage({
             <PageHeader
                 title="Pemantauan Hewan GHPR (DKPPP)"
                 context="Database pemantauan hewan penular rabies (HPR) 14 hari tingkat kota & tindak lanjut lintas sektor DKPPP."
-                aside={
-                    <Button asChild variant="outline" size="sm">
-                        <Link href="/ghpr">
-                            <PawPrint className="size-3.5" aria-hidden />
-                            Daftar Kasus GHPR
-                        </Link>
-                    </Button>
-                }
             >
                 <GhprModuleNav
                     active="pemantauan"
                     role={actor.role}
+                    canViewKasus={!isDkpppMode}
                     canViewStock={canViewStock}
                     canViewRekap={canViewRekap}
                     canViewPemantauan
@@ -662,7 +658,9 @@ export default async function GhprAnimalMonitoringPage({
                             },
                             {
                                 key: 'action',
-                                header: 'Tindak Lanjut',
+                                header: canManageAnimalMonitoring
+                                    ? 'Tindak Lanjut'
+                                    : 'Detail',
                                 align: 'right',
                                 cell: (r) => {
                                     const locationLabel =

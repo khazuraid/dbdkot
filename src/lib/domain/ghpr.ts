@@ -17,7 +17,10 @@ import {
     enqueueGhprVarReminder,
 } from '@/lib/queue';
 import { escapeLike, isValidUuid } from '@/lib/security';
-import { hasPermission, isDkpppOnlyActor } from '@/lib/permissions';
+import {
+    canInputGhprAnimalMonitoring,
+    isDkpppOnlyActor,
+} from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
@@ -3486,16 +3489,23 @@ export async function updateGhprObservation(
               ? 'FOLLOW_UP_COMPLETED'
               : 'IN_FOLLOW_UP';
 
+    const canUpdateAnimal = canInputGhprAnimalMonitoring(actor);
+
     await db
         .update(ghprReports)
         .set({
-            observationResult: input.observationResult,
-            observationNotes: input.observationNotes?.trim() ?? null,
-            disnakOfficerName: input.disnakOfficerName?.trim() ?? null,
-            labSpecimenTested: input.labSpecimenTested,
-            labSpecimenResult: input.labSpecimenTested
-                ? (input.labSpecimenResult ?? 'PENDING')
-                : null,
+            ...(canUpdateAnimal
+                ? {
+                      observationResult: input.observationResult,
+                      observationNotes: input.observationNotes?.trim() ?? null,
+                      disnakOfficerName:
+                          input.disnakOfficerName?.trim() ?? null,
+                      labSpecimenTested: input.labSpecimenTested,
+                      labSpecimenResult: input.labSpecimenTested
+                          ? (input.labSpecimenResult ?? 'PENDING')
+                          : null,
+                  }
+                : {}),
             patientOutcome: input.patientOutcome,
             outcomeNotes: input.outcomeNotes?.trim() ?? null,
             isKlbAlert: report.isKlbAlert || isLyssaAlert,
@@ -3508,7 +3518,9 @@ export async function updateGhprObservation(
         entityType: 'GHPR_REPORT',
         entityId: report.id,
         eventType: 'FINDINGS_RECORDED',
-        description: `Observasi HPR: ${input.observationResult}; Outcome pasien: ${input.patientOutcome}${input.labSpecimenTested ? `; Lab spesimen: ${input.labSpecimenResult ?? 'PENDING'}` : ''}.`,
+        description: canUpdateAnimal
+            ? `Observasi HPR: ${input.observationResult}; Outcome pasien: ${input.patientOutcome}${input.labSpecimenTested ? `; Lab spesimen: ${input.labSpecimenResult ?? 'PENDING'}` : ''}.`
+            : `Outcome pasien diperbarui: ${input.patientOutcome}${input.outcomeNotes?.trim() ? ` (${input.outcomeNotes.trim()})` : ''}.`,
         performedById: actor.userId,
         category: 'INVESTIGATION',
     });
@@ -3561,12 +3573,10 @@ export async function completeGhprAnimalMonitoring(
         return { ok: false, error: 'ID laporan tidak valid.' };
     }
 
-    const hasAnimalPerm = hasPermission(actor.permissions, 'ghpr_hewan:update');
-    const hasClinicalPerm = hasPermission(actor.permissions, 'ghpr:update');
-    if (!hasAnimalPerm && !hasClinicalPerm) {
+    if (!canInputGhprAnimalMonitoring(actor)) {
         return {
             ok: false,
-            error: 'Tidak berwenang memperbarui pemantauan hewan.',
+            error: 'Pemantauan hewan hanya dapat diinput oleh petugas DKPPP.',
         };
     }
 
@@ -3583,23 +3593,6 @@ export async function completeGhprAnimalMonitoring(
         return {
             ok: false,
             error: 'Laporan masih berstatus Draf dan belum dapat ditindaklanjuti.',
-        };
-    }
-
-    const isCityActor = actor.role === 'ADMIN' || actor.role === 'DINKES';
-    if (
-        !isCityActor &&
-        !canManageGhprReport({
-            actorRole: actor.role,
-            actorInstitutionId: actor.institutionId,
-            reportInstitutionId: report.institutionId,
-            assignedPuskesmasId: report.assignedPuskesmasId,
-            rabiesCenterInstitutionId: report.rabiesCenterInstitutionId,
-        })
-    ) {
-        return {
-            ok: false,
-            error: 'Tidak berwenang memperbarui pemantauan hewan pada kasus ini.',
         };
     }
 

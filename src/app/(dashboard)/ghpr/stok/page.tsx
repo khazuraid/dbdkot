@@ -3,6 +3,7 @@ import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
 import { institutionChoices } from '@/lib/domain/master';
+import { canViewGhprAnimalMonitoring } from '@/lib/permissions';
 import { actorHasPermission, requirePermission } from '@/lib/session';
 import { SerumStockClient } from './serum-stock-client';
 
@@ -33,10 +34,7 @@ export default async function GhprStokPage() {
                         active="stok"
                         role={actor.role}
                         canViewStock
-                        canViewPemantauan={actorHasPermission(
-                            actor,
-                            'ghpr_hewan:view',
-                        )}
+                        canViewPemantauan={canViewGhprAnimalMonitoring(actor)}
                     />
                 ) : actorHasPermission(actor, 'paghbtb:view') ? (
                     <PaghbtbModuleNav

@@ -46,6 +46,7 @@ export function GhprDetailClient({
     canRecordDose,
     canReferRabiesCenter,
     canManageObservation,
+    canViewAnimalMonitoring = false,
     canManageAnimalMonitoring,
     isDkpppMode = false,
     canVerify,
@@ -61,6 +62,7 @@ export function GhprDetailClient({
     canRecordDose: boolean;
     canReferRabiesCenter: boolean;
     canManageObservation: boolean;
+    canViewAnimalMonitoring?: boolean;
     canManageAnimalMonitoring: boolean;
     isDkpppMode?: boolean;
     canVerify: boolean;
@@ -164,9 +166,13 @@ export function GhprDetailClient({
         },
         {
             id: 'observation',
-            label: 'Pemantauan Hewan 14H & Riwayat',
-            badge: GHPR_OBSERVATION_LABEL[detail.observationResult],
-            statusDot: obsDotClass,
+            label: canViewAnimalMonitoring
+                ? 'Pemantauan Hewan 14H & Riwayat'
+                : 'Status Pasien & Riwayat',
+            badge: canViewAnimalMonitoring
+                ? GHPR_OBSERVATION_LABEL[detail.observationResult]
+                : undefined,
+            statusDot: canViewAnimalMonitoring ? obsDotClass : undefined,
             icon: Stethoscope,
         },
     ];
@@ -241,7 +247,9 @@ export function GhprDetailClient({
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                             <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                                Hewan & Observasi 14H
+                                {canViewAnimalMonitoring
+                                    ? 'Hewan & Observasi 14H'
+                                    : 'Hewan Penular (HPR)'}
                             </p>
                             <p className="truncate text-[13px] font-semibold text-foreground">
                                 {GHPR_ANIMAL_LABEL[detail.animalType]} ·{' '}
@@ -253,28 +261,42 @@ export function GhprDetailClient({
                                     }
                                 </span>
                             </p>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <StatusText
-                                    tone={
-                                        GHPR_OBSERVATION_TONE[
-                                            detail.observationResult
-                                        ]
-                                    }
-                                >
-                                    {
-                                        GHPR_OBSERVATION_LABEL[
-                                            detail.observationResult
-                                        ]
-                                    }
-                                </StatusText>
-                            </div>
-                            <p className="truncate text-[11px] text-muted-foreground">
-                                {detail.animalMonitoringCompletedAt
-                                    ? `Selesai ${formatDate(detail.animalMonitoringCompletedAt)}`
-                                    : detail.observationTargetEndDate
-                                      ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
-                                      : `Kejadian ${formatDate(detail.incidentAt)}`}
-                            </p>
+                            {canViewAnimalMonitoring ? (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <StatusText
+                                            tone={
+                                                GHPR_OBSERVATION_TONE[
+                                                    detail.observationResult
+                                                ]
+                                            }
+                                        >
+                                            {
+                                                GHPR_OBSERVATION_LABEL[
+                                                    detail.observationResult
+                                                ]
+                                            }
+                                        </StatusText>
+                                    </div>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                        {detail.animalMonitoringCompletedAt
+                                            ? `Selesai ${formatDate(detail.animalMonitoringCompletedAt)}`
+                                            : detail.observationTargetEndDate
+                                              ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
+                                              : `Kejadian ${formatDate(detail.incidentAt)}`}
+                                    </p>
+                                </>
+                            ) : (
+                                <p className="truncate text-[11.5px] text-muted-foreground">
+                                    Vaksin 1 th:{' '}
+                                    {detail.animalVaccinatedLastYear === 'YA'
+                                        ? 'Ya'
+                                        : detail.animalVaccinatedLastYear ===
+                                            'TIDAK'
+                                          ? 'Tidak'
+                                          : 'Tidak Tahu'}
+                                </p>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -419,6 +441,7 @@ export function GhprDetailClient({
                             detail={detail}
                             actorName={actorName}
                             canManageObservation={canManageObservation}
+                            canViewAnimalMonitoring={canViewAnimalMonitoring}
                             canManageAnimalMonitoring={
                                 canManageAnimalMonitoring
                             }
@@ -435,6 +458,7 @@ export function GhprDetailClient({
                     canAcceptOrReject={canAcceptOrReject}
                     canReferRabiesCenter={canReferRabiesCenter}
                     canVerify={canVerify}
+                    canViewAnimalMonitoring={canViewAnimalMonitoring}
                     pending={pending}
                     runAction={runAction}
                 />

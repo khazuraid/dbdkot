@@ -27,6 +27,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import type { WilayahScope } from '@/lib/domain/surveillance-types';
+import { canViewGhprAnimalMonitoring } from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
@@ -172,10 +173,7 @@ export default async function GhprRekapPage({
                     active="rekap"
                     role={actor.role}
                     canViewStock={actorHasPermission(actor, 'stok:view')}
-                    canViewPemantauan={actorHasPermission(
-                        actor,
-                        'ghpr_hewan:view',
-                    )}
+                    canViewPemantauan={canViewGhprAnimalMonitoring(actor)}
                 />
             </PageHeader>
             <div className="min-w-0 p-4 md:p-[var(--pad)]">

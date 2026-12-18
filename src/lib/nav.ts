@@ -44,7 +44,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
-                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
             ],
         },
@@ -91,7 +90,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
-                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
             ],
         },
@@ -289,6 +287,14 @@ function isNavItemPermitted(
         case '/aset':
             return hasPermission(perms, 'fogging_aset:view');
         case '/ghpr':
+            if (
+                !hasPermission(perms, 'ghpr:create') &&
+                !hasPermission(perms, 'ghpr:update') &&
+                !hasPermission(perms, 'rekap:view') &&
+                hasPermission(perms, 'ghpr_hewan:view')
+            ) {
+                return false;
+            }
             return hasPermission(perms, 'ghpr:view');
         case '/ghpr/pemantauan':
             return hasPermission(perms, 'ghpr_hewan:view');
