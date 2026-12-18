@@ -12,6 +12,10 @@ import { audit } from '@/lib/audit';
 import { requireActor, requireRole } from '@/lib/session';
 import { auth } from '@/lib/auth';
 import {
+    isValidIndonesianWhatsAppPhone,
+    normalizeWhatsAppPhoneInput,
+} from '@/lib/permissions';
+import {
     isSafeBrandingUrl,
     isSecretSettingKey,
     MASKED_SECRET,
@@ -58,19 +62,18 @@ const profileUpdateSchema = z.object({
     whatsappPhone: z
         .string()
         .trim()
-        .refine((val) => {
-            if (!val) return true;
-            const cleaned = val.replace(/[\s-]/g, '');
-            return /^(\+?62|0|8)[0-9]{7,14}$/.test(cleaned);
-        }, 'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)')
-        .optional(),
+        .min(1, 'Nomor WhatsApp wajib diisi')
+        .refine(
+            (val) => isValidIndonesianWhatsAppPhone(val),
+            'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)',
+        ),
     whatsappOptIn: z.boolean(),
     actAsDinkes: z.boolean().optional(),
 });
 
 export async function updateUserProfileAction(input: {
     name: string;
-    whatsappPhone?: string;
+    whatsappPhone: string;
     whatsappOptIn: boolean;
     actAsDinkes?: boolean;
 }) {
@@ -96,7 +99,9 @@ export async function updateUserProfileAction(input: {
         .update(users)
         .set({
             name: parsed.data.name,
-            whatsappPhone: parsed.data.whatsappPhone || null,
+            whatsappPhone: normalizeWhatsAppPhoneInput(
+                parsed.data.whatsappPhone,
+            ),
             whatsappOptIn: parsed.data.whatsappOptIn,
             ...actAsDinkesUpdate,
             updatedAt: new Date(),
@@ -132,13 +137,16 @@ export async function saveWhatsAppProfileAction(input: {
         await getDb()
             .update(users)
             .set({
-                whatsappPhone: parsed.data.whatsappPhone || null,
+                whatsappPhone: normalizeWhatsAppPhoneInput(
+                    parsed.data.whatsappPhone,
+                ),
                 whatsappOptIn: parsed.data.whatsappOptIn,
                 updatedAt: new Date(),
             })
             .where(eq(users.id, actor.userId));
 
         revalidatePath('/pengaturan');
+        revalidatePath('/(dashboard)', 'layout');
         return { ok: true };
     } catch (err: unknown) {
         return {

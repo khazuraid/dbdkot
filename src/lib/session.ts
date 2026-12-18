@@ -8,6 +8,7 @@ import { auth } from './auth';
 import { getRolePermissionsMap } from './domain/role-permissions';
 import {
     accountNeedsInstitutionSelection,
+    accountNeedsWhatsAppNumber,
     defaultHomeForPermissions,
     hasAnyWritePermission,
     hasPermission,
@@ -71,6 +72,7 @@ export function actorIsReadOnly(actor: Actor): boolean {
  */
 export async function requireActor(opts?: {
     allowMissingInstitution?: boolean;
+    allowMissingWhatsApp?: boolean;
 }): Promise<Actor> {
     await connection();
 
@@ -109,6 +111,7 @@ export async function requireActor(opts?: {
                 roleProfile: users.roleProfile,
                 roleProfiles: users.roleProfiles,
                 customPermissions: users.customPermissions,
+                whatsappPhone: users.whatsappPhone,
                 institutionId: users.institutionId,
                 existingInstitutionId: institutions.id,
             })
@@ -140,15 +143,20 @@ export async function requireActor(opts?: {
     );
     const roleProfile = roleProfiles[0];
 
-    if (
+    const needsInstitution =
         !opts?.allowMissingInstitution &&
         accountNeedsInstitutionSelection({
             role,
             roleProfiles,
             institutionId: effectiveInstitutionId,
-        })
-    ) {
-        redirect('/pilih-instansi');
+        });
+    const needsWhatsApp =
+        !opts?.allowMissingWhatsApp &&
+        Boolean(dbUser) &&
+        accountNeedsWhatsAppNumber(dbUser?.whatsappPhone);
+
+    if (needsInstitution || needsWhatsApp) {
+        redirect('/lengkapi-akun');
     }
 
     const permissions = resolveEffectivePermissions({

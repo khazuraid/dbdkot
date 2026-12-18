@@ -36,7 +36,11 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Panel } from '@/components/shell/page';
 import { ROLE_LABEL } from '@/lib/nav';
-import { formatRoleProfilesLabel, type RoleProfile } from '@/lib/permissions';
+import {
+    formatRoleProfilesLabel,
+    isValidIndonesianWhatsAppPhone,
+    type RoleProfile,
+} from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { changeUserPasswordAction, updateUserProfileAction } from './actions';
@@ -78,12 +82,11 @@ const profileClientSchema = z.object({
     whatsappPhone: z
         .string()
         .trim()
-        .refine((val) => {
-            if (!val) return true;
-            const cleaned = val.replace(/[\s-]/g, '');
-            return /^(\+?62|0|8)[0-9]{7,14}$/.test(cleaned);
-        }, 'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)')
-        .optional(),
+        .min(1, 'Nomor WhatsApp wajib diisi')
+        .refine(
+            (val) => isValidIndonesianWhatsAppPhone(val),
+            'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)',
+        ),
     whatsappOptIn: z.boolean(),
 });
 
@@ -523,7 +526,8 @@ export function SettingsClient({
                                             htmlFor="prof-wa"
                                             className="text-[13px] font-medium"
                                         >
-                                            Nomor WhatsApp Petugas
+                                            Nomor WhatsApp Petugas{' '}
+                                            <span className="text-rose-500">*</span>
                                         </Label>
                                         <div className="relative">
                                             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">

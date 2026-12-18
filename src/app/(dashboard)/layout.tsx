@@ -15,6 +15,7 @@ import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { unreadNotifications } from '@/lib/domain/queries';
 import {
     accountNeedsInstitutionSelection,
+    accountNeedsWhatsAppNumber,
     inferRoleProfiles,
     resolveEffectivePermissions,
 } from '@/lib/permissions';
@@ -74,6 +75,7 @@ export default async function DashboardLayout({
                     roleProfile: users.roleProfile,
                     roleProfiles: users.roleProfiles,
                     customPermissions: users.customPermissions,
+                    whatsappPhone: users.whatsappPhone,
                     institutionId: users.institutionId,
                     existingInstitutionId: institutions.id,
                     institutionName: institutions.name,
@@ -108,14 +110,17 @@ export default async function DashboardLayout({
         storedRoleProfile,
     );
 
-    if (
-        accountNeedsInstitutionSelection({
-            role,
-            roleProfiles,
-            institutionId: validInstitutionId,
-        })
-    ) {
-        redirect('/pilih-instansi');
+    const needsInstitution = accountNeedsInstitutionSelection({
+        role,
+        roleProfiles,
+        institutionId: validInstitutionId,
+    });
+    const needsWhatsApp =
+        Boolean(dbUser) &&
+        accountNeedsWhatsAppNumber(dbUser?.whatsappPhone);
+
+    if (needsInstitution || needsWhatsApp) {
+        redirect('/lengkapi-akun');
     }
 
     const roleProfile = roleProfiles[0];

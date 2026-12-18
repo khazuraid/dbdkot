@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
     accountNeedsInstitutionSelection,
+    accountNeedsOnboarding,
+    accountNeedsWhatsAppNumber,
     allowedInstitutionTypesForOnboarding,
     deriveProgramScopeFromPermissions,
     hasPermission,
     isFacilityOnlyProfiles,
+    isValidIndonesianWhatsAppPhone,
+    normalizeWhatsAppPhoneInput,
     resolveEffectivePermissions,
     resolveOnboardingInstitutionUpdate,
     roleProfilesAutoDinkesInstitution,
@@ -340,5 +344,122 @@ describe('institution selection & onboarding helpers', () => {
                 institutionType: 'DINAS_KESEHATAN',
             }),
         ).toBeNull();
+    });
+
+    it('validates and normalizes Indonesian WhatsApp phone numbers', () => {
+        expect(isValidIndonesianWhatsAppPhone(null)).toBe(false);
+        expect(isValidIndonesianWhatsAppPhone(undefined)).toBe(false);
+        expect(isValidIndonesianWhatsAppPhone('')).toBe(false);
+        expect(isValidIndonesianWhatsAppPhone('   ')).toBe(false);
+        expect(isValidIndonesianWhatsAppPhone('12345')).toBe(false);
+        expect(isValidIndonesianWhatsAppPhone('08123')).toBe(false);
+
+        expect(isValidIndonesianWhatsAppPhone('081234567890')).toBe(true);
+        expect(isValidIndonesianWhatsAppPhone('+62 812-3456-7890')).toBe(true);
+        expect(isValidIndonesianWhatsAppPhone('6281234567890')).toBe(true);
+        expect(isValidIndonesianWhatsAppPhone('81234567890')).toBe(true);
+
+        expect(normalizeWhatsAppPhoneInput('0812-3456-7890')).toBe(
+            '6281234567890',
+        );
+        expect(normalizeWhatsAppPhoneInput('+62 812 3456 7890')).toBe(
+            '6281234567890',
+        );
+        expect(normalizeWhatsAppPhoneInput('81234567890')).toBe(
+            '6281234567890',
+        );
+        expect(normalizeWhatsAppPhoneInput('6281234567890')).toBe(
+            '6281234567890',
+        );
+        expect(normalizeWhatsAppPhoneInput('')).toBe('');
+    });
+
+    it('accountNeedsWhatsAppNumber and accountNeedsOnboarding cover all 4 combinations and require WA for every role', () => {
+        expect(accountNeedsWhatsAppNumber(null)).toBe(true);
+        expect(accountNeedsWhatsAppNumber('')).toBe(true);
+        expect(accountNeedsWhatsAppNumber('abc')).toBe(true);
+        expect(accountNeedsWhatsAppNumber('081234567890')).toBe(false);
+
+        // Missing both institution and WA
+        expect(
+            accountNeedsOnboarding({
+                role: 'PUSKESMAS',
+                roleProfiles: ['SURVEILANS_PUSKESMAS'],
+                institutionId: null,
+                whatsappPhone: null,
+            }),
+        ).toEqual({
+            needsInstitution: true,
+            needsWhatsApp: true,
+            needsAny: true,
+        });
+
+        // Missing WA only (facility has institution)
+        expect(
+            accountNeedsOnboarding({
+                role: 'PUSKESMAS',
+                roleProfiles: ['SURVEILANS_PUSKESMAS'],
+                institutionId: 'pkm-1',
+                whatsappPhone: '',
+            }),
+        ).toEqual({
+            needsInstitution: false,
+            needsWhatsApp: true,
+            needsAny: true,
+        });
+
+        // Missing WA on DINKES and SUPER_ADMIN (do not need institution, still need WA)
+        expect(
+            accountNeedsOnboarding({
+                role: 'DINKES',
+                roleProfiles: ['DINKES'],
+                institutionId: null,
+                whatsappPhone: null,
+            }),
+        ).toEqual({
+            needsInstitution: false,
+            needsWhatsApp: true,
+            needsAny: true,
+        });
+        expect(
+            accountNeedsOnboarding({
+                role: 'ADMIN',
+                roleProfiles: ['SUPER_ADMIN'],
+                institutionId: null,
+                whatsappPhone: null,
+            }),
+        ).toEqual({
+            needsInstitution: false,
+            needsWhatsApp: true,
+            needsAny: true,
+        });
+
+        // Missing institution only (WA valid)
+        expect(
+            accountNeedsOnboarding({
+                role: 'RUMAH_SAKIT',
+                roleProfiles: ['SURVEILANS_RS'],
+                institutionId: null,
+                whatsappPhone: '081234567890',
+            }),
+        ).toEqual({
+            needsInstitution: true,
+            needsWhatsApp: false,
+            needsAny: true,
+        });
+
+        // Complete account (neither missing)
+        expect(
+            accountNeedsOnboarding({
+                role: 'PUSKESMAS',
+                roleProfiles: ['SURVEILANS_PUSKESMAS'],
+                institutionId: 'pkm-1',
+                whatsappPhone: '6281234567890',
+            }),
+        ).toEqual({
+            needsInstitution: false,
+            needsWhatsApp: false,
+            needsAny: false,
+        });
     });
 });

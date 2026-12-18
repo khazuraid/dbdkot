@@ -496,6 +496,58 @@ export function accountNeedsInstitutionSelection(input: {
     );
 }
 
+export const WHATSAPP_PHONE_REGEX = /^(\+?62|0|8)[0-9]{7,14}$/;
+
+export function isValidIndonesianWhatsAppPhone(
+    raw: string | null | undefined,
+): boolean {
+    if (!raw) return false;
+    const cleaned = raw.trim().replace(/[\s-]/g, '');
+    if (!cleaned) return false;
+    return WHATSAPP_PHONE_REGEX.test(cleaned);
+}
+
+export function normalizeWhatsAppPhoneInput(
+    raw: string | null | undefined,
+): string {
+    if (!raw) return '';
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+    if (digits.startsWith('62')) return digits;
+    if (digits.startsWith('8')) return `62${digits}`;
+    return digits;
+}
+
+export function accountNeedsWhatsAppNumber(
+    whatsappPhone: string | null | undefined,
+): boolean {
+    return !isValidIndonesianWhatsAppPhone(whatsappPhone);
+}
+
+export function accountNeedsOnboarding(input: {
+    role: Role;
+    roleProfiles: readonly RoleProfile[];
+    institutionId: string | null | undefined;
+    whatsappPhone: string | null | undefined;
+}): {
+    needsInstitution: boolean;
+    needsWhatsApp: boolean;
+    needsAny: boolean;
+} {
+    const needsInstitution = accountNeedsInstitutionSelection({
+        role: input.role,
+        roleProfiles: input.roleProfiles,
+        institutionId: input.institutionId,
+    });
+    const needsWhatsApp = accountNeedsWhatsAppNumber(input.whatsappPhone);
+    return {
+        needsInstitution,
+        needsWhatsApp,
+        needsAny: needsInstitution || needsWhatsApp,
+    };
+}
+
 export function allowedInstitutionTypesForOnboarding(input: {
     role: Role;
     roleProfiles: readonly RoleProfile[];

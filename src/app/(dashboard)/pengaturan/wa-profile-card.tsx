@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { MessageSquare } from 'lucide-react';
+import { isValidIndonesianWhatsAppPhone } from '@/lib/permissions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,12 +15,9 @@ const waProfileSchema = z.object({
     phone: z
         .string()
         .trim()
+        .min(1, 'Nomor WhatsApp wajib diisi')
         .refine(
-            (val) => {
-                if (!val) return true;
-                const cleaned = val.replace(/[\s-]/g, '');
-                return /^(\+?62|0|8)[0-9]{7,14}$/.test(cleaned);
-            },
+            (val) => isValidIndonesianWhatsAppPhone(val),
             'Nomor HP/WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)',
         ),
     optIn: z.boolean(),
