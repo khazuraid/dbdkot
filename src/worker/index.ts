@@ -36,10 +36,7 @@ import {
     findOverdueReportIds,
     findUnassignedReportIds,
 } from '@/lib/domain/assignment';
-import {
-    dispatchWaJobDirect,
-    insertNotifications,
-} from '@/lib/domain/notify';
+import { dispatchWaJobDirect, insertNotifications } from '@/lib/domain/notify';
 import { buildReportExport, type ExportRow } from '@/lib/domain/export';
 import {
     buildWaGhprMessage,
@@ -188,7 +185,10 @@ async function handleSla(job: Job<SlaJob>) {
             }
             if (ghpr.assignedPuskesmasId) {
                 await insertNotifications(
-                    { kind: 'INSTITUTION', institutionId: ghpr.assignedPuskesmasId },
+                    {
+                        kind: 'INSTITUTION',
+                        institutionId: ghpr.assignedPuskesmasId,
+                    },
                     {
                         title: 'GHPR melewati SLA 24 jam',
                         message: `Laporan GHPR ${ghpr.reportNumber} belum ditinjau Puskesmas dalam 24 jam.`,
@@ -237,7 +237,9 @@ async function handleSla(job: Job<SlaJob>) {
                 return { checked: 1, reminded: 0 };
             }
             const eventKind =
-                phase === 'GHPR_VAR_H1' ? 'GHPR_VAR_REMINDER_H1' : 'GHPR_VAR_DAY0';
+                phase === 'GHPR_VAR_H1'
+                    ? 'GHPR_VAR_REMINDER_H1'
+                    : 'GHPR_VAR_DAY0';
             await insertNotifications(
                 { kind: 'INSTITUTION', institutionId: targetInstitutionId },
                 {
@@ -275,7 +277,10 @@ async function handleSla(job: Job<SlaJob>) {
             }
             if (ghpr.assignedPuskesmasId) {
                 await insertNotifications(
-                    { kind: 'INSTITUTION', institutionId: ghpr.assignedPuskesmasId },
+                    {
+                        kind: 'INSTITUTION',
+                        institutionId: ghpr.assignedPuskesmasId,
+                    },
                     {
                         title: 'Evaluasi Observasi HPR H-14',
                         message: `Masa observasi 14 hari HPR untuk kasus ${ghpr.reportNumber} telah tercapai. Perbarui hasil observasi.`,
@@ -300,7 +305,10 @@ async function handleSla(job: Job<SlaJob>) {
         }
     }
 
-    if (phase === 'PE_BREACH_72H' && job.data.reportId) {
+    if (
+        (phase === 'PE_BREACH_72H' || phase === 'PE_WARNING_12H') &&
+        job.data.reportId
+    ) {
         const [row] = await getDb()
             .select({
                 reportNumber: reportsRS.reportNumber,
@@ -345,6 +353,44 @@ async function handleSla(job: Job<SlaJob>) {
             rw: row.rw,
             sourceFacilityName: row.sourceFacilityName,
         };
+
+        if (phase === 'PE_WARNING_12H') {
+            if (row.assignedPuskesmasId) {
+                await insertNotifications(
+                    {
+                        kind: 'INSTITUTION',
+                        institutionId: row.assignedPuskesmasId,
+                    },
+                    {
+                        title: 'Peringatan SLA PE 12 jam',
+                        message: `Investigasi PE untuk ${row.reportNumber} tersisa 12 jam sebelum batas SLA 72 jam.`,
+                        type: 'PE_SLA_WARNING',
+                        entityType: 'REPORT_RS',
+                        entityId: job.data.reportId,
+                    },
+                );
+                try {
+                    await enqueueWhatsAppDispatch({
+                        recipientPhone: '',
+                        recipientRole: 'PUSKESMAS',
+                        institutionId: row.assignedPuskesmasId,
+                        reportRSId: job.data.reportId,
+                        eventKind: 'PE_SLA_WARNING_12H',
+                        message: buildWaReportMessage({
+                            eventKind: 'PE_SLA_WARNING_12H',
+                            reportId: job.data.reportId,
+                            reportNumber: row.reportNumber,
+                            ...patientIdentity,
+                            statusOrSla:
+                                'Tersisa 12 jam sebelum batas SLA PE 72 jam — mohon segera lengkapi laporan PE',
+                        }),
+                    });
+                } catch {
+                    // Non-blocking WA dispatch
+                }
+            }
+            return { checked: 1, reminded: 1 };
+        }
 
         if (row.assignedPuskesmasId) {
             await insertNotifications(

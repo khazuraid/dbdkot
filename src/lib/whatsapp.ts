@@ -33,6 +33,8 @@ export type WaEventKind =
     | 'SLA_WARNING_6H'
     | 'SLA_ESCALATION_24H'
     | 'PE_SLA_WARNING'
+    | 'PE_SLA_WARNING_12H'
+    | 'PE_STARTED'
     | 'PE_COMPLETED'
     | 'PE_VERIFIED'
     | 'PE_REJECTED'
@@ -76,11 +78,7 @@ export type DispatchWhatsAppResult = {
     id: string;
     providerMode: 'WEBHOOK' | 'LOCAL_FALLBACK';
     deliveryStatus:
-        | 'SENT'
-        | 'DELIVERED'
-        | 'READ'
-        | 'FALLBACK_LOGGED'
-        | 'FAILED';
+        'SENT' | 'DELIVERED' | 'READ' | 'FALLBACK_LOGGED' | 'FAILED';
     detail?: string;
     retryable?: boolean;
     retryAfterSeconds?: number;
@@ -132,7 +130,8 @@ export function getCooldownMs(eventKind: WaEventKind): number {
     if (
         eventKind === 'SLA_WARNING_6H' ||
         eventKind === 'SLA_ESCALATION_24H' ||
-        eventKind === 'PE_SLA_WARNING'
+        eventKind === 'PE_SLA_WARNING' ||
+        eventKind === 'PE_SLA_WARNING_12H'
     ) {
         return 6 * 60 * 60 * 1000;
     }
@@ -187,7 +186,10 @@ export function extractWaErrorSummary(responseMeta: unknown): string | null {
     if (meta.skipped === 'duplicate_cooldown') {
         return 'Dilewati karena cooldown pesan duplikat.';
     }
-    if (typeof meta.antiBanCode === 'string' && typeof meta.reason === 'string') {
+    if (
+        typeof meta.antiBanCode === 'string' &&
+        typeof meta.reason === 'string'
+    ) {
         return meta.reason.trim();
     }
     if (meta.rateLimited === true) {
@@ -208,10 +210,7 @@ export function extractWaErrorSummary(responseMeta: unknown): string | null {
     if (typeof meta.reason === 'string' && meta.reason.trim()) {
         return meta.reason.trim();
     }
-    if (
-        typeof meta.httpStatus === 'number' &&
-        meta.httpStatus >= 400
-    ) {
+    if (typeof meta.httpStatus === 'number' && meta.httpStatus >= 400) {
         const body = typeof meta.body === 'string' ? meta.body : '';
         return extractGatewayErrorDetail(meta.httpStatus, body);
     }
@@ -732,7 +731,8 @@ export async function dispatchWhatsApp(
             ) {
                 await writeSessionState({
                     status: 'ready',
-                    sessionId: resolvedGateway.sessionId ?? sessionState.sessionId,
+                    sessionId:
+                        resolvedGateway.sessionId ?? sessionState.sessionId,
                     cooldownUntil: null,
                     cooldownReason: null,
                 });

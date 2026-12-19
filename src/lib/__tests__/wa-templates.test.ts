@@ -36,7 +36,10 @@ describe('wa-templates formal format, full address & conditional phone contract'
 
     it('builds clickable absolute URL when origin exists and relative path otherwise', () => {
         expect(
-            buildAppUrl('/laporan/abc-123', 'https://wali-epi.cirebonkota.go.id'),
+            buildAppUrl(
+                '/laporan/abc-123',
+                'https://wali-epi.cirebonkota.go.id',
+            ),
         ).toBe('https://wali-epi.cirebonkota.go.id/laporan/abc-123');
         expect(buildAppUrl('laporan/abc-123', '')).toBe('/laporan/abc-123');
     });
@@ -108,6 +111,8 @@ describe('wa-templates formal format, full address & conditional phone contract'
             'SLA_WARNING_6H',
             'SLA_ESCALATION_24H',
             'PE_SLA_WARNING',
+            'PE_SLA_WARNING_12H',
+            'PE_STARTED',
             'MANUAL_ALERT',
         ];
 
@@ -130,7 +135,8 @@ describe('wa-templates formal format, full address & conditional phone contract'
                 rt: '03',
                 rw: '05',
                 sourceFacilityName: 'RSD Gunung Jati',
-                clusterId: eventKind === 'CLUSTER_ALERT' ? 'CL-20261201-ABC' : null,
+                clusterId:
+                    eventKind === 'CLUSTER_ALERT' ? 'CL-20261201-ABC' : null,
                 clusterNeighborCount: eventKind === 'CLUSTER_ALERT' ? 2 : null,
                 origin: 'https://wali-epi.cirebonkota.go.id',
             });
@@ -146,7 +152,9 @@ describe('wa-templates formal format, full address & conditional phone contract'
             );
             expect(msg).toContain('• No. HP: 081234567890');
             expect(msg).toContain('• Sumber Faskes: RSD Gunung Jati');
-            expect(msg).toContain('Tautan: https://wali-epi.cirebonkota.go.id/');
+            expect(msg).toContain(
+                'Tautan: https://wali-epi.cirebonkota.go.id/',
+            );
             expect(msg).toContain(
                 'Atas perhatian dan kerja samanya, kami ucapkan terima kasih.',
             );

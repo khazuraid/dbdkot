@@ -45,7 +45,9 @@ export async function isWaWorkerAlive(): Promise<boolean> {
         }
         const value = await Promise.race([
             client.get(WA_WORKER_HEARTBEAT_KEY),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500)),
+            new Promise<null>((resolve) =>
+                setTimeout(() => resolve(null), 1_500),
+            ),
         ]);
         return Boolean(value);
     } catch {
@@ -117,6 +119,7 @@ export type SlaJob = {
         | 'ASSIGN_WARNING_6H'
         | 'ASSIGN_BREACH_24H'
         | 'PE_WARNING_48H'
+        | 'PE_WARNING_12H'
         | 'PE_BREACH_72H'
         | 'GHPR_SLA_24H'
         | 'GHPR_VAR_H1'
@@ -181,6 +184,12 @@ export async function enqueueSla(reportId: string) {
 }
 
 export async function enqueuePeSla(reportId: string) {
+    // 60h warning (12h remaining before the 72h PE deadline) + 72h breach.
+    await getQueue(QUEUE_NAMES.sla).add(
+        'sla-pe-warning-12h',
+        { reportId, phase: 'PE_WARNING_12H' } satisfies SlaJob,
+        { delay: 60 * 3600 * 1000, jobId: `sla-pe-warn-12h-${reportId}` },
+    );
     return getQueue(QUEUE_NAMES.sla).add(
         'sla-pe-72h',
         { reportId, phase: 'PE_BREACH_72H' } satisfies SlaJob,

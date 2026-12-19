@@ -37,7 +37,10 @@ import {
     type UpdateReportInput,
 } from './form-contracts';
 import { findPuskesmasByKelurahan } from './assignment';
-import { isCityCrossBorder, resolveActiveHospitalSource } from './report-create';
+import {
+    isCityCrossBorder,
+    resolveActiveHospitalSource,
+} from './report-create';
 import {
     EXCLUDED_DUPLICATE_NIK_STATUSES,
     findActiveReportByNikHash,
@@ -505,10 +508,7 @@ export async function transitionReport(
         return { ok: false, reason: 'ILLEGAL_STATE' };
     }
 
-    if (
-        transition === 'REVERT_TO_ASSIGNED' &&
-        !current.assignedPuskesmasId
-    ) {
+    if (transition === 'REVERT_TO_ASSIGNED' && !current.assignedPuskesmasId) {
         return { ok: false, reason: 'ILLEGAL_STATE' };
     }
 
@@ -578,6 +578,55 @@ export async function transitionReport(
         }
     }
 
+    if (transition === 'START_PE') {
+        // PE has begun: the city team must know the field investigation started
+        // (and that the 72h SLA clock is running) before it is submitted.
+        try {
+            await insertNotifications(
+                { kind: 'ROLE', role: 'DINKES' },
+                {
+                    title: 'Investigasi PE dimulai',
+                    message: `Puskesmas mulai investigasi PE untuk ${current.reportNumber} (Kel. ${current.kelurahan ?? '-'}).`,
+                    type: 'PE_IN_PROGRESS',
+                    entityType: 'REPORT_RS',
+                    entityId: id,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: 'DINKES',
+                reportRSId: id,
+                eventKind: 'PE_STARTED',
+                message: buildWaReportMessage({
+                    reportId: id,
+                    reportNumber: current.reportNumber,
+                    patientNik: current.patient.nik,
+                    patientName: current.patient.name,
+                    patientAddress: current.patient.address,
+                    patientPhone: current.patient.phone,
+                    caseType: current.caseType,
+                    admissionDate: current.admissionDate,
+                    kelurahan: current.kelurahan,
+                    kecamatan: current.kecamatan,
+                    rt: current.rt,
+                    rw: current.rw,
+                    kota: current.kota,
+                    sourceFacilityName:
+                        current.sourceFacilityName ?? current.institutionName,
+                    eventKind: 'PE_STARTED',
+                    statusOrSla:
+                        'Investigasi PE sedang berlangsung di Puskesmas (SLA 72 jam berjalan)',
+                    pathOverride: '/pe',
+                }),
+            });
+        } catch (err) {
+            console.error(
+                '[transition] gagal notifikasi Dinkes saat PE mulai:',
+                err,
+            );
+        }
+    }
+
     if (transition === 'REVERT_TO_ASSIGNED') {
         try {
             await enqueueSla(id);
@@ -587,7 +636,10 @@ export async function transitionReport(
 
         if (current.assignedPuskesmasId) {
             await insertNotifications(
-                { kind: 'INSTITUTION', institutionId: current.assignedPuskesmasId },
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: current.assignedPuskesmasId,
+                },
                 {
                     title: 'Status laporan dikembalikan ke Menunggu Respon',
                     message: `Laporan ${current.reportNumber} dikembalikan Admin ke status belum diterima. Mohon konfirmasi ulang penerimaan tugas (via web atau balasan WA TERIMA/TOLAK).${noteCheck.note ? ` Catatan: ${noteCheck.note}` : ''}`,
@@ -1047,9 +1099,7 @@ export async function submitDraftReport(
                   acceptedAt: now,
               }
             : {}),
-        ...(isCrossBorder
-            ? { crossBorderTargetCity: row.kota ?? null }
-            : {}),
+        ...(isCrossBorder ? { crossBorderTargetCity: row.kota ?? null } : {}),
         updatedById: actor.userId,
         updatedAt: now,
     };
@@ -1271,7 +1321,8 @@ export async function updateReport(
             });
             if (
                 rsResolved.foundById &&
-                (rsResolved.sourceInstitutionId || rsResolved.sourceFacilityName)
+                (rsResolved.sourceInstitutionId ||
+                    rsResolved.sourceFacilityName)
             ) {
                 updates.sourceInstitutionId = rsResolved.sourceInstitutionId;
                 updates.sourceFacilityName = rsResolved.sourceFacilityName;
@@ -1376,7 +1427,8 @@ export async function updateReport(
         }
     }
 
-    const nextStatus = (updates.status as ReportStatus | undefined) ?? row.status;
+    const nextStatus =
+        (updates.status as ReportStatus | undefined) ?? row.status;
     const nextNikHash =
         updates.patientNikHash !== undefined
             ? (updates.patientNikHash as string | null)
@@ -1448,7 +1500,8 @@ export async function updateReport(
                 ? null
                 : decryptOrHide(row.patientNikEncrypted));
         const nextPatientName =
-            input.patientName?.trim() || decryptOrHide(row.patientNameEncrypted);
+            input.patientName?.trim() ||
+            decryptOrHide(row.patientNameEncrypted);
         const nextPatientAddress =
             input.patientAddress?.trim() ||
             decryptOrHide(row.patientAddressEncrypted);

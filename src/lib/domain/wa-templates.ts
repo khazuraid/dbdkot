@@ -8,6 +8,8 @@ export type WaTemplateEventKind =
     | 'SLA_WARNING_6H'
     | 'SLA_ESCALATION_24H'
     | 'PE_SLA_WARNING'
+    | 'PE_SLA_WARNING_12H'
+    | 'PE_STARTED'
     | 'PE_COMPLETED'
     | 'PE_VERIFIED'
     | 'PE_REJECTED'
@@ -56,6 +58,8 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     SLA_WARNING_6H: 'Peringatan SLA (Sisa 6 Jam)',
     SLA_ESCALATION_24H: 'Eskalasi SLA 24 Jam',
     PE_SLA_WARNING: 'Eskalasi SLA PE 72 Jam',
+    PE_SLA_WARNING_12H: 'Peringatan SLA PE (Sisa 12 Jam)',
+    PE_STARTED: 'Investigasi PE Dimulai',
     MANUAL_ALERT: 'Pesan Manual Petugas',
     TEST: 'Uji Koneksi Gateway',
     GHPR_ASSIGNMENT: 'Penugasan Kasus GHPR (Rabies)',
@@ -84,9 +88,7 @@ export function resolveAppOrigin(env?: {
     BETTER_AUTH_URL?: string;
 }): string {
     const source =
-        env ??
-        (typeof process !== 'undefined' ? process.env : undefined) ??
-        {};
+        env ?? (typeof process !== 'undefined' ? process.env : undefined) ?? {};
     const candidates = [source.NEXT_PUBLIC_APP_URL, source.BETTER_AUTH_URL];
     for (const raw of candidates) {
         const trimmed = raw?.trim();
@@ -101,7 +103,9 @@ export function resolveAppOrigin(env?: {
 export function buildAppUrl(path: string, origin?: string): string {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const resolvedOrigin =
-        origin !== undefined ? origin.trim().replace(/\/+$/, '') : resolveAppOrigin();
+        origin !== undefined
+            ? origin.trim().replace(/\/+$/, '')
+            : resolveAppOrigin();
     if (!resolvedOrigin) return normalizedPath;
     return `${resolvedOrigin}${normalizedPath}`;
 }
@@ -328,7 +332,8 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
         title: '[VEKTORIS] Wajib Fogging Fokus — Siklus 1',
         salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, berdasarkan hasil verifikasi PE positif penularan, dimohon segera melaksanakan Fogging Fokus:',
-        defaultStatus: 'PE positif penularan, segera laksanakan Fogging Siklus 1',
+        defaultStatus:
+            'PE positif penularan, segera laksanakan Fogging Siklus 1',
     },
     FOGGING_SCHEDULED: {
         title: '[VEKTORIS] Jadwal Fogging Siklus 2 (H+7)',
@@ -365,13 +370,28 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
         title: '[VEKTORIS] Eskalasi SLA 24 Jam Terlampaui',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, kasus DBD berikut telah melewati batas waktu verifikasi 24 jam dan dieskalasikan:',
-        defaultStatus: 'Belum diterima Puskesmas dalam 24 jam (dieskalasi ke Dinkes)',
+        defaultStatus:
+            'Belum diterima Puskesmas dalam 24 jam (dieskalasi ke Dinkes)',
     },
     PE_SLA_WARNING: {
         title: '[VEKTORIS] Eskalasi SLA Investigasi PE 72 Jam',
         salutation: 'Yth. Bapak/Ibu Petugas Surveilans,',
         intro: 'Dengan hormat, laporan Penyelidikan Epidemiologi (PE) kasus berikut telah melewati batas SLA 72 jam:',
         defaultStatus: 'Laporan PE belum disubmit dalam 72 jam sejak diterima',
+    },
+    PE_SLA_WARNING_12H: {
+        title: '[VEKTORIS] Peringatan SLA Investigasi PE (Sisa 12 Jam)',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
+        intro: 'Dengan hormat, kami mengingatkan bahwa batas waktu penyelesaian Penyelidikan Epidemiologi (PE) kasus DBD berikut tersisa 12 jam:',
+        defaultStatus: 'Tersisa 12 jam sebelum batas SLA PE 72 jam',
+        defaultReplyInstructions: true,
+    },
+    PE_STARTED: {
+        title: '[VEKTORIS] Investigasi PE Dimulai',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, kami informasikan bahwa Puskesmas telah memulai investigasi Penyelidikan Epidemiologi (PE) untuk kasus berikut:',
+        defaultStatus:
+            'Investigasi PE sedang berlangsung (SLA 72 jam berjalan)',
     },
     MANUAL_ALERT: {
         title: '[VEKTORIS] Pemberitahuan Kasus DBD',
@@ -421,7 +441,8 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
               : `/laporan/${input.reportId}`);
     const url = buildAppUrl(targetPath, input.origin);
     const showReplyInstructions =
-        input.includeReplyInstructions ?? Boolean(meta.defaultReplyInstructions);
+        input.includeReplyInstructions ??
+        Boolean(meta.defaultReplyInstructions);
 
     const lines: string[] = [
         `*${meta.title}*`,
@@ -631,13 +652,15 @@ const GHPR_EVENT_HEADERS: Record<
         title: '[VEKTORIS · GHPR] Pengingat H-1 Dosis VAR Lanjutan',
         salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
-        defaultStatus: 'Jadwal dosis VAR besok — mohon koordinasi kedatangan pasien',
+        defaultStatus:
+            'Jadwal dosis VAR besok — mohon koordinasi kedatangan pasien',
     },
     GHPR_VAR_DAY0: {
         title: '[VEKTORIS · GHPR] Jadwal Dosis VAR Hari Ini',
         salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, hari ini merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
-        defaultStatus: 'Jatuh tempo dosis VAR hari ini — catat realisasi di aplikasi',
+        defaultStatus:
+            'Jatuh tempo dosis VAR hari ini — catat realisasi di aplikasi',
     },
     GHPR_OBS_14D_REMINDER: {
         title: '[VEKTORIS · GHPR] Evaluasi Akhir Observasi HPR Hari ke-14',
@@ -668,11 +691,14 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
         kecamatan: input.kecamatan,
         kota: input.kota,
     });
-    const treatmentLabel = formatWaDate(input.treatmentDate ?? input.incidentAt);
+    const treatmentLabel = formatWaDate(
+        input.treatmentDate ?? input.incidentAt,
+    );
     const incidentLabel = formatWaDate(input.incidentAt);
     const txKey = formatWaDateKey(input.treatmentDate);
     const incKey = formatWaDateKey(input.incidentAt);
-    const targetPath = input.pathOverride?.trim() || `/ghpr/${input.ghprReportId}`;
+    const targetPath =
+        input.pathOverride?.trim() || `/ghpr/${input.ghprReportId}`;
     const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
@@ -707,7 +733,9 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
     }
-    lines.push(`• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`);
+    lines.push(
+        `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,
+    );
     if (input.note?.trim()) {
         lines.push(`• Catatan: ${input.note.trim()}`);
     }
@@ -827,7 +855,9 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
         kecamatan: input.kecamatan,
         kota: input.kota,
     });
-    const treatmentLabel = formatWaDate(input.treatmentDate ?? input.incidentAt);
+    const treatmentLabel = formatWaDate(
+        input.treatmentDate ?? input.incidentAt,
+    );
     const incidentLabel = formatWaDate(input.incidentAt);
     const txKey = formatWaDateKey(input.treatmentDate);
     const incKey = formatWaDateKey(input.incidentAt);
@@ -867,7 +897,9 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
     }
-    lines.push(`• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`);
+    lines.push(
+        `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,
+    );
     if (input.note?.trim()) {
         lines.push(`• Catatan: ${input.note.trim()}`);
     }
@@ -884,9 +916,7 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
 
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
-    lines.push(
-        '_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_',
-    );
+    lines.push('_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_');
 
     return lines.join('\n');
 }

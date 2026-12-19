@@ -100,6 +100,8 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
         expect(getCooldownMs('SLA_WARNING_6H')).toBe(6 * 60 * 60 * 1000);
         expect(getCooldownMs('SLA_ESCALATION_24H')).toBe(6 * 60 * 60 * 1000);
         expect(getCooldownMs('PE_SLA_WARNING')).toBe(6 * 60 * 60 * 1000);
+        expect(getCooldownMs('PE_SLA_WARNING_12H')).toBe(6 * 60 * 60 * 1000);
+        expect(getCooldownMs('PE_STARTED')).toBe(10 * 60 * 1000);
     });
 
     it('parses OpenWA HTTP 429 SEND_PACING_LIMITED metadata', () => {
@@ -170,7 +172,9 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
     });
 
     it('classifies transient gateway errors as retryable and permanent 4xx/config errors as non-retryable', () => {
-        expect(isRetryableGatewayFailure(429, 'SEND_PACING_LIMITED')).toBe(true);
+        expect(isRetryableGatewayFailure(429, 'SEND_PACING_LIMITED')).toBe(
+            true,
+        );
         expect(isRetryableGatewayFailure(408)).toBe(true);
         expect(isRetryableGatewayFailure(500)).toBe(true);
         expect(isRetryableGatewayFailure(502)).toBe(true);
@@ -182,7 +186,9 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
         expect(isRetryableGatewayFailure(403)).toBe(false);
         expect(isRetryableGatewayFailure(404)).toBe(false);
         expect(isRetryableGatewayFailure(null, 'CONFIG_ERROR')).toBe(false);
-        expect(isRetryableGatewayFailure(null, 'SESSION_NOT_FOUND')).toBe(false);
+        expect(isRetryableGatewayFailure(null, 'SESSION_NOT_FOUND')).toBe(
+            false,
+        );
     });
 
     it('extracts human-readable error summaries from wa_dispatches responseMeta', () => {
