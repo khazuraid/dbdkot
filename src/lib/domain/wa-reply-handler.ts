@@ -7,6 +7,12 @@ import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
 import { STATUS_LABEL } from './report-labels';
 import { buildShortAppUrl } from '../short-links';
 import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
+import {
+    isPuskesmasArbovirosisProfile,
+    isPuskesmasZoonosisProfile,
+    normalizeRoleProfile,
+    sanitizeRoleProfiles,
+} from '../permissions';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
@@ -182,7 +188,7 @@ function buildConfirmationMessage(params: {
         `Yth. ${params.recipientName},`,
         ...params.bodyLines,
         '',
-        '_Tim Surveilans DBD — Dinas Kesehatan (VEKTORIS)_',
+        '_Tim Surveilans Arbovirosis — Dinas Kesehatan (VEKTORIS)_',
     ].join('\n');
 }
 
@@ -218,6 +224,8 @@ export async function handleInboundWaReplyCommand(params: {
             name: users.name,
             email: users.email,
             role: users.role,
+            roleProfile: users.roleProfile,
+            roleProfiles: users.roleProfiles,
             programScope: users.programScope,
             institutionId: users.institutionId,
             whatsappPhone: users.whatsappPhone,
@@ -381,12 +389,21 @@ export async function handleInboundWaReplyCommand(params: {
             const canAnyDbd = matchedUsers.some(
                 (u) =>
                     (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-                    canAccessDbd(u.role, u.programScope),
+                    canAccessDbd(u.role, u.programScope)
+                        ? true
+                        : isPuskesmasArbovirosisProfile(
+                              u.roleProfiles,
+                              u.roleProfile,
+                          ) && Boolean(u.institutionId),
             );
-            const canAnyGhpr = matchedUsers.some(
-                (u) =>
-                    (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-                    canAccessGhpr(u.role, u.programScope),
+            const canAnyGhpr = matchedUsers.some((u) =>
+                (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
+                canAccessGhpr(u.role, u.programScope)
+                    ? true
+                    : isPuskesmasZoonosisProfile(
+                          u.roleProfiles,
+                          u.roleProfile,
+                      ) && Boolean(u.institutionId),
             );
 
             const [latestDbd, latestGhpr] = await Promise.all([
@@ -482,19 +499,36 @@ export async function handleInboundWaReplyCommand(params: {
         }
     }
 
+    const isDbdPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
+        (u.role === 'PUSKESMAS' && canAccessDbd(u.role, u.programScope)) ||
+        (isPuskesmasArbovirosisProfile(u.roleProfiles, u.roleProfile) &&
+            Boolean(u.institutionId));
+
+    const isGhprPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
+        (u.role === 'PUSKESMAS' && canAccessGhpr(u.role, u.programScope)) ||
+        (isPuskesmasZoonosisProfile(u.roleProfiles, u.roleProfile) &&
+            Boolean(u.institutionId));
+
     const canOfficerHandle = (
         u: (typeof matchedUsers)[number],
         mod: 'DBD' | 'GHPR',
     ) =>
-        (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-        (mod === 'GHPR'
-            ? canAccessGhpr(u.role, u.programScope)
-            : canAccessDbd(u.role, u.programScope));
+        mod === 'GHPR'
+            ? u.role === 'ADMIN' || isGhprPuskesmasResponder(u)
+            : u.role === 'ADMIN' || isDbdPuskesmasResponder(u);
 
     const officer = target
         ? (matchedUsers.find(
               (u) =>
-                  u.role === 'PUSKESMAS' &&
+                  (u.role === 'PUSKESMAS' ||
+                      isPuskesmasArbovirosisProfile(
+                          u.roleProfiles,
+                          u.roleProfile,
+                      ) ||
+                      isPuskesmasZoonosisProfile(
+                          u.roleProfiles,
+                          u.roleProfile,
+                      )) &&
                   canOfficerHandle(u, target.module) &&
                   u.institutionId === target.assignedPuskesmasId,
           ) ??
@@ -507,9 +541,7 @@ export async function handleInboundWaReplyCommand(params: {
           matchedUsers[0])
         : (matchedUsers.find(
               (u) =>
-                  u.role === 'PUSKESMAS' &&
-                  (canAccessDbd(u.role, u.programScope) ||
-                      canAccessGhpr(u.role, u.programScope)),
+                  isDbdPuskesmasResponder(u) || isGhprPuskesmasResponder(u),
           ) ??
           matchedUsers.find((u) => u.role === 'ADMIN') ??
           matchedUsers[0]);
@@ -539,9 +571,9 @@ export async function handleInboundWaReplyCommand(params: {
 
     const allowedForTarget = target
         ? canOfficerHandle(officer, target.module)
-        : (officer.role === 'PUSKESMAS' || officer.role === 'ADMIN') &&
-          (canAccessDbd(officer.role, officer.programScope) ||
-              canAccessGhpr(officer.role, officer.programScope));
+        : isDbdPuskesmasResponder(officer) ||
+          isGhprPuskesmasResponder(officer) ||
+          officer.role === 'ADMIN';
 
     if (!allowedForTarget) {
         await sendReply(
@@ -603,10 +635,20 @@ export async function handleInboundWaReplyCommand(params: {
         };
     }
 
+    const sanitizedOfficerProfiles = sanitizeRoleProfiles(officer.roleProfiles);
+    const normalizedOfficerProfile =
+        normalizeRoleProfile(officer.roleProfile) ?? undefined;
     const actor: Actor = {
         userId: officer.id,
         email: officer.email,
         role: officer.role,
+        roleProfile: normalizedOfficerProfile,
+        roleProfiles:
+            sanitizedOfficerProfiles.length > 0
+                ? sanitizedOfficerProfiles
+                : normalizedOfficerProfile
+                  ? [normalizedOfficerProfile]
+                  : undefined,
         programScope: effectiveProgramScope(officer.role, officer.programScope),
         institutionId: officer.institutionId ?? null,
     };

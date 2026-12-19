@@ -122,7 +122,7 @@ function kategoriOptions(group: Group): { value: Kategori; label: string }[] {
             },
         ];
     }
-    const scopes = (['ALL', 'DBD', 'GHPR'] as const).map((v) => ({
+    const scopes = (['ALL', 'ARBOVIROSIS', 'ZOONOSIS'] as const).map((v) => ({
         value: v as Kategori,
         label: PROGRAM_SCOPE_LABEL[v],
     }));
@@ -142,7 +142,7 @@ function defaultKategori(group: Group): Kategori {
 }
 
 function isScope(k: Kategori): k is ProgramScope {
-    return k === 'ALL' || k === 'DBD' || k === 'GHPR';
+    return k === 'ALL' || k === 'ARBOVIROSIS' || k === 'ZOONOSIS';
 }
 
 export function RegisterForm({

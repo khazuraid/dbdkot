@@ -507,7 +507,7 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
                     <View style={styles.signBox}>
                         <View style={styles.signHeader}>
                             <Text style={styles.signTextCenter}>
-                                Petugas Surveilans Puskesmas Wilayah,
+                                Petugas Zoonosis Puskesmas Wilayah,
                             </Text>
                             <Text style={[styles.subText, styles.signTextCenter]}>
                                 {t(data.assignedPuskesmasName) || 'Puskesmas Domisili'}

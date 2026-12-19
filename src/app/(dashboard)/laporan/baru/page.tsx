@@ -29,33 +29,35 @@ export default async function LaporanBaruPage() {
         redirect('/laporan?error=unauthorized');
     }
 
-    const isPuskesmas = actor.role === 'PUSKESMAS';
-    const isDinkes = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const actorInstRows = actor.institutionId
+        ? await getDb()
+              .select({ name: institutions.name, type: institutions.type })
+              .from(institutions)
+              .where(eq(institutions.id, actor.institutionId))
+              .limit(1)
+        : [];
+    const actorInstitutionName = actorInstRows[0]?.name ?? null;
+    const isPuskesmasAccount =
+        actor.role === 'PUSKESMAS' ||
+        actorInstRows[0]?.type === 'PUSKESMAS';
+    const isDinkes =
+        !isPuskesmasAccount &&
+        (actor.role === 'DINKES' || actor.role === 'ADMIN');
 
     // Wajibkan Puskesmas melengkapi jumlah RW & RT wilayah kerjanya sebelum melapor kasus.
-    if (isPuskesmas) {
+    if (isPuskesmasAccount) {
         const rtRwStatus = await getPuskesmasRtRwStatus(actor.institutionId);
         if (!rtRwStatus.isComplete) {
             redirect('/pengaturan?tab=rt-rw&wajib=1');
         }
     }
 
-    const [kelurahanOptions, hospitalOptions, actorInstRows] =
-        await Promise.all([
-            listKelurahanOptions(),
-            isPuskesmas || isDinkes
-                ? listHospitalOptions()
-                : Promise.resolve([]),
-            actor.institutionId
-                ? getDb()
-                      .select({ name: institutions.name })
-                      .from(institutions)
-                      .where(eq(institutions.id, actor.institutionId))
-                      .limit(1)
-                : Promise.resolve([]),
-        ]);
-
-    const actorInstitutionName = actorInstRows[0]?.name ?? null;
+    const [kelurahanOptions, hospitalOptions] = await Promise.all([
+        listKelurahanOptions(),
+        isPuskesmasAccount || isDinkes
+            ? listHospitalOptions()
+            : Promise.resolve([]),
+    ]);
 
     const defaultAdmissionDate = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta',
@@ -68,14 +70,14 @@ export default async function LaporanBaruPage() {
         <PageBody>
             <PageHeader
                 title={
-                    isPuskesmas
+                    isPuskesmasAccount
                         ? 'Formulir Kasus Baru Puskesmas'
                         : isDinkes
                           ? 'Entri Kasus Surveilans (Dinas Kesehatan)'
                           : 'Entri Laporan Kasus Baru (KDRS)'
                 }
                 context={
-                    isPuskesmas
+                    isPuskesmasAccount
                         ? 'Pelaporan kasus dengue dari Poli/IGD Puskesmas maupun rujukan Rumah Sakit untuk tindak lanjut Penyelidikan Epidemiologi (PE).'
                         : isDinkes
                           ? 'Pencatatan kasus rujukan luar daerah atau laporan manual oleh Dinas Kesehatan untuk diteruskan ke Puskesmas wilayah.'
@@ -99,8 +101,8 @@ export default async function LaporanBaruPage() {
                     kelurahanOptions={kelurahanOptions}
                     hospitalOptions={hospitalOptions}
                     actorInstitutionName={actorInstitutionName}
-                    sourceType={isPuskesmas ? 'PUSKESMAS_POLI' : 'RS'}
-                    actorRole={actor.role}
+                    sourceType={isPuskesmasAccount ? 'PUSKESMAS_POLI' : 'RS'}
+                    actorRole={isPuskesmasAccount ? 'PUSKESMAS' : actor.role}
                     defaultAdmissionDate={defaultAdmissionDate}
                 />
             </PageContent>

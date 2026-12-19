@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb, type DB } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
@@ -20,6 +20,7 @@ import { escapeLike, isValidUuid } from '@/lib/security';
 import {
     canInputGhprAnimalMonitoring,
     isDkpppOnlyActor,
+    isPuskesmasZoonosisProfile,
 } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { scopeToInstitution, type Actor } from '@/lib/session';
@@ -798,7 +799,12 @@ export async function createGhprReport(
                             eq(users.institutionId, pkm.id),
                             eq(users.isActive, true),
                             eq(users.status, 'APPROVED'),
-                            eq(users.role, 'PUSKESMAS'),
+                            or(
+                                eq(users.role, 'PUSKESMAS'),
+                                eq(users.roleProfile, 'ZOONOSIS'),
+                                eq(users.roleProfile, 'PAGHBTB'),
+                                sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
+                            ),
                         ),
                     )
                     .orderBy(asc(users.id))
@@ -1261,7 +1267,12 @@ export async function updateGhprReport(
                             eq(users.institutionId, pkm.id),
                             eq(users.isActive, true),
                             eq(users.status, 'APPROVED'),
-                            eq(users.role, 'PUSKESMAS'),
+                            or(
+                                eq(users.role, 'PUSKESMAS'),
+                                eq(users.roleProfile, 'ZOONOSIS'),
+                                eq(users.roleProfile, 'PAGHBTB'),
+                                sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
+                            ),
                         ),
                     )
                     .orderBy(asc(users.id))
@@ -2548,7 +2559,11 @@ export async function rejectGhprReport(
 
     const allowed =
         actor.role === 'ADMIN' ||
-        (actor.role === 'PUSKESMAS' &&
+        ((actor.role === 'PUSKESMAS' ||
+            isPuskesmasZoonosisProfile(
+                actor.roleProfiles,
+                actor.roleProfile,
+            )) &&
             actor.institutionId === row.assignedPuskesmasId);
     if (!allowed) {
         return { ok: false, error: 'Tidak berwenang menolak penugasan ini.' };

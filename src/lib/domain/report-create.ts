@@ -4,6 +4,7 @@ import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions, kelurahan, reportsRS } from '@/db/schema';
 import { encryptPii, hashPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
+import { roleProfilesInstitutionFilter } from '@/lib/permissions';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
 import { ensureDinkesInstitution, getPuskesmasRtRwStatus } from './master';
@@ -161,8 +162,14 @@ export async function createReport(
         };
     }
 
+    const isPuskesmasActor =
+        actor.role === 'PUSKESMAS' ||
+        (institution.type === 'PUSKESMAS' &&
+            roleProfilesInstitutionFilter(actor.roleProfiles ?? []) ===
+                'PUSKESMAS');
+
     // Puskesmas accounts must configure RT/RW counts for their coverage first.
-    if (actor.role === 'PUSKESMAS') {
+    if (isPuskesmasActor) {
         const rtRwStatus = await getPuskesmasRtRwStatus(institutionId);
         if (!rtRwStatus.isComplete) {
             return {
@@ -181,7 +188,7 @@ export async function createReport(
         sourceType = 'RS';
         sourceInstitutionId = institution.id;
         sourceFacilityName = institution.name;
-    } else if (actor.role === 'PUSKESMAS') {
+    } else if (isPuskesmasActor) {
         sourceType = input.sourceType === 'RS' ? 'RS' : 'PUSKESMAS_POLI';
         if (sourceType === 'RS') {
             const rsResolved = await resolveActiveHospitalSource({
@@ -237,12 +244,12 @@ export async function createReport(
     // if the kelurahan belongs to a neighboring Puskesmas in the same city,
     // leave status as SUBMITTED so notifySubmittedReport routes it there.
     const matchedPuskesmas =
-        !isCrossBorder && actor.role === 'PUSKESMAS'
+        !isCrossBorder && isPuskesmasActor
             ? await findPuskesmasByKelurahan(input.kelurahan)
             : null;
     const isDirectSelfAccept =
         !isCrossBorder &&
-        actor.role === 'PUSKESMAS' &&
+        isPuskesmasActor &&
         (!matchedPuskesmas || matchedPuskesmas.id === institutionId);
 
     const reportPrefix: 'PKM' | 'RS' | 'DK' =

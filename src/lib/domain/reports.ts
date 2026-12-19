@@ -80,7 +80,22 @@ export type ReportListFilters = {
 export function reportTenantScopeSql(actor: Actor): SQL | null {
     const institutionId = scopeToInstitution(actor);
     if (!institutionId) return null;
-    return sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`;
+    const institutional = sql`(${reportsRS.institutionId} = ${institutionId} or ${reportsRS.assignedPuskesmasId} = ${institutionId} or (${reportsRS.sourceInstitutionId} = ${institutionId} and ${reportsRS.status} <> 'DRAFT'))`;
+    if (actor.role !== 'PUSKESMAS') return institutional;
+
+    // Puskesmas with a coverage list only sees cases whose domicile kelurahan
+    // is inside it, unless the case was explicitly assigned to it. An empty
+    // coverage list keeps the institution-only behaviour.
+    return sql`(${institutional} and (
+        ${reportsRS.assignedPuskesmasId} = ${institutionId}
+        or not exists (select 1 from institutions i where i.id = ${institutionId} and coalesce(array_length(i.kelurahan_list, 1), 0) > 0)
+        or exists (
+            select 1 from institutions i, unnest(i.kelurahan_list) as k
+            where i.id = ${institutionId}
+            and regexp_replace(regexp_replace(lower(btrim(k)), '^(kelurahan|kel\\.?|desa|ds\\.?)\\s+', ''), '\\s+', ' ', 'g')
+              = regexp_replace(regexp_replace(lower(btrim(coalesce(${reportsRS.kelurahan}, ''))), '^(kelurahan|kel\\.?|desa|ds\\.?)\\s+', ''), '\\s+', ' ', 'g')
+        )
+    ))`;
 }
 
 /**
@@ -856,7 +871,11 @@ export async function listReassignQueue(
             .from(users)
             .where(
                 and(
-                    eq(users.role, 'PUSKESMAS'),
+                    or(
+                        and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
+                        eq(users.roleProfile, 'ARBOVIROSIS'),
+                        sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+                    ),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
                 ),

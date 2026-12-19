@@ -19,7 +19,6 @@ export const SELF_REGISTER_ROLE_PROFILES = [
     'DINKES',
     'ARBOVIROSIS',
     'ZOONOSIS',
-    'PAGHBTB',
     'DINKES_LINSEK',
     'DKPPP',
 ] as const;
@@ -51,11 +50,11 @@ export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
     SURVEILANS_PUSKESMAS:
         'Penyelidikan Epidemiologi, survei ABJ, fogging, dan surveilans kasus wilayah Puskesmas.',
     ARBOVIROSIS:
-        'Pengelola program Arbovirosis (DBD), PE, ABJ, dan vektor tingkat Dinas Kesehatan se-kota.',
+        'Petugas Arbovirosis Puskesmas untuk pelaporan kasus DBD, PE, ABJ, fogging, dan pengelolaan RT/RW wilayah kerja.',
     ZOONOSIS:
-        'Pengelola program Zoonosis (GHPR/Rabies) & stok VAR/SAR tingkat Dinas Kesehatan se-kota.',
+        'Petugas Zoonosis Puskesmas untuk pelaporan kasus GHPR (Rabies), PAGHBTB, dan pengelolaan stok VAR/SAR/SABU wilayah kerja.',
     PAGHBTB:
-        'Pengelola program hewan berbisa, tumbuhan beracun & stok SABU tingkat Dinas Kesehatan se-kota.',
+        'Petugas Zoonosis (khusus PAGHBTB — hewan berbisa, tumbuhan beracun & stok SABU wilayah kerja).',
 };
 
 export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
@@ -200,6 +199,8 @@ export function normalizeRoleProfile(raw?: string | null): RoleProfile | null {
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (trimmed === 'DINKES_ADMIN') return 'SUPER_ADMIN';
+    // PAGHBTB sudah digabung ke Zoonosis; akun lama dibaca sebagai Zoonosis.
+    if (trimmed === 'PAGHBTB') return 'ZOONOSIS';
     return isValidRoleProfile(trimmed) ? trimmed : null;
 }
 
@@ -322,14 +323,17 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'dasbor:view',
         'dasbor:export',
         'dbd:view',
+        'dbd:create',
         'dbd:export',
         'dbd:update',
         'dbd:delete',
         'pe:view',
+        'pe:create',
         'pe:export',
         'pe:update',
         'pe:delete',
         'abj:view',
+        'abj:create',
         'abj:export',
         'abj:update',
         'fogging_aset:view',
@@ -351,10 +355,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'dasbor:view',
         'dasbor:export',
         'ghpr:view',
+        'ghpr:create',
         'ghpr:export',
         'ghpr:update',
         'ghpr:delete',
         'ghpr_hewan:view',
+        'paghbtb:view',
+        'paghbtb:create',
+        'paghbtb:export',
+        'paghbtb:update',
+        'paghbtb:delete',
         'stok:view',
         'stok:create',
         'stok:update',
@@ -486,6 +496,42 @@ export function roleProfilesRequireInstitution(
     profiles: readonly RoleProfile[],
 ): boolean {
     return roleProfilesInstitutionFilter(profiles) !== null;
+}
+
+export function isPuskesmasArbovirosisProfile(
+    roleProfiles?: readonly string[] | null,
+    roleProfile?: string | null,
+): boolean {
+    const sanitized = sanitizeRoleProfiles(roleProfiles);
+    const normalizedPrimary = normalizeRoleProfile(roleProfile);
+    const profiles =
+        sanitized.length > 0
+            ? sanitized
+            : normalizedPrimary
+              ? [normalizedPrimary]
+              : [];
+    return (
+        profiles.includes('ARBOVIROSIS') &&
+        roleProfilesInstitutionFilter(profiles) === 'PUSKESMAS'
+    );
+}
+
+export function isPuskesmasZoonosisProfile(
+    roleProfiles?: readonly string[] | null,
+    roleProfile?: string | null,
+): boolean {
+    const sanitized = sanitizeRoleProfiles(roleProfiles);
+    const normalizedPrimary = normalizeRoleProfile(roleProfile);
+    const profiles =
+        sanitized.length > 0
+            ? sanitized
+            : normalizedPrimary
+              ? [normalizedPrimary]
+              : [];
+    return (
+        (profiles.includes('ZOONOSIS') || profiles.includes('PAGHBTB')) &&
+        roleProfilesInstitutionFilter(profiles) === 'PUSKESMAS'
+    );
 }
 
 export function roleProfilesAutoDinkesInstitution(
@@ -684,7 +730,7 @@ export function resolveOnboardingInstitutionUpdate(input: {
         input.currentRoleProfiles.includes('ZOONOSIS') ||
         input.currentRoleProfiles.includes('PAGHBTB');
     const nextScope: ProgramScope =
-        hasArbo && !hasZoo ? 'DBD' : hasZoo && !hasArbo ? 'GHPR' : 'ALL';
+        hasArbo && !hasZoo ? 'ARBOVIROSIS' : hasZoo && !hasArbo ? 'ZOONOSIS' : 'ALL';
     const nextProfile: RoleProfile =
         input.institutionType === 'PUSKESMAS'
             ? 'SURVEILANS_PUSKESMAS'
@@ -801,7 +847,7 @@ export function resolveEffectivePermissions(opts: {
         isFacilityOnlyProfiles(profiles);
 
     if (isFacilityOnly) {
-        if (opts.programScope === 'DBD') {
+        if (opts.programScope === 'ARBOVIROSIS') {
             return base.filter(
                 (k) =>
                     !k.startsWith('ghpr:') &&
@@ -809,7 +855,7 @@ export function resolveEffectivePermissions(opts: {
                     !k.startsWith('paghbtb:'),
             );
         }
-        if (opts.programScope === 'GHPR') {
+        if (opts.programScope === 'ZOONOSIS') {
             return base.filter(
                 (k) =>
                     !k.startsWith('dbd:') &&
@@ -834,8 +880,8 @@ export function deriveProgramScopeFromPermissions(
     const hasZoonosis =
         perms.includes('ghpr:view') || perms.includes('paghbtb:view');
     if (hasDbd && hasZoonosis) return 'ALL';
-    if (hasDbd) return 'DBD';
-    if (hasZoonosis) return 'GHPR';
+    if (hasDbd) return 'ARBOVIROSIS';
+    if (hasZoonosis) return 'ZOONOSIS';
     return 'ALL';
 }
 
@@ -877,7 +923,7 @@ export function defaultHomeForPermissions(
 ): string {
     if (!permissions) {
         if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
-            return programScope === 'GHPR' ? '/ghpr' : '/dasbor';
+            return programScope === 'ZOONOSIS' ? '/ghpr' : '/dasbor';
         }
         return '/dasbor';
     }

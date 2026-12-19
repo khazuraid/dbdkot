@@ -326,14 +326,14 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
     it('validates 6-digit OTP in verifyRegisterOtpSchema', () => {
         const invalidOtp = verifyRegisterOtpSchema.safeParse({
             ...baseValid,
-            roleProfiles: ['PAGHBTB'],
+            roleProfiles: ['ZOONOSIS'],
             otp: '123',
         });
         expect(invalidOtp.success).toBe(false);
 
         const validOtp = verifyRegisterOtpSchema.safeParse({
             ...baseValid,
-            roleProfiles: ['PAGHBTB', 'DINKES_LINSEK'],
+            roleProfiles: ['ZOONOSIS', 'DINKES_LINSEK'],
             otp: '654321',
         });
         expect(validOtp.success).toBe(true);

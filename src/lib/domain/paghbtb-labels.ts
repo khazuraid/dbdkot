@@ -522,7 +522,7 @@ export function buildPaghbtbManualNotifyTargets(params: {
         out.push({
             value: 'PUSKESMAS',
             label: params.puskesmasName ?? 'Puskesmas Domisili',
-            description: 'Kirim WA & notifikasi ke petugas Puskesmas domisili',
+            description: 'Kirim WA & notifikasi ke petugas Zoonosis Puskesmas domisili',
         });
     }
 

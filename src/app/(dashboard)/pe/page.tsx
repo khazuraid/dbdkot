@@ -16,6 +16,7 @@ import {
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { actorHasPermission, requirePermission } from '@/lib/session';
+import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
 import {
     listPendingVerifications,
     listPeTasks,
@@ -108,8 +109,13 @@ export default async function PePage({
         'PUSKESMAS',
     );
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const isPuskesmasArbo =
+        isPuskesmasArbovirosisProfile(actor.roleProfiles, actor.roleProfile) &&
+        Boolean(actor.institutionId);
     const canCreatePe =
-        (actor.role === 'PUSKESMAS' || actor.role === 'ADMIN') &&
+        (actor.role === 'PUSKESMAS' ||
+            actor.role === 'ADMIN' ||
+            isPuskesmasArbo) &&
         actorHasPermission(actor, 'pe:create');
     const canUpdatePe = actorHasPermission(actor, 'pe:update');
 
@@ -122,6 +128,9 @@ export default async function PePage({
             : actor.role === 'DINKES'
               ? [
                     { key: 'riwayat', label: 'Monitoring PE' },
+                    ...(isPuskesmasArbo
+                        ? [{ key: 'tugas' as const, label: 'Tugas PE Aktif' }]
+                        : []),
                     ...(canUpdatePe
                         ? [{ key: 'verifikasi' as const, label: 'Verifikasi PE' }]
                         : []),
@@ -146,9 +155,11 @@ export default async function PePage({
     const activePuskesmasId =
         actor.role === 'PUSKESMAS'
             ? actor.institutionId
-            : isDinkesOrAdmin
-              ? sp.puskesmasId?.trim() || null
-              : null;
+            : isPuskesmasArbo
+              ? sp.puskesmasId?.trim() || actor.institutionId
+              : isDinkesOrAdmin
+                ? sp.puskesmasId?.trim() || null
+                : null;
 
     const tabStrip = (
         <div className="flex flex-wrap items-center gap-1 border-b border-[var(--rule)] pb-3">

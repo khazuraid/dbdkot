@@ -27,7 +27,7 @@ import {
 
 function facilityPerms(
     profile: 'SURVEILANS_PUSKESMAS' | 'SURVEILANS_RS',
-    programScope: 'ALL' | 'DBD' | 'GHPR',
+    programScope: 'ALL' | 'ARBOVIROSIS' | 'ZOONOSIS',
     explicit = true,
 ) {
     const role = profile === 'SURVEILANS_RS' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
@@ -45,23 +45,23 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
         (profile) => {
             const role =
                 profile === 'SURVEILANS_RS' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
-            const perms = facilityPerms(profile, 'DBD');
-            expect(canAccessDbd(role, 'DBD', perms)).toBe(true);
-            expect(canAccessGhpr(role, 'DBD', perms)).toBe(false);
-            expect(canAccessPaghbtb(role, 'DBD', perms)).toBe(false);
-            expect(deriveProgramScopeFromPermissions(role, perms)).toBe('DBD');
+            const perms = facilityPerms(profile, 'ARBOVIROSIS');
+            expect(canAccessDbd(role, 'ARBOVIROSIS', perms)).toBe(true);
+            expect(canAccessGhpr(role, 'ARBOVIROSIS', perms)).toBe(false);
+            expect(canAccessPaghbtb(role, 'ARBOVIROSIS', perms)).toBe(false);
+            expect(deriveProgramScopeFromPermissions(role, perms)).toBe('ARBOVIROSIS');
         },
     );
 
     it('Puskesmas with scope GHPR keeps GHPR/PAGHBTB and drops DBD, PE, ABJ', () => {
-        const perms = facilityPerms('SURVEILANS_PUSKESMAS', 'GHPR');
-        expect(canAccessGhpr('PUSKESMAS', 'GHPR', perms)).toBe(true);
-        expect(canAccessDbd('PUSKESMAS', 'GHPR', perms)).toBe(false);
+        const perms = facilityPerms('SURVEILANS_PUSKESMAS', 'ZOONOSIS');
+        expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', perms)).toBe(true);
+        expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', perms)).toBe(false);
         expect(hasPermission(perms, 'pe:update')).toBe(false);
         expect(hasPermission(perms, 'abj:update')).toBe(false);
         expect(hasPermission(perms, 'dasbor:view')).toBe(false);
         expect(deriveProgramScopeFromPermissions('PUSKESMAS', perms)).toBe(
-            'GHPR',
+            'ZOONOSIS',
         );
     });
 
@@ -73,7 +73,7 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
     });
 
     it('explicit profiles and legacy (no profiles) resolve to the same permissions', () => {
-        for (const scope of ['DBD', 'GHPR'] as const) {
+        for (const scope of ['ARBOVIROSIS', 'ZOONOSIS'] as const) {
             expect(facilityPerms('SURVEILANS_PUSKESMAS', scope, true)).toEqual(
                 facilityPerms('SURVEILANS_PUSKESMAS', scope, false),
             );
@@ -84,7 +84,7 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
         const linsek = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfiles: ['DINKES_LINSEK'],
-            programScope: 'DBD',
+            programScope: 'ARBOVIROSIS',
         });
         expect(canAccessGhpr('DINKES', 'ALL', linsek)).toBe(
             canAccessGhpr(
@@ -101,16 +101,16 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
         const mixed = resolveEffectivePermissions({
             role: 'PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS', 'ZOONOSIS'],
-            programScope: 'DBD',
+            programScope: 'ARBOVIROSIS',
         });
-        expect(canAccessGhpr('PUSKESMAS', 'DBD', mixed)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', mixed)).toBe(true);
     });
 
     it('custom permissions always win over program scope', () => {
         const perms = resolveEffectivePermissions({
             role: 'PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS'],
-            programScope: 'DBD',
+            programScope: 'ARBOVIROSIS',
             customPermissions: ['ghpr:view'],
         });
         expect(perms).toEqual(['ghpr:view']);
@@ -279,7 +279,7 @@ describe('institution selection & onboarding helpers', () => {
             resolveOnboardingInstitutionUpdate({
                 currentRole: 'PUSKESMAS',
                 currentRoleProfiles: ['SURVEILANS_PUSKESMAS'],
-                currentProgramScope: 'DBD',
+                currentProgramScope: 'ARBOVIROSIS',
                 institutionId: 'pkm-1',
                 institutionType: 'RUMAH_SAKIT',
             }),
@@ -289,7 +289,7 @@ describe('institution selection & onboarding helpers', () => {
             resolveOnboardingInstitutionUpdate({
                 currentRole: 'PUSKESMAS',
                 currentRoleProfiles: ['SURVEILANS_PUSKESMAS'],
-                currentProgramScope: 'DBD',
+                currentProgramScope: 'ARBOVIROSIS',
                 institutionId: 'pkm-1',
                 institutionType: 'PUSKESMAS',
             }),
@@ -297,7 +297,7 @@ describe('institution selection & onboarding helpers', () => {
             role: 'PUSKESMAS',
             roleProfile: 'SURVEILANS_PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS'],
-            programScope: 'DBD',
+            programScope: 'ARBOVIROSIS',
             institutionId: 'pkm-1',
         });
 
@@ -313,7 +313,7 @@ describe('institution selection & onboarding helpers', () => {
             role: 'PUSKESMAS',
             roleProfile: 'SURVEILANS_PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS'],
-            programScope: 'DBD',
+            programScope: 'ARBOVIROSIS',
             institutionId: 'pkm-1',
         });
 
@@ -329,7 +329,7 @@ describe('institution selection & onboarding helpers', () => {
             role: 'PUSKESMAS',
             roleProfile: 'SURVEILANS_PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS'],
-            programScope: 'GHPR',
+            programScope: 'ZOONOSIS',
             institutionId: 'pkm-2',
         });
 

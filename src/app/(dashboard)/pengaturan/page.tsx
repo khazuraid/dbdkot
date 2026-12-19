@@ -29,7 +29,6 @@ export default async function PengaturanPage({
     await ensureDatabaseSchema();
     const isAdmin = actor.role === 'ADMIN';
     const canManageSystem = actor.role === 'ADMIN';
-    const isPuskesmas = actor.role === 'PUSKESMAS';
 
     const db = getDb();
 
@@ -38,7 +37,6 @@ export default async function PengaturanPage({
         settingsData,
         whatsappGateway,
         waWebhookDashboard,
-        puskesmasRtRw,
         wilayahKotaStats,
     ] = await Promise.all([
         db
@@ -66,26 +64,33 @@ export default async function PengaturanPage({
         canManageSystem
             ? getWhatsAppWebhookDashboardData()
             : Promise.resolve(undefined),
-        isPuskesmas
-            ? getPuskesmasRtRwStatus(actor.institutionId)
-            : Promise.resolve(undefined),
         canManageSystem
             ? getWilayahDbStats()
             : Promise.resolve(undefined),
     ]);
 
     const me = userRows[0];
+    const resolvedInstitutionId = me?.institutionId ?? actor.institutionId;
     const [institutionRow, userWaWarmth] = await Promise.all([
-        me?.institutionId
+        resolvedInstitutionId
             ? db
-                  .select({ name: institutions.name })
+                  .select({
+                      name: institutions.name,
+                      type: institutions.type,
+                  })
                   .from(institutions)
-                  .where(eq(institutions.id, me.institutionId))
+                  .where(eq(institutions.id, resolvedInstitutionId))
                   .limit(1)
             : Promise.resolve([]),
         getUserWaWarmthInfo(me?.whatsappPhone),
     ]);
     const institutionName = institutionRow[0]?.name ?? null;
+    const isPuskesmasAccount =
+        actor.role === 'PUSKESMAS' ||
+        institutionRow[0]?.type === 'PUSKESMAS';
+    const puskesmasRtRw = isPuskesmasAccount
+        ? await getPuskesmasRtRwStatus(resolvedInstitutionId)
+        : undefined;
 
     const { rows: rawSystemSettings, total: totalSettings } = settingsData;
     const SECRET_KEYS = new Set([

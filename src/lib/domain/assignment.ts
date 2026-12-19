@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, reportsRS, users } from '@/db/schema';
 import { normalizeKelurahanLookup } from './report-labels';
@@ -87,7 +87,11 @@ export async function assignReportByKelurahan(
                 eq(users.institutionId, puskesmas.id),
                 eq(users.isActive, true),
                 eq(users.status, 'APPROVED'),
-                eq(users.role, 'PUSKESMAS'),
+                or(
+                    and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
+                    eq(users.roleProfile, 'ARBOVIROSIS'),
+                    sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+                ),
             ),
         )
         .orderBy(asc(users.id))

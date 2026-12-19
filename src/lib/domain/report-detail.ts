@@ -22,6 +22,7 @@ import {
 } from './notify';
 import { buildWaReportMessage } from './wa-templates';
 import { type Actor } from '@/lib/session';
+import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
 import { reportTenantScopeSql, type ReportStatus } from './reports';
 import {
     ALLOWED_TRANSITIONS,
@@ -474,8 +475,18 @@ export async function transitionReport(
     note?: string,
 ): Promise<TransitionResult> {
     const rule = ALLOWED_TRANSITIONS[transition];
+    const isPuskesmasArbo =
+        isPuskesmasArbovirosisProfile(actor.roleProfiles, actor.roleProfile) &&
+        Boolean(actor.institutionId);
+    const isPuskesmasTransition =
+        transition === 'ACCEPT' ||
+        transition === 'START_PE' ||
+        transition === 'REJECT';
 
-    if (!rule.roles.includes(actor.role)) {
+    if (
+        !rule.roles.includes(actor.role) &&
+        !(isPuskesmasArbo && isPuskesmasTransition)
+    ) {
         return { ok: false, reason: 'FORBIDDEN' };
     }
 
@@ -544,7 +555,8 @@ export async function transitionReport(
             and(
                 eq(reportsRS.id, id),
                 eq(reportsRS.status, current.status),
-                actor.role === 'PUSKESMAS'
+                actor.role === 'PUSKESMAS' ||
+                    (isPuskesmasArbo && isPuskesmasTransition)
                     ? eq(
                           reportsRS.assignedPuskesmasId,
                           actor.institutionId ?? '',

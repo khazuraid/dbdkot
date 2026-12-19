@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
@@ -118,6 +118,29 @@ function roleRecipientCondition(
         )!;
     }
     return eq(users.role, role);
+}
+
+function puskesmasArbovirosisProfileSql() {
+    return and(
+        or(
+            eq(users.roleProfile, 'ARBOVIROSIS'),
+            sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+        ),
+        sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+        sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+    )!;
+}
+
+function puskesmasZoonosisProfileSql() {
+    return and(
+        or(
+            eq(users.roleProfile, 'ZOONOSIS'),
+            eq(users.roleProfile, 'PAGHBTB'),
+            sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
+        ),
+        sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+        sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+    )!;
 }
 
 export type ManualNotifyResult =
@@ -249,10 +272,19 @@ export async function resolveWaRecipients(params: {
         if (targetRole === 'DINKES') {
             await ensureDatabaseSchema();
         }
+        const isPuskesmasDbd =
+            targetRole === 'PUSKESMAS' && params.program === 'DBD';
+        const isPuskesmasGhpr =
+            targetRole === 'PUSKESMAS' && params.program === 'GHPR';
         const scopeFilter =
+            !isPuskesmasDbd &&
+            !isPuskesmasGhpr &&
             params.program &&
             (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
-                ? inArray(users.programScope, ['ALL', params.program])
+                ? inArray(users.programScope, [
+                      'ALL',
+                      params.program === 'DBD' ? 'ARBOVIROSIS' : 'ZOONOSIS',
+                  ])
                 : undefined;
 
         const recipients = await getDb()
@@ -260,7 +292,23 @@ export async function resolveWaRecipients(params: {
             .from(users)
             .where(
                 and(
-                    roleRecipientCondition(targetRole),
+                    isPuskesmasDbd
+                        ? or(
+                              and(
+                                  eq(users.role, 'PUSKESMAS'),
+                                  inArray(users.programScope, ['ALL', 'ARBOVIROSIS']),
+                              ),
+                              puskesmasArbovirosisProfileSql(),
+                          )
+                        : isPuskesmasGhpr
+                          ? or(
+                                and(
+                                    eq(users.role, 'PUSKESMAS'),
+                                    inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                                ),
+                                puskesmasZoonosisProfileSql(),
+                            )
+                          : roleRecipientCondition(targetRole),
                     ...(params.institutionId
                         ? [eq(users.institutionId, params.institutionId)]
                         : []),
@@ -734,6 +782,29 @@ export async function listPuskesmasWaOfficers(
     const uniqueIds = Array.from(new Set(puskesmasIds.filter(isValidUuid)));
     if (uniqueIds.length === 0) return {};
 
+    const officerRoleFilter =
+        program === 'DBD'
+            ? or(
+                  and(
+                      eq(users.role, 'PUSKESMAS'),
+                      inArray(users.programScope, ['ALL', 'ARBOVIROSIS']),
+                  ),
+                  puskesmasArbovirosisProfileSql(),
+              )
+            : program === 'GHPR'
+              ? or(
+                    and(
+                        eq(users.role, 'PUSKESMAS'),
+                        inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                    ),
+                    puskesmasZoonosisProfileSql(),
+                )
+              : or(
+                    eq(users.role, 'PUSKESMAS'),
+                    puskesmasArbovirosisProfileSql(),
+                    puskesmasZoonosisProfileSql(),
+                );
+
     const rows = await getDb()
         .select({
             id: users.id,
@@ -744,11 +815,8 @@ export async function listPuskesmasWaOfficers(
         .from(users)
         .where(
             and(
-                eq(users.role, 'PUSKESMAS'),
+                officerRoleFilter,
                 inArray(users.institutionId, uniqueIds),
-                ...(program
-                    ? [inArray(users.programScope, ['ALL', program])]
-                    : []),
                 eq(users.isActive, true),
                 eq(users.status, 'APPROVED'),
                 eq(users.whatsappOptIn, true),
@@ -933,7 +1001,10 @@ export async function sendManualNotification(
 
         if (input.puskesmasOfficerId) {
             if (!isValidUuid(input.puskesmasOfficerId)) {
-                return { ok: false, error: 'Petugas Puskesmas tidak valid.' };
+                return {
+                    ok: false,
+                    error: 'Petugas Arbovirosis Puskesmas tidak valid.',
+                };
             }
             const [officer] = await db
                 .select({
@@ -946,7 +1017,10 @@ export async function sendManualNotification(
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
-                        eq(users.role, 'PUSKESMAS'),
+                        or(
+                            eq(users.role, 'PUSKESMAS'),
+                            puskesmasArbovirosisProfileSql(),
+                        ),
                         eq(users.institutionId, puskesmas.id),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
@@ -957,7 +1031,7 @@ export async function sendManualNotification(
             if (!officer) {
                 return {
                     ok: false,
-                    error: 'Petugas Puskesmas tidak ditemukan pada wilayah laporan ini.',
+                    error: 'Petugas Arbovirosis Puskesmas tidak ditemukan pada wilayah laporan ini.',
                 };
             }
 
@@ -1279,7 +1353,10 @@ export async function sendGhprManualNotification(
         }
         if (input.puskesmasOfficerId) {
             if (!isValidUuid(input.puskesmasOfficerId)) {
-                return { ok: false, error: 'Petugas Puskesmas tidak valid.' };
+                return {
+                    ok: false,
+                    error: 'Petugas Zoonosis Puskesmas tidak valid.',
+                };
             }
             const [officer] = await db
                 .select({
@@ -1292,9 +1369,14 @@ export async function sendGhprManualNotification(
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
-                        eq(users.role, 'PUSKESMAS'),
                         eq(users.institutionId, pkmRow.id),
-                        inArray(users.programScope, ['ALL', 'GHPR']),
+                        or(
+                            and(
+                                eq(users.role, 'PUSKESMAS'),
+                                inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                            ),
+                            puskesmasZoonosisProfileSql(),
+                        ),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
@@ -1672,7 +1754,10 @@ export async function sendPaghbtbManualNotification(
         }
         if (input.puskesmasOfficerId) {
             if (!isValidUuid(input.puskesmasOfficerId)) {
-                return { ok: false, error: 'Petugas Puskesmas tidak valid.' };
+                return {
+                    ok: false,
+                    error: 'Petugas Zoonosis Puskesmas tidak valid.',
+                };
             }
             const [officer] = await db
                 .select({
@@ -1685,9 +1770,14 @@ export async function sendPaghbtbManualNotification(
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
-                        eq(users.role, 'PUSKESMAS'),
                         eq(users.institutionId, pkmRow.id),
-                        inArray(users.programScope, ['ALL', 'GHPR']),
+                        or(
+                            and(
+                                eq(users.role, 'PUSKESMAS'),
+                                inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                            ),
+                            puskesmasZoonosisProfileSql(),
+                        ),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
@@ -1697,7 +1787,7 @@ export async function sendPaghbtbManualNotification(
             if (!officer) {
                 return {
                     ok: false,
-                    error: 'Petugas Zoonosis/PAGHBTB Puskesmas tidak ditemukan pada wilayah ini.',
+                    error: 'Petugas Zoonosis Puskesmas tidak ditemukan pada wilayah ini.',
                 };
             }
             const officerPhone =

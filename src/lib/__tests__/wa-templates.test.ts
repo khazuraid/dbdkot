@@ -171,6 +171,9 @@ describe('wa-templates formal format, full address & conditional phone contract'
         expect(msg).not.toContain('Nama Pasien:');
         expect(msg).not.toContain('No. HP:');
         expect(msg).toContain('• Alamat Lengkap: RT 01/RW 04, Kel. Kesambi');
+        expect(msg).toContain('Yth. Petugas Arbovirosis Puskesmas,');
+        expect(msg).toContain('Tim Surveilans Arbovirosis');
+        expect(msg).not.toContain('Tim Surveilans DBD');
         expect(msg).toContain('*Konfirmasi Balasan via WhatsApp:*');
         expect(msg).toContain('TERIMA RS-20261203-0001');
         expect(msg).toContain('TOLAK RS-20261203-0001 <alasan>');

@@ -1,4 +1,4 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
     conversationUsers,
@@ -247,7 +247,11 @@ export async function reassignReport(
             .where(
                 and(
                     eq(users.institutionId, puskesmasId),
-                    eq(users.role, 'PUSKESMAS'),
+                    or(
+                        and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
+                        eq(users.roleProfile, 'ARBOVIROSIS'),
+                        sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+                    ),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
                 ),

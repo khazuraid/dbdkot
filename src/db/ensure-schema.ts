@@ -650,7 +650,11 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{ label: string; sqlText: string }
     },
     {
         label: 'program_scope_enum',
-        sqlText: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ProgramScope') THEN CREATE TYPE "public"."ProgramScope" AS ENUM ('ALL', 'DBD', 'GHPR'); END IF; END $$`,
+        sqlText: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ProgramScope') THEN CREATE TYPE "public"."ProgramScope" AS ENUM ('ALL', 'ARBOVIROSIS', 'ZOONOSIS'); END IF; END $$`,
+    },
+    {
+        label: 'program_scope_enum_rename_values',
+        sqlText: `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'ProgramScope' AND e.enumlabel = 'DBD') THEN ALTER TYPE \"public\".\"ProgramScope\" RENAME VALUE 'DBD' TO 'ARBOVIROSIS'; END IF; IF EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'ProgramScope' AND e.enumlabel = 'GHPR') THEN ALTER TYPE \"public\".\"ProgramScope\" RENAME VALUE 'GHPR' TO 'ZOONOSIS'; END IF; END $$`,
     },
     {
         label: 'users_program_scope_col',

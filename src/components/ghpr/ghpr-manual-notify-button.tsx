@@ -344,7 +344,7 @@ export function GhprManualNotifyButton({
                                                 id={`ghpr-notify-officer-${reportId}`}
                                                 className="w-full"
                                             >
-                                                <SelectValue placeholder="Pilih petugas Puskesmas" />
+                                                <SelectValue placeholder="Pilih petugas Zoonosis Puskesmas" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="ALL">

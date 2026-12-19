@@ -315,7 +315,7 @@ export function ManualNotifyButton({
                                 <Label
                                     htmlFor={`notify-officer-${reportId}-${context}`}
                                 >
-                                    Nomor Petugas Puskesmas Wilayah
+                                    Nomor Petugas Arbovirosis Puskesmas Wilayah
                                 </Label>
                                 {puskesmasOfficers.length > 0 ? (
                                     <>
@@ -327,11 +327,11 @@ export function ManualNotifyButton({
                                                 id={`notify-officer-${reportId}-${context}`}
                                                 className="w-full"
                                             >
-                                                <SelectValue placeholder="Pilih petugas Puskesmas" />
+                                                <SelectValue placeholder="Pilih petugas Arbovirosis Puskesmas" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="ALL">
-                                                    Semua petugas opt-in (
+                                                    Semua petugas Arbovirosis opt-in (
                                                     {puskesmasOfficers.length}{' '}
                                                     nomor)
                                                 </SelectItem>
@@ -353,7 +353,7 @@ export function ManualNotifyButton({
                                     </>
                                 ) : (
                                     <p className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 px-3 py-2 text-[12px] text-muted-foreground">
-                                        Belum ada petugas{' '}
+                                        Belum ada petugas Arbovirosis{' '}
                                         {puskesmasName ?? 'Puskesmas wilayah'}{' '}
                                         dengan nomor WhatsApp opt-in aktif.
                                         Notifikasi tetap dikirim ke in-app

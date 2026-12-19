@@ -277,7 +277,7 @@ type EventHeaderMeta = {
 const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     ASSIGNMENT: {
         title: '[VEKTORIS] Penugasan Kasus DBD Baru',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, kami sampaikan penugasan kasus DBD berikut untuk segera diverifikasi dan ditindaklanjuti:',
         defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
         defaultReplyInstructions: true,
@@ -314,19 +314,19 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     },
     PE_VERIFIED: {
         title: '[VEKTORIS] Hasil PE Terverifikasi Dinkes',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, kami informasikan hasil verifikasi Penyelidikan Epidemiologi (PE) dari Dinas Kesehatan:',
         defaultStatus: 'Terverifikasi Dinkes (tanpa fogging fokus)',
     },
     PE_REJECTED: {
         title: '[VEKTORIS] Hasil PE Dikembalikan Dinkes',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, laporan hasil Penyelidikan Epidemiologi (PE) berikut dikembalikan untuk dilengkapi:',
         defaultStatus: 'Perlu revisi / PE ulang oleh Puskesmas',
     },
     FOGGING_REQUIRED: {
         title: '[VEKTORIS] Wajib Fogging Fokus — Siklus 1',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, berdasarkan hasil verifikasi PE positif penularan, dimohon segera melaksanakan Fogging Fokus:',
         defaultStatus: 'PE positif penularan, segera laksanakan Fogging Siklus 1',
     },
@@ -338,13 +338,13 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     },
     FOGGING_H_MINUS_1: {
         title: '[VEKTORIS] Pengingat H-1 Fogging Siklus 2',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pelaksanaan Fogging Fokus Siklus 2:',
         defaultStatus: 'Besok jadwal pelaksanaan Fogging Siklus 2',
     },
     FOGGING_DAY_0: {
         title: '[VEKTORIS] Jatuh Tempo Fogging Siklus 2 (Hari Ini)',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, hari ini merupakan jadwal pelaksanaan Fogging Fokus Siklus 2 untuk kasus berikut:',
         defaultStatus: 'Hari ini jadwal pelaksanaan Fogging Siklus 2',
     },
@@ -356,7 +356,7 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
     },
     SLA_WARNING_6H: {
         title: '[VEKTORIS] Peringatan SLA Verifikasi (Sisa 6 Jam)',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Arbovirosis Puskesmas,',
         intro: 'Dengan hormat, kami mengingatkan bahwa batas waktu penerimaan kasus DBD berikut tersisa 6 jam:',
         defaultStatus: 'Tersisa 6 jam sebelum batas penerimaan 24 jam',
         defaultReplyInstructions: true,
@@ -479,7 +479,7 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
 
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
-    lines.push('_Tim Surveilans DBD — Dinas Kesehatan (VEKTORIS)_');
+    lines.push('_Tim Surveilans Arbovirosis — Dinas Kesehatan (VEKTORIS)_');
 
     return lines.join('\n');
 }
@@ -611,7 +611,7 @@ const GHPR_EVENT_HEADERS: Record<
 > = {
     GHPR_ASSIGNMENT: {
         title: '[VEKTORIS · GHPR] Penugasan Kasus Gigitan Rabies Baru',
-        salutation: 'Yth. Petugas Surveilans / Rabies Center Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, kami sampaikan laporan kasus Gigitan Hewan Penular Rabies (GHPR) baru untuk segera diverifikasi dan ditindaklanjuti:',
         defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
     },
@@ -629,19 +629,19 @@ const GHPR_EVENT_HEADERS: Record<
     },
     GHPR_VAR_REMINDER_H1: {
         title: '[VEKTORIS · GHPR] Pengingat H-1 Dosis VAR Lanjutan',
-        salutation: 'Yth. Petugas Rabies Center / Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, sebagai pengingat bahwa besok merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
         defaultStatus: 'Jadwal dosis VAR besok — mohon koordinasi kedatangan pasien',
     },
     GHPR_VAR_DAY0: {
         title: '[VEKTORIS · GHPR] Jadwal Dosis VAR Hari Ini',
-        salutation: 'Yth. Petugas Rabies Center / Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, hari ini merupakan jadwal pemberian Vaksin Anti Rabies (VAR) lanjutan untuk pasien berikut:',
         defaultStatus: 'Jatuh tempo dosis VAR hari ini — catat realisasi di aplikasi',
     },
     GHPR_OBS_14D_REMINDER: {
         title: '[VEKTORIS · GHPR] Evaluasi Akhir Observasi HPR Hari ke-14',
-        salutation: 'Yth. Petugas Surveilans Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dengan hormat, masa observasi Hewan Penular Rabies (HPR) selama 14 hari telah tercapai. Mohon koordinasi dengan Dinas Peternakan/Puskeswan untuk memperbarui hasil observasi:',
         defaultStatus: 'Evaluasi H-14 observasi HPR (sehat/bergejala/mati)',
     },
@@ -730,7 +730,7 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
 
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
-    lines.push('_Tim Surveilans Zoonosis (GHPR) — Dinas Kesehatan (VEKTORIS)_');
+    lines.push('_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_');
 
     return lines.join('\n');
 }
@@ -766,7 +766,7 @@ const PAGHBTB_EVENT_HEADERS: Record<
 > = {
     PAGHBTB_ASSIGNED: {
         title: 'PENUGASAN SURVEILANS PAGHBTB',
-        salutation: 'Yth. Petugas Surveilans / P2M Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Terdapat laporan baru Penyakit Akibat Gigitan Hewan Berbisa & Tumbuhan/Jamur Beracun (PAGHBTB) pada wilayah kerja Anda:',
         defaultStatus: 'Menunggu penerimaan & pemantauan Puskesmas',
     },
@@ -784,7 +784,7 @@ const PAGHBTB_EVENT_HEADERS: Record<
     },
     PAGHBTB_REASSIGNED: {
         title: 'DISPOSISI ULANG KASUS PAGHBTB',
-        salutation: 'Yth. Petugas Surveilans / P2M Puskesmas,',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
         intro: 'Dinas Kesehatan telah menetapkan ulang wilayah kerja untuk kasus PAGHBTB berikut:',
         defaultStatus: 'Penugasan ulang Puskesmas oleh Dinkes',
     },
@@ -885,7 +885,7 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
     lines.push('');
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
     lines.push(
-        '_Tim Surveilans Zoonosis & PAGHBTB — Dinas Kesehatan (VEKTORIS)_',
+        '_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_',
     );
 
     return lines.join('\n');

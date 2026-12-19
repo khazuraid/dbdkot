@@ -6,6 +6,7 @@ import {
     buildEntomologySurveyRows,
     calculateEntomologyMetrics,
 } from '@/lib/entomology-calculator';
+import { hasPermission } from '@/lib/permissions';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import { decryptPii } from '@/lib/crypto';
 import { isValidUuid } from '@/lib/security';
@@ -646,10 +647,14 @@ export async function createPe(
     actor: Actor,
     input: CreatePeInput,
 ): Promise<CreatePeResult> {
-    if (actor.role !== 'PUSKESMAS' && actor.role !== 'ADMIN') {
+    if (
+        actor.role !== 'PUSKESMAS' &&
+        actor.role !== 'ADMIN' &&
+        !hasPermission(actor.permissions, 'pe:create')
+    ) {
         return {
             ok: false,
-            error: 'Hanya puskesmas atau admin yang dapat mengisi PE.',
+            error: 'Hanya puskesmas, petugas program, atau admin yang dapat mengisi PE.',
         };
     }
 
@@ -695,9 +700,11 @@ export async function createPe(
     }
 
     const institutionId =
-        actor.role === 'ADMIN'
-            ? (report.assignedPuskesmasId ?? report.institutionId)
-            : actorInstitutionId!;
+        actor.role === 'PUSKESMAS'
+            ? actorInstitutionId!
+            : (actorInstitutionId ??
+              report.assignedPuskesmasId ??
+              report.institutionId);
 
     if (
         report.status !== 'ASSIGNED_ACCEPTED' &&

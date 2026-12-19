@@ -151,7 +151,7 @@ export function MobileBottomDock({
                 });
             }
         }
-        return effScope === 'GHPR'
+        return effScope === 'ZOONOSIS'
             ? GHPR_DOCK
             : (DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS);
     })();

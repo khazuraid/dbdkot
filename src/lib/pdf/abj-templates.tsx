@@ -354,7 +354,7 @@ export function AbjRekapPdfDocument({
                     </View>
                     <View style={styles.signBox}>
                         <Text>Dicetak tanggal {printedAt}</Text>
-                        <Text>Pengelola Program Vektor / DBD</Text>
+                        <Text>Petugas Arbovirosis</Text>
                         <View style={styles.signSpace} />
                         <Text>______________________________</Text>
                     </View>

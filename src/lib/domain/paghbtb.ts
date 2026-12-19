@@ -1586,9 +1586,22 @@ export async function getPaghbtbReportDetail(
                   .from(users)
                   .where(
                       and(
-                          eq(users.role, 'PUSKESMAS'),
                           eq(users.institutionId, r.assignedPuskesmasId),
-                          inArray(users.programScope, ['ALL', 'GHPR']),
+                          or(
+                              and(
+                                  eq(users.role, 'PUSKESMAS'),
+                                  inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                              ),
+                              and(
+                                  or(
+                                      eq(users.roleProfile, 'ZOONOSIS'),
+                                      eq(users.roleProfile, 'PAGHBTB'),
+                                      sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
+                                  ),
+                                  sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+                                  sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
+                              ),
+                          ),
                           eq(users.isActive, true),
                           eq(users.status, 'APPROVED'),
                       ),

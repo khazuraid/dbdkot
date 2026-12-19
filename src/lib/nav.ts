@@ -118,6 +118,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans DBD',
             items: [
                 { href: '/laporan', label: 'Semua Kasus DBD' },
+                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
                 {
                     href: '/admin/koreksi-wilayah',
                     label: 'Koreksi & Lintas Wilayah',

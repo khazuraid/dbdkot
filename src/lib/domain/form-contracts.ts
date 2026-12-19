@@ -801,7 +801,7 @@ export const DEFAULT_PE_KOP_SUB =
 export const DEFAULT_PE_FOOTER_TEXT =
     'VEKTORIS · Format Penyelidikan Epidemiologi DBD';
 export const DEFAULT_PE_HEAD_PREFIX = 'Mengetahui,';
-export const DEFAULT_PE_OFFICER_TITLE = 'Pengelola Program Surveilans / DBD';
+export const DEFAULT_PE_OFFICER_TITLE = 'Petugas Arbovirosis';
 export const DEFAULT_PE_LAMPIRAN_OFFICER_TITLE = 'Petugas Pelaksana PE';
 
 export const DEFAULT_PE_FORM_TITLE =

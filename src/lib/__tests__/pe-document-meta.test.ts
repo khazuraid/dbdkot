@@ -108,7 +108,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             kopLogoDataUrl: SAMPLE_PNG_DATA_URL,
             signatureCity: 'Kota Cirebon',
             headTitle: 'Kepala UPTD Puskesmas Kejaksan',
-            officerTitle: 'Petugas Surveilans DBD',
+            officerTitle: 'Petugas Arbovirosis',
             officerName: 'Nadia Pramesti, SKM',
             officerNip: '19880101 201402 2 001',
             headOfPuskesmasName: 'dr. Ahmad Fauzi',
@@ -213,7 +213,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             letterDateText: '',
             headPrefix: DEFAULT_PE_HEAD_PREFIX,
             headTitle: 'Kepala UPTD Puskesmas Kejaksan',
-            officerTitle: 'Pengelola Program Surveilans / DBD',
+            officerTitle: 'Petugas Arbovirosis',
             lampiranOfficerTitle: DEFAULT_PE_LAMPIRAN_OFFICER_TITLE,
             officerName: 'Sari',
             officerNip: '',
@@ -306,7 +306,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                 kopLogoDataUrl: SAMPLE_PNG_DATA_URL,
                 signatureCity: 'Cirebon',
                 headTitle: 'Plt. Kepala UPTD Puskesmas Kejaksan',
-                officerTitle: 'Pemegang Program DBD',
+                officerTitle: 'Petugas Arbovirosis',
                 officerNip: '19890101 201501 2 003',
                 headOfPuskesmasName: 'dr. Rina Wijaya',
                 headOfPuskesmasNip: '19770202 200604 2 001',
@@ -317,7 +317,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         expect(fromDefaults.kopLogoDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.signatureCity).toBe('Cirebon');
         expect(fromDefaults.headTitle).toBe('Plt. Kepala UPTD Puskesmas Kejaksan');
-        expect(fromDefaults.officerTitle).toBe('Pemegang Program DBD');
+        expect(fromDefaults.officerTitle).toBe('Petugas Arbovirosis');
         expect(fromDefaults.headSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.officerSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.hasCustomLetterhead).toBe(true);

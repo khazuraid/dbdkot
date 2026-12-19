@@ -282,7 +282,7 @@ export function PaghbtbManualNotifyButton({
                         {targetsPuskesmas && puskesmasOfficers.length > 0 && (
                             <div className="space-y-1.5">
                                 <Label>
-                                    Petugas {puskesmasName ?? 'Puskesmas'}
+                                    Petugas Zoonosis {puskesmasName ?? 'Puskesmas'}
                                 </Label>
                                 <Select
                                     value={officerId}
@@ -293,7 +293,7 @@ export function PaghbtbManualNotifyButton({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="ALL">
-                                            Semua petugas wilayah aktif
+                                            Semua petugas Zoonosis wilayah aktif
                                         </SelectItem>
                                         {puskesmasOfficers.map((o) => (
                                             <SelectItem key={o.id} value={o.id}>

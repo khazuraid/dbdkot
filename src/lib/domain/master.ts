@@ -23,7 +23,10 @@ import {
     users,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
-import { hasPermission } from '@/lib/permissions';
+import {
+    hasPermission,
+    roleProfilesInstitutionFilter,
+} from '@/lib/permissions';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { Role } from '@/lib/roles';
@@ -818,8 +821,13 @@ export async function savePuskesmasRtRwConfig(
     actor: Actor,
     input: PuskesmasKelurahanRtRwInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+    const isPuskesmasScoped =
+        actor.role === 'PUSKESMAS' ||
+        (roleProfilesInstitutionFilter(actor.roleProfiles ?? []) ===
+            'PUSKESMAS' &&
+            Boolean(actor.institutionId));
     const isPrivileged = actor.role === 'ADMIN' || actor.role === 'DINKES';
-    if (actor.role !== 'PUSKESMAS' && !isPrivileged) {
+    if (!isPuskesmasScoped && !isPrivileged) {
         return {
             ok: false,
             error: 'Hanya akun Puskesmas, Dinkes, atau Admin yang dapat mengatur data RT/RW.',
@@ -829,7 +837,7 @@ export async function savePuskesmasRtRwConfig(
     const db = getDb();
     let allowedKelurahanIds: Set<string> | null = null;
 
-    if (actor.role === 'PUSKESMAS') {
+    if (isPuskesmasScoped) {
         const instId = scopeToInstitution(actor) ?? actor.institutionId;
         const status = await getPuskesmasRtRwStatus(instId);
         if (!status.hasCoverage) {

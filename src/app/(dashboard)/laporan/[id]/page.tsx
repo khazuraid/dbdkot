@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { actorHasPermission, requireProgram } from '@/lib/session';
+import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
 import {
     Activity,
     AlertCircle,
@@ -97,19 +98,23 @@ export default async function LaporanDetailPage({
     const canUpdateDbd = actorHasPermission(actor, 'dbd:update');
     const canCreatePe = actorHasPermission(actor, 'pe:create');
     const canUpdatePe = actorHasPermission(actor, 'pe:update');
+    const isPuskesmasActor =
+        actor.role === 'PUSKESMAS' ||
+        (isPuskesmasArbovirosisProfile(actor.roleProfiles, actor.roleProfile) &&
+            Boolean(actor.institutionId));
 
     const canReview =
         canUpdateDbd &&
         report.status === 'ASSIGNED' &&
         Boolean(report.assignedPuskesmasId) &&
         (actor.role === 'ADMIN' ||
-            (actor.role === 'PUSKESMAS' &&
+            (isPuskesmasActor &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canStartPe =
         canCreatePe &&
         report.status === 'ASSIGNED_ACCEPTED' &&
         (actor.role === 'ADMIN' ||
-            (actor.role === 'PUSKESMAS' &&
+            (isPuskesmasActor &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canRevertToAssigned =
         canUpdateDbd &&
@@ -126,7 +131,7 @@ export default async function LaporanDetailPage({
         (report.status === 'VERIFIED' || report.status === 'SIKLUS_2_DONE') &&
         (actor.role === 'ADMIN' ||
             actor.role === 'DINKES' ||
-            (actor.role === 'PUSKESMAS' &&
+            (isPuskesmasActor &&
                 report.assignedPuskesmasId === actor.institutionId));
     const canReassign =
         canUpdateDbd &&

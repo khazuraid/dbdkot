@@ -60,7 +60,7 @@ export const userRole = pgEnum('UserRole', [
     'PUSKESMAS',
     'RUMAH_SAKIT',
 ]);
-export const programScope = pgEnum('ProgramScope', ['ALL', 'DBD', 'GHPR']);
+export const programScope = pgEnum('ProgramScope', ['ALL', 'ARBOVIROSIS', 'ZOONOSIS']);
 /**
  * Account lifecycle, separate from `isActive`. `isActive` already means
  * "disabled by an administrator"; folding "waiting for approval" into it would

@@ -38,6 +38,7 @@ import {
 } from '@/lib/abj-calculator';
 import { audit } from '@/lib/audit';
 import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
+import { hasPermission } from '@/lib/permissions';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { scopeToInstitution, type Actor } from '@/lib/session';
 import {
@@ -747,7 +748,10 @@ export async function createAbjSurvey(
     rawInput: unknown,
 ): Promise<AbjWriteResult> {
     await ensureDatabaseSchema();
-    if (!canCreateAbjSurvey(actor.role)) {
+    if (
+        !canCreateAbjSurvey(actor.role) &&
+        !hasPermission(actor.permissions, 'abj:create')
+    ) {
         return {
             ok: false,
             error: 'Peran Anda tidak memiliki izin untuk menginput survei ABJ.',

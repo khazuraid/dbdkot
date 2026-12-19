@@ -971,7 +971,7 @@ export function GhprFormPdfDocument({
                     </View>
                     <View style={styles.signBox}>
                         <Text style={styles.signTitle}>
-                            Petugas Surveilans / Rabies Center (
+                            Petugas Zoonosis (
                             {t(detail.assignedPuskesmasName) || 'Puskesmas'})
                         </Text>
                         <Text style={styles.signLine}>

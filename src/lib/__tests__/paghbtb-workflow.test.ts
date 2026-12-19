@@ -7,13 +7,13 @@ import { canAccessGhpr, canAccessPaghbtb } from '../roles';
 
 describe('PAGHBTB access, WA templates & PDF rendering', () => {
     it('shares Zoonosis GHPR access scope with PAGHBTB', () => {
-        expect(canAccessPaghbtb('PUSKESMAS', 'GHPR')).toBe(
-            canAccessGhpr('PUSKESMAS', 'GHPR'),
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS')).toBe(
+            canAccessGhpr('PUSKESMAS', 'ZOONOSIS'),
         );
-        expect(canAccessPaghbtb('PUSKESMAS', 'GHPR')).toBe(true);
-        expect(canAccessPaghbtb('RUMAH_SAKIT', 'DBD')).toBe(false);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS')).toBe(true);
+        expect(canAccessPaghbtb('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe(false);
         expect(canAccessPaghbtb('DINKES', 'ALL')).toBe(true);
-        expect(canAccessPaghbtb('ADMIN', 'DBD')).toBe(true);
+        expect(canAccessPaghbtb('ADMIN', 'ARBOVIROSIS')).toBe(true);
     });
 
     it('builds structured WhatsApp notifications for PAGHBTB events', () => {

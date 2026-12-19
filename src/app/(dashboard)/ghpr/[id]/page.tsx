@@ -33,6 +33,7 @@ import {
     canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
     isDkpppOnlyActor,
+    isPuskesmasZoonosisProfile,
 } from '@/lib/permissions';
 import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import {
@@ -126,7 +127,11 @@ export default async function GhprDetailPage({
 
     const canAcceptOrReject =
         canUpdateGhpr &&
-        ((actor.role === 'PUSKESMAS' &&
+        (((actor.role === 'PUSKESMAS' ||
+            isPuskesmasZoonosisProfile(
+                actor.roleProfiles,
+                actor.roleProfile,
+            )) &&
             actor.institutionId === detail.assignedPuskesmasId) ||
             actor.role === 'ADMIN');
 
