@@ -84,11 +84,10 @@ export function reportTenantScopeSql(actor: Actor): SQL | null {
     if (actor.role !== 'PUSKESMAS') return institutional;
 
     // Puskesmas with a coverage list only sees cases whose domicile kelurahan
-    // is inside it, unless the case was explicitly assigned to it. An empty
-    // coverage list keeps the institution-only behaviour.
+    // is inside it, even if the case is (wrongly) assigned or originates
+    // elsewhere. An empty coverage list keeps the institution-only behaviour.
     return sql`(${institutional} and (
-        ${reportsRS.assignedPuskesmasId} = ${institutionId}
-        or not exists (select 1 from institutions i where i.id = ${institutionId} and coalesce(array_length(i.kelurahan_list, 1), 0) > 0)
+        not exists (select 1 from institutions i where i.id = ${institutionId} and coalesce(array_length(i.kelurahan_list, 1), 0) > 0)
         or exists (
             select 1 from institutions i, unnest(i.kelurahan_list) as k
             where i.id = ${institutionId}
