@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
@@ -32,6 +32,10 @@ import {
 import { buildRecipientMessageVariant } from '@/lib/openwa-webhook';
 import type { Role } from '@/lib/roles';
 import { resolveNewCaseWaTargets } from './wa-routing';
+import {
+    programOfficerProfileSql,
+    puskesmasProgramOfficerSql,
+} from './program-officers';
 import {
     assignReportByKelurahan,
     findPuskesmasByKelurahan,
@@ -118,29 +122,6 @@ function roleRecipientCondition(
         )!;
     }
     return eq(users.role, role);
-}
-
-function puskesmasArbovirosisProfileSql() {
-    return and(
-        or(
-            eq(users.roleProfile, 'ARBOVIROSIS'),
-            sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
-        ),
-        sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-        sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-    )!;
-}
-
-function puskesmasZoonosisProfileSql() {
-    return and(
-        or(
-            eq(users.roleProfile, 'ZOONOSIS'),
-            eq(users.roleProfile, 'PAGHBTB'),
-            sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
-        ),
-        sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-        sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-    )!;
 }
 
 export type ManualNotifyResult =
@@ -293,21 +274,9 @@ export async function resolveWaRecipients(params: {
             .where(
                 and(
                     isPuskesmasDbd
-                        ? or(
-                              and(
-                                  eq(users.role, 'PUSKESMAS'),
-                                  inArray(users.programScope, ['ALL', 'ARBOVIROSIS']),
-                              ),
-                              puskesmasArbovirosisProfileSql(),
-                          )
+                        ? puskesmasProgramOfficerSql('DBD')
                         : isPuskesmasGhpr
-                          ? or(
-                                and(
-                                    eq(users.role, 'PUSKESMAS'),
-                                    inArray(users.programScope, ['ALL', 'ZOONOSIS']),
-                                ),
-                                puskesmasZoonosisProfileSql(),
-                            )
+                          ? puskesmasProgramOfficerSql('GHPR')
                           : roleRecipientCondition(targetRole),
                     ...(params.institutionId
                         ? [eq(users.institutionId, params.institutionId)]
@@ -784,25 +753,13 @@ export async function listPuskesmasWaOfficers(
 
     const officerRoleFilter =
         program === 'DBD'
-            ? or(
-                  and(
-                      eq(users.role, 'PUSKESMAS'),
-                      inArray(users.programScope, ['ALL', 'ARBOVIROSIS']),
-                  ),
-                  puskesmasArbovirosisProfileSql(),
-              )
+            ? puskesmasProgramOfficerSql('DBD')
             : program === 'GHPR'
-              ? or(
-                    and(
-                        eq(users.role, 'PUSKESMAS'),
-                        inArray(users.programScope, ['ALL', 'ZOONOSIS']),
-                    ),
-                    puskesmasZoonosisProfileSql(),
-                )
+              ? puskesmasProgramOfficerSql('GHPR')
               : or(
                     eq(users.role, 'PUSKESMAS'),
-                    puskesmasArbovirosisProfileSql(),
-                    puskesmasZoonosisProfileSql(),
+                    programOfficerProfileSql('DBD'),
+                    programOfficerProfileSql('GHPR'),
                 );
 
     const rows = await getDb()
@@ -1017,10 +974,7 @@ export async function sendManualNotification(
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
-                        or(
-                            eq(users.role, 'PUSKESMAS'),
-                            puskesmasArbovirosisProfileSql(),
-                        ),
+                        puskesmasProgramOfficerSql('DBD'),
                         eq(users.institutionId, puskesmas.id),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
@@ -1370,13 +1324,7 @@ export async function sendGhprManualNotification(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        or(
-                            and(
-                                eq(users.role, 'PUSKESMAS'),
-                                inArray(users.programScope, ['ALL', 'ZOONOSIS']),
-                            ),
-                            puskesmasZoonosisProfileSql(),
-                        ),
+                        puskesmasProgramOfficerSql('GHPR'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
@@ -1771,13 +1719,7 @@ export async function sendPaghbtbManualNotification(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        or(
-                            and(
-                                eq(users.role, 'PUSKESMAS'),
-                                inArray(users.programScope, ['ALL', 'ZOONOSIS']),
-                            ),
-                            puskesmasZoonosisProfileSql(),
-                        ),
+                        puskesmasProgramOfficerSql('GHPR'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),

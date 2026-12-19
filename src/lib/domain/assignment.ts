@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, reportsRS, users } from '@/db/schema';
+import { activeApprovedOfficerSql } from './program-officers';
 import { normalizeKelurahanLookup } from './report-labels';
 
 export { normalizeKelurahanLookup };
@@ -85,13 +86,7 @@ export async function assignReportByKelurahan(
         .where(
             and(
                 eq(users.institutionId, puskesmas.id),
-                eq(users.isActive, true),
-                eq(users.status, 'APPROVED'),
-                or(
-                    and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
-                    eq(users.roleProfile, 'ARBOVIROSIS'),
-                    sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
-                ),
+                activeApprovedOfficerSql('DBD'),
             ),
         )
         .orderBy(asc(users.id))

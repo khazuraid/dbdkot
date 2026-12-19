@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
     deriveBaseRoleFromProfiles,
     hasConflictingFacilityRoles,
+    hasConflictingProgramProfiles,
     inferRoleProfile,
     roleProfilesNeedInstitution,
     SELF_REGISTER_ROLE_PROFILES,
@@ -121,6 +122,18 @@ export const registerSchema = z
                 code: 'custom',
                 message:
                     'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun',
+                path: ['roleProfiles'],
+            });
+            return;
+        }
+        if (
+            data.roleProfiles &&
+            hasConflictingProgramProfiles(data.roleProfiles)
+        ) {
+            ctx.addIssue({
+                code: 'custom',
+                message:
+                    'Petugas Arbovirosis / Zoonosis adalah petugas Puskesmas dan tidak dapat digabung dengan peran Dinkes',
                 path: ['roleProfiles'],
             });
             return;

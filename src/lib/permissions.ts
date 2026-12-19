@@ -64,13 +64,47 @@ export const ROLE_PROFILE_BASE_ROLE: Record<RoleProfile, Role> = {
     DKPPP: 'DINKES',
     SURVEILANS_RS: 'RUMAH_SAKIT',
     SURVEILANS_PUSKESMAS: 'PUSKESMAS',
-    ARBOVIROSIS: 'DINKES',
-    ZOONOSIS: 'DINKES',
-    PAGHBTB: 'DINKES',
+    ARBOVIROSIS: 'PUSKESMAS',
+    ZOONOSIS: 'PUSKESMAS',
+    PAGHBTB: 'PUSKESMAS',
 };
 
+/** Profil petugas program yang khusus Puskesmas (Arbovirosis / Zoonosis). */
+export const PUSKESMAS_PROGRAM_PROFILES = [
+    'ARBOVIROSIS',
+    'ZOONOSIS',
+    'PAGHBTB',
+] as const;
+
+export function isPuskesmasProgramProfile(profile: string): boolean {
+    return (
+        profile === 'ARBOVIROSIS' ||
+        profile === 'ZOONOSIS' ||
+        profile === 'PAGHBTB'
+    );
+}
+
 export function roleProfileNeedsInstitution(profile: RoleProfile): boolean {
-    return profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS';
+    return (
+        profile === 'SURVEILANS_RS' ||
+        profile === 'SURVEILANS_PUSKESMAS' ||
+        isPuskesmasProgramProfile(profile)
+    );
+}
+
+/**
+ * Program scope implied purely by the profile list. Arbovirosis-only officers
+ * are DBD officers, Zoonosis-only officers are GHPR/PAGHBTB officers, and an
+ * account carrying both spans both programs.
+ */
+export function deriveProgramScopeFromProfiles(
+    profiles: readonly string[],
+): ProgramScope {
+    const hasArbo = profiles.includes('ARBOVIROSIS');
+    const hasZoo = profiles.some((p) => p === 'ZOONOSIS' || p === 'PAGHBTB');
+    if (hasArbo && !hasZoo) return 'ARBOVIROSIS';
+    if (hasZoo && !hasArbo) return 'ZOONOSIS';
+    return 'ALL';
 }
 
 export const PERMISSION_ACTIONS = [
@@ -441,19 +475,16 @@ export function deriveBaseRoleFromProfiles(
     if (profiles.includes('SUPER_ADMIN')) return 'ADMIN';
     if (
         profiles.some(
-            (p) =>
-                p === 'DINKES' ||
-                p === 'ARBOVIROSIS' ||
-                p === 'ZOONOSIS' ||
-                p === 'PAGHBTB' ||
-                p === 'DINKES_LINSEK' ||
-                p === 'DKPPP',
+            (p) => p === 'DINKES' || p === 'DINKES_LINSEK' || p === 'DKPPP',
         )
     ) {
         return 'DINKES';
     }
+    // Urutan mengikuti `roleProfilesInstitutionFilter`: profil eksplisit faskes
+    // menang lebih dulu, lalu profil program yang selalu milik Puskesmas.
     if (profiles.includes('SURVEILANS_PUSKESMAS')) return 'PUSKESMAS';
     if (profiles.includes('SURVEILANS_RS')) return 'RUMAH_SAKIT';
+    if (profiles.some((p) => isPuskesmasProgramProfile(p))) return 'PUSKESMAS';
     return 'PUSKESMAS';
 }
 
@@ -482,11 +513,7 @@ export function roleProfilesInstitutionFilter(
     ) {
         return null;
     }
-    if (
-        profiles.some(
-            (p) => p === 'ARBOVIROSIS' || p === 'ZOONOSIS' || p === 'PAGHBTB',
-        )
-    ) {
+    if (profiles.some((p) => isPuskesmasProgramProfile(p))) {
         return 'PUSKESMAS';
     }
     return null;
@@ -568,9 +595,7 @@ export function accountNeedsInstitutionSelection(input: {
         (p) =>
             p === 'SURVEILANS_PUSKESMAS' ||
             p === 'SURVEILANS_RS' ||
-            p === 'ARBOVIROSIS' ||
-            p === 'ZOONOSIS' ||
-            p === 'PAGHBTB',
+            isPuskesmasProgramProfile(p),
     );
 }
 
@@ -700,13 +725,18 @@ export function resolveOnboardingInstitutionUpdate(input: {
         input.currentRole === 'RUMAH_SAKIT' ||
         input.currentRoleProfiles.includes('SURVEILANS_RS')
     ) {
+        const isProgramOfficer = input.currentRoleProfiles.some((p) =>
+            isPuskesmasProgramProfile(p),
+        );
         return {
             role: input.currentRole,
             roleProfile:
                 input.currentRoleProfiles[0] ??
                 inferRoleProfile(input.currentRole),
             roleProfiles: [...input.currentRoleProfiles],
-            programScope: input.currentProgramScope,
+            programScope: isProgramOfficer
+                ? deriveProgramScopeFromProfiles(input.currentRoleProfiles)
+                : input.currentProgramScope,
             institutionId: input.institutionId,
         };
     }
@@ -725,12 +755,9 @@ export function resolveOnboardingInstitutionUpdate(input: {
         };
     }
 
-    const hasArbo = input.currentRoleProfiles.includes('ARBOVIROSIS');
-    const hasZoo =
-        input.currentRoleProfiles.includes('ZOONOSIS') ||
-        input.currentRoleProfiles.includes('PAGHBTB');
-    const nextScope: ProgramScope =
-        hasArbo && !hasZoo ? 'ARBOVIROSIS' : hasZoo && !hasArbo ? 'ZOONOSIS' : 'ALL';
+    const nextScope: ProgramScope = deriveProgramScopeFromProfiles(
+        input.currentRoleProfiles,
+    );
     const nextProfile: RoleProfile =
         input.institutionType === 'PUSKESMAS'
             ? 'SURVEILANS_PUSKESMAS'
@@ -748,21 +775,41 @@ export function resolveOnboardingInstitutionUpdate(input: {
 export function hasConflictingFacilityRoles(
     profiles: readonly RoleProfile[],
 ): boolean {
-    return (
-        profiles.includes('SURVEILANS_RS') &&
-        profiles.includes('SURVEILANS_PUSKESMAS')
-    );
+    const puskesmasSide =
+        profiles.includes('SURVEILANS_PUSKESMAS') ||
+        profiles.some((p) => isPuskesmasProgramProfile(p));
+    return profiles.includes('SURVEILANS_RS') && puskesmasSide;
 }
 
+/**
+ * Profil program (Arbovirosis / Zoonosis) hanya milik petugas Puskesmas.
+ * Menggabungkannya dengan profil tingkat kota akan menurunkan akun ke DINKES
+ * dan menghapus scoping faskes — tolak di sumbernya.
+ */
+export function hasConflictingProgramProfiles(
+    profiles: readonly RoleProfile[],
+): boolean {
+    const citySide = profiles.some(
+        (p) =>
+            p === 'DINKES' ||
+            p === 'DINKES_LINSEK' ||
+            p === 'DKPPP' ||
+            p === 'SUPER_ADMIN',
+    );
+    const programSide = profiles.some((p) => isPuskesmasProgramProfile(p));
+    return citySide && programSide;
+}
+
+/**
+ * True when an ADMIN account also carries an operational Dinkes profile, i.e.
+ * it should surface the Dinkes workspace. Arbovirosis/Zoonosis are Puskesmas
+ * profiles and never make an ADMIN act as Dinkes.
+ */
 export function hasOperationalDinkesProfile(
     profiles: readonly RoleProfile[],
 ): boolean {
     return profiles.some(
-        (p) =>
-            p === 'DINKES' ||
-            p === 'ARBOVIROSIS' ||
-            p === 'ZOONOSIS' ||
-            p === 'PAGHBTB',
+        (p) => p === 'DINKES' || p === 'DINKES_LINSEK' || p === 'DKPPP',
     );
 }
 
@@ -801,7 +848,10 @@ export function isFacilityOnlyProfiles(profiles: readonly string[]): boolean {
     return (
         profiles.length > 0 &&
         profiles.every(
-            (p) => p === 'SURVEILANS_PUSKESMAS' || p === 'SURVEILANS_RS',
+            (p) =>
+                p === 'SURVEILANS_PUSKESMAS' ||
+                p === 'SURVEILANS_RS' ||
+                isPuskesmasProgramProfile(p),
         )
     );
 }

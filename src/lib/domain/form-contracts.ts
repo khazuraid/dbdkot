@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
     deriveBaseRoleFromProfiles,
     hasConflictingFacilityRoles,
+    hasConflictingProgramProfiles,
     ROLE_PROFILE_BASE_ROLE,
     ROLE_PROFILES,
     roleProfilesRequireInstitution,
@@ -2240,6 +2241,18 @@ export const createAccountSchema = z
             });
             return;
         }
+        if (
+            v.roleProfiles &&
+            hasConflictingProgramProfiles(v.roleProfiles)
+        ) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['roleProfiles'],
+                message:
+                    'Petugas Arbovirosis / Zoonosis adalah petugas Puskesmas dan tidak dapat digabung dengan peran Dinkes',
+            });
+            return;
+        }
         const resolvedRole = hasProfiles
             ? deriveBaseRoleFromProfiles(v.roleProfiles!)
             : v.roleProfile
@@ -2296,6 +2309,18 @@ export const updateAccountSchema = z
                 path: ['roleProfiles'],
                 message:
                     'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun',
+            });
+            return;
+        }
+        if (
+            v.roleProfiles &&
+            hasConflictingProgramProfiles(v.roleProfiles)
+        ) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['roleProfiles'],
+                message:
+                    'Petugas Arbovirosis / Zoonosis adalah petugas Puskesmas dan tidak dapat digabung dengan peran Dinkes',
             });
             return;
         }

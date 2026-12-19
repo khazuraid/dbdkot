@@ -80,7 +80,7 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
         }
     });
 
-    it('never narrows Dinkes profiles or mixed facility + Dinkes accounts', () => {
+    it('never narrows Dinkes profiles; program scope still bounds Puskesmas officers', () => {
         const linsek = resolveEffectivePermissions({
             role: 'DINKES',
             roleProfiles: ['DINKES_LINSEK'],
@@ -98,12 +98,15 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
             ),
         );
 
+        // Puskesmas officers are faskes-scoped, so program scope applies even
+        // when the account carries several facility profiles.
         const mixed = resolveEffectivePermissions({
             role: 'PUSKESMAS',
             roleProfiles: ['SURVEILANS_PUSKESMAS', 'ZOONOSIS'],
             programScope: 'ARBOVIROSIS',
         });
-        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', mixed)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', mixed)).toBe(false);
+        expect(canAccessDbd('PUSKESMAS', 'ARBOVIROSIS', mixed)).toBe(true);
     });
 
     it('custom permissions always win over program scope', () => {
@@ -121,10 +124,15 @@ describe('isFacilityOnlyProfiles', () => {
     it('accepts only Puskesmas / RS profiles', () => {
         expect(isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS'])).toBe(true);
         expect(isFacilityOnlyProfiles(['SURVEILANS_RS'])).toBe(true);
+        expect(isFacilityOnlyProfiles(['ARBOVIROSIS'])).toBe(true);
+        expect(isFacilityOnlyProfiles(['ZOONOSIS'])).toBe(true);
         expect(isFacilityOnlyProfiles([])).toBe(false);
         expect(isFacilityOnlyProfiles(['DINKES'])).toBe(false);
         expect(
             isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS', 'ZOONOSIS']),
+        ).toBe(true);
+        expect(
+            isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS', 'DINKES']),
         ).toBe(false);
     });
 });

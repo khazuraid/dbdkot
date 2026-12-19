@@ -32,6 +32,7 @@ import {
     formatRoleProfilesLabel,
     hasAnyWritePermission,
     hasConflictingFacilityRoles,
+    hasConflictingProgramProfiles,
     hasPermission,
     inferRoleProfile,
     inferRoleProfiles,
@@ -484,64 +485,74 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(linsekPerms, 'ghpr:update')).toBe(false);
         expect(hasPermission(linsekPerms, 'paghbtb:update')).toBe(false);
 
-        // 4. ARBOVIROSIS covers DBD/PE/ABJ/Fogging (including create & /laporan/baru) and excludes GHPR/PAGHBTB/Stok
+        // 4. ARBOVIROSIS is a Puskesmas officer: DBD/PE/ABJ/Fogging (incl. create
+        //    & /laporan/baru), excluding GHPR/PAGHBTB/Stok.
         const arboPerms = resolveEffectivePermissions({
-            role: 'DINKES',
+            role: 'PUSKESMAS',
             roleProfile: 'ARBOVIROSIS',
+            programScope: 'ARBOVIROSIS',
         });
-        expect(canAccessDbd('DINKES', 'ALL', arboPerms)).toBe(true);
-        expect(canAccessGhpr('DINKES', 'ALL', arboPerms)).toBe(false);
-        expect(canAccessPaghbtb('DINKES', 'ALL', arboPerms)).toBe(false);
+        expect(canAccessDbd('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(false);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(false);
         expect(hasPermission(arboPerms, 'dbd:create')).toBe(true);
         expect(hasPermission(arboPerms, 'pe:create')).toBe(true);
         expect(hasPermission(arboPerms, 'abj:create')).toBe(true);
         expect(hasPermission(arboPerms, 'pe:update')).toBe(true);
         expect(hasPermission(arboPerms, 'abj:update')).toBe(true);
         expect(hasPermission(arboPerms, 'stok:view')).toBe(false);
-        const arboNavHrefs = getNavForActor('DINKES', 'ALL', arboPerms).flatMap(
-            (g) => g.items.map((i) => i.href),
-        );
+        const arboNavHrefs = getNavForActor(
+            'PUSKESMAS',
+            'ARBOVIROSIS',
+            arboPerms,
+        ).flatMap((g) => g.items.map((i) => i.href));
         expect(arboNavHrefs).toContain('/laporan/baru');
+        expect(arboNavHrefs).not.toContain('/ghpr');
 
-        // 5. ZOONOSIS covers GHPR + PAGHBTB + Stok and excludes DBD
+        // 5. ZOONOSIS is a Puskesmas officer: GHPR + PAGHBTB + Stok, excluding DBD
         const zooPerms = resolveEffectivePermissions({
-            role: 'DINKES',
+            role: 'PUSKESMAS',
             roleProfile: 'ZOONOSIS',
+            programScope: 'ZOONOSIS',
         });
-        expect(canAccessGhpr('DINKES', 'ALL', zooPerms)).toBe(true);
-        expect(canAccessDbd('DINKES', 'ALL', zooPerms)).toBe(false);
-        expect(canAccessPaghbtb('DINKES', 'ALL', zooPerms)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', zooPerms)).toBe(true);
+        expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', zooPerms)).toBe(false);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', zooPerms)).toBe(true);
         expect(hasPermission(zooPerms, 'stok:view')).toBe(true);
+        expect(hasPermission(zooPerms, 'dbd:create')).toBe(false);
 
         // 6. Legacy PAGHBTB profile is merged into ZOONOSIS
         const pagPerms = resolveEffectivePermissions({
-            role: 'DINKES',
+            role: 'PUSKESMAS',
             roleProfile: 'PAGHBTB',
+            programScope: 'ZOONOSIS',
         });
-        expect(canAccessPaghbtb('DINKES', 'ALL', pagPerms)).toBe(true);
-        expect(canAccessGhpr('DINKES', 'ALL', pagPerms)).toBe(true);
-        expect(canAccessDbd('DINKES', 'ALL', pagPerms)).toBe(false);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(true);
+        expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(false);
         expect(hasPermission(pagPerms, 'stok:view')).toBe(true);
 
         // 7. Multi-role union combines permissions across selected profiles
         const arboZooPerms = resolveEffectivePermissions({
-            role: 'DINKES',
+            role: 'PUSKESMAS',
             roleProfiles: ['ARBOVIROSIS', 'ZOONOSIS'],
+            programScope: 'ALL',
         });
-        expect(canAccessDbd('DINKES', 'ALL', arboZooPerms)).toBe(true);
-        expect(canAccessGhpr('DINKES', 'ALL', arboZooPerms)).toBe(true);
-        expect(canAccessPaghbtb('DINKES', 'ALL', arboZooPerms)).toBe(true);
+        expect(canAccessDbd('PUSKESMAS', 'ALL', arboZooPerms)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'ALL', arboZooPerms)).toBe(true);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ALL', arboZooPerms)).toBe(true);
         expect(hasPermission(arboZooPerms, 'pe:update')).toBe(true);
         expect(hasPermission(arboZooPerms, 'stok:update')).toBe(true);
         expect(hasPermission(arboZooPerms, 'admin:view')).toBe(false);
 
         const zooPagPerms = resolveEffectivePermissions({
-            role: 'DINKES',
+            role: 'PUSKESMAS',
             roleProfiles: ['ZOONOSIS', 'PAGHBTB'],
+            programScope: 'ZOONOSIS',
         });
-        expect(canAccessGhpr('DINKES', 'ALL', zooPagPerms)).toBe(true);
-        expect(canAccessPaghbtb('DINKES', 'ALL', zooPagPerms)).toBe(true);
-        expect(canAccessDbd('DINKES', 'ALL', zooPagPerms)).toBe(false);
+        expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(true);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(true);
+        expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(false);
 
         const linsekArboPerms = resolveEffectivePermissions({
             role: 'DINKES',
@@ -554,17 +565,24 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
         // Base role derivation, conflict guards & labels for multi-role
         expect(deriveBaseRoleFromProfiles(['SUPER_ADMIN', 'DINKES'])).toBe('ADMIN');
-        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe('DINKES');
+        // Arbovirosis & Zoonosis adalah petugas Puskesmas, bukan program Dinkes.
+        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe('PUSKESMAS');
+        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS'])).toBe('PUSKESMAS');
+        expect(deriveBaseRoleFromProfiles(['ZOONOSIS'])).toBe('PUSKESMAS');
+        expect(deriveBaseRoleFromProfiles(['DINKES', 'ARBOVIROSIS'])).toBe('DINKES');
         expect(deriveBaseRoleFromProfiles(['SURVEILANS_RS'])).toBe('RUMAH_SAKIT');
         expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS'])).toBe(true);
-        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS', 'ARBOVIROSIS'])).toBe(false);
+        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS', 'ARBOVIROSIS'])).toBe(true);
+        expect(roleProfilesNeedInstitution(['ARBOVIROSIS'])).toBe(true);
         expect(isPuskesmasArbovirosisProfile(['ARBOVIROSIS'])).toBe(true);
         expect(isPuskesmasArbovirosisProfile(['DINKES', 'ARBOVIROSIS'])).toBe(false);
         expect(isPuskesmasArbovirosisProfile(['DINKES'])).toBe(false);
         expect(isPuskesmasArbovirosisProfile(['ZOONOSIS'])).toBe(false);
         expect(isPuskesmasArbovirosisProfile(['SUPER_ADMIN'])).toBe(false);
         expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'SURVEILANS_PUSKESMAS'])).toBe(true);
-        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'ZOONOSIS'])).toBe(false);
+        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'ZOONOSIS'])).toBe(true);
+        expect(hasConflictingProgramProfiles(['DINKES', 'ARBOVIROSIS'])).toBe(true);
+        expect(hasConflictingProgramProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(false);
         expect(inferRoleProfiles('DINKES', null, 'DINKES_ADMIN')).toEqual(['SUPER_ADMIN']);
         expect(formatRoleProfilesLabel(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(
             'Arbovirosis + Zoonosis',

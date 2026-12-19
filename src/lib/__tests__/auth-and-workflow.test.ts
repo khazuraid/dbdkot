@@ -262,12 +262,28 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
         confirm: 'Password!23',
     };
 
-    it('accepts multiple Dinkes/program roles without requiring institutionId', () => {
+    it('accepts multiple Dinkes city roles without requiring institutionId', () => {
         const res = registerSchema.safeParse({
             ...baseValid,
-            roleProfiles: ['DINKES', 'ARBOVIROSIS', 'ZOONOSIS'],
+            roleProfiles: ['DINKES', 'DINKES_LINSEK', 'DKPPP'],
         });
         expect(res.success).toBe(true);
+    });
+
+    it('rejects mixing Dinkes city roles with Puskesmas program officer profiles', () => {
+        for (const program of ['ARBOVIROSIS', 'ZOONOSIS'] as const) {
+            const res = registerSchema.safeParse({
+                ...baseValid,
+                roleProfiles: ['DINKES', program],
+                institutionId: 'inst-1',
+            });
+            expect(res.success).toBe(false);
+            if (!res.success) {
+                expect(
+                    res.error.issues.some((i) => i.path[0] === 'roleProfiles'),
+                ).toBe(true);
+            }
+        }
     });
 
     it('rejects combining SURVEILANS_RS and SURVEILANS_PUSKESMAS in one account', () => {
@@ -280,6 +296,15 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
         if (!res.success) {
             expect(res.error.issues.some((i) => i.path[0] === 'roleProfiles')).toBe(true);
         }
+    });
+
+    it('rejects combining SURVEILANS_RS with a Puskesmas program officer', () => {
+        const res = registerSchema.safeParse({
+            ...baseValid,
+            roleProfiles: ['SURVEILANS_RS', 'ZOONOSIS'],
+            institutionId: 'inst-1',
+        });
+        expect(res.success).toBe(false);
     });
 
     it('requires institutionId when facility-only roles are chosen', () => {
@@ -305,11 +330,25 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
             ).toBe(true);
         }
 
-        const promotedToDinkesRes = registerSchema.safeParse({
-            ...baseValid,
-            roleProfiles: ['SURVEILANS_RS', 'ARBOVIROSIS'],
-        });
-        expect(promotedToDinkesRes.success).toBe(true);
+        // Program officers are Puskesmas staff, so they bind to a Puskesmas.
+        for (const program of ['ARBOVIROSIS', 'ZOONOSIS'] as const) {
+            const res = registerSchema.safeParse({
+                ...baseValid,
+                roleProfiles: [program],
+            });
+            expect(res.success).toBe(false);
+            if (!res.success) {
+                expect(
+                    res.error.issues.some((i) => i.path[0] === 'institutionId'),
+                ).toBe(true);
+            }
+            const withInst = registerSchema.safeParse({
+                ...baseValid,
+                roleProfiles: [program],
+                institutionId: 'pkm-1',
+            });
+            expect(withInst.success).toBe(true);
+        }
     });
 
     it('excludes SUPER_ADMIN from SELF_REGISTER_ROLE_PROFILES', () => {
@@ -327,13 +366,15 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
         const invalidOtp = verifyRegisterOtpSchema.safeParse({
             ...baseValid,
             roleProfiles: ['ZOONOSIS'],
+            institutionId: 'pkm-1',
             otp: '123',
         });
         expect(invalidOtp.success).toBe(false);
 
         const validOtp = verifyRegisterOtpSchema.safeParse({
             ...baseValid,
-            roleProfiles: ['ZOONOSIS', 'DINKES_LINSEK'],
+            roleProfiles: ['ZOONOSIS'],
+            institutionId: 'pkm-1',
             otp: '654321',
         });
         expect(validOtp.success).toBe(true);

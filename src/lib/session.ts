@@ -10,6 +10,7 @@ import {
     accountNeedsInstitutionSelection,
     accountNeedsWhatsAppNumber,
     defaultHomeForPermissions,
+    deriveBaseRoleFromProfiles,
     hasAnyWritePermission,
     hasPermission,
     inferRoleProfiles,
@@ -124,7 +125,20 @@ export async function requireActor(opts?: {
     ]);
 
     const dbUser = profileRow[0];
-    const role = (dbUser?.role ?? user.role ?? 'PUSKESMAS') as Role;
+    const storedRole = (dbUser?.role ?? user.role ?? 'PUSKESMAS') as Role;
+    const storedProfile = dbUser?.roleProfile ?? null;
+    const storedProfiles = dbUser?.roleProfiles ?? null;
+    const customPermissions = dbUser?.customPermissions ?? null;
+    const roleProfiles = inferRoleProfiles(
+        storedRole,
+        storedProfiles,
+        storedProfile,
+    );
+    // The stored base role can lag behind the profiles (legacy rows created while
+    // Arbovirosis/Zoonosis still mapped to DINKES). Profiles are the source of
+    // truth for faskes scoping, so the effective role follows them.
+    const role: Role =
+        storedRole === 'ADMIN' ? 'ADMIN' : deriveBaseRoleFromProfiles(roleProfiles);
     const programScope = effectiveProgramScope(
         role,
         dbUser?.programScope ?? user.programScope,
@@ -132,15 +146,6 @@ export async function requireActor(opts?: {
     const effectiveInstitutionId = dbUser
         ? (dbUser.existingInstitutionId ?? null)
         : (user.institutionId ?? null);
-
-    const storedProfile = dbUser?.roleProfile ?? null;
-    const storedProfiles = dbUser?.roleProfiles ?? null;
-    const customPermissions = dbUser?.customPermissions ?? null;
-    const roleProfiles = inferRoleProfiles(
-        role,
-        storedProfiles,
-        storedProfile,
-    );
     const roleProfile = roleProfiles[0];
 
     const needsInstitution =

@@ -1,8 +1,10 @@
 'use client';
 
-import { Building2, Globe, ShieldCheck } from 'lucide-react';
+import { Building2, Globe, ShieldCheck, Stethoscope } from 'lucide-react';
 import {
     hasConflictingFacilityRoles,
+    hasConflictingProgramProfiles,
+    isPuskesmasProgramProfile,
     ROLE_PROFILE_LABEL,
     ROLE_PROFILES,
     type RoleProfile,
@@ -13,8 +15,14 @@ function scopeMeta(profile: RoleProfile) {
     if (profile === 'SUPER_ADMIN') {
         return { label: 'Sistem', Icon: ShieldCheck };
     }
-    if (profile === 'SURVEILANS_RS' || profile === 'SURVEILANS_PUSKESMAS') {
-        return { label: 'Faskes', Icon: Building2 };
+    if (profile === 'SURVEILANS_PUSKESMAS') {
+        return { label: 'Puskesmas', Icon: Building2 };
+    }
+    if (isPuskesmasProgramProfile(profile)) {
+        return { label: 'Puskesmas', Icon: Stethoscope };
+    }
+    if (profile === 'SURVEILANS_RS') {
+        return { label: 'Rumah Sakit', Icon: Building2 };
     }
     return { label: 'Kota', Icon: Globe };
 }
@@ -24,7 +32,11 @@ function isDisabledConflict(
     selected: readonly RoleProfile[],
 ): boolean {
     if (selected.includes(profile)) return false;
-    return hasConflictingFacilityRoles([...selected, profile]);
+    const next = [...selected, profile];
+    return (
+        hasConflictingFacilityRoles(next) ||
+        hasConflictingProgramProfiles(next)
+    );
 }
 
 export function RoleProfileMultiSelect({
@@ -110,10 +122,10 @@ export function RoleProfileMultiSelect({
                                 </div>
                                 {conflict && (
                                     <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
-                                        Tidak dapat digabung dengan Surveilans{' '}
-                                        {profile === 'SURVEILANS_RS'
-                                            ? 'Puskesmas'
-                                            : 'RS'}
+                                        {isPuskesmasProgramProfile(profile) ||
+                                        profile === 'SURVEILANS_PUSKESMAS'
+                                            ? 'Tidak dapat digabung dengan Surveilans RS'
+                                            : 'Tidak dapat digabung dengan role Puskesmas'}
                                     </p>
                                 )}
                             </div>

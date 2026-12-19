@@ -16,6 +16,7 @@ import { unreadNotifications } from '@/lib/domain/queries';
 import {
     accountNeedsInstitutionSelection,
     accountNeedsWhatsAppNumber,
+    deriveBaseRoleFromProfiles,
     inferRoleProfiles,
     resolveEffectivePermissions,
 } from '@/lib/permissions';
@@ -91,7 +92,21 @@ export default async function DashboardLayout({
         ]);
 
     const dbUser = userProfileRow[0];
-    const role = (dbUser?.role ?? initialRole) as Role;
+    const storedRole = (dbUser?.role ?? initialRole) as Role;
+    const storedRoleProfile = dbUser?.roleProfile ?? null;
+    const storedRoleProfiles = dbUser?.roleProfiles ?? null;
+    const customPermissions = dbUser?.customPermissions ?? null;
+    const roleProfiles = inferRoleProfiles(
+        storedRole,
+        storedRoleProfiles,
+        storedRoleProfile,
+    );
+    // Profiles are the source of truth for faskes scoping, so the effective role
+    // follows them (legacy rows may still carry DINKES for a program officer).
+    const role: Role =
+        storedRole === 'ADMIN'
+            ? 'ADMIN'
+            : deriveBaseRoleFromProfiles(roleProfiles);
     const programScope = effectiveProgramScope(
         role,
         dbUser?.programScope ?? user.programScope,
@@ -101,14 +116,6 @@ export default async function DashboardLayout({
         : (user.institutionId ?? null);
     const institution: string | null = dbUser?.institutionName ?? null;
     const actAsDinkes = role === 'ADMIN' && Boolean(dbUser?.actAsDinkes);
-    const storedRoleProfile = dbUser?.roleProfile ?? null;
-    const storedRoleProfiles = dbUser?.roleProfiles ?? null;
-    const customPermissions = dbUser?.customPermissions ?? null;
-    const roleProfiles = inferRoleProfiles(
-        role,
-        storedRoleProfiles,
-        storedRoleProfile,
-    );
 
     const needsInstitution = accountNeedsInstitutionSelection({
         role,

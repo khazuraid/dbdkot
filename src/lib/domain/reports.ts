@@ -5,6 +5,7 @@ import { institutions, kelurahan as kelurahanTable, reportsRS, users } from '@/d
 import type { Actor } from '@/lib/session';
 import { escapeLike } from '@/lib/security';
 import { scopeToInstitution } from '@/lib/session';
+import { activeApprovedOfficerSql } from './program-officers';
 import {
     clampPage,
     classifyCrossBorderCategory,
@@ -868,17 +869,7 @@ export async function listReassignQueue(
         db
             .select({ institutionId: users.institutionId })
             .from(users)
-            .where(
-                and(
-                    or(
-                        and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
-                        eq(users.roleProfile, 'ARBOVIROSIS'),
-                        sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
-                    ),
-                    eq(users.isActive, true),
-                    eq(users.status, 'APPROVED'),
-                ),
-            )
+            .where(activeApprovedOfficerSql('DBD'))
             .groupBy(users.institutionId),
     ]);
 

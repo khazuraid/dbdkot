@@ -39,6 +39,7 @@ import {
     deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
     hasConflictingFacilityRoles,
+    hasConflictingProgramProfiles,
     hasOperationalDinkesProfile,
     hasPermission,
     inferRoleProfile,
@@ -157,6 +158,12 @@ export async function createAccount(
         return {
             ok: false,
             error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+        };
+    }
+    if (hasConflictingProgramProfiles(resolvedProfiles)) {
+        return {
+            ok: false,
+            error: 'Petugas Arbovirosis / Zoonosis adalah petugas Puskesmas dan tidak dapat digabung dengan peran Dinkes.',
         };
     }
     const resolvedProfile: RoleProfile = resolvedProfiles[0];
@@ -701,6 +708,12 @@ export async function updateAccount(
                     return {
                         ok: false,
                         error: 'Surveilans RS dan Surveilans Puskesmas tidak dapat digabung dalam satu akun.',
+                    };
+                }
+                if (hasConflictingProgramProfiles(inputProfiles)) {
+                    return {
+                        ok: false,
+                        error: 'Petugas Arbovirosis / Zoonosis adalah petugas Puskesmas dan tidak dapat digabung dengan peran Dinkes.',
                     };
                 }
                 nextRoleProfiles = inputProfiles;

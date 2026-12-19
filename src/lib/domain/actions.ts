@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
     conversationUsers,
@@ -21,6 +21,7 @@ import {
 } from '@/lib/realtime-chat';
 import { assignReportByKelurahan, findPuskesmasByKelurahan } from './assignment';
 import { enqueueWaSafe, insertNotifications } from './notify';
+import { activeApprovedOfficerSql } from './program-officers';
 import { transitionReport } from './report-detail';
 import { buildWaReportMessage } from './wa-templates';
 
@@ -247,13 +248,7 @@ export async function reassignReport(
             .where(
                 and(
                     eq(users.institutionId, puskesmasId),
-                    or(
-                        and(eq(users.role, 'PUSKESMAS'), inArray(users.programScope, ['ALL', 'ARBOVIROSIS'])),
-                        eq(users.roleProfile, 'ARBOVIROSIS'),
-                        sql`'ARBOVIROSIS' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
-                    ),
-                    eq(users.isActive, true),
-                    eq(users.status, 'APPROVED'),
+                    activeApprovedOfficerSql('DBD'),
                 ),
             )
             .limit(1);
