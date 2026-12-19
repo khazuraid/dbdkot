@@ -318,7 +318,7 @@ export async function sendManualNotificationAction(input: {
         if (result.ok) {
             revalidatePath(`/laporan/${input.reportId}`);
             revalidatePath('/notifikasi');
-            revalidatePath('/pe/verifikasi');
+            revalidatePath('/pe');
             revalidatePath('/tindak-lanjut');
         }
         return result;

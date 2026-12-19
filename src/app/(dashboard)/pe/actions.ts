@@ -13,7 +13,9 @@ import {
 } from '@/lib/domain/pe';
 import type { PeFormState } from './baru/actions';
 
-export async function deletePeAction(peId: string): Promise<{ ok: boolean; error?: string }> {
+export async function deletePeAction(
+    peId: string,
+): Promise<{ ok: boolean; error?: string }> {
     const actor = await requirePermission('pe:delete');
     const result = await deletePe(actor, peId);
 
@@ -22,7 +24,6 @@ export async function deletePeAction(peId: string): Promise<{ ok: boolean; error
         revalidatePath('/laporan');
         revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
-        revalidatePath('/pe/verifikasi');
         return { ok: true };
     }
 
@@ -75,7 +76,6 @@ export async function updatePeAction(
     revalidatePath(`/pe/${peId}`);
     revalidatePath(`/pe/${peId}/edit`);
     revalidatePath(`/pe/${peId}/surat`);
-    revalidatePath('/pe/verifikasi');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     if (parsed.data.reportRSId) {
@@ -90,14 +90,21 @@ export async function updatePeDocumentMetaAction(
     peId: string,
     rawInput: unknown,
 ): Promise<{ ok: boolean; error?: string }> {
-    const actor = await requirePermission('pe:update', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:update',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
     const parsed = updatePeDocumentMetaSchema.safeParse(rawInput);
 
     if (!parsed.success) {
         const firstIssue = parsed.error.issues[0];
         return {
             ok: false,
-            error: firstIssue?.message ?? 'Data kop surat / penandatangan tidak valid.',
+            error:
+                firstIssue?.message ??
+                'Data kop surat / penandatangan tidak valid.',
         };
     }
 
@@ -122,14 +129,21 @@ export async function updatePeDocumentMetaAction(
 export async function savePuskesmasPeDefaultsAction(
     rawInput: unknown,
 ): Promise<{ ok: boolean; error?: string }> {
-    const actor = await requirePermission('pe:update', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    const actor = await requirePermission(
+        'pe:update',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
     const parsed = savePuskesmasPeDefaultsSchema.safeParse(rawInput);
 
     if (!parsed.success) {
         const firstIssue = parsed.error.issues[0];
         return {
             ok: false,
-            error: firstIssue?.message ?? 'Data default kop surat / TTD tidak valid.',
+            error:
+                firstIssue?.message ??
+                'Data default kop surat / TTD tidak valid.',
         };
     }
 

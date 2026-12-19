@@ -125,7 +125,12 @@ export type PeListFilters = {
     fogging?: 'YA' | 'TIDAK';
 };
 
-const VALID_PE_STATUSES = new Set(['DRAFT', 'SUBMITTED', 'VERIFIED', 'REJECTED']);
+const VALID_PE_STATUSES = new Set([
+    'DRAFT',
+    'SUBMITTED',
+    'VERIFIED',
+    'REJECTED',
+]);
 
 export async function listReportsPE(
     actor: Actor,
@@ -392,66 +397,6 @@ export async function listPendingVerifications(
             .select({ n: count() })
             .from(reportsRS)
             .where(eq(reportsRS.status, 'PE_COMPLETED')),
-    ]);
-
-    return {
-        rows,
-        page: current,
-        perPage: size,
-        total: Number(totals?.n ?? 0),
-    };
-}
-
-export async function listUsers(page?: number, perPage = PER_PAGE) {
-    const db = getDb();
-    const { current, size, offset } = pageSlice(page, perPage);
-
-    const [rows, [totals]] = await Promise.all([
-        db
-            .select({
-                id: users.id,
-                name: users.name,
-                email: users.email,
-                role: users.role,
-                isActive: users.isActive,
-                institutionName: institutions.name,
-                createdAt: users.createdAt,
-            })
-            .from(users)
-            .leftJoin(institutions, eq(institutions.id, users.institutionId))
-            .orderBy(users.name)
-            .limit(size)
-            .offset(offset),
-        db.select({ n: count() }).from(users),
-    ]);
-
-    return {
-        rows,
-        page: current,
-        perPage: size,
-        total: Number(totals?.n ?? 0),
-    };
-}
-
-export async function listInstitutions(page?: number, perPage = PER_PAGE) {
-    const db = getDb();
-    const { current, size, offset } = pageSlice(page, perPage);
-
-    const [rows, [totals]] = await Promise.all([
-        db
-            .select({
-                id: institutions.id,
-                name: institutions.name,
-                type: institutions.type,
-                city: institutions.city,
-                kelurahanList: institutions.kelurahanList,
-                isActive: institutions.isActive,
-            })
-            .from(institutions)
-            .orderBy(institutions.name)
-            .limit(size)
-            .offset(offset),
-        db.select({ n: count() }).from(institutions),
     ]);
 
     return {

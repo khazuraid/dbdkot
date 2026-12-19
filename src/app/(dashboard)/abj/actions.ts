@@ -13,7 +13,6 @@ import { requirePermission } from '@/lib/session';
 
 function revalidateAbjPaths(id?: string) {
     revalidatePath('/abj');
-    revalidatePath('/abj/verifikasi');
     revalidatePath('/dasbor');
     revalidatePath('/');
     if (id) {

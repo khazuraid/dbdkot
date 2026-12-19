@@ -33,12 +33,13 @@ flowchart TD
 | Peran | Fokus Utama & Wewenang | Menu Utama |
 | --- | --- | --- |
 | **PUBLIK (Warga)** | Memantau status risiko kelurahan, memahami alur fogging, dan pedoman PSN 3M | `/` *(Welcome Landing Page)* |
-| **RUMAH_SAKIT** | Input KDRS (kasus DBD, DD, SSD), upload hasil lab/serologi terkompresi, deteksi pasien luar wilayah, monitoring tindak lanjut Puskesmas | `/dasbor`, `/laporan`, `/laporan/baru`, `/laporan/perlu-action`, `/laporan/analitik`, `/aset`, `/notifikasi`, `/pesan` |
-| **PUSKESMAS** | Respon penugasan KDRS (< 24 jam via Web/WA), input temuan poli internal, PE lapangan radius 100m, kalkulasi ABJ otomatis, cetak PDF resmi, pencatatan stok logistik (Abate/insektisida) & eksekusi fogging | `/dasbor`, `/laporan`, `/laporan/baru` *(internal)*, `/laporan/perlu-action`, `/pe`, `/pe/tugas`, `/pe/baru`, `/tindak-lanjut`, `/logistik`, `/aset`, `/notifikasi`, `/pesan` |
-| **DINKES** | Supervisi se-kota/kabupaten, evaluasi penolakan penugasan Puskesmas (re-assign), disposisi kasus luar wilayah (*cross-border*), verifikasi PE & rekomendasi fogging, alokasi anggaran & logistik fogging 2 siklus | `/dasbor`, `/laporan`, `/laporan/perlu-action`, `/laporan/monitoring`, `/laporan/lintas-wilayah`, `/laporan/analitik`, `/pe`, `/pe/verifikasi`, `/pe/analitik`, `/tindak-lanjut`, `/logistik`, `/aset`, `/notifikasi`, `/pesan` |
+| **RUMAH_SAKIT** | Input KDRS (kasus DBD, DD, SSD), upload hasil lab/serologi terkompresi, deteksi pasien luar wilayah, monitoring tindak lanjut Puskesmas | `/dasbor`, `/laporan`, `/laporan/baru`, `/laporan/analitik`, `/aset`, `/ghpr`, `/paghbtb`, `/notifikasi`, `/pesan` |
+| **PUSKESMAS** | Respon penugasan KDRS (< 24 jam via Web/WA), input temuan poli internal, PE lapangan radius 100m, kalkulasi ABJ otomatis, cetak PDF resmi, pencatatan stok logistik (Abate/insektisida) & eksekusi fogging | `/dasbor`, `/laporan`, `/laporan/baru` *(internal)*, `/pe`, `/abj`, `/tindak-lanjut`, `/aset`, `/ghpr`, `/paghbtb`, `/notifikasi`, `/pesan` |
+| **DINKES** | Supervisi se-kota/kabupaten, evaluasi penolakan penugasan Puskesmas (re-assign), disposisi kasus luar wilayah (*cross-border*), verifikasi PE & rekomendasi fogging, alokasi anggaran & logistik fogging 2 siklus | `/dasbor`, `/laporan`, `/laporan/analitik`, `/admin/koreksi-wilayah?tab=cross_border`, `/pe`, `/abj`, `/tindak-lanjut`, `/aset`, `/ghpr`, `/paghbtb`, `/admin/institusi`, `/admin/kelurahan`, `/notifikasi`, `/pesan` |
 | **ADMIN** | Kelola akun pengguna, data master RS/Puskesmas/Kelurahan (GeoJSON batas wilayah), konfigurasi gateway WhatsApp, audit log | `/dasbor`, `/admin/pengguna`, `/admin/pengguna/baru`, `/admin/institusi`, `/admin/kelurahan`, `/admin/koreksi-wilayah`, `/admin/audit-log`, `/notifikasi`, `/pesan` |
 
 Semua peran memiliki akses ke `/pengaturan` untuk profil, notifikasi WhatsApp mandiri, dan keamanan sandi.
+Catatan rute terkonsolidasi: `/pe?tab=tugas|verifikasi|analitik` (pengganti `/pe/tugas`, `/pe/verifikasi`, `/pe/analitik`), `/laporan?stage=action` (pengganti `/laporan/perlu-action`), `/admin/koreksi-wilayah?tab=cross_border` (pengganti `/laporan/lintas-wilayah`), `/aset` (pengganti `/logistik`), `/dasbor` (pengganti `/laporan/monitoring`), `/abj?tab=verifikasi` (pengganti `/abj/verifikasi`). Stub redirect lama tetap ada.
 
 ---
 
@@ -101,7 +102,7 @@ stateDiagram-v2
 2. **SLA Penyelesaian PE Lapangan:** $\le$ **3x24 Jam (72 Jam)** (sejak laporan diterima / `ASSIGNED_ACCEPTED`).
 
 ### C. Penanda Kasus Luar Wilayah (*Cross-Border Tracking*)
-* Jika domisili pasien di luar kota, dialihkan menjadi `CROSS_BORDER_PENDING` ke antrean Dinkes (`/laporan/lintas-wilayah`).
+* Jika domisili pasien di luar kota, dialihkan menjadi `CROSS_BORDER_PENDING` ke antrean Dinkes (`/admin/koreksi-wilayah?tab=cross_border`).
 
 ### D. Cluster Linkage Spasial (Radius 100 Meter)
 * Menganalisis kedekatan spasial $\le 100\text{ meter}$ antar-kasus dalam 14 hari terakhir untuk mengelompokkan investigasi satu kluster.
@@ -120,7 +121,7 @@ Formulir PE (`/pe/baru`) mencakup 6 bagian data standar:
 
 ---
 
-## 5. Logistik Vektor & Anggaran Fogging (`/logistik`)
+## 5. Logistik Vektor & Anggaran Fogging (`/aset`)
 - **Stok Bahan:** Larvasida Abate (kg) & Insektisida (liter), kesiapan mesin fogger.
 - **Kalkulator Anggaran:** 
   $$\text{Total Anggaran Fogging} = (\text{Bahan} + \text{Honor Petugas} + \text{Pemeliharaan}) \times 2\text{ Siklus}$$

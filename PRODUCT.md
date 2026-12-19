@@ -44,7 +44,7 @@ Alur surveilans DBD end-to-end berbasis batas wilayah kelurahan (PostGIS/GeoJSON
 ## Evidence on Hand
 
 - Implementasi UI aktif di `src/app/` (landing `/`, auth `/masuk`, `/daftar`, `/lupa-password`, dan 29 rute dashboard di `src/app/(dashboard)/`), sistem token di `src/app/globals.css`, serta pengaturan branding di `src/app/(dashboard)/pengaturan/branding-settings.tsx`.
-- Dokumen alur dan spesifikasi di `ALUR-WEBSITE.md`, `PROJECT_DESIGN.md`, dan `spesifikasi_desain_sistem_wali_epi.md`.
+- Dokumen alur dan spesifikasi di `alur_website_wali_epi.md`, `PROJECT_DESIGN.md`, dan `spesifikasi_desain_sistem_wali_epi.md`.
 - Catatan: `design-system/wali-epi/MASTER.md` adalah artefak lama (Fira Sans/Code + `#0284C7`) yang tidak dipakai oleh `src/app/globals.css` dan `src/app/layout.tsx`.
 
 ## Product Principles

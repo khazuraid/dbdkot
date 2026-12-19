@@ -410,5 +410,5 @@ export function calculateEntomologyMetrics(
 ## 5. Ringkasan File Baru yang Dihasilkan
 
 1. **`DESIGN.md`**: Dokumen ini sebagai instruksi acuan master AI.
-2. **`ALUR-WEBSITE.md`**: Dokumentasi alur status, integrasi WA dispatch, SLA, logistik fogging, dan format PDF resmi.
+2. **`alur_website_wali_epi.md`**: Dokumentasi alur status, integrasi WA dispatch, SLA, logistik fogging, dan format PDF resmi.
 3. **`app/page.tsx`**: Landing page publik one-page yang responsif untuk transparansi risiko DBD kelurahan dan edukasi PSN.

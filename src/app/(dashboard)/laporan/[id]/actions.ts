@@ -47,11 +47,9 @@ export async function reportAction(
     if (result.ok) {
         revalidatePath(`/laporan/${parsed.data.id}`);
         revalidatePath('/laporan');
-        revalidatePath('/laporan/perlu-action');
         revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
         revalidatePath('/pe');
-        revalidatePath('/pe/tugas');
     }
 
     return result;
