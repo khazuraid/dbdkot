@@ -984,6 +984,21 @@ export const attachments = pgTable(
         reportPEId: uuid('report_pe_id').references(() => reportsPE.id, {
             onDelete: 'cascade',
         }),
+        ghprReportId: uuid('ghpr_report_id').references(() => ghprReports.id, {
+            onDelete: 'cascade',
+        }),
+        paghbtbReportId: uuid('paghbtb_report_id').references(
+            () => paghbtbReports.id,
+            {
+                onDelete: 'cascade',
+            },
+        ),
+        leptoReportId: uuid('lepto_report_id').references(
+            () => leptospirosisReports.id,
+            {
+                onDelete: 'cascade',
+            },
+        ),
         fileName: text('file_name').notNull(),
         filePath: text('file_path').notNull(),
         fileType: text('file_type').notNull(),
@@ -995,6 +1010,9 @@ export const attachments = pgTable(
     (t) => [
         index('attachments_report_rs_idx').on(t.reportRSId),
         index('attachments_report_pe_idx').on(t.reportPEId),
+        index('attachments_ghpr_report_idx').on(t.ghprReportId),
+        index('attachments_paghbtb_report_idx').on(t.paghbtbReportId),
+        index('attachments_lepto_report_idx').on(t.leptoReportId),
     ],
 );
 

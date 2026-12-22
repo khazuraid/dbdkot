@@ -13,6 +13,12 @@ import {
     WilayahCascadingSelect,
     type WilayahSelection,
 } from '@/components/geo/wilayah-cascading-select';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import {
+    type StagedAttachment,
+    StagedAttachmentPicker,
+    uploadStagedAttachment,
+} from '@/components/reports/staged-attachment-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -160,6 +166,10 @@ export function PaghbtbForm({
     const [patientName, setPatientName] = useState(
         initialData?.patientName ?? '',
     );
+    const [stagedAttachments, setStagedAttachments] = useState<
+        StagedAttachment[]
+    >([]);
+    const [uploadingAttachments, setUploadingAttachments] = useState(false);
     const [patientNik, setPatientNik] = useState(initialData?.patientNik ?? '');
     const [patientBirthPlace, setPatientBirthPlace] = useState(
         initialData?.patientBirthPlace ?? '',
@@ -589,11 +599,85 @@ export function PaghbtbForm({
                 toast.error(res.error);
                 return;
             }
-            toast.success(
-                submitMode === 'DRAFT'
-                    ? `Draf PAGHBTB ${res.data.reportNumber} tersimpan`
-                    : `Laporan PAGHBTB ${res.data.reportNumber} berhasil dikirim`,
-            );
+            if (mode !== 'edit') {
+                const pendingFiles = stagedAttachments.filter(
+                    (item) => item.status !== 'done',
+                );
+                let failedUploads = 0;
+
+                if (pendingFiles.length > 0 && res.data.id) {
+                    setUploadingAttachments(true);
+                    for (const item of pendingFiles) {
+                        setStagedAttachments((prev) =>
+                            prev.map((x) =>
+                                x.id === item.id
+                                    ? { ...x, status: 'uploading', progress: 5 }
+                                    : x,
+                            ),
+                        );
+                        const uploadRes = await uploadStagedAttachment(
+                            item.file,
+                            { paghbtbReportId: res.data.id },
+                            (pctValue) => {
+                                setStagedAttachments((prev) =>
+                                    prev.map((x) =>
+                                        x.id === item.id
+                                            ? { ...x, progress: pctValue }
+                                            : x,
+                                    ),
+                                );
+                            },
+                        );
+                        if (uploadRes.ok) {
+                            setStagedAttachments((prev) =>
+                                prev.map((x) =>
+                                    x.id === item.id
+                                        ? {
+                                              ...x,
+                                              status: 'done',
+                                              progress: 100,
+                                          }
+                                        : x,
+                                ),
+                            );
+                        } else {
+                            failedUploads += 1;
+                            setStagedAttachments((prev) =>
+                                prev.map((x) =>
+                                    x.id === item.id
+                                        ? {
+                                              ...x,
+                                              status: 'error',
+                                              error:
+                                                  uploadRes.error ??
+                                                  'Gagal unggah',
+                                          }
+                                        : x,
+                                ),
+                            );
+                        }
+                    }
+                    setUploadingAttachments(false);
+                }
+
+                if (failedUploads > 0) {
+                    toast.warning(
+                        `Laporan PAGHBTB ${res.data.reportNumber} tersimpan, namun ${failedUploads} lampiran gagal diunggah. Anda bisa mengunggah ulang dari halaman detail laporan.`,
+                    );
+                } else {
+                    toast.success(
+                        submitMode === 'DRAFT'
+                            ? `Draf PAGHBTB ${res.data.reportNumber} tersimpan`
+                            : `Laporan PAGHBTB ${res.data.reportNumber} berhasil dikirim`,
+                    );
+                }
+            } else {
+                toast.success(
+                    submitMode === 'DRAFT'
+                        ? `Draf PAGHBTB ${res.data.reportNumber} tersimpan`
+                        : `Laporan PAGHBTB ${res.data.reportNumber} berhasil dikirim`,
+                );
+            }
             router.push(`/paghbtb/${res.data.id}`);
             router.refresh();
         });
@@ -1636,14 +1720,35 @@ export function PaghbtbForm({
                     </PaghbtbFormRow>
                 </PaghbtbFormSection>
 
+                <PaghbtbFormSection
+                    id="sec-lampiran"
+                    title="Lampiran Berkas PAGHBTB (Opsional)"
+                    hint="Foto luka/gigitan, foto hewan atau tumbuhan penyebab, hasil lab, atau dokumen klinis SABU (PDF/JPG/PNG/WEBP, maks. 10 MB)."
+                >
+                    {mode === 'edit' && initialData?.id ? (
+                        <AttachmentDropzone
+                            paghbtbReportId={initialData.id}
+                            title="Unggah atau kelola lampiran kasus PAGHBTB"
+                            subtitle="PDF, JPG, PNG, WEBP (maks 10 MB)"
+                        />
+                    ) : (
+                        <StagedAttachmentPicker
+                            items={stagedAttachments}
+                            onChange={setStagedAttachments}
+                            disabled={isPending || uploadingAttachments}
+                            description="Seret & lepas foto luka/hewan/tumbuhan, hasil lab, atau dokumen SABU (PDF/JPG/PNG)"
+                        />
+                    )}
+                </PaghbtbFormSection>
+
                 <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                     <Button
                         type="button"
                         variant="outline"
-                        disabled={isPending}
+                        disabled={isPending || uploadingAttachments}
                         onClick={() => submitForm('DRAFT')}
                     >
-                        {isPending ? (
+                        {isPending || uploadingAttachments ? (
                             <Loader2
                                 className="size-3.5 animate-spin"
                                 aria-hidden
@@ -1651,15 +1756,17 @@ export function PaghbtbForm({
                         ) : (
                             <Save className="size-3.5" aria-hidden />
                         )}
-                        Simpan Sebagai Draf
+                        {uploadingAttachments
+                            ? 'Mengunggah lampiran…'
+                            : 'Simpan Sebagai Draf'}
                     </Button>
                     <Button
                         type="button"
-                        disabled={isPending}
+                        disabled={isPending || uploadingAttachments}
                         onClick={() => submitForm('SUBMIT')}
                         className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
                     >
-                        {isPending ? (
+                        {isPending || uploadingAttachments ? (
                             <Loader2
                                 className="size-3.5 animate-spin"
                                 aria-hidden
@@ -1667,9 +1774,11 @@ export function PaghbtbForm({
                         ) : (
                             <Send className="size-3.5" aria-hidden />
                         )}
-                        {mode === 'edit'
-                            ? 'Simpan & Kirim Perubahan'
-                            : 'Kirim Laporan PAGHBTB'}
+                        {uploadingAttachments
+                            ? 'Mengunggah lampiran…'
+                            : mode === 'edit'
+                              ? 'Simpan & Kirim Perubahan'
+                              : 'Kirim Laporan PAGHBTB'}
                     </Button>
                 </div>
             </div>

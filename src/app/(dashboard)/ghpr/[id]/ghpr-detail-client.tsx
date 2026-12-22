@@ -12,6 +12,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { Panel } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Badge } from '@/components/ui/badge';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
@@ -48,6 +50,7 @@ export function GhprDetailClient({
     canManageObservation,
     canViewAnimalMonitoring = false,
     canManageAnimalMonitoring,
+    canUploadAttachments = false,
     isDkpppMode = false,
     canVerify,
 }: {
@@ -64,6 +67,7 @@ export function GhprDetailClient({
     canManageObservation: boolean;
     canViewAnimalMonitoring?: boolean;
     canManageAnimalMonitoring: boolean;
+    canUploadAttachments?: boolean;
     isDkpppMode?: boolean;
     canVerify: boolean;
 }) {
@@ -422,7 +426,21 @@ export function GhprDetailClient({
                     </div>
 
                     {activeTab === 'summary' && (
-                        <GhprSummaryTab detail={detail} />
+                        <div className="space-y-4">
+                            <GhprSummaryTab detail={detail} />
+                            <Panel
+                                title="Lampiran Berkas GHPR"
+                                subtitle="Foto luka gigitan, foto/observasi hewan, kartu VAR/SAR, hasil lab, atau surat rujukan (PDF/JPG/PNG/WEBP)."
+                                padded
+                            >
+                                <AttachmentDropzone
+                                    ghprReportId={detail.id}
+                                    readOnly={!canUploadAttachments}
+                                    title="Unggah lampiran kasus GHPR"
+                                    subtitle="Foto luka gigitan, kartu VAR/SAR, hasil lab, atau surat rujukan"
+                                />
+                            </Panel>
+                        </div>
                     )}
                     {activeTab === 'var' && (
                         <GhprVarTab

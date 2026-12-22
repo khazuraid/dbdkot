@@ -178,17 +178,29 @@ export function UploadedFileRowActions({
                                     Laporan Terkait
                                 </dt>
                                 <dd className="mt-0.5">
-                                    {row.reportRSId ? (
+                                    {row.reportHref ? (
                                         <Link
-                                            href={`/laporan/${row.reportRSId}`}
+                                            href={row.reportHref}
                                             onClick={() =>
                                                 setPreviewOpen(false)
                                             }
                                             className="inline-flex items-center gap-1 font-mono font-medium text-[var(--accent)] hover:underline"
                                         >
+                                            {row.reportModule &&
+                                                row.reportModule !== 'DBD' && (
+                                                    <span className="rounded bg-[var(--raised)] px-1 py-0 text-[10px] font-semibold text-muted-foreground">
+                                                        {row.reportModule}
+                                                    </span>
+                                                )}
                                             <span>
                                                 {row.reportNumber ??
-                                                    row.reportRSId.slice(0, 8)}
+                                                    (
+                                                        row.reportRSId ??
+                                                        row.ghprReportId ??
+                                                        row.paghbtbReportId ??
+                                                        row.leptoReportId ??
+                                                        ''
+                                                    ).slice(0, 8)}
                                             </span>
                                             <ExternalLink
                                                 className="size-3 shrink-0"

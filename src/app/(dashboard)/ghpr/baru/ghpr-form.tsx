@@ -19,6 +19,12 @@ import { useMemo, useState, useTransition } from 'react';
 import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import {
+    type StagedAttachment,
+    StagedAttachmentPicker,
+    uploadStagedAttachment,
+} from '@/components/reports/staged-attachment-picker';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -263,6 +269,10 @@ export function GhprForm({
         initialData?.incidentAddress ?? '',
     );
     const [chronology, setChronology] = useState(initialData?.chronology ?? '');
+    const [stagedAttachments, setStagedAttachments] = useState<
+        StagedAttachment[]
+    >([]);
+    const [uploadingAttachments, setUploadingAttachments] = useState(false);
 
     // 3. Hewan Penular & Pajanan
     const [hasProvocation, setHasProvocation] = useState(
@@ -806,13 +816,79 @@ export function GhprForm({
                         : `Laporan GHPR ${res.reportNumber} diperbarui.`,
                 );
             } else {
-                const baseMsg =
-                    submitMode === 'DRAFT'
-                        ? `Draf ${res.reportNumber} disimpan.`
-                        : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`;
-                toast.success(
-                    res.stockNote ? `${baseMsg} ${res.stockNote}` : baseMsg,
+                const pendingFiles = stagedAttachments.filter(
+                    (item) => item.status !== 'done',
                 );
+                let failedUploads = 0;
+
+                if (pendingFiles.length > 0 && res.id) {
+                    setUploadingAttachments(true);
+                    for (const item of pendingFiles) {
+                        setStagedAttachments((prev) =>
+                            prev.map((x) =>
+                                x.id === item.id
+                                    ? { ...x, status: 'uploading', progress: 5 }
+                                    : x,
+                            ),
+                        );
+                        const uploadRes = await uploadStagedAttachment(
+                            item.file,
+                            { ghprReportId: res.id },
+                            (pctValue) => {
+                                setStagedAttachments((prev) =>
+                                    prev.map((x) =>
+                                        x.id === item.id
+                                            ? { ...x, progress: pctValue }
+                                            : x,
+                                    ),
+                                );
+                            },
+                        );
+                        if (uploadRes.ok) {
+                            setStagedAttachments((prev) =>
+                                prev.map((x) =>
+                                    x.id === item.id
+                                        ? {
+                                              ...x,
+                                              status: 'done',
+                                              progress: 100,
+                                          }
+                                        : x,
+                                ),
+                            );
+                        } else {
+                            failedUploads += 1;
+                            setStagedAttachments((prev) =>
+                                prev.map((x) =>
+                                    x.id === item.id
+                                        ? {
+                                              ...x,
+                                              status: 'error',
+                                              error:
+                                                  uploadRes.error ??
+                                                  'Gagal unggah',
+                                          }
+                                        : x,
+                                ),
+                            );
+                        }
+                    }
+                    setUploadingAttachments(false);
+                }
+
+                if (failedUploads > 0) {
+                    toast.warning(
+                        `Laporan GHPR ${res.reportNumber} tersimpan, namun ${failedUploads} lampiran gagal diunggah. Anda bisa mengunggah ulang dari halaman detail laporan.`,
+                    );
+                } else {
+                    const baseMsg =
+                        submitMode === 'DRAFT'
+                            ? `Draf ${res.reportNumber} disimpan.`
+                            : `Laporan GHPR ${res.reportNumber} berhasil dikirim.`;
+                    toast.success(
+                        res.stockNote ? `${baseMsg} ${res.stockNote}` : baseMsg,
+                    );
+                }
             }
             router.push(`/ghpr/${res.id}`);
             router.refresh();
@@ -3107,6 +3183,28 @@ export function GhprForm({
                         </div>
                     )}
 
+                    {/* Lampiran Berkas */}
+                    <Panel
+                        title="Lampiran Berkas GHPR (Opsional)"
+                        subtitle="Foto luka gigitan, foto/observasi hewan, kartu VAR/SAR, hasil lab, atau surat rujukan (PDF/JPG/PNG/WEBP, maks. 10 MB)."
+                        padded
+                    >
+                        {isEditMode && reportId ? (
+                            <AttachmentDropzone
+                                ghprReportId={reportId}
+                                title="Unggah atau kelola lampiran kasus GHPR"
+                                subtitle="PDF, JPG, PNG, WEBP (maks 10 MB)"
+                            />
+                        ) : (
+                            <StagedAttachmentPicker
+                                items={stagedAttachments}
+                                onChange={setStagedAttachments}
+                                disabled={pending || uploadingAttachments}
+                                description="Seret & lepas foto luka, kartu VAR/SAR, atau surat rujukan (PDF/JPG/PNG)"
+                            />
+                        )}
+                    </Panel>
+
                     {/* Action Bar Bawah */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-2xs">
                         <p className="text-[12px] text-muted-foreground">
@@ -3120,7 +3218,7 @@ export function GhprForm({
                                     asChild
                                     type="button"
                                     variant="ghost"
-                                    disabled={pending}
+                                    disabled={pending || uploadingAttachments}
                                 >
                                     <Link href={`/ghpr/${reportId}`}>
                                         Batal
@@ -3132,10 +3230,10 @@ export function GhprForm({
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={pending}
+                                    disabled={pending || uploadingAttachments}
                                     onClick={() => submit('DRAFT')}
                                 >
-                                    {pending ? (
+                                    {pending || uploadingAttachments ? (
                                         <Loader2
                                             className="size-4 animate-spin"
                                             aria-hidden
@@ -3143,15 +3241,17 @@ export function GhprForm({
                                     ) : (
                                         <Save className="size-4" aria-hidden />
                                     )}
-                                    Simpan Draf
+                                    {uploadingAttachments
+                                        ? 'Mengunggah lampiran…'
+                                        : 'Simpan Draf'}
                                 </Button>
                             )}
                             <Button
                                 type="button"
-                                disabled={pending}
+                                disabled={pending || uploadingAttachments}
                                 onClick={() => submit('SUBMIT')}
                             >
-                                {pending ? (
+                                {pending || uploadingAttachments ? (
                                     <Loader2
                                         className="size-4 animate-spin"
                                         aria-hidden
@@ -3159,9 +3259,12 @@ export function GhprForm({
                                 ) : (
                                     <Send className="size-4" aria-hidden />
                                 )}
-                                {isEditMode && initialData?.status !== 'DRAFT'
-                                    ? 'Simpan Perubahan'
-                                    : 'Kirim Laporan GHPR'}
+                                {uploadingAttachments
+                                    ? 'Mengunggah lampiran…'
+                                    : isEditMode &&
+                                        initialData?.status !== 'DRAFT'
+                                      ? 'Simpan Perubahan'
+                                      : 'Kirim Laporan GHPR'}
                             </Button>
                         </div>
                     </div>

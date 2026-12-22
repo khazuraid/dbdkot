@@ -17,10 +17,17 @@ import { audit } from '@/lib/audit';
 import {
     deleteCaseAttachment,
     listAttachments,
+    listGhprAttachments,
+    listLeptoAttachments,
+    listPaghbtbAttachments,
     listPeAttachments,
 } from '@/lib/domain/attachments';
+import { getGhprReportDetail } from '@/lib/domain/ghpr';
+import { getLeptoReportDetail } from '@/lib/domain/lepto';
+import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import { peDetail } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
+import { isDkpppOnlyActor } from '@/lib/permissions';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, requireActor, scopeToInstitution } from '@/lib/session';
@@ -56,6 +63,9 @@ async function serve(request: Request) {
             fileType: attachments.fileType,
             reportRSId: attachments.reportRSId,
             reportPEId: attachments.reportPEId,
+            ghprReportId: attachments.ghprReportId,
+            paghbtbReportId: attachments.paghbtbReportId,
+            leptoReportId: attachments.leptoReportId,
             hasFileData: sql<boolean>`${attachments.fileData} is not null`,
         })
         .from(attachments)
@@ -79,6 +89,31 @@ async function serve(request: Request) {
         } else if (row.reportRSId) {
             const report = await getReport(actor, row.reportRSId);
             if (report) authorized = true;
+        } else if (row.ghprReportId) {
+            if (actorHasPermission(actor, 'ghpr:view')) {
+                const report = await getGhprReportDetail(
+                    actor,
+                    row.ghprReportId,
+                );
+                if (report) authorized = true;
+            }
+        } else if (row.paghbtbReportId) {
+            if (actorHasPermission(actor, 'paghbtb:view')) {
+                const report = await getPaghbtbReportDetail(
+                    actor,
+                    row.paghbtbReportId,
+                );
+                if (report) authorized = true;
+            }
+        } else if (row.leptoReportId) {
+            if (actorHasPermission(actor, 'lepto:view')) {
+                const report = await getLeptoReportDetail(
+                    actor,
+                    row.leptoReportId,
+                    { includeHistory: false },
+                );
+                if (report) authorized = true;
+            }
         }
 
         if (!authorized) {
@@ -151,6 +186,9 @@ async function serve(request: Request) {
         changes: {
             reportRSId: { from: null, to: row.reportRSId },
             reportPEId: { from: null, to: row.reportPEId },
+            ghprReportId: { from: null, to: row.ghprReportId },
+            paghbtbReportId: { from: null, to: row.paghbtbReportId },
+            leptoReportId: { from: null, to: row.leptoReportId },
         },
     });
 
@@ -185,7 +223,63 @@ export async function GET(request: Request) {
     }
     scopeToInstitution(actor);
 
-    const reportPEId = new URL(request.url).searchParams.get('reportPEId');
+    const params = new URL(request.url).searchParams;
+
+    const ghprReportId = params.get('ghprReportId');
+    if (ghprReportId) {
+        if (!isValidUuid(ghprReportId)) {
+            return NextResponse.json(
+                { error: 'ghprReportId tidak valid.' },
+                { status: 400 },
+            );
+        }
+        const rows = await listGhprAttachments(actor, ghprReportId);
+        if (!rows) {
+            return NextResponse.json(
+                { error: 'Laporan GHPR tidak ditemukan.' },
+                { status: 404 },
+            );
+        }
+        return NextResponse.json({ rows });
+    }
+
+    const paghbtbReportId = params.get('paghbtbReportId');
+    if (paghbtbReportId) {
+        if (!isValidUuid(paghbtbReportId)) {
+            return NextResponse.json(
+                { error: 'paghbtbReportId tidak valid.' },
+                { status: 400 },
+            );
+        }
+        const rows = await listPaghbtbAttachments(actor, paghbtbReportId);
+        if (!rows) {
+            return NextResponse.json(
+                { error: 'Laporan PAGHBTB tidak ditemukan.' },
+                { status: 404 },
+            );
+        }
+        return NextResponse.json({ rows });
+    }
+
+    const leptoReportId = params.get('leptoReportId');
+    if (leptoReportId) {
+        if (!isValidUuid(leptoReportId)) {
+            return NextResponse.json(
+                { error: 'leptoReportId tidak valid.' },
+                { status: 400 },
+            );
+        }
+        const rows = await listLeptoAttachments(actor, leptoReportId);
+        if (!rows) {
+            return NextResponse.json(
+                { error: 'Laporan Leptospirosis tidak ditemukan.' },
+                { status: 404 },
+            );
+        }
+        return NextResponse.json({ rows });
+    }
+
+    const reportPEId = params.get('reportPEId');
     if (reportPEId) {
         if (actor.role === 'RUMAH_SAKIT') {
             return NextResponse.json(
@@ -203,10 +297,12 @@ export async function GET(request: Request) {
         return NextResponse.json({ rows });
     }
 
-    const reportRSId = new URL(request.url).searchParams.get('reportRSId');
+    const reportRSId = params.get('reportRSId');
     if (!reportRSId) {
         return NextResponse.json(
-            { error: 'reportRSId atau reportPEId wajib diisi.' },
+            {
+                error: 'reportRSId, reportPEId, ghprReportId, paghbtbReportId, atau leptoReportId wajib diisi.',
+            },
             { status: 400 },
         );
     }
@@ -248,6 +344,15 @@ export async function POST(request: Request) {
     const reportPEId = form.get('reportPEId')
         ? String(form.get('reportPEId'))
         : null;
+    const ghprReportId = form.get('ghprReportId')
+        ? String(form.get('ghprReportId'))
+        : null;
+    const paghbtbReportId = form.get('paghbtbReportId')
+        ? String(form.get('paghbtbReportId'))
+        : null;
+    const leptoReportId = form.get('leptoReportId')
+        ? String(form.get('leptoReportId'))
+        : null;
 
     if (!(file instanceof File)) {
         return NextResponse.json(
@@ -256,16 +361,35 @@ export async function POST(request: Request) {
         );
     }
 
-    if (!reportRSId && !reportPEId) {
+    const moduleTargets = [
+        reportRSId || reportPEId ? 'dbd' : null,
+        ghprReportId ? 'ghpr' : null,
+        paghbtbReportId ? 'paghbtb' : null,
+        leptoReportId ? 'lepto' : null,
+    ].filter(Boolean);
+
+    if (moduleTargets.length === 0) {
         return NextResponse.json(
-            { error: 'reportRSId atau reportPEId wajib diisi.' },
+            {
+                error: 'reportRSId, reportPEId, ghprReportId, paghbtbReportId, atau leptoReportId wajib diisi.',
+            },
+            { status: 400 },
+        );
+    }
+
+    if (moduleTargets.length > 1) {
+        return NextResponse.json(
+            { error: 'Unggahan hanya boleh menargetkan satu modul laporan.' },
             { status: 400 },
         );
     }
 
     if (
         (reportRSId && !isValidUuid(reportRSId)) ||
-        (reportPEId && !isValidUuid(reportPEId))
+        (reportPEId && !isValidUuid(reportPEId)) ||
+        (ghprReportId && !isValidUuid(ghprReportId)) ||
+        (paghbtbReportId && !isValidUuid(paghbtbReportId)) ||
+        (leptoReportId && !isValidUuid(leptoReportId))
     ) {
         return NextResponse.json(
             { error: 'Identitas laporan tidak valid.' },
@@ -274,7 +398,99 @@ export async function POST(request: Request) {
     }
 
     let targetReportRSId = reportRSId;
-    if (reportPEId) {
+    if (ghprReportId) {
+        if (
+            isDkpppOnlyActor(actor) ||
+            (!actorHasPermission(actor, 'ghpr:update') &&
+                !actorHasPermission(actor, 'ghpr:create'))
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran GHPR.',
+                },
+                { status: 403 },
+            );
+        }
+        const report = await getGhprReportDetail(actor, ghprReportId);
+        if (!report) {
+            return NextResponse.json(
+                { error: 'Laporan GHPR tidak ditemukan atau tidak diizinkan.' },
+                { status: 403 },
+            );
+        }
+        if (
+            actor.role === 'RUMAH_SAKIT' &&
+            report.institutionId !== instId &&
+            report.rabiesCenterInstitutionId !== instId
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran GHPR ini.',
+                },
+                { status: 403 },
+            );
+        }
+    } else if (paghbtbReportId) {
+        if (
+            !actorHasPermission(actor, 'paghbtb:update') &&
+            !actorHasPermission(actor, 'paghbtb:create')
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran PAGHBTB.',
+                },
+                { status: 403 },
+            );
+        }
+        const report = await getPaghbtbReportDetail(actor, paghbtbReportId);
+        if (!report) {
+            return NextResponse.json(
+                {
+                    error: 'Laporan PAGHBTB tidak ditemukan atau tidak diizinkan.',
+                },
+                { status: 403 },
+            );
+        }
+        if (actor.role === 'RUMAH_SAKIT' && report.institutionId !== instId) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran PAGHBTB ini.',
+                },
+                { status: 403 },
+            );
+        }
+    } else if (leptoReportId) {
+        if (
+            !actorHasPermission(actor, 'lepto:update') &&
+            !actorHasPermission(actor, 'lepto:create')
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran Leptospirosis.',
+                },
+                { status: 403 },
+            );
+        }
+        const report = await getLeptoReportDetail(actor, leptoReportId, {
+            includeHistory: false,
+        });
+        if (!report) {
+            return NextResponse.json(
+                {
+                    error: 'Laporan Leptospirosis tidak ditemukan atau tidak diizinkan.',
+                },
+                { status: 403 },
+            );
+        }
+        if (actor.role === 'RUMAH_SAKIT' && report.institutionId !== instId) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran Leptospirosis ini.',
+                },
+                { status: 403 },
+            );
+        }
+    } else if (reportPEId) {
         if (actor.role === 'RUMAH_SAKIT' || !actorHasPermission(actor, 'pe:update')) {
             return NextResponse.json(
                 { error: 'Tidak memiliki izin mengunggah lampiran PE.' },
@@ -354,7 +570,13 @@ export async function POST(request: Request) {
     // `pe.reportRSId`, which the PE row itself may leave empty. Without this
     // guard the storage folder became the literal string "null".
     let folderPrefix: string;
-    if (reportPEId) {
+    if (ghprReportId) {
+        folderPrefix = `ghpr_${ghprReportId}`;
+    } else if (paghbtbReportId) {
+        folderPrefix = `paghbtb_${paghbtbReportId}`;
+    } else if (leptoReportId) {
+        folderPrefix = `lepto_${leptoReportId}`;
+    } else if (reportPEId) {
         folderPrefix = `pe_${reportPEId}`;
     } else if (targetReportRSId) {
         folderPrefix = targetReportRSId;
@@ -387,6 +609,9 @@ export async function POST(request: Request) {
         .values({
             reportRSId: targetReportRSId,
             reportPEId: reportPEId,
+            ghprReportId,
+            paghbtbReportId,
+            leptoReportId,
             fileName: file.name,
             filePath: storagePath,
             fileType: magic.mime,
@@ -416,6 +641,9 @@ export async function POST(request: Request) {
         changes: {
             reportRSId: { from: null, to: targetReportRSId },
             reportPEId: { from: null, to: reportPEId },
+            ghprReportId: { from: null, to: ghprReportId },
+            paghbtbReportId: { from: null, to: paghbtbReportId },
+            leptoReportId: { from: null, to: leptoReportId },
         },
     });
 

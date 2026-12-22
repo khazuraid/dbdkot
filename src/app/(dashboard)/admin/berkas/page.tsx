@@ -178,21 +178,37 @@ export default async function AdminUploadedFilesPage({
             key: 'report',
             header: 'Laporan Terkait',
             sortBy: (r: AdminUploadedFileRow) =>
-                r.reportNumber ?? r.reportRSId ?? '',
-            cell: (r: AdminUploadedFileRow) =>
-                r.reportRSId ? (
+                r.reportNumber ??
+                r.reportRSId ??
+                r.ghprReportId ??
+                r.paghbtbReportId ??
+                r.leptoReportId ??
+                '',
+            cell: (r: AdminUploadedFileRow) => {
+                const fallbackId =
+                    r.reportRSId ??
+                    r.ghprReportId ??
+                    r.paghbtbReportId ??
+                    r.leptoReportId;
+                return r.reportHref && fallbackId ? (
                     <Link
-                        href={`/laporan/${r.reportRSId}`}
+                        href={r.reportHref}
                         className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 font-mono text-[11.5px] font-medium whitespace-nowrap text-[var(--accent)] transition-colors hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)]"
                     >
+                        {r.reportModule && r.reportModule !== 'DBD' && (
+                            <span className="rounded bg-[var(--raised)] px-1 py-0 text-[10px] font-semibold text-muted-foreground">
+                                {r.reportModule}
+                            </span>
+                        )}
                         <span>
-                            {r.reportNumber ?? r.reportRSId.slice(0, 8)}
+                            {r.reportNumber ?? fallbackId.slice(0, 8)}
                         </span>
                         <ExternalLink className="size-3 shrink-0" aria-hidden />
                     </Link>
                 ) : (
                     <Dash />
-                ),
+                );
+            },
         },
         {
             key: 'uploader',
@@ -246,6 +262,11 @@ export default async function AdminUploadedFilesPage({
                         reportRSId: r.reportRSId,
                         reportNumber: r.reportNumber,
                         reportPEId: r.reportPEId,
+                        ghprReportId: r.ghprReportId,
+                        paghbtbReportId: r.paghbtbReportId,
+                        leptoReportId: r.leptoReportId,
+                        reportModule: r.reportModule,
+                        reportHref: r.reportHref,
                         uploaderId: r.uploaderId,
                         uploaderName: r.uploaderName,
                         uploaderEmail: r.uploaderEmail,

@@ -3,15 +3,26 @@ import { resolve } from 'node:path';
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
-import { attachments, reportsRS, users } from '@/db/schema';
+import {
+    attachments,
+    ghprReports,
+    leptospirosisReports,
+    paghbtbReports,
+    reportsRS,
+    users,
+} from '@/db/schema';
 import {
     assertInsideUploadRoot,
     attachmentFileExists,
     resolveUploadRoot,
 } from '@/lib/attachments';
 import { audit } from '@/lib/audit';
+import { isDkpppOnlyActor } from '@/lib/permissions';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, scopeToInstitution, type Actor } from '@/lib/session';
+import { getGhprReportDetail } from './ghpr';
+import { getLeptoReportDetail } from './lepto';
+import { getPaghbtbReportDetail } from './paghbtb';
 import { getReport } from './report-detail';
 import { peDetail } from './pe';
 
@@ -116,6 +127,115 @@ export async function listPeAttachments(
     );
 }
 
+async function mapAttachmentRows(
+    rows: Array<{
+        id: string;
+        fileName: string;
+        fileType: string;
+        fileSize: number;
+        filePath: string;
+        createdAt: Date;
+        hasFileData: boolean;
+    }>,
+): Promise<AttachmentRow[]> {
+    return Promise.all(
+        rows.map(async (row) => ({
+            id: row.id,
+            fileName: row.fileName,
+            fileType: row.fileType,
+            fileSize: row.fileSize,
+            createdAt: row.createdAt,
+            href: `/api/attachments?id=${row.id}`,
+            exists: await attachmentFileExists(
+                row.filePath,
+                Boolean(row.hasFileData),
+            ),
+        })),
+    );
+}
+
+export async function listGhprAttachments(
+    actor: Actor,
+    ghprReportId: string,
+): Promise<AttachmentRow[] | null> {
+    if (!actorHasPermission(actor, 'ghpr:view')) return null;
+    const report = await getGhprReportDetail(actor, ghprReportId);
+    if (!report) return null;
+
+    await ensureDatabaseSchema();
+    const rows = await getDb()
+        .select({
+            id: attachments.id,
+            fileName: attachments.fileName,
+            fileType: attachments.fileType,
+            fileSize: attachments.fileSize,
+            filePath: attachments.filePath,
+            createdAt: attachments.createdAt,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
+        })
+        .from(attachments)
+        .where(eq(attachments.ghprReportId, report.id))
+        .orderBy(desc(attachments.createdAt));
+
+    return mapAttachmentRows(rows);
+}
+
+export async function listPaghbtbAttachments(
+    actor: Actor,
+    paghbtbReportId: string,
+): Promise<AttachmentRow[] | null> {
+    if (!actorHasPermission(actor, 'paghbtb:view')) return null;
+    const report = await getPaghbtbReportDetail(actor, paghbtbReportId);
+    if (!report) return null;
+
+    await ensureDatabaseSchema();
+    const rows = await getDb()
+        .select({
+            id: attachments.id,
+            fileName: attachments.fileName,
+            fileType: attachments.fileType,
+            fileSize: attachments.fileSize,
+            filePath: attachments.filePath,
+            createdAt: attachments.createdAt,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
+        })
+        .from(attachments)
+        .where(eq(attachments.paghbtbReportId, report.id))
+        .orderBy(desc(attachments.createdAt));
+
+    return mapAttachmentRows(rows);
+}
+
+export async function listLeptoAttachments(
+    actor: Actor,
+    leptoReportId: string,
+): Promise<AttachmentRow[] | null> {
+    if (!actorHasPermission(actor, 'lepto:view')) return null;
+    const report = await getLeptoReportDetail(actor, leptoReportId, {
+        includeHistory: false,
+    });
+    if (!report) return null;
+
+    await ensureDatabaseSchema();
+    const rows = await getDb()
+        .select({
+            id: attachments.id,
+            fileName: attachments.fileName,
+            fileType: attachments.fileType,
+            fileSize: attachments.fileSize,
+            filePath: attachments.filePath,
+            createdAt: attachments.createdAt,
+            hasFileData: sql<boolean>`${attachments.fileData} is not null`,
+        })
+        .from(attachments)
+        .where(eq(attachments.leptoReportId, report.id))
+        .orderBy(desc(attachments.createdAt));
+
+    return mapAttachmentRows(rows);
+}
+
+export type AdminUploadedFileModule = 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO';
+
 export type AdminUploadedFileRow = {
     id: string;
     fileName: string;
@@ -127,6 +247,11 @@ export type AdminUploadedFileRow = {
     reportRSId: string | null;
     reportNumber: string | null;
     reportPEId: string | null;
+    ghprReportId: string | null;
+    paghbtbReportId: string | null;
+    leptoReportId: string | null;
+    reportModule: AdminUploadedFileModule | null;
+    reportHref: string | null;
     uploaderId: string;
     uploaderName: string | null;
     uploaderEmail: string | null;
@@ -162,6 +287,7 @@ export async function listAllUploadedFiles(
         throw new Error('Forbidden: only ADMIN can list all uploaded files');
     }
 
+    await ensureDatabaseSchema();
     const db = getDb();
     const page = Math.max(1, opts.page ?? 1);
     const perPage = Math.min(100, Math.max(1, opts.perPage ?? 25));
@@ -175,6 +301,9 @@ export async function listAllUploadedFiles(
             ilike(attachments.fileName, pattern),
             ilike(attachments.fileType, pattern),
             ilike(reportsRS.reportNumber, pattern),
+            ilike(ghprReports.reportNumber, pattern),
+            ilike(paghbtbReports.reportNumber, pattern),
+            ilike(leptospirosisReports.reportNumber, pattern),
             ilike(users.name, pattern),
             ilike(users.email, pattern),
         );
@@ -201,12 +330,30 @@ export async function listAllUploadedFiles(
                 reportRSId: attachments.reportRSId,
                 reportNumber: reportsRS.reportNumber,
                 reportPEId: attachments.reportPEId,
+                ghprReportId: attachments.ghprReportId,
+                ghprReportNumber: ghprReports.reportNumber,
+                paghbtbReportId: attachments.paghbtbReportId,
+                paghbtbReportNumber: paghbtbReports.reportNumber,
+                leptoReportId: attachments.leptoReportId,
+                leptoReportNumber: leptospirosisReports.reportNumber,
                 uploaderId: attachments.uploadedBy,
                 uploaderName: users.name,
                 uploaderEmail: users.email,
             })
             .from(attachments)
             .leftJoin(reportsRS, eq(attachments.reportRSId, reportsRS.id))
+            .leftJoin(
+                ghprReports,
+                eq(attachments.ghprReportId, ghprReports.id),
+            )
+            .leftJoin(
+                paghbtbReports,
+                eq(attachments.paghbtbReportId, paghbtbReports.id),
+            )
+            .leftJoin(
+                leptospirosisReports,
+                eq(attachments.leptoReportId, leptospirosisReports.id),
+            )
             .leftJoin(users, eq(attachments.uploadedBy, users.id))
             .where(whereClause)
             .orderBy(desc(attachments.createdAt))
@@ -216,6 +363,18 @@ export async function listAllUploadedFiles(
             .select({ value: count() })
             .from(attachments)
             .leftJoin(reportsRS, eq(attachments.reportRSId, reportsRS.id))
+            .leftJoin(
+                ghprReports,
+                eq(attachments.ghprReportId, ghprReports.id),
+            )
+            .leftJoin(
+                paghbtbReports,
+                eq(attachments.paghbtbReportId, paghbtbReports.id),
+            )
+            .leftJoin(
+                leptospirosisReports,
+                eq(attachments.leptoReportId, leptospirosisReports.id),
+            )
             .leftJoin(users, eq(attachments.uploadedBy, users.id))
             .where(whereClause),
         db
@@ -229,10 +388,50 @@ export async function listAllUploadedFiles(
     ]);
 
     return {
-        rows: rows.map((row) => ({
-            ...row,
-            href: `/api/attachments?id=${row.id}`,
-        })),
+        rows: rows.map((row) => {
+            let reportModule: AdminUploadedFileModule | null = null;
+            let reportHref: string | null = null;
+            let resolvedNumber: string | null = null;
+
+            if (row.ghprReportId) {
+                reportModule = 'GHPR';
+                reportHref = `/ghpr/${row.ghprReportId}`;
+                resolvedNumber = row.ghprReportNumber ?? null;
+            } else if (row.paghbtbReportId) {
+                reportModule = 'PAGHBTB';
+                reportHref = `/paghbtb/${row.paghbtbReportId}`;
+                resolvedNumber = row.paghbtbReportNumber ?? null;
+            } else if (row.leptoReportId) {
+                reportModule = 'LEPTO';
+                reportHref = `/lepto/${row.leptoReportId}`;
+                resolvedNumber = row.leptoReportNumber ?? null;
+            } else if (row.reportRSId) {
+                reportModule = 'DBD';
+                reportHref = `/laporan/${row.reportRSId}`;
+                resolvedNumber = row.reportNumber ?? null;
+            }
+
+            return {
+                id: row.id,
+                fileName: row.fileName,
+                fileType: row.fileType,
+                fileSize: row.fileSize,
+                filePath: row.filePath,
+                createdAt: row.createdAt,
+                href: `/api/attachments?id=${row.id}`,
+                reportRSId: row.reportRSId,
+                reportNumber: resolvedNumber,
+                reportPEId: row.reportPEId,
+                ghprReportId: row.ghprReportId,
+                paghbtbReportId: row.paghbtbReportId,
+                leptoReportId: row.leptoReportId,
+                reportModule,
+                reportHref,
+                uploaderId: row.uploaderId,
+                uploaderName: row.uploaderName,
+                uploaderEmail: row.uploaderEmail,
+            };
+        }),
         page,
         perPage,
         total: Number(filteredCount?.value ?? 0),
@@ -334,6 +533,10 @@ export async function deleteCaseAttachment(
             fileSize: attachments.fileSize,
             reportRSId: attachments.reportRSId,
             reportPEId: attachments.reportPEId,
+            ghprReportId: attachments.ghprReportId,
+            paghbtbReportId: attachments.paghbtbReportId,
+            leptoReportId: attachments.leptoReportId,
+            uploadedBy: attachments.uploadedBy,
             hasFileData: sql<boolean>`${attachments.fileData} is not null`,
         })
         .from(attachments)
@@ -392,6 +595,108 @@ export async function deleteCaseAttachment(
                     error: 'Tidak memiliki izin menghapus lampiran pada laporan ini.',
                 };
             }
+        } else if (existing.ghprReportId) {
+            if (
+                isDkpppOnlyActor(actor) ||
+                (!actorHasPermission(actor, 'ghpr:delete') &&
+                    !actorHasPermission(actor, 'ghpr:update'))
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran GHPR.',
+                };
+            }
+            const report = await getGhprReportDetail(
+                actor,
+                existing.ghprReportId,
+            );
+            if (!report) {
+                return {
+                    ok: false,
+                    status: 404,
+                    error: 'Berkas tidak ditemukan.',
+                };
+            }
+            if (
+                actor.role === 'RUMAH_SAKIT' &&
+                report.institutionId !== instId &&
+                report.rabiesCenterInstitutionId !== instId &&
+                existing.uploadedBy !== actor.userId
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran GHPR ini.',
+                };
+            }
+        } else if (existing.paghbtbReportId) {
+            if (
+                !actorHasPermission(actor, 'paghbtb:delete') &&
+                !actorHasPermission(actor, 'paghbtb:update')
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran PAGHBTB.',
+                };
+            }
+            const report = await getPaghbtbReportDetail(
+                actor,
+                existing.paghbtbReportId,
+            );
+            if (!report) {
+                return {
+                    ok: false,
+                    status: 404,
+                    error: 'Berkas tidak ditemukan.',
+                };
+            }
+            if (
+                actor.role === 'RUMAH_SAKIT' &&
+                report.institutionId !== instId &&
+                existing.uploadedBy !== actor.userId
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran PAGHBTB ini.',
+                };
+            }
+        } else if (existing.leptoReportId) {
+            if (
+                !actorHasPermission(actor, 'lepto:delete') &&
+                !actorHasPermission(actor, 'lepto:update')
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran Leptospirosis.',
+                };
+            }
+            const report = await getLeptoReportDetail(
+                actor,
+                existing.leptoReportId,
+                { includeHistory: false },
+            );
+            if (!report) {
+                return {
+                    ok: false,
+                    status: 404,
+                    error: 'Berkas tidak ditemukan.',
+                };
+            }
+            if (
+                actor.role === 'RUMAH_SAKIT' &&
+                report.institutionId !== instId &&
+                existing.uploadedBy !== actor.userId
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran Leptospirosis ini.',
+                };
+            }
         } else {
             return {
                 ok: false,
@@ -436,6 +741,9 @@ export async function deleteCaseAttachment(
             fileSize: { from: existing.fileSize, to: null },
             reportRSId: { from: existing.reportRSId, to: null },
             reportPEId: { from: existing.reportPEId, to: null },
+            ghprReportId: { from: existing.ghprReportId, to: null },
+            paghbtbReportId: { from: existing.paghbtbReportId, to: null },
+            leptoReportId: { from: existing.leptoReportId, to: null },
             missingFileCleanup: { from: null, to: !exists },
         },
     });

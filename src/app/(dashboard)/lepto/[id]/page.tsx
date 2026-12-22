@@ -2,6 +2,7 @@ import { ArrowLeft, FileDown, FilePenLine } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LeptoCrudToolbar } from '@/components/lepto/lepto-crud-toolbar';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import {
     PageBody,
@@ -448,6 +449,19 @@ export default async function LeptoDetailPage({
                                 </ul>
                             </Panel>
                         )}
+
+                        <Panel
+                            title="Lampiran Berkas"
+                            subtitle="Hasil lab/RDT, foto rontgen paru, surat rujukan, atau dokumentasi PE (PDF/JPG/PNG/WEBP)."
+                            padded
+                        >
+                            <AttachmentDropzone
+                                leptoReportId={detail.id}
+                                readOnly={!canUpdate}
+                                title="Unggah lampiran kasus Leptospirosis"
+                                subtitle="Hasil lab/RDT, foto rontgen paru, surat rujukan, atau dokumentasi PE"
+                            />
+                        </Panel>
                     </div>
 
                     <div className="space-y-4">

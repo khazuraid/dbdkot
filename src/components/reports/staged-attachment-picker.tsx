@@ -114,15 +114,41 @@ async function verifyClientMagicBytes(
     return { ok: true, kind: detected === 'application/pdf' ? 'pdf' : 'image' };
 }
 
+export type AttachmentUploadTarget =
+    | string
+    | {
+          reportRSId?: string;
+          reportPEId?: string;
+          ghprReportId?: string;
+          paghbtbReportId?: string;
+          leptoReportId?: string;
+      };
+
+export function appendAttachmentTargetToFormData(
+    body: FormData,
+    target: AttachmentUploadTarget,
+): void {
+    if (typeof target === 'string') {
+        body.set('reportRSId', target);
+        return;
+    }
+    if (target.reportRSId) body.set('reportRSId', target.reportRSId);
+    if (target.reportPEId) body.set('reportPEId', target.reportPEId);
+    if (target.ghprReportId) body.set('ghprReportId', target.ghprReportId);
+    if (target.paghbtbReportId)
+        body.set('paghbtbReportId', target.paghbtbReportId);
+    if (target.leptoReportId) body.set('leptoReportId', target.leptoReportId);
+}
+
 export function uploadStagedAttachment(
     file: File,
-    reportRSId: string,
+    target: AttachmentUploadTarget,
     onProgress: (pct: number) => void,
 ): Promise<{ ok: boolean; error?: string }> {
     return new Promise((resolve) => {
         const body = new FormData();
         body.set('file', file);
-        body.set('reportRSId', reportRSId);
+        appendAttachmentTargetToFormData(body, target);
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/attachments');
@@ -162,10 +188,12 @@ export function StagedAttachmentPicker({
     items,
     onChange,
     disabled = false,
+    description,
 }: {
     items: StagedAttachment[];
     onChange: React.Dispatch<React.SetStateAction<StagedAttachment[]>>;
     disabled?: boolean;
+    description?: string;
 }) {
     const reducedMotion = useReducedMotion();
     const previewUrlsRef = useRef<Set<string>>(new Set());
@@ -373,7 +401,8 @@ export function StagedAttachmentPicker({
                         <p className="text-[13px] font-semibold text-foreground">
                             {isDragActive
                                 ? 'Lepaskan berkas di sini…'
-                                : 'Seret & lepas hasil lab (PDF) atau foto klinis (JPG/PNG)'}
+                                : (description ??
+                                  'Seret & lepas hasil lab (PDF) atau foto klinis (JPG/PNG)')}
                         </p>
                         <p className="text-[11.5px] text-muted-foreground">
                             atau{' '}

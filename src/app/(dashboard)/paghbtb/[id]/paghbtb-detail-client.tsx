@@ -8,11 +8,13 @@ import {
     History,
     MessageSquare,
 } from 'lucide-react';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import {
     WaDispatchLog,
     type WaDispatchLogEntry,
 } from '@/components/reports/wa-dispatch-log';
+import { Panel } from '@/components/shell/page';
 import type { PaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import { cn } from '@/lib/utils';
 import { PaghbtbClinicalTab } from './paghbtb-clinical-tab';
@@ -34,10 +36,12 @@ export function PaghbtbDetailClient({
     detail,
     puskesmasOptions,
     gatewayEnabled,
+    canUploadAttachments = false,
 }: {
     detail: PaghbtbReportDetail;
     puskesmasOptions: Array<{ id: string; name: string }>;
     gatewayEnabled: boolean;
+    canUploadAttachments?: boolean;
 }) {
     const [tab, setTab] = useState<TabKey>('ringkasan');
 
@@ -114,7 +118,23 @@ export function PaghbtbDetailClient({
                     })}
                 </div>
 
-                {tab === 'ringkasan' && <PaghbtbSummaryTab detail={detail} />}
+                {tab === 'ringkasan' && (
+                    <div className="space-y-4">
+                        <PaghbtbSummaryTab detail={detail} />
+                        <Panel
+                            title="Lampiran Berkas PAGHBTB"
+                            subtitle="Foto luka/gigitan, foto hewan atau tumbuhan penyebab, hasil lab, atau dokumen klinis SABU (PDF/JPG/PNG/WEBP)."
+                            padded
+                        >
+                            <AttachmentDropzone
+                                paghbtbReportId={detail.id}
+                                readOnly={!canUploadAttachments}
+                                title="Unggah lampiran kasus PAGHBTB"
+                                subtitle="Foto luka/gigitan, hewan/tumbuhan penyebab, hasil lab, atau dokumen SABU"
+                            />
+                        </Panel>
+                    </div>
+                )}
                 {tab === 'klinis' && <PaghbtbClinicalTab detail={detail} />}
                 {tab === 'wa' && (
                     <WaDispatchLog

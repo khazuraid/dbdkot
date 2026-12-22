@@ -165,16 +165,33 @@ function uploadWithProgress(
     });
 }
 
+type AttachmentTarget = {
+    reportRSId?: string;
+    reportPEId?: string;
+    ghprReportId?: string;
+    paghbtbReportId?: string;
+    leptoReportId?: string;
+};
+
 async function fetchAttachments({
     reportRSId,
     reportPEId,
-}: {
-    reportRSId?: string;
-    reportPEId?: string;
-}): Promise<AttachmentRow[]> {
-    const query = reportPEId
-        ? `reportPEId=${encodeURIComponent(reportPEId)}`
-        : `reportRSId=${encodeURIComponent(reportRSId ?? '')}`;
+    ghprReportId,
+    paghbtbReportId,
+    leptoReportId,
+}: AttachmentTarget): Promise<AttachmentRow[]> {
+    let query: string;
+    if (ghprReportId) {
+        query = `ghprReportId=${encodeURIComponent(ghprReportId)}`;
+    } else if (paghbtbReportId) {
+        query = `paghbtbReportId=${encodeURIComponent(paghbtbReportId)}`;
+    } else if (leptoReportId) {
+        query = `leptoReportId=${encodeURIComponent(leptoReportId)}`;
+    } else if (reportPEId) {
+        query = `reportPEId=${encodeURIComponent(reportPEId)}`;
+    } else {
+        query = `reportRSId=${encodeURIComponent(reportRSId ?? '')}`;
+    }
     const res = await fetch(`/api/attachments?${query}`);
     if (!res.ok) throw new Error('Gagal memuat lampiran.');
     const { rows } = (await res.json()) as { rows: AttachmentRow[] };
@@ -184,12 +201,13 @@ async function fetchAttachments({
 export function AttachmentDropzone({
     reportRSId,
     reportPEId,
+    ghprReportId,
+    paghbtbReportId,
+    leptoReportId,
     title,
     subtitle,
     readOnly = false,
-}: {
-    reportRSId?: string;
-    reportPEId?: string;
+}: AttachmentTarget & {
     title?: string;
     subtitle?: string;
     readOnly?: boolean;
@@ -203,9 +221,15 @@ export function AttachmentDropzone({
     const [previewItem, setPreviewItem] = useState<AttachmentRow | null>(null);
     const { compressing, lastStats, compressIfImage } = useCompressedUpload();
 
-    const targetKey = reportPEId
-        ? `pe-${reportPEId}`
-        : (reportRSId ?? 'default');
+    const targetKey = ghprReportId
+        ? `ghpr-${ghprReportId}`
+        : paghbtbReportId
+          ? `paghbtb-${paghbtbReportId}`
+          : leptoReportId
+            ? `lepto-${leptoReportId}`
+            : reportPEId
+              ? `pe-${reportPEId}`
+              : (reportRSId ?? 'default');
 
     const {
         data: uploaded = [],
@@ -214,7 +238,14 @@ export function AttachmentDropzone({
         refetch,
     } = useQuery({
         queryKey: ['attachments', targetKey],
-        queryFn: () => fetchAttachments({ reportRSId, reportPEId }),
+        queryFn: () =>
+            fetchAttachments({
+                reportRSId,
+                reportPEId,
+                ghprReportId,
+                paghbtbReportId,
+                leptoReportId,
+            }),
     });
 
     const updateQueueItem = useCallback(
@@ -276,8 +307,15 @@ export function AttachmentDropzone({
 
                     const body = new FormData();
                     body.set('file', file);
-                    if (reportPEId) body.set('reportPEId', reportPEId);
-                    if (reportRSId) body.set('reportRSId', reportRSId);
+                    if (ghprReportId) body.set('ghprReportId', ghprReportId);
+                    else if (paghbtbReportId)
+                        body.set('paghbtbReportId', paghbtbReportId);
+                    else if (leptoReportId)
+                        body.set('leptoReportId', leptoReportId);
+                    else {
+                        if (reportPEId) body.set('reportPEId', reportPEId);
+                        if (reportRSId) body.set('reportRSId', reportRSId);
+                    }
 
                     const result = await uploadWithProgress(body, (pct) => {
                         updateQueueItem(itemId, {
@@ -318,6 +356,9 @@ export function AttachmentDropzone({
         [
             reportRSId,
             reportPEId,
+            ghprReportId,
+            paghbtbReportId,
+            leptoReportId,
             targetKey,
             queryClient,
             compressIfImage,

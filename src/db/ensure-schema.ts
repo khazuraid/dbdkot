@@ -1207,6 +1207,30 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{
         label: 'ghpr_serum_movements_report_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "ghpr_serum_movements_report_idx" ON "ghpr_serum_movements" ("ghpr_report_id")`,
     },
+    {
+        label: 'attachments_ghpr_report_id_col',
+        sqlText: `ALTER TABLE "attachments" ADD COLUMN IF NOT EXISTS "ghpr_report_id" uuid REFERENCES "public"."ghpr_reports"("id") ON DELETE CASCADE`,
+    },
+    {
+        label: 'attachments_paghbtb_report_id_col',
+        sqlText: `ALTER TABLE "attachments" ADD COLUMN IF NOT EXISTS "paghbtb_report_id" uuid REFERENCES "public"."paghbtb_reports"("id") ON DELETE CASCADE`,
+    },
+    {
+        label: 'attachments_lepto_report_id_col',
+        sqlText: `ALTER TABLE "attachments" ADD COLUMN IF NOT EXISTS "lepto_report_id" uuid REFERENCES "public"."leptospirosis_reports"("id") ON DELETE CASCADE`,
+    },
+    {
+        label: 'attachments_ghpr_report_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "attachments_ghpr_report_idx" ON "attachments" ("ghpr_report_id")`,
+    },
+    {
+        label: 'attachments_paghbtb_report_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "attachments_paghbtb_report_idx" ON "attachments" ("paghbtb_report_id")`,
+    },
+    {
+        label: 'attachments_lepto_report_idx',
+        sqlText: `CREATE INDEX IF NOT EXISTS "attachments_lepto_report_idx" ON "attachments" ("lepto_report_id")`,
+    },
 ];
 
 async function applyIdempotentColumnGuards(): Promise<boolean> {

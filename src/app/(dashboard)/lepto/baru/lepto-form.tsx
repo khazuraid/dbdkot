@@ -17,6 +17,12 @@ import {
     WilayahCascadingSelect,
     type WilayahSelection,
 } from '@/components/geo/wilayah-cascading-select';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import {
+    type StagedAttachment,
+    StagedAttachmentPicker,
+    uploadStagedAttachment,
+} from '@/components/reports/staged-attachment-picker';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
@@ -227,6 +233,10 @@ export function LeptoForm({
     const router = useRouter();
     const [pending, startTransition] = useTransition();
     const [formError, setFormError] = useState<string | null>(null);
+    const [stagedAttachments, setStagedAttachments] = useState<
+        StagedAttachment[]
+    >([]);
+    const [uploadingAttachments, setUploadingAttachments] = useState(false);
 
     const isCity = actorRole === 'DINKES' || actorRole === 'ADMIN';
     const isPuskesmas = actorRole === 'PUSKESMAS';
@@ -444,13 +454,85 @@ export function LeptoForm({
                 : await createLeptoReportAction(payload);
 
             if (res.ok) {
-                toast.success(
-                    reportId
-                        ? 'Perubahan data kasus tersimpan.'
-                        : mode === 'DRAFT'
-                          ? 'Draf kasus Leptospirosis tersimpan.'
-                          : `Laporan ${res.reportNumber} terkirim. Notifikasi sedang diproses.`,
-                );
+                if (!reportId) {
+                    const pendingFiles = stagedAttachments.filter(
+                        (item) => item.status !== 'done',
+                    );
+                    let failedUploads = 0;
+
+                    if (pendingFiles.length > 0 && res.id) {
+                        setUploadingAttachments(true);
+                        for (const item of pendingFiles) {
+                            setStagedAttachments((prev) =>
+                                prev.map((x) =>
+                                    x.id === item.id
+                                        ? {
+                                              ...x,
+                                              status: 'uploading',
+                                              progress: 5,
+                                          }
+                                        : x,
+                                ),
+                            );
+                            const uploadRes = await uploadStagedAttachment(
+                                item.file,
+                                { leptoReportId: res.id },
+                                (pctValue) => {
+                                    setStagedAttachments((prev) =>
+                                        prev.map((x) =>
+                                            x.id === item.id
+                                                ? { ...x, progress: pctValue }
+                                                : x,
+                                        ),
+                                    );
+                                },
+                            );
+                            if (uploadRes.ok) {
+                                setStagedAttachments((prev) =>
+                                    prev.map((x) =>
+                                        x.id === item.id
+                                            ? {
+                                                  ...x,
+                                                  status: 'done',
+                                                  progress: 100,
+                                              }
+                                            : x,
+                                    ),
+                                );
+                            } else {
+                                failedUploads += 1;
+                                setStagedAttachments((prev) =>
+                                    prev.map((x) =>
+                                        x.id === item.id
+                                            ? {
+                                                  ...x,
+                                                  status: 'error',
+                                                  error:
+                                                      uploadRes.error ??
+                                                      'Gagal unggah',
+                                              }
+                                            : x,
+                                    ),
+                                );
+                            }
+                        }
+                        setUploadingAttachments(false);
+                    }
+
+                    if (failedUploads > 0) {
+                        toast.warning(
+                            `Laporan ${res.reportNumber} tersimpan, namun ${failedUploads} lampiran gagal diunggah. Anda bisa mengunggah ulang dari halaman detail laporan.`,
+                        );
+                    } else {
+                        toast.success(
+                            mode === 'DRAFT'
+                                ? 'Draf kasus Leptospirosis tersimpan.'
+                                : `Laporan ${res.reportNumber} terkirim. Notifikasi sedang diproses.`,
+                        );
+                    }
+                } else {
+                    toast.success('Perubahan data kasus tersimpan.');
+                }
                 router.push(`/lepto/${res.id}`);
                 return;
             }
@@ -1472,14 +1554,39 @@ export function LeptoForm({
                 </div>
             </section>
 
+            {/* Lampiran berkas */}
+            <section className={SECTION_CLS}>
+                <h2 className={SECTION_TITLE_CLS}>
+                    6. Lampiran Berkas (Opsional)
+                </h2>
+                <p className="text-[12.5px] text-muted-foreground">
+                    Unggah hasil lab/RDT, foto rontgen paru, surat rujukan, atau
+                    dokumentasi PE (PDF/JPG/PNG/WEBP, maks. 10 MB).
+                </p>
+                {reportId ? (
+                    <AttachmentDropzone
+                        leptoReportId={reportId}
+                        title="Unggah atau kelola lampiran kasus Leptospirosis"
+                        subtitle="PDF, JPG, PNG, WEBP (maks 10 MB)"
+                    />
+                ) : (
+                    <StagedAttachmentPicker
+                        items={stagedAttachments}
+                        onChange={setStagedAttachments}
+                        disabled={pending || uploadingAttachments}
+                        description="Seret & lepas hasil lab/RDT, rontgen paru, atau surat rujukan (PDF/JPG/PNG)"
+                    />
+                )}
+            </section>
+
             <div className="flex flex-wrap items-center justify-end gap-2 pb-4">
                 {reportId ? (
                     <Button
                         type="button"
-                        disabled={pending}
+                        disabled={pending || uploadingAttachments}
                         onClick={() => submitWithMode('SUBMIT')}
                     >
-                        {pending ? (
+                        {pending || uploadingAttachments ? (
                             <Loader2
                                 className="size-4 animate-spin"
                                 aria-hidden
@@ -1487,17 +1594,19 @@ export function LeptoForm({
                         ) : (
                             <Save className="size-4" aria-hidden />
                         )}
-                        Simpan Perubahan
+                        {uploadingAttachments
+                            ? 'Mengunggah lampiran…'
+                            : 'Simpan Perubahan'}
                     </Button>
                 ) : (
                     <>
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={pending}
+                            disabled={pending || uploadingAttachments}
                             onClick={() => submitWithMode('DRAFT')}
                         >
-                            {pending ? (
+                            {pending || uploadingAttachments ? (
                                 <Loader2
                                     className="size-4 animate-spin"
                                     aria-hidden
@@ -1505,14 +1614,16 @@ export function LeptoForm({
                             ) : (
                                 <Save className="size-4" aria-hidden />
                             )}
-                            Simpan Draf
+                            {uploadingAttachments
+                                ? 'Mengunggah lampiran…'
+                                : 'Simpan Draf'}
                         </Button>
                         <Button
                             type="button"
-                            disabled={pending}
+                            disabled={pending || uploadingAttachments}
                             onClick={() => submitWithMode('SUBMIT')}
                         >
-                            {pending ? (
+                            {pending || uploadingAttachments ? (
                                 <Loader2
                                     className="size-4 animate-spin"
                                     aria-hidden
@@ -1520,7 +1631,9 @@ export function LeptoForm({
                             ) : (
                                 <Send className="size-4" aria-hidden />
                             )}
-                            Kirim Laporan
+                            {uploadingAttachments
+                                ? 'Mengunggah lampiran…'
+                                : 'Kirim Laporan'}
                         </Button>
                     </>
                 )}

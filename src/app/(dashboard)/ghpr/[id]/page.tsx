@@ -325,6 +325,7 @@ export default async function GhprDetailPage({
                     canManageObservation={canManageObservation}
                     canViewAnimalMonitoring={canViewAnimalMonitoring}
                     canManageAnimalMonitoring={canManageAnimalMonitoring}
+                    canUploadAttachments={canUpdateGhpr && !isDkpppMode}
                     isDkpppMode={isDkpppMode}
                     canVerify={canVerifyGhpr}
                 />

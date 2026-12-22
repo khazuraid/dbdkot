@@ -162,6 +162,10 @@ export default async function PaghbtbDetailPage({
                     detail={detail}
                     puskesmasOptions={puskesmasOptions}
                     gatewayEnabled={gwSummary.enabled}
+                    canUploadAttachments={actorHasPermission(
+                        actor,
+                        'paghbtb:update',
+                    )}
                 />
             </PageContent>
         </PageBody>
