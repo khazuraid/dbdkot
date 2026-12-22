@@ -558,4 +558,103 @@ describe('notification program filter (cross-program fan-out regression)', () =>
             }),
         ).toBe(true);
     });
+
+    it('filters IN_APP and automatic WA independently per selected module', () => {
+        const dinkesAllModules = {
+            role: 'DINKES',
+            roleProfile: 'DINKES',
+            roleProfiles: ['DINKES'],
+            programScope: 'ALL',
+        };
+        // Role can still access all 4 modules, but only receives DBD notifications & WA.
+        const dbdAlertsOnlyTemplate = {
+            DINKES: [
+                'dbd:view',
+                'dbd:update',
+                'ghpr:view',
+                'ghpr:update',
+                'paghbtb:view',
+                'paghbtb:update',
+                'lepto:view',
+                'lepto:update',
+                'notif:view',
+                'wa:view',
+                'notif_dbd:view',
+                'wa_dbd:view',
+            ] as const,
+        };
+
+        expect(
+            isUserEligibleForProgramNotification(
+                dinkesAllModules,
+                'DBD',
+                'DINKES',
+                {
+                    channel: 'IN_APP',
+                    eventKind: 'ASSIGNMENT',
+                    templateByProfile: dbdAlertsOnlyTemplate,
+                },
+            ),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(
+                dinkesAllModules,
+                'DBD',
+                'DINKES',
+                {
+                    channel: 'WA',
+                    eventKind: 'CLUSTER_ALERT',
+                    templateByProfile: dbdAlertsOnlyTemplate,
+                },
+            ),
+        ).toBe(true);
+
+        for (const [program, eventKind] of [
+            ['GHPR', 'GHPR_ASSIGNMENT'],
+            ['GHPR', 'GHPR_LYSSA_KLB_ALERT'],
+            ['PAGHBTB', 'PAGHBTB_ASSIGNED'],
+            ['PAGHBTB', 'PAGHBTB_SEVERE_ALERT'],
+            ['LEPTO', 'LEPTO_NEW_REPORT'],
+            ['LEPTO', 'LEPTO_KLB_ALERT'],
+        ] as const) {
+            expect(
+                isUserEligibleForProgramNotification(
+                    dinkesAllModules,
+                    program,
+                    'DINKES',
+                    {
+                        channel: 'IN_APP',
+                        eventKind,
+                        templateByProfile: dbdAlertsOnlyTemplate,
+                    },
+                ),
+            ).toBe(false);
+            expect(
+                isUserEligibleForProgramNotification(
+                    dinkesAllModules,
+                    program,
+                    'DINKES',
+                    {
+                        channel: 'WA',
+                        eventKind,
+                        templateByProfile: dbdAlertsOnlyTemplate,
+                    },
+                ),
+            ).toBe(false);
+        }
+
+        // TEST WA still bypasses per-module WA gating.
+        expect(
+            isUserEligibleForProgramNotification(
+                dinkesAllModules,
+                'GHPR',
+                'DINKES',
+                {
+                    channel: 'WA',
+                    eventKind: 'TEST',
+                    templateByProfile: dbdAlertsOnlyTemplate,
+                },
+            ),
+        ).toBe(true);
+    });
 });

@@ -18,7 +18,9 @@ import { getNavForActor, NAV } from '../nav';
 import {
     canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
+    countActiveMenus,
     DEFAULT_ROLE_PERMISSIONS,
+    defaultHomeForPermissions,
     deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
     formatRoleProfilesLabel,
@@ -945,5 +947,50 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
         expect(
             deriveProgramScopeFromPermissions('PUSKESMAS', ['lepto:view']),
         ).toBe('ZOONOSIS');
+    });
+
+    it('keeps countActiveMenus accurate with per-module notif/wa keys and fixes defaultHomeForPermissions', () => {
+        expect(PERMISSION_MENUS).toHaveLength(17);
+        expect(countActiveMenus(DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN)).toBe(17);
+        expect(hasAnyWritePermission(DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK)).toBe(
+            false,
+        );
+
+        const arboPerms = resolveEffectivePermissions({
+            role: 'PUSKESMAS',
+            roleProfile: 'SURVEILANS_PUSKESMAS',
+            programScope: 'ARBOVIROSIS',
+        });
+        expect(hasPermission(arboPerms, 'notif_dbd:view')).toBe(true);
+        expect(hasPermission(arboPerms, 'wa_dbd:view')).toBe(true);
+        expect(hasPermission(arboPerms, 'notif_ghpr:view')).toBe(false);
+        expect(hasPermission(arboPerms, 'wa_paghbtb:view')).toBe(false);
+        expect(hasPermission(arboPerms, 'notif_lepto:view')).toBe(false);
+
+        const zooPerms = resolveEffectivePermissions({
+            role: 'PUSKESMAS',
+            roleProfile: 'SURVEILANS_PUSKESMAS',
+            programScope: 'ZOONOSIS',
+        });
+        expect(hasPermission(zooPerms, 'notif_ghpr:view')).toBe(true);
+        expect(hasPermission(zooPerms, 'wa_lepto:view')).toBe(true);
+        expect(hasPermission(zooPerms, 'notif_dbd:view')).toBe(false);
+        expect(hasPermission(zooPerms, 'wa_paghbtb:view')).toBe(false);
+
+        const pagPerms = resolveEffectivePermissions({
+            role: 'PUSKESMAS',
+            roleProfile: 'PAGHBTB',
+            programScope: 'PAGHBTB',
+        });
+        expect(hasPermission(pagPerms, 'notif_paghbtb:view')).toBe(true);
+        expect(hasPermission(pagPerms, 'wa_paghbtb:view')).toBe(true);
+        expect(hasPermission(pagPerms, 'notif_ghpr:view')).toBe(false);
+
+        expect(defaultHomeForPermissions('PUSKESMAS', 'PAGHBTB')).toBe(
+            '/paghbtb',
+        );
+        expect(
+            defaultHomeForPermissions('DINKES', 'ALL', ['lepto:view']),
+        ).toBe('/lepto');
     });
 });

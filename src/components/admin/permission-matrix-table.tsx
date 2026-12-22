@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
     countActiveMenus,
+    NOTIFICATION_MODULE_CHANNELS,
     PERMISSION_ACTION_LABEL,
     PERMISSION_ACTIONS,
     PERMISSION_MENUS,
@@ -41,6 +42,16 @@ function toggleCellPermission(
             for (const a of menu.actions) {
                 next.delete(`${menu.id}:${a}` as PermissionKey);
             }
+            if (menu.id === 'notif') {
+                for (const m of NOTIFICATION_MODULE_CHANNELS) {
+                    next.delete(m.notifKey);
+                }
+            }
+            if (menu.id === 'wa') {
+                for (const m of NOTIFICATION_MODULE_CHANNELS) {
+                    next.delete(m.waKey);
+                }
+            }
         }
     }
 
@@ -72,6 +83,51 @@ function setColumnPermissions(
         }
     }
 
+    if (action === 'view') {
+        for (const m of NOTIFICATION_MODULE_CHANNELS) {
+            if (checkAll) {
+                next.add(m.notifKey);
+                next.add(m.waKey);
+            } else {
+                next.delete(m.notifKey);
+                next.delete(m.waKey);
+            }
+        }
+    }
+
+    return Array.from(next);
+}
+
+function toggleModuleChannel(
+    current: readonly PermissionKey[],
+    channel: 'notif' | 'wa',
+    moduleKey: PermissionKey,
+    checked: boolean,
+): PermissionKey[] {
+    const next = new Set<PermissionKey>(current);
+    if (checked) {
+        next.add(moduleKey);
+        next.add(channel === 'notif' ? 'notif:view' : 'wa:view');
+    } else {
+        next.delete(moduleKey);
+    }
+    return Array.from(next);
+}
+
+function setAllModuleChannels(
+    current: readonly PermissionKey[],
+    channel: 'notif' | 'wa',
+    checkAll: boolean,
+): PermissionKey[] {
+    const next = new Set<PermissionKey>(current);
+    if (checkAll) {
+        next.add(channel === 'notif' ? 'notif:view' : 'wa:view');
+    }
+    for (const m of NOTIFICATION_MODULE_CHANNELS) {
+        const key = channel === 'notif' ? m.notifKey : m.waKey;
+        if (checkAll) next.add(key);
+        else next.delete(key);
+    }
     return Array.from(next);
 }
 
@@ -252,6 +308,153 @@ export function PermissionMatrixTable({
                             ))}
                         </tbody>
                     </table>
+
+                    <div className="border-t border-[var(--border)]">
+                        <div className="border-b border-[var(--rule)] bg-[var(--raised)]/35 px-4 py-2.5">
+                            <h3 className="text-[13px] font-semibold text-foreground">
+                                Penerimaan Notifikasi &amp; WA Otomatis per
+                                Modul
+                            </h3>
+                            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                                Pilih modul mana saja yang mengirim notifikasi
+                                dalam aplikasi dan pesan WhatsApp otomatis ke
+                                role ini.
+                            </p>
+                        </div>
+                        <table className="w-full min-w-[540px] border-collapse text-left">
+                            <thead>
+                                <tr className="border-b border-[var(--border)] bg-[var(--raised)]/25">
+                                    <th
+                                        scope="col"
+                                        className="px-4 py-2.5 text-[12px] font-semibold text-foreground"
+                                    >
+                                        Modul
+                                    </th>
+                                    {(
+                                        [
+                                            {
+                                                key: 'notif',
+                                                label: 'Notifikasi In-App',
+                                            },
+                                            {
+                                                key: 'wa',
+                                                label: 'WhatsApp Otomatis',
+                                            },
+                                        ] as const
+                                    ).map((col) => (
+                                        <th
+                                            key={col.key}
+                                            scope="col"
+                                            className="w-[152px] px-2 py-2 text-center"
+                                        >
+                                            <div className="text-[12px] font-semibold text-foreground">
+                                                {col.label}
+                                            </div>
+                                            <div className="mt-0.5 flex items-center justify-center gap-1 text-[11px]">
+                                                <button
+                                                    type="button"
+                                                    disabled={disabled}
+                                                    onClick={() =>
+                                                        onChange(
+                                                            setAllModuleChannels(
+                                                                value,
+                                                                col.key,
+                                                                true,
+                                                            ),
+                                                        )
+                                                    }
+                                                    className="font-medium text-amber-600 hover:underline disabled:pointer-events-none disabled:opacity-40 dark:text-amber-400"
+                                                >
+                                                    Semua
+                                                </button>
+                                                <span
+                                                    aria-hidden
+                                                    className="text-muted-foreground/50"
+                                                >
+                                                    ·
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={disabled}
+                                                    onClick={() =>
+                                                        onChange(
+                                                            setAllModuleChannels(
+                                                                value,
+                                                                col.key,
+                                                                false,
+                                                            ),
+                                                        )
+                                                    }
+                                                    className="font-medium text-amber-600 hover:underline disabled:pointer-events-none disabled:opacity-40 dark:text-amber-400"
+                                                >
+                                                    Kosong
+                                                </button>
+                                            </div>
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--rule)]">
+                                {NOTIFICATION_MODULE_CHANNELS.map((mod) => (
+                                    <tr
+                                        key={mod.id}
+                                        className="transition-colors hover:bg-[var(--raised)]/30"
+                                    >
+                                        <td className="px-4 py-2.5 text-[13px]">
+                                            <span className="font-medium text-foreground">
+                                                {mod.label}
+                                            </span>{' '}
+                                            <span className="text-[12px] text-muted-foreground">
+                                                ({mod.subtitle})
+                                            </span>
+                                        </td>
+                                        <td className="px-2 py-2.5 text-center">
+                                            <input
+                                                type="checkbox"
+                                                checked={activeSet.has(
+                                                    mod.notifKey,
+                                                )}
+                                                disabled={disabled}
+                                                onChange={(e) =>
+                                                    onChange(
+                                                        toggleModuleChannel(
+                                                            value,
+                                                            'notif',
+                                                            mod.notifKey,
+                                                            e.target.checked,
+                                                        ),
+                                                    )
+                                                }
+                                                aria-label={`Notifikasi In-App ${mod.label}`}
+                                                className="size-4 cursor-pointer rounded border-[var(--border)] align-middle accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                                            />
+                                        </td>
+                                        <td className="px-2 py-2.5 text-center">
+                                            <input
+                                                type="checkbox"
+                                                checked={activeSet.has(
+                                                    mod.waKey,
+                                                )}
+                                                disabled={disabled}
+                                                onChange={(e) =>
+                                                    onChange(
+                                                        toggleModuleChannel(
+                                                            value,
+                                                            'wa',
+                                                            mod.waKey,
+                                                            e.target.checked,
+                                                        ),
+                                                    )
+                                                }
+                                                aria-label={`WhatsApp Otomatis ${mod.label}`}
+                                                className="size-4 cursor-pointer rounded border-[var(--border)] align-middle accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
         </div>

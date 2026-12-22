@@ -232,15 +232,62 @@ export const PERMISSION_MENUS = [
     },
 ] as const;
 
-export type PermissionMenuId = (typeof PERMISSION_MENUS)[number]['id'];
-export type PermissionKey = `${PermissionMenuId}:${PermissionAction}`;
+export const NOTIFICATION_MODULE_CHANNELS = [
+    {
+        id: 'dbd',
+        label: 'DBD (KDRS, PE, ABJ & Fogging)',
+        subtitle: 'Kasus DBD baru, disposisi Puskesmas, SLA PE & fogging',
+        notifKey: 'notif_dbd:view',
+        waKey: 'wa_dbd:view',
+    },
+    {
+        id: 'ghpr',
+        label: 'GHPR (Rabies & Pemantauan Hewan)',
+        subtitle: 'Kasus gigitan HPR, observasi 14 hari, VAR/SAR & KLB',
+        notifKey: 'notif_ghpr:view',
+        waKey: 'wa_ghpr:view',
+    },
+    {
+        id: 'paghbtb',
+        label: 'PAGHBTB (Hewan Berbisa & Tumbuhan)',
+        subtitle: 'Kasus envenomasi, tindak lanjut & stok SABU',
+        notifKey: 'notif_paghbtb:view',
+        waKey: 'wa_paghbtb:view',
+    },
+    {
+        id: 'lepto',
+        label: 'Leptospirosis',
+        subtitle: 'Kasus lepto, PE fasyankes, KLB & pengingat mingguan',
+        notifKey: 'notif_lepto:view',
+        waKey: 'wa_lepto:view',
+    },
+] as const;
 
-export const ALL_PERMISSION_KEYS: readonly PermissionKey[] =
-    PERMISSION_MENUS.flatMap((menu) =>
+export type NotificationModuleChannelId =
+    (typeof NOTIFICATION_MODULE_CHANNELS)[number]['id'];
+export type NotificationModulePermissionKey =
+    | (typeof NOTIFICATION_MODULE_CHANNELS)[number]['notifKey']
+    | (typeof NOTIFICATION_MODULE_CHANNELS)[number]['waKey'];
+
+export const ALL_NOTIFICATION_MODULE_KEYS: readonly NotificationModulePermissionKey[] =
+    NOTIFICATION_MODULE_CHANNELS.flatMap((m) => [m.notifKey, m.waKey]);
+
+export type PermissionMenuId = (typeof PERMISSION_MENUS)[number]['id'];
+export type PermissionKey =
+    | `${PermissionMenuId}:${PermissionAction}`
+    | NotificationModulePermissionKey;
+
+export const ALL_PERMISSION_KEYS: readonly PermissionKey[] = [
+    ...PERMISSION_MENUS.flatMap((menu) =>
         menu.actions.map((action) => `${menu.id}:${action}` as PermissionKey),
-    );
+    ),
+    ...ALL_NOTIFICATION_MODULE_KEYS,
+];
 
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSION_KEYS);
+const PERMISSION_MENU_ID_SET = new Set<string>(
+    PERMISSION_MENUS.map((m) => m.id),
+);
 
 export function isValidRoleProfile(raw: unknown): raw is RoleProfile {
     return (
@@ -313,6 +360,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         // and the manual WhatsApp button are available, not what a role may do.
         'notif:view',
         'wa:view',
+        'notif_dbd:view',
+        'wa_dbd:view',
+        'notif_ghpr:view',
+        'wa_ghpr:view',
+        'notif_paghbtb:view',
+        'wa_paghbtb:view',
+        'notif_lepto:view',
+        'wa_lepto:view',
     ],
     DKPPP: [
         'ghpr:view',
@@ -322,6 +377,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pengumuman:view',
         'notif:view',
         'wa:view',
+        'notif_ghpr:view',
+        'wa_ghpr:view',
     ],
     SURVEILANS_RS: [
         'dasbor:view',
@@ -352,6 +409,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pesan:create',
         'notif:view',
         'wa:view',
+        'notif_dbd:view',
+        'wa_dbd:view',
+        'notif_ghpr:view',
+        'wa_ghpr:view',
+        'notif_paghbtb:view',
+        'wa_paghbtb:view',
+        'notif_lepto:view',
+        'wa_lepto:view',
     ],
     SURVEILANS_PUSKESMAS: [
         'dasbor:view',
@@ -395,6 +460,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pesan:create',
         'notif:view',
         'wa:view',
+        'notif_dbd:view',
+        'wa_dbd:view',
+        'notif_ghpr:view',
+        'wa_ghpr:view',
+        'notif_paghbtb:view',
+        'wa_paghbtb:view',
+        'notif_lepto:view',
+        'wa_lepto:view',
     ],
     ARBOVIROSIS: [
         'dasbor:view',
@@ -429,6 +502,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'master:update',
         'notif:view',
         'wa:view',
+        'notif_dbd:view',
+        'wa_dbd:view',
     ],
     ZOONOSIS: [
         'dasbor:view',
@@ -466,6 +541,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'master:update',
         'notif:view',
         'wa:view',
+        'notif_ghpr:view',
+        'wa_ghpr:view',
+        'notif_lepto:view',
+        'wa_lepto:view',
     ],
     PAGHBTB: [
         'dasbor:view',
@@ -489,6 +568,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pesan:create',
         'notif:view',
         'wa:view',
+        'notif_paghbtb:view',
+        'wa_paghbtb:view',
     ],
 };
 
@@ -997,7 +1078,13 @@ export function resolveEffectivePermissions(opts: {
                     !k.startsWith('ghpr:') &&
                     !k.startsWith('ghpr_hewan:') &&
                     !k.startsWith('paghbtb:') &&
-                    !k.startsWith('lepto:'),
+                    !k.startsWith('lepto:') &&
+                    !k.startsWith('notif_ghpr:') &&
+                    !k.startsWith('wa_ghpr:') &&
+                    !k.startsWith('notif_paghbtb:') &&
+                    !k.startsWith('wa_paghbtb:') &&
+                    !k.startsWith('notif_lepto:') &&
+                    !k.startsWith('wa_lepto:'),
             );
         }
         if (opts.programScope === 'ZOONOSIS') {
@@ -1007,6 +1094,10 @@ export function resolveEffectivePermissions(opts: {
                     !k.startsWith('pe:') &&
                     !k.startsWith('abj:') &&
                     !k.startsWith('fogging_aset:') &&
+                    !k.startsWith('notif_dbd:') &&
+                    !k.startsWith('wa_dbd:') &&
+                    !k.startsWith('notif_paghbtb:') &&
+                    !k.startsWith('wa_paghbtb:') &&
                     k !== 'dasbor:view' &&
                     k !== 'dasbor:export',
             );
@@ -1025,7 +1116,9 @@ export function resolveEffectivePermissions(opts: {
                     // Channel gates are not desk-specific: an officer may be
                     // notified and may send WhatsApp from their own module.
                     k === 'notif:view' ||
-                    k === 'wa:view',
+                    k === 'wa:view' ||
+                    k === 'notif_paghbtb:view' ||
+                    k === 'wa_paghbtb:view',
             );
         }
     }
@@ -1078,7 +1171,7 @@ export function countActiveMenus(
     const activeMenus = new Set<string>();
     for (const p of permissions) {
         const [menu] = p.split(':');
-        if (menu) activeMenus.add(menu);
+        if (menu && PERMISSION_MENU_ID_SET.has(menu)) activeMenus.add(menu);
     }
     return activeMenus.size;
 }
@@ -1090,7 +1183,11 @@ export function defaultHomeForPermissions(
 ): string {
     if (!permissions) {
         if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
-            return programScope === 'ZOONOSIS' ? '/ghpr' : '/dasbor';
+            return programScope === 'ZOONOSIS'
+                ? '/ghpr'
+                : programScope === 'PAGHBTB'
+                  ? '/paghbtb'
+                  : '/dasbor';
         }
         return '/dasbor';
     }
@@ -1103,6 +1200,7 @@ export function defaultHomeForPermissions(
         return '/ghpr/pemantauan';
     }
     if (permissions.includes('ghpr:view')) return '/ghpr';
+    if (permissions.includes('lepto:view')) return '/lepto';
     if (permissions.includes('paghbtb:view')) return '/paghbtb';
     if (permissions.includes('dasbor:view')) return '/dasbor';
     if (permissions.includes('pe:view')) return '/pe';

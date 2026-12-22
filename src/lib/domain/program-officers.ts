@@ -281,6 +281,49 @@ export type NotificationEligibilityOptions = {
  * Zoonosis-only on DBD, or accounts whose Role Matrix / custom permissions
  * revoked module access).
  */
+const MODULE_NOTIF_PERMISSION: Record<NotificationProgram, PermissionKey> = {
+    DBD: 'notif_dbd:view',
+    GHPR: 'notif_ghpr:view',
+    PAGHBTB: 'notif_paghbtb:view',
+    LEPTO: 'notif_lepto:view',
+};
+
+const MODULE_WA_PERMISSION: Record<NotificationProgram, PermissionKey> = {
+    DBD: 'wa_dbd:view',
+    GHPR: 'wa_ghpr:view',
+    PAGHBTB: 'wa_paghbtb:view',
+    LEPTO: 'wa_lepto:view',
+};
+
+/**
+ * True when an account has explicitly disabled WhatsApp globally (`wa:view`) or
+ * for the given module (`wa_<mod>:view`) in the Role Matrix / custom permissions.
+ */
+export function isBlockedByWaChannelGate(
+    user: NotificationRecipientCandidate,
+    program: NotificationProgram | null | undefined,
+    templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>,
+): boolean {
+    const role = user.role as Role;
+    const customPermissions = Array.isArray(user.customPermissions)
+        ? sanitizePermissions(user.customPermissions)
+        : null;
+    const programScope = (user.programScope ?? 'ALL') as ProgramScope;
+    const permissions = resolveEffectivePermissions({
+        role,
+        roleProfile: user.roleProfile,
+        roleProfiles: user.roleProfiles,
+        programScope,
+        customPermissions,
+        templateByProfile,
+    });
+    if (!permissions.includes('wa:view')) return true;
+    if (program && !permissions.includes(MODULE_WA_PERMISSION[program])) {
+        return true;
+    }
+    return false;
+}
+
 export function isUserEligibleForProgramNotification(
     user: NotificationRecipientCandidate,
     program: NotificationProgram | null | undefined,
@@ -311,17 +354,27 @@ export function isUserEligibleForProgramNotification(
     });
 
     // Enforce channel-level gates from the Role Matrix / custom permissions
-    // regardless of program (so revoking `notif:view` stops in-app alerts and
-    // revoking `wa:view` stops automatic WhatsApp blasts, including urgent ones).
-    if (opts?.channel === 'IN_APP' && !permissions.includes('notif:view')) {
-        return false;
+    // regardless of program (so revoking `notif:view` / `notif_<mod>:view` stops
+    // in-app alerts and revoking `wa:view` / `wa_<mod>:view` stops automatic
+    // WhatsApp blasts, including urgent ones).
+    if (opts?.channel === 'IN_APP') {
+        if (!permissions.includes('notif:view')) {
+            return false;
+        }
+        if (
+            program &&
+            !permissions.includes(MODULE_NOTIF_PERMISSION[program])
+        ) {
+            return false;
+        }
     }
-    if (
-        opts?.channel === 'WA' &&
-        opts?.eventKind !== 'TEST' &&
-        !permissions.includes('wa:view')
-    ) {
-        return false;
+    if (opts?.channel === 'WA' && opts?.eventKind !== 'TEST') {
+        if (!permissions.includes('wa:view')) {
+            return false;
+        }
+        if (program && !permissions.includes(MODULE_WA_PERMISSION[program])) {
+            return false;
+        }
     }
 
     if (!program) return true;

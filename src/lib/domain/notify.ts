@@ -61,6 +61,7 @@ import {
     type PaghbtbManualNotifyTargetOption,
 } from './paghbtb-labels';
 import {
+    isBlockedByWaChannelGate,
     isUserEligibleForProgramNotification,
     type NotificationProgram,
     notificationProgramScopeSql,
@@ -396,6 +397,7 @@ export async function resolveWaRecipients(params: {
     }
 
     const phones: string[] = [];
+    let dinkesBlockedByWaGate = false;
     if (params.recipientRole) {
         const targetRole = params.recipientRole as
             'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT';
@@ -472,6 +474,23 @@ export async function resolveWaRecipients(params: {
                 ),
         );
 
+        if (
+            targetRole === 'DINKES' &&
+            eligible.length === 0 &&
+            params.eventKind !== 'TEST' &&
+            recipients.some(
+                (r) =>
+                    Boolean(r.phone) &&
+                    isBlockedByWaChannelGate(
+                        r,
+                        params.program,
+                        templateByProfile,
+                    ),
+            )
+        ) {
+            dinkesBlockedByWaGate = true;
+        }
+
         const prioritized =
             targetRole === 'PUSKESMAS' && params.program
                 ? prioritizePuskesmasWaRecipients(eligible, params.program)
@@ -487,8 +506,13 @@ export async function resolveWaRecipients(params: {
     // Env fallback exists so alerts still have a destination when no officer has
     // opted in. It used to be appended unconditionally, which made a single
     // number receive every event of every program forever — so it only applies
-    // when role resolution produced nothing.
-    if (params.recipientRole === 'DINKES' && phones.length === 0) {
+    // when role resolution produced nothing AND WA wasn't intentionally disabled
+    // via the Role Matrix.
+    if (
+        params.recipientRole === 'DINKES' &&
+        phones.length === 0 &&
+        !dinkesBlockedByWaGate
+    ) {
         const fallbackDinkes = process.env.DINKES_ALERT_PHONE?.trim();
         if (fallbackDinkes) {
             phones.push(fallbackDinkes);
@@ -2228,6 +2252,12 @@ export async function retryWaDispatch(
         return {
             ok: false,
             error: 'Akun baca-saja tidak berwenang mengirim ulang notifikasi WhatsApp.',
+        };
+    }
+    if (!actorHasPermission(actor, 'wa:view')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim ulang notifikasi WhatsApp.',
         };
     }
 
