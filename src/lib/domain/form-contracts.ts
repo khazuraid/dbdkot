@@ -1,4 +1,10 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value
 import { z } from 'zod';
+import {
+    type BoundaryGeoJson,
+    boundaryGeoJsonSchema,
+    MAX_BOUNDARY_JSON_BYTES,
+} from '../geo/boundary-schema';
 import {
     deriveBaseRoleFromProfiles,
     hasConflictingFacilityRoles,
@@ -8,11 +14,6 @@ import {
     roleProfilesRequireInstitution,
 } from '../permissions';
 import { PROGRAM_SCOPES } from '../roles';
-import {
-    boundaryGeoJsonSchema,
-    MAX_BOUNDARY_JSON_BYTES,
-    type BoundaryGeoJson,
-} from '../geo/boundary-schema';
 
 const JAKARTA_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta',
@@ -242,14 +243,11 @@ const createReportObjectSchema = z.object({
     phoneNumber: z
         .string()
         .trim()
-        .refine(
-            (v) => {
-                if (!v) return true;
-                const cleaned = v.replace(/[\s-]/g, '');
-                return /^(\+?62|0|8)[0-9]{7,14}$/.test(cleaned);
-            },
-            'Nomor HP tidak valid. Gunakan format Indonesia (contoh: 081234567890 atau 81234567890)',
-        )
+        .refine((v) => {
+            if (!v) return true;
+            const cleaned = v.replace(/[\s-]/g, '');
+            return /^(\+?62|0|8)[0-9]{7,14}$/.test(cleaned);
+        }, 'Nomor HP tidak valid. Gunakan format Indonesia (contoh: 081234567890 atau 81234567890)')
         .optional(),
     plateletCount: optionalInt(0, 2_000_000, 'Trombosit'),
     hematocrit: z.preprocess(
@@ -267,11 +265,13 @@ const createReportObjectSchema = z.object({
     igmResult: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     iggResult: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     latitude: z.preprocess(
-        (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+        (v) =>
+            v === '' || v === null || v === undefined ? undefined : Number(v),
         z.number().min(-90).max(90).optional(),
     ),
     longitude: z.preprocess(
-        (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+        (v) =>
+            v === '' || v === null || v === undefined ? undefined : Number(v),
         z.number().min(-180).max(180).optional(),
     ),
     sourceType: z.enum(['RS', 'PUSKESMAS_POLI']).optional(),
@@ -365,7 +365,9 @@ export const puskesmasKelurahanRtRwSchema = z.object({
                                       ? v
                                       : Number(v),
                             z
-                                .number({ error: 'Jumlah RT harus berupa angka' })
+                                .number({
+                                    error: 'Jumlah RT harus berupa angka',
+                                })
                                 .int('Jumlah RT harus bilangan bulat')
                                 .min(1, 'Jumlah RT minimal 1'),
                         ),
@@ -453,7 +455,7 @@ function sanitizeSuspectList(
         const rawName = typeof o.name === 'string' ? o.name : undefined;
         const name = preserveDraftStrings
             ? rawName
-            : rawName && rawName.trim()
+            : rawName?.trim()
               ? rawName.trim()
               : undefined;
         const parsedAge =
@@ -478,7 +480,9 @@ function sanitizeSuspectList(
             ...(name !== undefined ? { name } : {}),
             ...(parsedAge !== undefined ? { age: parsedAge } : {}),
             ...(hasFever ? { hasFever: true } : {}),
-            ...(hasBleedingOrTourniquet ? { hasBleedingOrTourniquet: true } : {}),
+            ...(hasBleedingOrTourniquet
+                ? { hasBleedingOrTourniquet: true }
+                : {}),
             ...(rdtNs1Positive ? { rdtNs1Positive: true } : {}),
         });
     }
@@ -514,7 +518,7 @@ export function normalizeHouseholdSuspects(
         Boolean(h.hasBleedingContact) ||
         Boolean(h.tourniquetPositive) ||
         Boolean(h.rdtNs1Positive) ||
-        Boolean(h.suspectName && h.suspectName.trim());
+        Boolean(h.suspectName?.trim());
     if (!hasLegacy) return [];
     const legacyAge =
         typeof h.suspectAge === 'number' && Number.isFinite(h.suspectAge)
@@ -643,7 +647,8 @@ export function mergePeHouseholdsWithDetails<
             if (d.surveyId) bySurveyId.set(d.surveyId, d);
         }
         const pairs = rawHouseholds.map((h, idx) => {
-            const meta = (h.id ? bySurveyId.get(h.id) : undefined) ?? details[idx] ?? {};
+            const meta =
+                (h.id ? bySurveyId.get(h.id) : undefined) ?? details[idx] ?? {};
             return { h, meta, fallbackIdx: idx };
         });
         pairs.sort(
@@ -667,8 +672,7 @@ export function mergePeHouseholdsWithDetails<
         .map((h) => (h.createdAt ? new Date(h.createdAt).getTime() : NaN))
         .filter((t) => Number.isFinite(t));
     const allSameTimestamp =
-        timestamps.length === 0 ||
-        timestamps.every((t) => t === timestamps[0]);
+        timestamps.length === 0 || timestamps.every((t) => t === timestamps[0]);
 
     const orderedRows = [...rawHouseholds];
     if (allSameTimestamp) {
@@ -690,7 +694,8 @@ export function mergePeHouseholdsWithDetails<
         let meta: PeHouseholdDetailMeta | undefined;
         if (allSameTimestamp && hasDetailAddresses) {
             const matchIdx = details.findIndex(
-                (d, dIdx) => !usedDetailIndices.has(dIdx) && d.address === h.address,
+                (d, dIdx) =>
+                    !usedDetailIndices.has(dIdx) && d.address === h.address,
             );
             if (matchIdx !== -1) {
                 usedDetailIndices.add(matchIdx);
@@ -832,8 +837,7 @@ export const DEFAULT_KADINKES_KEPADA =
 export const DEFAULT_KADINKES_SALAM = 'Dengan hormat,';
 export const DEFAULT_KADINKES_PEMBUKA =
     'Menindaklanjuti laporan kasus Demam Berdarah Dengue (DBD) nomor {{nomor_laporan}} dari {{faskes}} atas nama penderita {{nama_pasien}} ({{umur}} tahun) yang berdomisili di {{alamat}}, Kel. {{kelurahan}}, Kec. {{kecamatan}}, Tim Surveilans Epidemiologi {{puskesmas}} telah melaksanakan Penyelidikan Epidemiologi (PE) lapangan pada radius 100 meter pada tanggal {{tanggal_pe}} dengan hasil sebagai berikut:';
-export const DEFAULT_KADINKES_TL_TITLE =
-    'Kesimpulan & Rencana Tindak Lanjut:';
+export const DEFAULT_KADINKES_TL_TITLE = 'Kesimpulan & Rencana Tindak Lanjut:';
 export const DEFAULT_KADINKES_PENUTUP =
     'Demikian laporan hasil penyelidikan epidemiologi ini kami sampaikan. Atas perhatian dan arahan lebih lanjut kami ucapkan terima kasih.';
 
@@ -866,8 +870,7 @@ export const DEFAULT_SRIKANDI_TUJUAN = '${jabatan_tujuan}';
 export const DEFAULT_SRIKANDI_SALAM = 'Dengan hormat,';
 export const DEFAULT_SRIKANDI_PEMBUKA =
     'Bersama ini kami beritahukan bahwa berdasarkan hasil penyelidikan kami di lokasi penderita dan bangunan di sekitar tempat tinggal penderita DBD:';
-export const DEFAULT_SRIKANDI_TL_TITLE =
-    'Kesimpulan & Rencana Tindak Lanjut:';
+export const DEFAULT_SRIKANDI_TL_TITLE = 'Kesimpulan & Rencana Tindak Lanjut:';
 export const DEFAULT_SRIKANDI_PENUTUP =
     'Sehubungan dengan hal tersebut di atas, mohon agar Bapak/Ibu dapat berperan serta dan membantu kelancaran pelaksanaan kegiatan tersebut.\nAtas perhatian dan kerja samanya kami ucapkan terima kasih.';
 export const DEFAULT_SRIKANDI_JABATAN_PENGIRIM = '${jabatan_pengirim},';
@@ -930,9 +933,13 @@ export function interpolatePeLetterTemplate(
     if (!template) return '';
     return template.replace(/\{\{([a-z0-9_]+)\}\}/gi, (match, key: string) => {
         const lower = key.toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(vars, lower)) {
+        if (Object.hasOwn(vars, lower)) {
             const val = vars[lower];
-            if (val !== null && val !== undefined && String(val).trim() !== '') {
+            if (
+                val !== null &&
+                val !== undefined &&
+                String(val).trim() !== ''
+            ) {
                 return String(val);
             }
             return '-';
@@ -1212,10 +1219,26 @@ export type ResolvedPeDocumentMeta = {
 export const peLetterheadSchema = z.object({
     kopMode: z.enum(['text', 'banner']).optional(),
     kopBannerDataUrl: optionalPeBannerDataUrl,
-    kopLine1: z.string().trim().max(160, 'Baris 1 kop maksimal 160 karakter').optional(),
-    kopLine2: z.string().trim().max(160, 'Baris 2 kop maksimal 160 karakter').optional(),
-    kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
-    kopSub: z.string().trim().max(600, 'Sub-judul kop maksimal 600 karakter').optional(),
+    kopLine1: z
+        .string()
+        .trim()
+        .max(160, 'Baris 1 kop maksimal 160 karakter')
+        .optional(),
+    kopLine2: z
+        .string()
+        .trim()
+        .max(160, 'Baris 2 kop maksimal 160 karakter')
+        .optional(),
+    kopLine3: z
+        .string()
+        .trim()
+        .max(160, 'Baris 3 kop maksimal 160 karakter')
+        .optional(),
+    kopSub: z
+        .string()
+        .trim()
+        .max(600, 'Sub-judul kop maksimal 600 karakter')
+        .optional(),
     kopLogoDataUrl: optionalPeImageDataUrl,
     kopLogoRightDataUrl: optionalPeImageDataUrl,
     kopLogoSize: z.enum(['sm', 'md', 'lg']).optional(),
@@ -1226,7 +1249,11 @@ export const peLetterheadSchema = z.object({
     docFontFamily: z.enum(['Helvetica', 'Times-Roman']).optional(),
     bodyFontSize: z.enum(['sm', 'md', 'lg']).optional(),
     showFooter: z.boolean().optional(),
-    footerText: z.string().trim().max(180, 'Teks footer maksimal 180 karakter').optional(),
+    footerText: z
+        .string()
+        .trim()
+        .max(180, 'Teks footer maksimal 180 karakter')
+        .optional(),
     signatureCity: z
         .string()
         .trim()
@@ -1237,7 +1264,11 @@ export const peLetterheadSchema = z.object({
         .trim()
         .max(80, 'Tanggal surat khusus maksimal 80 karakter')
         .optional(),
-    headPrefix: z.string().trim().max(80, 'Label pengesahan maksimal 80 karakter').optional(),
+    headPrefix: z
+        .string()
+        .trim()
+        .max(80, 'Label pengesahan maksimal 80 karakter')
+        .optional(),
     headTitle: z
         .string()
         .trim()
@@ -1255,76 +1286,312 @@ export const peLetterheadSchema = z.object({
         .optional(),
     headSignatureDataUrl: optionalPeImageDataUrl,
     officerSignatureDataUrl: optionalPeImageDataUrl,
-    peFormTitle: z.string().trim().max(200, 'Judul formulir PE maksimal 200 karakter').optional(),
-    peFormSubtitle: z.string().trim().max(240, 'Sub-judul formulir PE maksimal 240 karakter').optional(),
-    peBlankoSubtitle: z.string().trim().max(240, 'Sub-judul blanko maksimal 240 karakter').optional(),
-    peLampiranTag: z.string().trim().max(120, 'Label lampiran maksimal 120 karakter').optional(),
-    peLampiranTitle: z.string().trim().max(200, 'Judul lampiran maksimal 200 karakter').optional(),
-    peLampiranSubtitle: z.string().trim().max(240, 'Sub-judul lampiran maksimal 240 karakter').optional(),
-    peLampiranFootnote: z.string().trim().max(400, 'Catatan kaki lampiran maksimal 400 karakter').optional(),
-    peCustomNotes: z.string().trim().max(1500, 'Catatan khusus formulir maksimal 1500 karakter').optional(),
-    kadinkesNomor: z.string().trim().max(160, 'Nomor surat Kadinkes maksimal 160 karakter').optional(),
-    kadinkesLampiran: z.string().trim().max(160, 'Lampiran surat Kadinkes maksimal 160 karakter').optional(),
-    kadinkesSifat: z.string().trim().max(80, 'Sifat surat Kadinkes maksimal 80 karakter').optional(),
-    kadinkesPerihal: z.string().trim().max(200, 'Perihal surat Kadinkes maksimal 200 karakter').optional(),
-    kadinkesKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan maksimal 80 karakter').optional(),
-    kadinkesKepada: z.string().trim().max(300, 'Tujuan surat Kadinkes maksimal 300 karakter').optional(),
-    kadinkesSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
-    kadinkesPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    peFormTitle: z
+        .string()
+        .trim()
+        .max(200, 'Judul formulir PE maksimal 200 karakter')
+        .optional(),
+    peFormSubtitle: z
+        .string()
+        .trim()
+        .max(240, 'Sub-judul formulir PE maksimal 240 karakter')
+        .optional(),
+    peBlankoSubtitle: z
+        .string()
+        .trim()
+        .max(240, 'Sub-judul blanko maksimal 240 karakter')
+        .optional(),
+    peLampiranTag: z
+        .string()
+        .trim()
+        .max(120, 'Label lampiran maksimal 120 karakter')
+        .optional(),
+    peLampiranTitle: z
+        .string()
+        .trim()
+        .max(200, 'Judul lampiran maksimal 200 karakter')
+        .optional(),
+    peLampiranSubtitle: z
+        .string()
+        .trim()
+        .max(240, 'Sub-judul lampiran maksimal 240 karakter')
+        .optional(),
+    peLampiranFootnote: z
+        .string()
+        .trim()
+        .max(400, 'Catatan kaki lampiran maksimal 400 karakter')
+        .optional(),
+    peCustomNotes: z
+        .string()
+        .trim()
+        .max(1500, 'Catatan khusus formulir maksimal 1500 karakter')
+        .optional(),
+    kadinkesNomor: z
+        .string()
+        .trim()
+        .max(160, 'Nomor surat Kadinkes maksimal 160 karakter')
+        .optional(),
+    kadinkesLampiran: z
+        .string()
+        .trim()
+        .max(160, 'Lampiran surat Kadinkes maksimal 160 karakter')
+        .optional(),
+    kadinkesSifat: z
+        .string()
+        .trim()
+        .max(80, 'Sifat surat Kadinkes maksimal 80 karakter')
+        .optional(),
+    kadinkesPerihal: z
+        .string()
+        .trim()
+        .max(200, 'Perihal surat Kadinkes maksimal 200 karakter')
+        .optional(),
+    kadinkesKepadaPrefix: z
+        .string()
+        .trim()
+        .max(80, 'Awalan tujuan maksimal 80 karakter')
+        .optional(),
+    kadinkesKepada: z
+        .string()
+        .trim()
+        .max(300, 'Tujuan surat Kadinkes maksimal 300 karakter')
+        .optional(),
+    kadinkesSalam: z
+        .string()
+        .trim()
+        .max(120, 'Salam pembuka maksimal 120 karakter')
+        .optional(),
+    kadinkesPembuka: z
+        .string()
+        .trim()
+        .max(1500, 'Paragraf pembuka maksimal 1500 karakter')
+        .optional(),
     kadinkesShowTable: z.boolean().optional(),
     kadinkesShowTindakLanjutBox: z.boolean().optional(),
-    kadinkesTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut maksimal 160 karakter').optional(),
-    kadinkesTindakLanjutBody: z.string().trim().max(1500, 'Isi tindak lanjut maksimal 1500 karakter').optional(),
-    kadinkesIsiTambahan: z.string().trim().max(3000, 'Isi tambahan maksimal 3000 karakter').optional(),
-    kadinkesPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
-    kadinkesTembusanTitle: z.string().trim().max(120, 'Judul tembusan maksimal 120 karakter').optional(),
-    kadinkesTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
+    kadinkesTindakLanjutTitle: z
+        .string()
+        .trim()
+        .max(160, 'Judul tindak lanjut maksimal 160 karakter')
+        .optional(),
+    kadinkesTindakLanjutBody: z
+        .string()
+        .trim()
+        .max(1500, 'Isi tindak lanjut maksimal 1500 karakter')
+        .optional(),
+    kadinkesIsiTambahan: z
+        .string()
+        .trim()
+        .max(3000, 'Isi tambahan maksimal 3000 karakter')
+        .optional(),
+    kadinkesPenutup: z
+        .string()
+        .trim()
+        .max(1000, 'Paragraf penutup maksimal 1000 karakter')
+        .optional(),
+    kadinkesTembusanTitle: z
+        .string()
+        .trim()
+        .max(120, 'Judul tembusan maksimal 120 karakter')
+        .optional(),
+    kadinkesTembusan: z
+        .string()
+        .trim()
+        .max(500, 'Tembusan maksimal 500 karakter')
+        .optional(),
     kadinkesSignerMode: z.enum(['head_only', 'both']).optional(),
-    camatNomor: z.string().trim().max(160, 'Nomor surat Camat maksimal 160 karakter').optional(),
-    camatSifat: z.string().trim().max(80, 'Sifat surat Camat maksimal 80 karakter').optional(),
-    camatLampiran: z.string().trim().max(160, 'Lampiran surat Camat maksimal 160 karakter').optional(),
-    camatPerihal: z.string().trim().max(200, 'Perihal surat Camat maksimal 200 karakter').optional(),
-    camatKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan maksimal 80 karakter').optional(),
-    camatKepada: z.string().trim().max(300, 'Tujuan surat Camat maksimal 300 karakter').optional(),
-    camatSalam: z.string().trim().max(120, 'Salam pembuka maksimal 120 karakter').optional(),
-    camatPembuka: z.string().trim().max(1500, 'Paragraf pembuka maksimal 1500 karakter').optional(),
+    camatNomor: z
+        .string()
+        .trim()
+        .max(160, 'Nomor surat Camat maksimal 160 karakter')
+        .optional(),
+    camatSifat: z
+        .string()
+        .trim()
+        .max(80, 'Sifat surat Camat maksimal 80 karakter')
+        .optional(),
+    camatLampiran: z
+        .string()
+        .trim()
+        .max(160, 'Lampiran surat Camat maksimal 160 karakter')
+        .optional(),
+    camatPerihal: z
+        .string()
+        .trim()
+        .max(200, 'Perihal surat Camat maksimal 200 karakter')
+        .optional(),
+    camatKepadaPrefix: z
+        .string()
+        .trim()
+        .max(80, 'Awalan tujuan maksimal 80 karakter')
+        .optional(),
+    camatKepada: z
+        .string()
+        .trim()
+        .max(300, 'Tujuan surat Camat maksimal 300 karakter')
+        .optional(),
+    camatSalam: z
+        .string()
+        .trim()
+        .max(120, 'Salam pembuka maksimal 120 karakter')
+        .optional(),
+    camatPembuka: z
+        .string()
+        .trim()
+        .max(1500, 'Paragraf pembuka maksimal 1500 karakter')
+        .optional(),
     camatShowTable: z.boolean().optional(),
     camatShowDukunganBox: z.boolean().optional(),
-    camatDukunganTitle: z.string().trim().max(200, 'Judul dukungan maksimal 200 karakter').optional(),
-    camatDukunganBody: z.string().trim().max(2000, 'Isi dukungan maksimal 2000 karakter').optional(),
-    camatIsiTambahan: z.string().trim().max(3000, 'Isi tambahan maksimal 3000 karakter').optional(),
-    camatPenutup: z.string().trim().max(1000, 'Paragraf penutup maksimal 1000 karakter').optional(),
-    camatTembusanTitle: z.string().trim().max(120, 'Judul tembusan maksimal 120 karakter').optional(),
-    camatTembusan: z.string().trim().max(500, 'Tembusan maksimal 500 karakter').optional(),
+    camatDukunganTitle: z
+        .string()
+        .trim()
+        .max(200, 'Judul dukungan maksimal 200 karakter')
+        .optional(),
+    camatDukunganBody: z
+        .string()
+        .trim()
+        .max(2000, 'Isi dukungan maksimal 2000 karakter')
+        .optional(),
+    camatIsiTambahan: z
+        .string()
+        .trim()
+        .max(3000, 'Isi tambahan maksimal 3000 karakter')
+        .optional(),
+    camatPenutup: z
+        .string()
+        .trim()
+        .max(1000, 'Paragraf penutup maksimal 1000 karakter')
+        .optional(),
+    camatTembusanTitle: z
+        .string()
+        .trim()
+        .max(120, 'Judul tembusan maksimal 120 karakter')
+        .optional(),
+    camatTembusan: z
+        .string()
+        .trim()
+        .max(500, 'Tembusan maksimal 500 karakter')
+        .optional(),
     camatSignerMode: z.enum(['head_only', 'both']).optional(),
-    srikandiTanggalText: z.string().trim().max(120, 'Tanggal SRIKANDI maksimal 120 karakter').optional(),
-    srikandiNomor: z.string().trim().max(160, 'Nomor SRIKANDI maksimal 160 karakter').optional(),
-    srikandiSifat: z.string().trim().max(80, 'Sifat SRIKANDI maksimal 80 karakter').optional(),
-    srikandiLampiran: z.string().trim().max(160, 'Lampiran SRIKANDI maksimal 160 karakter').optional(),
-    srikandiHal: z.string().trim().max(200, 'Hal SRIKANDI maksimal 200 karakter').optional(),
-    srikandiKepadaPrefix: z.string().trim().max(80, 'Awalan tujuan SRIKANDI maksimal 80 karakter').optional(),
-    srikandiTujuan: z.string().trim().max(300, 'Tujuan SRIKANDI maksimal 300 karakter').optional(),
-    srikandiTujuanKota: z.string().trim().max(120, 'Kota tujuan SRIKANDI maksimal 120 karakter').optional(),
-    srikandiSalam: z.string().trim().max(120, 'Salam pembuka SRIKANDI maksimal 120 karakter').optional(),
-    srikandiPembuka: z.string().trim().max(2500, 'Isi pembuka SRIKANDI maksimal 2500 karakter').optional(),
+    srikandiTanggalText: z
+        .string()
+        .trim()
+        .max(120, 'Tanggal SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiNomor: z
+        .string()
+        .trim()
+        .max(160, 'Nomor SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiSifat: z
+        .string()
+        .trim()
+        .max(80, 'Sifat SRIKANDI maksimal 80 karakter')
+        .optional(),
+    srikandiLampiran: z
+        .string()
+        .trim()
+        .max(160, 'Lampiran SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiHal: z
+        .string()
+        .trim()
+        .max(200, 'Hal SRIKANDI maksimal 200 karakter')
+        .optional(),
+    srikandiKepadaPrefix: z
+        .string()
+        .trim()
+        .max(80, 'Awalan tujuan SRIKANDI maksimal 80 karakter')
+        .optional(),
+    srikandiTujuan: z
+        .string()
+        .trim()
+        .max(300, 'Tujuan SRIKANDI maksimal 300 karakter')
+        .optional(),
+    srikandiTujuanKota: z
+        .string()
+        .trim()
+        .max(120, 'Kota tujuan SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiSalam: z
+        .string()
+        .trim()
+        .max(120, 'Salam pembuka SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiPembuka: z
+        .string()
+        .trim()
+        .max(2500, 'Isi pembuka SRIKANDI maksimal 2500 karakter')
+        .optional(),
     srikandiShowCaseDetails: z.boolean().optional(),
-    srikandiFoggingDateText: z.string().trim().max(120, 'Tanggal rencana fogging SRIKANDI maksimal 120 karakter').optional(),
+    srikandiFoggingDateText: z
+        .string()
+        .trim()
+        .max(120, 'Tanggal rencana fogging SRIKANDI maksimal 120 karakter')
+        .optional(),
     srikandiIncludeLampiranJentik: z.boolean().optional(),
     srikandiShowTable: z.boolean().optional(),
     srikandiShowTindakLanjutBox: z.boolean().optional(),
-    srikandiTindakLanjutTitle: z.string().trim().max(160, 'Judul tindak lanjut SRIKANDI maksimal 160 karakter').optional(),
-    srikandiTindakLanjutBody: z.string().trim().max(1500, 'Isi tindak lanjut SRIKANDI maksimal 1500 karakter').optional(),
-    srikandiIsiTambahan: z.string().trim().max(3000, 'Isi tambahan SRIKANDI maksimal 3000 karakter').optional(),
-    srikandiPenutup: z.string().trim().max(1000, 'Paragraf penutup SRIKANDI maksimal 1000 karakter').optional(),
-    srikandiJabatanPengirim: z.string().trim().max(160, 'Jabatan pengirim SRIKANDI maksimal 160 karakter').optional(),
-    srikandiTtdPlaceholder: z.string().trim().max(120, 'Placeholder TTD SRIKANDI maksimal 120 karakter').optional(),
-    srikandiNamaPengirim: z.string().trim().max(160, 'Nama pengirim SRIKANDI maksimal 160 karakter').optional(),
-    srikandiPangkatPengirim: z.string().trim().max(160, 'Pangkat pengirim SRIKANDI maksimal 160 karakter').optional(),
-    srikandiNipPengirim: z.string().trim().max(120, 'NIP pengirim SRIKANDI maksimal 120 karakter').optional(),
-    srikandiTembusanTitle: z.string().trim().max(120, 'Judul tembusan SRIKANDI maksimal 120 karakter').optional(),
-    srikandiTembusan: z.string().trim().max(500, 'Tembusan SRIKANDI maksimal 500 karakter').optional(),
+    srikandiTindakLanjutTitle: z
+        .string()
+        .trim()
+        .max(160, 'Judul tindak lanjut SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiTindakLanjutBody: z
+        .string()
+        .trim()
+        .max(1500, 'Isi tindak lanjut SRIKANDI maksimal 1500 karakter')
+        .optional(),
+    srikandiIsiTambahan: z
+        .string()
+        .trim()
+        .max(3000, 'Isi tambahan SRIKANDI maksimal 3000 karakter')
+        .optional(),
+    srikandiPenutup: z
+        .string()
+        .trim()
+        .max(1000, 'Paragraf penutup SRIKANDI maksimal 1000 karakter')
+        .optional(),
+    srikandiJabatanPengirim: z
+        .string()
+        .trim()
+        .max(160, 'Jabatan pengirim SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiTtdPlaceholder: z
+        .string()
+        .trim()
+        .max(120, 'Placeholder TTD SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiNamaPengirim: z
+        .string()
+        .trim()
+        .max(160, 'Nama pengirim SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiPangkatPengirim: z
+        .string()
+        .trim()
+        .max(160, 'Pangkat pengirim SRIKANDI maksimal 160 karakter')
+        .optional(),
+    srikandiNipPengirim: z
+        .string()
+        .trim()
+        .max(120, 'NIP pengirim SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiTembusanTitle: z
+        .string()
+        .trim()
+        .max(120, 'Judul tembusan SRIKANDI maksimal 120 karakter')
+        .optional(),
+    srikandiTembusan: z
+        .string()
+        .trim()
+        .max(500, 'Tembusan SRIKANDI maksimal 500 karakter')
+        .optional(),
     srikandiShowElectronicFooter: z.boolean().optional(),
-    srikandiElectronicFooterText: z.string().trim().max(300, 'Catatan kaki BSrE maksimal 300 karakter').optional(),
+    srikandiElectronicFooterText: z
+        .string()
+        .trim()
+        .max(300, 'Catatan kaki BSrE maksimal 300 karakter')
+        .optional(),
 });
 
 export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
@@ -1333,7 +1600,11 @@ export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
         .trim()
         .min(2, 'Nama petugas PE minimal 2 karakter')
         .max(120, 'Nama petugas PE maksimal 120 karakter'),
-    officerNip: z.string().trim().max(40, 'NIP petugas maksimal 40 karakter').optional(),
+    officerNip: z
+        .string()
+        .trim()
+        .max(40, 'NIP petugas maksimal 40 karakter')
+        .optional(),
     headOfPuskesmasName: z
         .string()
         .trim()
@@ -1347,7 +1618,9 @@ export const updatePeDocumentMetaSchema = peLetterheadSchema.extend({
     saveAsDefault: z.boolean().optional().default(false),
 });
 
-export type UpdatePeDocumentMetaInput = z.infer<typeof updatePeDocumentMetaSchema>;
+export type UpdatePeDocumentMetaInput = z.infer<
+    typeof updatePeDocumentMetaSchema
+>;
 
 export const savePuskesmasPeDefaultsSchema = peLetterheadSchema.extend({
     institutionId: z.uuid('Institusi tidak valid').optional().nullable(),
@@ -1356,7 +1629,11 @@ export const savePuskesmasPeDefaultsSchema = peLetterheadSchema.extend({
         .trim()
         .max(120, 'Nama petugas PE maksimal 120 karakter')
         .optional(),
-    officerNip: z.string().trim().max(40, 'NIP petugas maksimal 40 karakter').optional(),
+    officerNip: z
+        .string()
+        .trim()
+        .max(40, 'NIP petugas maksimal 40 karakter')
+        .optional(),
     headOfPuskesmasName: z
         .string()
         .trim()
@@ -1373,7 +1650,9 @@ export type SavePuskesmasPeDefaultsInput = z.infer<
     typeof savePuskesmasPeDefaultsSchema
 >;
 
-function pickNonEmpty(...candidates: Array<string | null | undefined>): string | undefined {
+function pickNonEmpty(
+    ...candidates: Array<string | null | undefined>
+): string | undefined {
     for (const c of candidates) {
         if (typeof c === 'string') {
             const trimmed = c.trim();
@@ -1394,7 +1673,7 @@ function resolvePeImageField(
     defaults: PeDocumentDefaults | null | undefined,
     key: PeImageKey,
 ): string | null {
-    if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
+    if (rawLetterhead && Object.hasOwn(rawLetterhead, key)) {
         const val = rawLetterhead[key];
         if (val === '') return null;
         if (isValidPeImageDataUrl(val)) return val;
@@ -1407,10 +1686,7 @@ function resolvePeBannerField(
     rawLetterhead: Record<string, unknown> | null,
     defaults: PeDocumentDefaults | null | undefined,
 ): string | null {
-    if (
-        rawLetterhead &&
-        Object.prototype.hasOwnProperty.call(rawLetterhead, 'kopBannerDataUrl')
-    ) {
+    if (rawLetterhead && Object.hasOwn(rawLetterhead, 'kopBannerDataUrl')) {
         const val = rawLetterhead.kopBannerDataUrl;
         if (val === '') return null;
         if (isValidPeBannerDataUrl(val)) return val;
@@ -1435,11 +1711,11 @@ function resolveClearableText(
         | 'srikandiNipPengirim',
     fallback: string,
 ): string {
-    if (rawLetterhead && Object.prototype.hasOwnProperty.call(rawLetterhead, key)) {
+    if (rawLetterhead && Object.hasOwn(rawLetterhead, key)) {
         const val = rawLetterhead[key];
         if (typeof val === 'string') return val.trim();
     }
-    if (defaults && Object.prototype.hasOwnProperty.call(defaults, key)) {
+    if (defaults && Object.hasOwn(defaults, key)) {
         const val = defaults[key];
         if (typeof val === 'string') return val.trim();
     }
@@ -1574,7 +1850,9 @@ export function extractPeLetterhead(formData: unknown): PeLetterhead {
         srikandiPembuka: pickText('srikandiPembuka'),
         srikandiShowCaseDetails: pickBool('srikandiShowCaseDetails'),
         srikandiFoggingDateText: pickText('srikandiFoggingDateText'),
-        srikandiIncludeLampiranJentik: pickBool('srikandiIncludeLampiranJentik'),
+        srikandiIncludeLampiranJentik: pickBool(
+            'srikandiIncludeLampiranJentik',
+        ),
         srikandiShowTable: pickBool('srikandiShowTable'),
         srikandiShowTindakLanjutBox: pickBool('srikandiShowTindakLanjutBox'),
         srikandiTindakLanjutTitle: pickText('srikandiTindakLanjutTitle'),
@@ -1628,11 +1906,10 @@ export function resolvePeDocumentMeta(params: {
         params.formData &&
         typeof params.formData === 'object' &&
         (params.formData as Record<string, unknown>).letterhead &&
-        typeof (params.formData as Record<string, unknown>).letterhead === 'object'
-            ? ((params.formData as Record<string, unknown>).letterhead as Record<
-                  string,
-                  unknown
-              >)
+        typeof (params.formData as Record<string, unknown>).letterhead ===
+            'object'
+            ? ((params.formData as Record<string, unknown>)
+                  .letterhead as Record<string, unknown>)
             : null;
     const explicit = extractPeLetterhead(params.formData);
     const auto = buildAutoPeLetterhead(params.kota, params.puskesmasName);
@@ -1640,17 +1917,21 @@ export function resolvePeDocumentMeta(params: {
 
     const kopMode: PeKopMode = explicit.kopMode ?? defaults?.kopMode ?? 'text';
     const kopBannerDataUrl = resolvePeBannerField(rawLetterhead, defaults);
-    const kopLine1 = pickNonEmpty(explicit.kopLine1, defaults?.kopLine1) ?? auto.kopLine1;
-    const kopLine2 = pickNonEmpty(explicit.kopLine2, defaults?.kopLine2) ?? auto.kopLine2;
+    const kopLine1 =
+        pickNonEmpty(explicit.kopLine1, defaults?.kopLine1) ?? auto.kopLine1;
+    const kopLine2 =
+        pickNonEmpty(explicit.kopLine2, defaults?.kopLine2) ?? auto.kopLine2;
     const customKop3 = pickNonEmpty(explicit.kopLine3, defaults?.kopLine3);
     const kopLine3 = customKop3 ?? auto.kopLine3;
-    const kopSub = pickNonEmpty(explicit.kopSub, defaults?.kopSub) ?? auto.kopSub;
+    const kopSub =
+        pickNonEmpty(explicit.kopSub, defaults?.kopSub) ?? auto.kopSub;
 
     const kopLogoSize: PeKopLogoSize =
         explicit.kopLogoSize ?? defaults?.kopLogoSize ?? 'md';
     const kopLine12Weight: PeKopWeight =
         explicit.kopLine12Weight ?? defaults?.kopLine12Weight ?? 'bold';
-    const kopAlign: PeKopAlign = explicit.kopAlign ?? defaults?.kopAlign ?? 'center';
+    const kopAlign: PeKopAlign =
+        explicit.kopAlign ?? defaults?.kopAlign ?? 'center';
     const kopBorderStyle: PeKopBorderStyle =
         explicit.kopBorderStyle ?? defaults?.kopBorderStyle ?? 'double';
     const kopFontScale: PeKopFontScale =
@@ -1659,26 +1940,36 @@ export function resolvePeDocumentMeta(params: {
         explicit.docFontFamily ?? defaults?.docFontFamily ?? 'Helvetica';
     const bodyFontSize: PeBodyFontSize =
         explicit.bodyFontSize ?? defaults?.bodyFontSize ?? 'md';
-    const showFooter =
-        explicit.showFooter ?? defaults?.showFooter ?? true;
+    const showFooter = explicit.showFooter ?? defaults?.showFooter ?? true;
     const footerText =
         pickNonEmpty(explicit.footerText, defaults?.footerText) ??
         DEFAULT_PE_FOOTER_TEXT;
 
-    const officerName = pickNonEmpty(params.officerName, defaults?.officerName) ?? '—';
-    const officerNip = pickNonEmpty(params.officerNip, defaults?.officerNip) ?? '';
+    const officerName =
+        pickNonEmpty(params.officerName, defaults?.officerName) ?? '—';
+    const officerNip =
+        pickNonEmpty(params.officerNip, defaults?.officerNip) ?? '';
     const headOfPuskesmasName =
-        pickNonEmpty(params.headOfPuskesmasName, defaults?.headOfPuskesmasName) ?? '';
+        pickNonEmpty(
+            params.headOfPuskesmasName,
+            defaults?.headOfPuskesmasName,
+        ) ?? '';
     const headOfPuskesmasNip =
-        pickNonEmpty(params.headOfPuskesmasNip, defaults?.headOfPuskesmasNip) ?? '';
+        pickNonEmpty(params.headOfPuskesmasNip, defaults?.headOfPuskesmasNip) ??
+        '';
 
     const headUnitLabel =
         customKop3 ??
-        (params.puskesmasName?.trim() ? `UPTD ${params.puskesmasName.trim()}` : 'UPTD Puskesmas');
+        (params.puskesmasName?.trim()
+            ? `UPTD ${params.puskesmasName.trim()}`
+            : 'UPTD Puskesmas');
 
     const signatureCity =
-        pickNonEmpty(explicit.signatureCity, defaults?.signatureCity, params.kota) ??
-        'Setempat';
+        pickNonEmpty(
+            explicit.signatureCity,
+            defaults?.signatureCity,
+            params.kota,
+        ) ?? 'Setempat';
     const letterDateText =
         pickNonEmpty(explicit.letterDateText, defaults?.letterDateText) ?? '';
     const headPrefix =
@@ -1733,11 +2024,15 @@ export function resolvePeDocumentMeta(params: {
         pickNonEmpty(explicit.peLampiranTitle, defaults?.peLampiranTitle) ??
         DEFAULT_PE_LAMPIRAN_TITLE;
     const peLampiranSubtitle =
-        pickNonEmpty(explicit.peLampiranSubtitle, defaults?.peLampiranSubtitle) ??
-        DEFAULT_PE_LAMPIRAN_SUBTITLE;
+        pickNonEmpty(
+            explicit.peLampiranSubtitle,
+            defaults?.peLampiranSubtitle,
+        ) ?? DEFAULT_PE_LAMPIRAN_SUBTITLE;
     const peLampiranFootnote =
-        pickNonEmpty(explicit.peLampiranFootnote, defaults?.peLampiranFootnote) ??
-        DEFAULT_PE_LAMPIRAN_FOOTNOTE;
+        pickNonEmpty(
+            explicit.peLampiranFootnote,
+            defaults?.peLampiranFootnote,
+        ) ?? DEFAULT_PE_LAMPIRAN_FOOTNOTE;
     const peCustomNotes =
         pickNonEmpty(explicit.peCustomNotes, defaults?.peCustomNotes) ?? '';
 
@@ -1801,9 +2096,12 @@ export function resolvePeDocumentMeta(params: {
             defaults?.kadinkesTembusanTitle,
         ) ?? DEFAULT_TEMBUSAN_TITLE;
     const kadinkesTembusan =
-        pickNonEmpty(explicit.kadinkesTembusan, defaults?.kadinkesTembusan) ?? '';
+        pickNonEmpty(explicit.kadinkesTembusan, defaults?.kadinkesTembusan) ??
+        '';
     const kadinkesSignerMode: PeSignerMode =
-        explicit.kadinkesSignerMode ?? defaults?.kadinkesSignerMode ?? 'head_only';
+        explicit.kadinkesSignerMode ??
+        defaults?.kadinkesSignerMode ??
+        'head_only';
 
     const camatNomor =
         pickNonEmpty(explicit.camatNomor, defaults?.camatNomor) ??
@@ -1840,27 +2138,34 @@ export function resolvePeDocumentMeta(params: {
     const camatShowDukunganBox =
         explicit.camatShowDukunganBox ?? defaults?.camatShowDukunganBox ?? true;
     const camatDukunganTitle =
-        pickNonEmpty(explicit.camatDukunganTitle, defaults?.camatDukunganTitle) ??
-        DEFAULT_CAMAT_DUKUNGAN_TITLE;
+        pickNonEmpty(
+            explicit.camatDukunganTitle,
+            defaults?.camatDukunganTitle,
+        ) ?? DEFAULT_CAMAT_DUKUNGAN_TITLE;
     const camatDukunganBody =
         pickNonEmpty(explicit.camatDukunganBody, defaults?.camatDukunganBody) ??
         DEFAULT_CAMAT_DUKUNGAN_BODY;
     const camatIsiTambahan =
-        pickNonEmpty(explicit.camatIsiTambahan, defaults?.camatIsiTambahan) ?? '';
+        pickNonEmpty(explicit.camatIsiTambahan, defaults?.camatIsiTambahan) ??
+        '';
     const camatPenutup =
         pickNonEmpty(explicit.camatPenutup, defaults?.camatPenutup) ??
         DEFAULT_CAMAT_PENUTUP;
     const camatTembusanTitle =
-        pickNonEmpty(explicit.camatTembusanTitle, defaults?.camatTembusanTitle) ??
-        DEFAULT_TEMBUSAN_TITLE;
+        pickNonEmpty(
+            explicit.camatTembusanTitle,
+            defaults?.camatTembusanTitle,
+        ) ?? DEFAULT_TEMBUSAN_TITLE;
     const camatTembusan =
         pickNonEmpty(explicit.camatTembusan, defaults?.camatTembusan) ?? '';
     const camatSignerMode: PeSignerMode =
         explicit.camatSignerMode ?? defaults?.camatSignerMode ?? 'both';
 
     const srikandiTanggalText =
-        pickNonEmpty(explicit.srikandiTanggalText, defaults?.srikandiTanggalText) ??
-        DEFAULT_SRIKANDI_TANGGAL;
+        pickNonEmpty(
+            explicit.srikandiTanggalText,
+            defaults?.srikandiTanggalText,
+        ) ?? DEFAULT_SRIKANDI_TANGGAL;
     const srikandiNomor =
         pickNonEmpty(explicit.srikandiNomor, defaults?.srikandiNomor) ??
         DEFAULT_SRIKANDI_NOMOR;
@@ -1889,7 +2194,10 @@ export function resolvePeDocumentMeta(params: {
         pickNonEmpty(explicit.srikandiTujuan, defaults?.srikandiTujuan) ??
         DEFAULT_SRIKANDI_TUJUAN;
     const srikandiTujuanKota =
-        pickNonEmpty(explicit.srikandiTujuanKota, defaults?.srikandiTujuanKota) ?? '';
+        pickNonEmpty(
+            explicit.srikandiTujuanKota,
+            defaults?.srikandiTujuanKota,
+        ) ?? '';
     const srikandiSalam = resolveClearableText(
         rawLetterhead,
         defaults,
@@ -1969,7 +2277,8 @@ export function resolvePeDocumentMeta(params: {
             defaults?.srikandiTembusanTitle,
         ) ?? DEFAULT_SRIKANDI_TEMBUSAN_TITLE;
     const srikandiTembusan =
-        pickNonEmpty(explicit.srikandiTembusan, defaults?.srikandiTembusan) ?? '';
+        pickNonEmpty(explicit.srikandiTembusan, defaults?.srikandiTembusan) ??
+        '';
     const srikandiShowElectronicFooter =
         explicit.srikandiShowElectronicFooter ??
         defaults?.srikandiShowElectronicFooter ??
@@ -1982,16 +2291,16 @@ export function resolvePeDocumentMeta(params: {
 
     const hasCustomLetterhead = Boolean(
         explicit.kopLine1 ||
-            explicit.kopLine2 ||
-            explicit.kopLine3 ||
-            explicit.kopSub ||
-            kopBannerDataUrl ||
-            kopLogoDataUrl ||
-            kopLogoRightDataUrl ||
-            defaults?.kopLine1 ||
-            defaults?.kopLine2 ||
-            defaults?.kopLine3 ||
-            defaults?.kopSub,
+        explicit.kopLine2 ||
+        explicit.kopLine3 ||
+        explicit.kopSub ||
+        kopBannerDataUrl ||
+        kopLogoDataUrl ||
+        kopLogoRightDataUrl ||
+        defaults?.kopLine1 ||
+        defaults?.kopLine2 ||
+        defaults?.kopLine3 ||
+        defaults?.kopSub,
     );
 
     return {
@@ -2124,10 +2433,26 @@ export const createPeSchema = z.object({
     officerNip: z.string().trim().max(40).optional(),
     headOfPuskesmasName: z.string().trim().max(120).optional(),
     headOfPuskesmasNip: z.string().trim().max(40).optional(),
-    kopLine1: z.string().trim().max(160, 'Baris 1 kop maksimal 160 karakter').optional(),
-    kopLine2: z.string().trim().max(160, 'Baris 2 kop maksimal 160 karakter').optional(),
-    kopLine3: z.string().trim().max(160, 'Baris 3 kop maksimal 160 karakter').optional(),
-    kopSub: z.string().trim().max(240, 'Sub-judul kop maksimal 240 karakter').optional(),
+    kopLine1: z
+        .string()
+        .trim()
+        .max(160, 'Baris 1 kop maksimal 160 karakter')
+        .optional(),
+    kopLine2: z
+        .string()
+        .trim()
+        .max(160, 'Baris 2 kop maksimal 160 karakter')
+        .optional(),
+    kopLine3: z
+        .string()
+        .trim()
+        .max(160, 'Baris 3 kop maksimal 160 karakter')
+        .optional(),
+    kopSub: z
+        .string()
+        .trim()
+        .max(240, 'Sub-judul kop maksimal 240 karakter')
+        .optional(),
     respondentName: z.string().trim().max(120).optional(),
     respondentRelation: z.string().trim().max(80).optional(),
     respondentAge: optionalInt(0, 150, 'Umur responden'),
@@ -2223,7 +2548,9 @@ export const createAccountSchema = z
         actAsDinkes: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-        const hasProfiles = Boolean(v.roleProfiles && v.roleProfiles.length > 0);
+        const hasProfiles = Boolean(
+            v.roleProfiles && v.roleProfiles.length > 0,
+        );
         if (!v.role && !v.roleProfile && !hasProfiles) {
             ctx.addIssue({
                 code: 'custom',
@@ -2241,10 +2568,7 @@ export const createAccountSchema = z
             });
             return;
         }
-        if (
-            v.roleProfiles &&
-            hasConflictingProgramProfiles(v.roleProfiles)
-        ) {
+        if (v.roleProfiles && hasConflictingProgramProfiles(v.roleProfiles)) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['roleProfiles'],
@@ -2253,13 +2577,24 @@ export const createAccountSchema = z
             });
             return;
         }
+        // `hasProfiles` already narrows the array; reading it once keeps the
+        // narrowing visible instead of re-asserting it on every branch.
+        const profiles = v.roleProfiles ?? [];
         const resolvedRole = hasProfiles
-            ? deriveBaseRoleFromProfiles(v.roleProfiles!)
+            ? deriveBaseRoleFromProfiles(profiles)
             : v.roleProfile
               ? ROLE_PROFILE_BASE_ROLE[v.roleProfile]
-              : v.role!;
+              : v.role;
+        if (!resolvedRole) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['role'],
+                message: 'Peran wajib dipilih',
+            });
+            return;
+        }
         const needsInst = hasProfiles
-            ? roleProfilesRequireInstitution(v.roleProfiles!)
+            ? roleProfilesRequireInstitution(profiles)
             : v.roleProfile
               ? roleProfilesRequireInstitution([v.roleProfile])
               : needsInstitution(resolvedRole);
@@ -2312,10 +2647,7 @@ export const updateAccountSchema = z
             });
             return;
         }
-        if (
-            v.roleProfiles &&
-            hasConflictingProgramProfiles(v.roleProfiles)
-        ) {
+        if (v.roleProfiles && hasConflictingProgramProfiles(v.roleProfiles)) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['roleProfiles'],
@@ -2324,9 +2656,11 @@ export const updateAccountSchema = z
             });
             return;
         }
-        const hasProfiles = Boolean(v.roleProfiles && v.roleProfiles.length > 0);
+        const hasProfiles = Boolean(
+            v.roleProfiles && v.roleProfiles.length > 0,
+        );
         const needsInst = hasProfiles
-            ? roleProfilesRequireInstitution(v.roleProfiles!)
+            ? roleProfilesRequireInstitution(v.roleProfiles ?? [])
             : v.roleProfile
               ? roleProfilesRequireInstitution([v.roleProfile])
               : v.role
@@ -2417,7 +2751,8 @@ const optionalBoundaryGeoJson = z.preprocess(
         if (typeof v === 'string') {
             const trimmed = v.trim();
             if (!trimmed) return null;
-            if (trimmed.length > MAX_BOUNDARY_JSON_BYTES) return Symbol('too_large');
+            if (trimmed.length > MAX_BOUNDARY_JSON_BYTES)
+                return Symbol('too_large');
             try {
                 return JSON.parse(trimmed);
             } catch {
@@ -2462,8 +2797,16 @@ export const idSchema = z.uuid('ID tidak valid');
 
 export const crossBorderDispositionSchema = z.object({
     reportId: z.uuid('Laporan tidak valid'),
-    targetCity: z.string().trim().min(2, 'Kota/Kabupaten tujuan wajib diisi').max(120),
-    notes: z.string().trim().min(5, 'Catatan disposisi minimal 5 karakter').max(500),
+    targetCity: z
+        .string()
+        .trim()
+        .min(2, 'Kota/Kabupaten tujuan wajib diisi')
+        .max(120),
+    notes: z
+        .string()
+        .trim()
+        .min(5, 'Catatan disposisi minimal 5 karakter')
+        .max(500),
 });
 
 export const foggingCycleSchema = z.object({

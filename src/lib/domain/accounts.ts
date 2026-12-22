@@ -1,3 +1,5 @@
+import { APIError } from 'better-auth';
+import { hashPassword } from 'better-auth/crypto';
 import {
     and,
     count,
@@ -6,14 +8,12 @@ import {
     isNull,
     ne,
     or,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
-import { APIError } from 'better-auth';
-import { hashPassword } from 'better-auth/crypto';
+import { andAll, orAny } from '@/db/sql-helpers';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
-import { escapeLike, isValidUuid } from '@/lib/security';
 import {
     abjSurveys,
     accounts,
@@ -33,8 +33,8 @@ import {
     sessions,
     users,
 } from '@/db/schema';
-import { auth } from '@/lib/auth';
 import { audit } from '@/lib/audit';
+import { auth } from '@/lib/auth';
 import {
     deriveBaseRoleFromProfiles,
     deriveProgramScopeFromPermissions,
@@ -44,24 +44,26 @@ import {
     hasPermission,
     inferRoleProfile,
     inferRoleProfiles,
+    isSuperAdminAccount,
     isValidRoleProfile,
-    resolveEffectivePermissions,
     ROLE_PROFILE_BASE_ROLE,
+    type RoleProfile,
+    resolveEffectivePermissions,
     roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
     roleProfilesRequireInstitution,
     sanitizePermissions,
     sanitizeRoleProfiles,
-    type RoleProfile,
 } from '@/lib/permissions';
-import { ensureDinkesInstitution } from './master';
 import {
     effectiveProgramScope,
     PROGRAM_SCOPES,
     type ProgramScope,
     type Role,
 } from '@/lib/roles';
+import { escapeLike, isValidUuid } from '@/lib/security';
 import type { Actor } from '@/lib/session';
+import { ensureDinkesInstitution } from './master';
 import { getRolePermissionsMap } from './role-permissions';
 
 function canManageAccounts(
@@ -72,6 +74,70 @@ function canManageAccounts(
     return hasPermission(actor.permissions, `admin:${action}`);
 }
 
+/** How many active, approved Super Admin accounts exist right now. */
+async function countActiveSuperAdmins(): Promise<number> {
+    const [row] = await getDb()
+        .select({ total: count() })
+        .from(users)
+        .where(
+            and(
+                eq(users.isActive, true),
+                eq(users.status, 'APPROVED'),
+                orAny(
+                    sql`'SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+                    eq(users.roleProfile, 'SUPER_ADMIN'),
+                    // Legacy rows predate role profiles: `ADMIN` with no profiles
+                    // at all is a Super Admin, matching `isSuperAdminAccount`.
+                    and(
+                        eq(users.role, 'ADMIN'),
+                        isNull(users.roleProfile),
+                        isNull(users.roleProfiles),
+                    ),
+                ),
+            ),
+        );
+    return Number(row?.total ?? 0);
+}
+
+/**
+ * Only a Super Admin may grant or revoke the Super Admin profile, and only a
+ * Super Admin may remove a Super Admin account.
+ *
+ * The previous code stopped at `admin:update` / `admin:delete`, so anyone who
+ * could edit accounts could promote another account to `SUPER_ADMIN` and then
+ * sign in as it — a full privilege escalation that no later check caught. When
+ * no Super Admin exists (a fresh or half-migrated install) the operation is
+ * still allowed so the system cannot lock itself out, but it is audited.
+ */
+async function assertMayManageSuperAdmin(
+    actor: Actor,
+    operation: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (isSuperAdminAccount(actor)) return { ok: true };
+
+    const remaining = await countActiveSuperAdmins();
+    if (remaining > 0) {
+        return {
+            ok: false,
+            error: 'Hanya Super Admin yang dapat mengelola akun Super Admin.',
+        };
+    }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'USER',
+        entityId: actor.userId,
+        changes: {
+            superAdminBootstrap: {
+                from: null,
+                to: operation,
+            },
+        },
+    });
+    return { ok: true };
+}
+
 // Field contract lives in form-contracts.ts (zod only) so the client can import
 // the same rules without dragging the auth instance and DB client into the bundle.
 export {
@@ -79,9 +145,10 @@ export {
     needsInstitution,
     updateAccountSchema,
 } from './form-contracts';
+
 import {
-    needsInstitution,
     type CreateAccountInput,
+    needsInstitution,
     type UpdateAccountInput,
 } from './form-contracts';
 
@@ -93,7 +160,10 @@ export type AccountResult =
 /** Email is the login identity and unique, so a duplicate is a field error. */
 function duplicateEmail(error: unknown): boolean {
     if (error instanceof APIError) {
-        if (error.status === 'UNPROCESSABLE_ENTITY' || error.statusCode === 422) {
+        if (
+            error.status === 'UNPROCESSABLE_ENTITY' ||
+            error.statusCode === 422
+        ) {
             return true;
         }
         const code =
@@ -154,6 +224,10 @@ export async function createAccount(
                   input.roleProfile ??
                       inferRoleProfile(input.role ?? 'PUSKESMAS'),
               ];
+    if (resolvedProfiles.includes('SUPER_ADMIN')) {
+        const gate = await assertMayManageSuperAdmin(actor, 'create');
+        if (!gate.ok) return { ok: false, error: gate.error };
+    }
     if (hasConflictingFacilityRoles(resolvedProfiles)) {
         return {
             ok: false,
@@ -282,7 +356,7 @@ export async function createAccount(
             resolvedRole === 'ADMIN'
                 ? Boolean(
                       input.actAsDinkes ||
-                          hasOperationalDinkesProfile(resolvedProfiles),
+                      hasOperationalDinkesProfile(resolvedProfiles),
                   )
                 : false;
         const resolvedScope =
@@ -411,7 +485,12 @@ export async function approveAccount(
             : roleProfile
               ? [roleProfile]
               : role
-                ? [inferRoleProfile(role, role === before.role ? before.roleProfile : null)]
+                ? [
+                      inferRoleProfile(
+                          role,
+                          role === before.role ? before.roleProfile : null,
+                      ),
+                  ]
                 : inferRoleProfiles(
                       before.role,
                       before.roleProfiles,
@@ -774,6 +853,14 @@ export async function updateAccount(
         }
     }
 
+    // Guard both directions: editing a Super Admin, and promoting or demoting
+    // any account across the Super Admin line. Placed after the role block so
+    // `nextRoleProfiles` reflects what this update will actually write.
+    if (isSuperAdminAccount(before) || nextRoleProfiles.includes('SUPER_ADMIN')) {
+        const gate = await assertMayManageSuperAdmin(actor, 'update');
+        if (!gate.ok) return { ok: false, error: gate.error };
+    }
+
     if (input.username) {
         const [taken] = await db
             .select({ id: users.id })
@@ -797,7 +884,7 @@ export async function updateAccount(
         nextRole === 'ADMIN'
             ? Boolean(
                   (input.actAsDinkes ?? before.actAsDinkes) ||
-                      hasOperationalDinkesProfile(nextRoleProfiles),
+                  hasOperationalDinkesProfile(nextRoleProfiles),
               )
             : false;
 
@@ -991,6 +1078,8 @@ export async function deleteAccount(
             name: users.name,
             email: users.email,
             role: users.role,
+            roleProfile: users.roleProfile,
+            roleProfiles: users.roleProfiles,
             status: users.status,
         })
         .from(users)
@@ -998,6 +1087,20 @@ export async function deleteAccount(
         .limit(1);
 
     if (!before) return { ok: false, error: 'Akun tidak ditemukan.' };
+
+    if (isSuperAdminAccount(before)) {
+        const gate = await assertMayManageSuperAdmin(actor, 'delete');
+        if (!gate.ok) return { ok: false, error: gate.error };
+
+        // Removing the last Super Admin would leave nobody able to restore
+        // access, so the deletion is refused while one remains.
+        if ((await countActiveSuperAdmins()) <= 1) {
+            return {
+                ok: false,
+                error: 'Super Admin terakhir tidak dapat dihapus. Angkat Super Admin lain lebih dulu.',
+            };
+        }
+    }
 
     try {
         await db.transaction(async (tx) => {
@@ -1135,11 +1238,7 @@ const INSTITUTION_OPTION_LIMIT = 500;
 const PENDING_LIMIT = 50;
 
 export type AccountListFilter =
-    | 'ALL'
-    | 'ACTIVE'
-    | 'INACTIVE'
-    | 'PENDING'
-    | 'REJECTED';
+    'ALL' | 'ACTIVE' | 'INACTIVE' | 'PENDING' | 'REJECTED';
 
 export async function listManagedAccounts(
     pageOrOpts:
@@ -1179,19 +1278,19 @@ export async function listManagedAccounts(
     }
     if (opts.missingInstitution) {
         conditions.push(
-            and(
+            andAll(
                 isNull(users.institutionId),
                 ne(users.role, 'ADMIN'),
                 sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
                 sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
                 sql`NOT ('DINKES_LINSEK' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-                or(
+                orAny(
                     eq(users.role, 'PUSKESMAS'),
                     eq(users.role, 'RUMAH_SAKIT'),
                     sql`${users.roleProfile} IN ('SURVEILANS_PUSKESMAS', 'SURVEILANS_RS', 'ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB')`,
                     sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['SURVEILANS_PUSKESMAS', 'SURVEILANS_RS', 'ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB']::text[]`,
-                )!,
-            )!,
+                ),
+            ),
         );
     } else if (opts.institutionId && isValidUuid(opts.institutionId)) {
         conditions.push(eq(users.institutionId, opts.institutionId));
@@ -1209,30 +1308,32 @@ export async function listManagedAccounts(
                       : null;
         const roleFilterConds: SQL[] = [
             sql`${opts.roleProfile} = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
-            and(
+            andAll(
                 isNull(users.roleProfiles),
                 eq(users.roleProfile, opts.roleProfile),
-            )!,
+            ),
         ];
         if (legacyRole) {
             roleFilterConds.push(
-                and(
+                andAll(
                     isNull(users.roleProfiles),
                     isNull(users.roleProfile),
                     eq(users.role, legacyRole),
-                )!,
+                ),
             );
         }
-        conditions.push(or(...roleFilterConds)!);
+        conditions.push(orAny(...roleFilterConds));
     }
     if (opts.programScope && PROGRAM_SCOPES.includes(opts.programScope)) {
         conditions.push(eq(users.programScope, opts.programScope));
     }
     if (opts.filter === 'ACTIVE') {
-        conditions.push(and(eq(users.status, 'APPROVED'), eq(users.isActive, true))!);
+        conditions.push(
+            andAll(eq(users.status, 'APPROVED'), eq(users.isActive, true)),
+        );
     } else if (opts.filter === 'INACTIVE') {
         conditions.push(
-            and(eq(users.status, 'APPROVED'), eq(users.isActive, false))!,
+            andAll(eq(users.status, 'APPROVED'), eq(users.isActive, false)),
         );
     } else if (opts.filter === 'PENDING') {
         conditions.push(eq(users.status, 'PENDING'));
@@ -1278,12 +1379,14 @@ export async function listManagedAccounts(
                 active: sql<number>`count(*) filter (where ${users.status} = 'APPROVED' and ${users.isActive} = true)`.mapWith(
                     Number,
                 ),
-                pending: sql<number>`count(*) filter (where ${users.status} = 'PENDING')`.mapWith(
-                    Number,
-                ),
-                inactive: sql<number>`count(*) filter (where ${users.status} = 'APPROVED' and ${users.isActive} = false)`.mapWith(
-                    Number,
-                ),
+                pending:
+                    sql<number>`count(*) filter (where ${users.status} = 'PENDING')`.mapWith(
+                        Number,
+                    ),
+                inactive:
+                    sql<number>`count(*) filter (where ${users.status} = 'APPROVED' and ${users.isActive} = false)`.mapWith(
+                        Number,
+                    ),
             })
             .from(users),
         // The approval queue is a list in its own right: a pending account

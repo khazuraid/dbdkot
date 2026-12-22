@@ -1,4 +1,5 @@
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { andAll } from '@/db/sql-helpers';
 import { getDb } from '@/db';
 import {
     auditLogs,
@@ -192,7 +193,7 @@ export async function listReportsPE(
         conditions.push(eq(reportsPE.foggingRecommended, false));
     }
 
-    const whereClause = conditions.length > 0 ? and(...conditions)! : sql`true`;
+    const whereClause = conditions.length > 0 ? andAll(...conditions) : sql`true`;
 
     const [rows, [totals]] = await Promise.all([
         db

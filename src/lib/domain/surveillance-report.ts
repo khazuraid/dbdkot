@@ -8,10 +8,10 @@ import {
     inArray,
     lt,
     notInArray,
-    or,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
+import { andAll, orAny } from '@/db/sql-helpers';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db';
 import {
@@ -23,55 +23,55 @@ import {
 } from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
 import { isValidUuid } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
+import { type Actor, scopeToInstitution } from '@/lib/session';
+import type { ReportStatus } from './report-labels';
 import {
     getIsoWeekJakarta,
     getIsoWeeksInYear,
+    type PeriodSpec,
     resolvePeriod,
     todayJakartaParts,
     toWibParts,
     wibMidnight,
-    type PeriodSpec,
 } from './report-period';
-import type { ReportStatus } from './report-labels';
 import {
+    type AgeBracketKey,
+    type AgeGroupBy,
+    type BreadcrumbItem,
     buildAgeReportFromRecords,
     buildDailyCaseReportsFromRecords,
     buildFaskesDiscoveryReportFromRecords,
     buildSkeletonEntries,
     classifyPeComplianceBucket,
     computePeResponseHours,
-    diagnosisLabel,
-    extractRtRw,
-    formatRtRwLabel,
-    parseRtRwNumber,
-    resolveFaskesPenemu,
-    resolveRecordGroupKey,
-    sortGroupKeysForLevel,
-    type AgeBracketKey,
-    type AgeGroupBy,
-    type BreadcrumbItem,
     type DailyCaseReportsResult,
     type DiagnosisKey,
     type DrillLevel,
+    diagnosisLabel,
     type EndemicityResult,
     type EndemicityRow,
     type EndemicityStatus,
     type EpiWeekReportResult,
     type EpiWeekRow,
+    extractRtRw,
     type FaskesCategory,
     type FaskesDiscoveryResult,
+    formatRtRwLabel,
     type NormalizedSurveillanceRecord,
     type PeComplianceResult,
     type PeComplianceRow,
+    parseRtRwNumber,
+    resolveFaskesPenemu,
+    resolveRecordGroupKey,
     type SkeletonEntry,
     type SurveillanceReportResult,
+    sortGroupKeysForLevel,
     type WilayahKelurahanOption,
     type WilayahScope,
 } from './surveillance-types';
 
-export * from './surveillance-types';
 export * from './surveillance-excel';
+export * from './surveillance-types';
 
 const EXCLUDED_REPORT_STATUSES: ReportStatus[] = [
     'DRAFT',
@@ -120,11 +120,11 @@ async function attachObservedRtRw(
     ];
     if (actor.role === 'PUSKESMAS' && scopedInst) {
         conditions.push(
-            or(
+            orAny(
                 eq(reportsRS.assignedPuskesmasId, scopedInst),
                 eq(reportsRS.institutionId, scopedInst),
                 eq(reportsRS.sourceInstitutionId, scopedInst),
-            )!,
+            ),
         );
     }
 
@@ -196,25 +196,29 @@ export async function getAvailableReportYears(actor: Actor): Promise<number[]> {
 
     if (actor.role === 'RUMAH_SAKIT' && scopedInst) {
         conditions.push(
-            or(
+            orAny(
                 eq(reportsRS.institutionId, scopedInst),
                 eq(reportsRS.sourceInstitutionId, scopedInst),
-            )!,
+            ),
         );
     } else if (actor.role === 'PUSKESMAS' && scopedInst) {
         conditions.push(
-            or(
+            orAny(
                 eq(reportsRS.assignedPuskesmasId, scopedInst),
                 eq(reportsRS.institutionId, scopedInst),
                 eq(reportsRS.sourceInstitutionId, scopedInst),
-            )!,
+            ),
         );
     }
 
     const [row] = await db
         .select({
-            minYear: sql<number | null>`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
-            maxYear: sql<number | null>`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+            minYear: sql<
+                number | null
+            >`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+            maxYear: sql<
+                number | null
+            >`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
         })
         .from(reportsRS)
         .where(and(...conditions));
@@ -382,7 +386,12 @@ async function resolveScopeContext(
         .filter((i) => Boolean(i.name));
 
     const puskesmasOptions = allInstRows
-        .filter((i) => i.isActive && i.type === 'PUSKESMAS' && Boolean(safeTrim(i.name)))
+        .filter(
+            (i) =>
+                i.isActive &&
+                i.type === 'PUSKESMAS' &&
+                Boolean(safeTrim(i.name)),
+        )
         .map((i) => ({ id: i.id, name: safeTrim(i.name) }));
 
     const puskesmasIdByLowerKelName = new Map<string, string>();
@@ -591,37 +600,43 @@ function buildReportScopeConditions(ctx: FetchScopeContext): SQL[] {
         const rsNameLower = ctx.rsName?.trim().toLowerCase();
         conditions.push(
             rsNameLower
-                ? or(
+                ? orAny(
                       eq(reportsRS.institutionId, ctx.scopedInstitutionId),
-                      eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
+                      eq(
+                          reportsRS.sourceInstitutionId,
+                          ctx.scopedInstitutionId,
+                      ),
                       and(
                           sql`${reportsRS.sourceInstitutionId} is null`,
                           sql`lower(btrim(coalesce(${reportsRS.sourceFacilityName}, ''))) = ${rsNameLower}`,
                       ),
-                  )!
-                : or(
+                  )
+                : orAny(
                       eq(reportsRS.institutionId, ctx.scopedInstitutionId),
-                      eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
-                  )!,
+                      eq(
+                          reportsRS.sourceInstitutionId,
+                          ctx.scopedInstitutionId,
+                      ),
+                  ),
         );
         return conditions;
     }
 
     if (ctx.isPuskesmas && ctx.scopedInstitutionId) {
         conditions.push(
-            or(
+            orAny(
                 eq(reportsRS.assignedPuskesmasId, ctx.scopedInstitutionId),
                 eq(reportsRS.institutionId, ctx.scopedInstitutionId),
                 eq(reportsRS.sourceInstitutionId, ctx.scopedInstitutionId),
-            )!,
+            ),
         );
     } else if (ctx.effectivePuskesmasId) {
         conditions.push(
-            or(
+            orAny(
                 eq(reportsRS.assignedPuskesmasId, ctx.effectivePuskesmasId),
                 eq(reportsRS.institutionId, ctx.effectivePuskesmasId),
                 eq(reportsRS.sourceInstitutionId, ctx.effectivePuskesmasId),
-            )!,
+            ),
         );
     }
 
@@ -897,10 +912,10 @@ export async function getSurveillanceReportData(
     const ctx = await resolveScopeContext(actor, scope, {
         groupBy: params.groupBy,
     });
-    const dateCond = and(
+    const dateCond = andAll(
         gte(reportsRS.admissionDate, resolved.start),
         lt(reportsRS.admissionDate, resolved.end),
-    )!;
+    );
     const records = await fetchNormalizedReports(ctx, dateCond, {
         diagnosis: params.diagnosis,
     });
@@ -991,7 +1006,10 @@ export async function getEpiWeekReportData(
     const ctx = await resolveScopeContext(actor, scope);
     const records = await fetchNormalizedReports(
         ctx,
-        and(gte(reportsRS.admissionDate, start), lt(reportsRS.admissionDate, end))!,
+        andAll(
+            gte(reportsRS.admissionDate, start),
+            lt(reportsRS.admissionDate, end),
+        ),
         { diagnosis: params.diagnosis },
     );
 
@@ -1102,9 +1120,13 @@ export async function getEpiWeekReportData(
         [...order, ...extraKeys],
         ctx.level,
     );
-    const rows: EpiWeekRow[] = sortedEpiKeys.map((k, idx) => {
-        const g = groupMap.get(k)!;
-        return {
+    // Keys come from the skeleton plus every accumulator we created, so a miss
+    // means the ordering helper returned something unknown; skipping keeps the
+    // report renderable instead of throwing on one bad key.
+    const rows: EpiWeekRow[] = sortedEpiKeys.flatMap((k, idx) => {
+        const g = groupMap.get(k);
+        if (!g) return [];
+        return [{
             id: g.id,
             no: idx + 1,
             name: g.name,
@@ -1117,7 +1139,7 @@ export async function getEpiWeekReportData(
             rsPenemu: Array.from(g.rsPenemuSet).join(', ') || '-',
             weeks: g.weeks,
             total: g.total,
-        };
+        }];
     });
 
     const totalWeeks = new Array<number>(weekCount).fill(0);
@@ -1185,7 +1207,7 @@ export async function getDailyCaseReports(
     const db = getDb();
     const ctx = await resolveScopeContext(actor, params.scope);
 
-    const dateCond = or(
+    const dateCond = orAny(
         and(
             gte(reportsRS.admissionDate, monthStart),
             lt(reportsRS.admissionDate, monthEnd),
@@ -1211,7 +1233,7 @@ export async function getDailyCaseReports(
                     ),
                 ),
         ),
-    )!;
+    );
 
     const records = await fetchNormalizedReports(ctx, dateCond, {
         decryptAddressFallback: Boolean(ctx.selectedRwNum || ctx.selectedRtNum),
@@ -1279,10 +1301,10 @@ export async function getEndemicityStratification(
     const ctx = await resolveScopeContext(actor, scope);
     const reports = await fetchNormalizedReports(
         ctx,
-        and(
+        andAll(
             gte(reportsRS.admissionDate, start3Years),
             lt(reportsRS.admissionDate, end3Years),
-        )!,
+        ),
         { decryptAddressFallback: false, diagnosis },
     );
 
@@ -1451,10 +1473,10 @@ export async function getPeComplianceReport(
     const ctx = await resolveScopeContext(actor, params.scope);
     const reports = await fetchNormalizedReports(
         ctx,
-        and(
+        andAll(
             gte(reportsRS.admissionDate, resolved.start),
             lt(reportsRS.admissionDate, resolved.end),
-        )!,
+        ),
         { decryptAddressFallback: false, diagnosis: params.diagnosis },
     );
 
@@ -1504,12 +1526,11 @@ export async function getPeComplianceReport(
     for (const r of reports) {
         const key = r.assignedPuskesmasId ?? 'UNASSIGNED';
         if (!pkmMap.has(key)) {
-            const instName =
-                r.assignedPuskesmasId
-                    ? ctx.allActiveInstitutions.find(
-                          (i) => i.id === r.assignedPuskesmasId,
-                      )?.name
-                    : undefined;
+            const instName = r.assignedPuskesmasId
+                ? ctx.allActiveInstitutions.find(
+                      (i) => i.id === r.assignedPuskesmasId,
+                  )?.name
+                : undefined;
             pkmMap.set(key, {
                 id: key,
                 name: instName || 'Luar Wilayah / Belum Ditugaskan',
@@ -1522,7 +1543,8 @@ export async function getPeComplianceReport(
             });
         }
 
-        const item = pkmMap.get(key)!;
+        const item = pkmMap.get(key);
+        if (!item) continue;
         item.total += 1;
 
         if (r.peValid && r.peDate) {
@@ -1549,25 +1571,27 @@ export async function getPeComplianceReport(
         }
     }
 
-    const rows: PeComplianceRow[] = Array.from(pkmMap.values()).map((p, idx) => {
-        const compliantCount = p.under24 + p.h24to72;
-        const rate =
-            p.total > 0
-                ? Math.round((compliantCount / p.total) * 1000) / 10
-                : null;
-        return {
-            no: idx + 1,
-            puskesmasId: p.id,
-            puskesmasName: p.name,
-            totalCases: p.total,
-            investigatedCount: p.investigated,
-            under24h: p.under24,
-            hours24to72: p.h24to72,
-            over72h: p.over72,
-            notInvestigated: p.notInv,
-            complianceRate: rate,
-        };
-    });
+    const rows: PeComplianceRow[] = Array.from(pkmMap.values()).map(
+        (p, idx) => {
+            const compliantCount = p.under24 + p.h24to72;
+            const rate =
+                p.total > 0
+                    ? Math.round((compliantCount / p.total) * 1000) / 10
+                    : null;
+            return {
+                no: idx + 1,
+                puskesmasId: p.id,
+                puskesmasName: p.name,
+                totalCases: p.total,
+                investigatedCount: p.investigated,
+                under24h: p.under24,
+                hours24to72: p.h24to72,
+                over72h: p.over72,
+                notInvestigated: p.notInv,
+                complianceRate: rate,
+            };
+        },
+    );
 
     const totals = {
         totalCases: 0,
@@ -1636,10 +1660,10 @@ export async function getFaskesDiscoveryReport(
     };
 
     const ctx = await resolveScopeContext(actor, scope);
-    const dateCond = and(
+    const dateCond = andAll(
         gte(reportsRS.admissionDate, resolved.start),
         lt(reportsRS.admissionDate, resolved.end),
-    )!;
+    );
     const records = await fetchNormalizedReports(ctx, dateCond, {
         decryptAddressFallback: Boolean(ctx.selectedRwNum || ctx.selectedRtNum),
         diagnosis: params.diagnosis,

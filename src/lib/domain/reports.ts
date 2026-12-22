@@ -1,37 +1,45 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    count,
+    desc,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    ne,
+    or,
+    type SQL,
+    sql,
+} from 'drizzle-orm';
+import { andAll } from '@/db/sql-helpers';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db';
-import { institutions, kelurahan as kelurahanTable, reportsRS, users } from '@/db/schema';
-import type { Actor } from '@/lib/session';
+import {
+    institutions,
+    kelurahan as kelurahanTable,
+    reportsRS,
+    users,
+} from '@/db/schema';
 import { escapeLike } from '@/lib/security';
+import type { Actor } from '@/lib/session';
 import { scopeToInstitution } from '@/lib/session';
 import { activeApprovedOfficerSql } from './program-officers';
 import {
+    type CrossBorderCategory,
     clampPage,
     classifyCrossBorderCategory,
     classifyReassignReason,
-    REPORT_STAGE_TABS,
-    STATUSES,
-    statusesForStage,
     needActionStatusesFor,
-    type CrossBorderCategory,
+    REPORT_STAGE_TABS,
     type ReportAgeGroup,
     type ReportListRow,
     type ReportPeriod,
     type ReportStageKey,
+    type STATUSES,
+    statusesForStage,
 } from './report-labels';
 
-export {
-    buildLaporanQuery,
-    clampPage,
-    classifyCrossBorderCategory,
-    classifyReassignReason,
-    isReportSlaOverdue,
-    isReportStageKey,
-    REPORT_STAGE_TABS,
-    statusesForStage,
-    CASE_TYPE_BADGE_CLASS,
-} from './report-labels';
 export type {
     ActiveReportFilters,
     CrossBorderCategory,
@@ -39,18 +47,29 @@ export type {
     ReportPeriod,
     ReportStageKey,
 } from './report-labels';
+export {
+    buildLaporanQuery,
+    CASE_TYPE_BADGE_CLASS,
+    clampPage,
+    classifyCrossBorderCategory,
+    classifyReassignReason,
+    isReportSlaOverdue,
+    isReportStageKey,
+    REPORT_STAGE_TABS,
+    statusesForStage,
+} from './report-labels';
 
 export type ReportStatus = (typeof STATUSES)[number];
 
 // Labels and the row shape live in a module with no database import, so a
 // client component can render them without a driver in the browser bundle.
 export {
-    STATUS_LABEL,
-    STATUSES,
     CASE_TYPE_LABEL,
     NEED_ACTION_STATUSES,
     needActionStatusesFor,
     type ReportListRow,
+    STATUS_LABEL,
+    STATUSES,
 } from './report-labels';
 
 export type ReportListFilters = {
@@ -257,8 +276,14 @@ export async function listReports(
                 createdAt: reportsRS.createdAt,
             })
             .from(reportsRS)
-            .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
-            .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+            .leftJoin(
+                reporterInst,
+                eq(reporterInst.id, reportsRS.institutionId),
+            )
+            .leftJoin(
+                sourceInst,
+                eq(sourceInst.id, reportsRS.sourceInstitutionId),
+            )
             .leftJoin(
                 assignedInst,
                 eq(assignedInst.id, reportsRS.assignedPuskesmasId),
@@ -338,7 +363,7 @@ export async function listReportStageCounts(
             counts.action += n;
         }
         for (const tab of REPORT_STAGE_TABS) {
-            if (tab.statuses && tab.statuses.includes(row.status)) {
+            if (tab.statuses?.includes(row.status)) {
                 counts[tab.key] += n;
                 break;
             }
@@ -524,20 +549,20 @@ export async function listCrossBorderReports(
             'ARCHIVED_CROSS_BORDER',
             'PUSKESMAS_REJECTED',
         ]),
-        and(
+        andAll(
             inArray(reportsRS.status, ['SUBMITTED', 'ASSIGNED']),
             isNull(reportsRS.assignedPuskesmasId),
-        )!,
-        and(
+        ),
+        andAll(
             ne(reportsRS.status, 'DRAFT'),
             isNotNull(reportsRS.crossBorderTargetCity),
             sql`btrim(${reportsRS.crossBorderTargetCity}) <> ''`,
-        )!,
+        ),
     ];
 
     if (localCities.length > 0) {
         candidateConditions.push(
-            and(
+            andAll(
                 ne(reportsRS.status, 'DRAFT'),
                 isNotNull(reportsRS.kota),
                 sql`btrim(${reportsRS.kota}) <> ''`,
@@ -545,7 +570,7 @@ export async function listCrossBorderReports(
                     localCities.map((c) => sql`${c}`),
                     sql`, `,
                 )})`,
-            )!,
+            ),
         );
     }
 
@@ -571,7 +596,10 @@ export async function listCrossBorderReports(
             createdAt: reportsRS.createdAt,
         })
         .from(reportsRS)
-        .leftJoin(assignedInst, eq(assignedInst.id, reportsRS.assignedPuskesmasId))
+        .leftJoin(
+            assignedInst,
+            eq(assignedInst.id, reportsRS.assignedPuskesmasId),
+        )
         .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
         .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
         .where(or(...candidateConditions))
@@ -667,11 +695,7 @@ export async function getPublicSurveillanceSummary() {
 /* ── koreksi wilayah (antrean penugasan & lintas batas) ─────────────────── */
 
 export type ReassignQueueTab =
-    | 'all'
-    | 'unmapped'
-    | 'rejected'
-    | 'cross_border'
-    | 'archived';
+    'all' | 'unmapped' | 'rejected' | 'cross_border' | 'archived';
 
 export type ReassignQueueRow = {
     id: string;
@@ -728,21 +752,26 @@ export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
         db
             .select({
                 total: count(),
-                unmapped: sql<number>`count(*) filter (where ${reportsRS.status} = 'SUBMITTED' or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null))`.mapWith(
-                    Number,
-                ),
-                rejected: sql<number>`count(*) filter (where ${reportsRS.status} = 'PUSKESMAS_REJECTED')`.mapWith(
-                    Number,
-                ),
-                crossBorder: sql<number>`count(*) filter (where ${reportsRS.status} = 'CROSS_BORDER_PENDING')`.mapWith(
-                    Number,
-                ),
-                distinctKelurahan: sql<number>`count(distinct lower(btrim(${reportsRS.kelurahan}))) filter (where ${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> '')`.mapWith(
-                    Number,
-                ),
-                withoutKelurahan: sql<number>`count(*) filter (where ${reportsRS.kelurahan} is null or btrim(${reportsRS.kelurahan}) = '')`.mapWith(
-                    Number,
-                ),
+                unmapped:
+                    sql<number>`count(*) filter (where ${reportsRS.status} = 'SUBMITTED' or (${reportsRS.status} = 'ASSIGNED' and ${reportsRS.assignedPuskesmasId} is null))`.mapWith(
+                        Number,
+                    ),
+                rejected:
+                    sql<number>`count(*) filter (where ${reportsRS.status} = 'PUSKESMAS_REJECTED')`.mapWith(
+                        Number,
+                    ),
+                crossBorder:
+                    sql<number>`count(*) filter (where ${reportsRS.status} = 'CROSS_BORDER_PENDING')`.mapWith(
+                        Number,
+                    ),
+                distinctKelurahan:
+                    sql<number>`count(distinct lower(btrim(${reportsRS.kelurahan}))) filter (where ${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> '')`.mapWith(
+                        Number,
+                    ),
+                withoutKelurahan:
+                    sql<number>`count(*) filter (where ${reportsRS.kelurahan} is null or btrim(${reportsRS.kelurahan}) = '')`.mapWith(
+                        Number,
+                    ),
             })
             .from(reportsRS)
             .where(allQueueWhere),
@@ -752,12 +781,14 @@ export async function getReassignQueueStats(): Promise<ReassignQueueStats> {
             .where(eq(reportsRS.status, 'ARCHIVED_CROSS_BORDER')),
         db
             .select({
-                activePuskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true)`.mapWith(
-                    Number,
-                ),
-                uncoveredPuskesmas: sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true and coalesce(array_length(${institutions.kelurahanList}, 1), 0) = 0)`.mapWith(
-                    Number,
-                ),
+                activePuskesmas:
+                    sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true)`.mapWith(
+                        Number,
+                    ),
+                uncoveredPuskesmas:
+                    sql<number>`count(*) filter (where ${institutions.type} = 'PUSKESMAS' and ${institutions.isActive} = true and coalesce(array_length(${institutions.kelurahanList}, 1), 0) = 0)`.mapWith(
+                        Number,
+                    ),
             })
             .from(institutions),
     ]);
@@ -848,8 +879,14 @@ export async function listReassignQueue(
                 createdAt: reportsRS.createdAt,
             })
             .from(reportsRS)
-            .leftJoin(reporterInst, eq(reporterInst.id, reportsRS.institutionId))
-            .leftJoin(sourceInst, eq(sourceInst.id, reportsRS.sourceInstitutionId))
+            .leftJoin(
+                reporterInst,
+                eq(reporterInst.id, reportsRS.institutionId),
+            )
+            .leftJoin(
+                sourceInst,
+                eq(sourceInst.id, reportsRS.sourceInstitutionId),
+            )
             .where(where)
             .orderBy(asc(reportsRS.createdAt))
             .limit(perPage)

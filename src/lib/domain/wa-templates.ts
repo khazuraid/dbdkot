@@ -26,6 +26,10 @@ export type WaGhprEventKind =
     | 'GHPR_ASSIGNMENT'
     | 'GHPR_CROSS_BORDER'
     | 'GHPR_REJECTED'
+    | 'GHPR_SLA_BREACH'
+    | 'GHPR_RC_REFERRAL'
+    | 'GHPR_UNMAPPED'
+    | 'GHPR_VERIFIED'
     | 'GHPR_VAR_REMINDER_H1'
     | 'GHPR_VAR_DAY0'
     | 'GHPR_OBS_14D_REMINDER'
@@ -40,6 +44,17 @@ export type WaPaghbtbEventKind =
     | 'PAGHBTB_VERIFIED'
     | 'PAGHBTB_CLOSED'
     | 'PAGHBTB_SEVERE_ALERT';
+
+export type WaLeptoEventKind =
+    | 'LEPTO_NEW_REPORT'
+    | 'LEPTO_ASSIGNMENT'
+    | 'LEPTO_CROSS_BORDER'
+    | 'LEPTO_REJECTED'
+    | 'LEPTO_PE_COMPLETED'
+    | 'LEPTO_PE_VERIFIED'
+    | 'LEPTO_PE_REJECTED'
+    | 'LEPTO_KLB_ALERT'
+    | 'LEPTO_WEEKLY_REMINDER';
 
 export const WA_EVENT_LABELS: Record<string, string> = {
     ASSIGNMENT: 'Penugasan Puskesmas',
@@ -65,6 +80,10 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     GHPR_ASSIGNMENT: 'Penugasan Kasus GHPR (Rabies)',
     GHPR_CROSS_BORDER: 'GHPR Lintas Wilayah',
     GHPR_REJECTED: 'GHPR Ditolak Puskesmas',
+    GHPR_SLA_BREACH: 'GHPR Melewati SLA 24 Jam',
+    GHPR_RC_REFERRAL: 'Rujukan VAR Lanjutan GHPR',
+    GHPR_UNMAPPED: 'GHPR Belum Terpetakan',
+    GHPR_VERIFIED: 'GHPR Terverifikasi Dinkes',
     GHPR_VAR_REMINDER_H1: 'Pengingat H-1 Jadwal VAR',
     GHPR_VAR_DAY0: 'Jadwal VAR Hari Ini',
     GHPR_OBS_14D_REMINDER: 'Evaluasi Observasi HPR H-14',
@@ -77,6 +96,15 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     PAGHBTB_VERIFIED: 'PAGHBTB Terverifikasi Dinkes',
     PAGHBTB_CLOSED: 'Kasus PAGHBTB Tuntas',
     PAGHBTB_SEVERE_ALERT: 'ALERT Envenomasi Berat / Kematian PAGHBTB',
+    LEPTO_NEW_REPORT: 'Kasus Leptospirosis Baru',
+    LEPTO_ASSIGNMENT: 'Penugasan Kasus Leptospirosis',
+    LEPTO_CROSS_BORDER: 'Leptospirosis Lintas Wilayah',
+    LEPTO_REJECTED: 'Leptospirosis Ditolak Puskesmas',
+    LEPTO_PE_COMPLETED: 'PE Leptospirosis Selesai',
+    LEPTO_PE_VERIFIED: 'PE Leptospirosis Terverifikasi Dinkes',
+    LEPTO_PE_REJECTED: 'PE Leptospirosis Dikembalikan Dinkes',
+    LEPTO_KLB_ALERT: 'ALERT KLB Leptospirosis',
+    LEPTO_WEEKLY_REMINDER: 'Pengingat Laporan Mingguan Leptospirosis',
 };
 
 export function getWaEventLabel(eventKind: string): string {
@@ -222,9 +250,9 @@ export function formatWaFullAddress(params: {
     if (rt || rw) {
         const rtRw = `RT ${rt || '-'}/RW ${rw || '-'}`;
         const streetHasRtRw =
-            Boolean(street) &&
-            /\brt\.?\s*\d+/i.test(street!) &&
-            /\brw\.?\s*\d+/i.test(street!);
+            street !== null &&
+            /\brt\.?\s*\d+/i.test(street) &&
+            /\brw\.?\s*\d+/i.test(street);
         if (!streetHasRtRw) {
             segments.push(rtRw);
         }
@@ -648,6 +676,31 @@ const GHPR_EVENT_HEADERS: Record<
         intro: 'Dengan hormat, laporan kasus GHPR berikut dikembalikan oleh Puskesmas:',
         defaultStatus: 'Perlu pemeriksaan / disposisi ulang',
     },
+    GHPR_SLA_BREACH: {
+        title: '[VEKTORIS · GHPR] Peringatan SLA 24 Jam Belum Ditanggapi',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
+        intro: 'Dengan hormat, laporan kasus GHPR berikut telah melewati batas 24 jam tanpa tanggapan Puskesmas dan perlu segera ditindaklanjuti:',
+        defaultStatus:
+            'Melewati SLA 24 jam — segera terima atau kembalikan dengan catatan',
+    },
+    GHPR_RC_REFERRAL: {
+        title: '[VEKTORIS · GHPR] Rujukan Jadwal VAR Lanjutan',
+        salutation: 'Yth. Petugas Faskes Rujukan / Rabies Center,',
+        intro: 'Dengan hormat, pasien GHPR berikut dirujuk kepada faskes Anda untuk kelanjutan jadwal Vaksin Anti Rabies (VAR):',
+        defaultStatus: 'Rujukan jadwal VAR lanjutan di faskes Anda',
+    },
+    GHPR_UNMAPPED: {
+        title: '[VEKTORIS · GHPR] Kasus Belum Terpetakan ke Puskesmas',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, laporan kasus GHPR berikut belum memiliki Puskesmas pembina sehingga memerlukan penetapan wilayah:',
+        defaultStatus: 'Menunggu pemetaan Puskesmas wilayah oleh Dinkes',
+    },
+    GHPR_VERIFIED: {
+        title: '[VEKTORIS · GHPR] Kasus GHPR Terverifikasi Dinkes',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas & Faskes Pelapor,',
+        intro: 'Dengan hormat, kasus GHPR berikut telah diverifikasi oleh Dinas Kesehatan:',
+        defaultStatus: 'Terverifikasi Dinkes',
+    },
     GHPR_VAR_REMINDER_H1: {
         title: '[VEKTORIS · GHPR] Pengingat H-1 Dosis VAR Lanjutan',
         salutation: 'Yth. Petugas Zoonosis Puskesmas,',
@@ -911,6 +964,167 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
         lines.push('');
         lines.push(
             'Silakan buka tautan di atas untuk menerima atau meninjau domisili kasus.',
+        );
+    }
+
+    lines.push('');
+    lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
+    lines.push('_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_');
+
+    return lines.join('\n');
+}
+
+export type WaLeptoTemplateInput = {
+    eventKind: WaLeptoEventKind;
+    leptoReportId: string;
+    reportNumber: string;
+    patientNik?: string | null;
+    patientName?: string | null;
+    patientAddress?: string | null;
+    patientPhone?: string | null;
+    kelurahan?: string | null;
+    kecamatan?: string | null;
+    kota?: string | null;
+    rt?: string | null;
+    rw?: string | null;
+    onsetDate?: Date | string | null;
+    caseClassLabel?: string | null;
+    outcomeLabel?: string | null;
+    isKlbAlert?: boolean;
+    sourceFacilityName?: string | null;
+    statusOrSla?: string | null;
+    note?: string | null;
+    includeReplyInstructions?: boolean;
+    pathOverride?: string | null;
+    origin?: string;
+};
+
+const LEPTO_EVENT_HEADERS: Record<
+    WaLeptoTemplateInput['eventKind'],
+    { title: string; salutation: string; intro: string; defaultStatus: string }
+> = {
+    LEPTO_NEW_REPORT: {
+        title: '[VEKTORIS · LEPTO] Laporan Kasus Leptospirosis Baru',
+        salutation: 'Yth. Tim Surveilans Zoonosis Dinas Kesehatan,',
+        intro: 'Dengan hormat, kami sampaikan laporan kasus tersangka Leptospirosis baru untuk dipantau dan ditindaklanjuti:',
+        defaultStatus: 'Menunggu penugasan Puskesmas wilayah',
+    },
+    LEPTO_ASSIGNMENT: {
+        title: '[VEKTORIS · LEPTO] Penugasan Kasus Leptospirosis',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
+        intro: 'Dengan hormat, terdapat kasus tersangka Leptospirosis yang ditugaskan ke Puskesmas Anda (PE + Surat Notifikasi ≤24 jam sejak diagnosis):',
+        defaultStatus: 'Menunggu penerimaan Puskesmas (SLA 24 jam)',
+    },
+    LEPTO_CROSS_BORDER: {
+        title: '[VEKTORIS · LEPTO] Kasus Leptospirosis Lintas Wilayah',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'Dengan hormat, terdeteksi laporan kasus Leptospirosis berdomisili luar wilayah kota yang memerlukan disposisi:',
+        defaultStatus: 'Menunggu disposisi Dinas Kesehatan',
+    },
+    LEPTO_REJECTED: {
+        title: '[VEKTORIS · LEPTO] Laporan Leptospirosis Dikembalikan Puskesmas',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan & Faskes Pelapor,',
+        intro: 'Dengan hormat, laporan kasus Leptospirosis berikut dikembalikan oleh Puskesmas:',
+        defaultStatus: 'Perlu pemeriksaan / disposisi ulang',
+    },
+    LEPTO_PE_COMPLETED: {
+        title: '[VEKTORIS · LEPTO] Hasil PE Leptospirosis Selesai',
+        salutation: 'Yth. Tim Surveilans Zoonosis Dinas Kesehatan,',
+        intro: 'Dengan hormat, hasil Penyelidikan Epidemiologi (PE) Lampiran 4B kasus Leptospirosis berikut telah disubmit Puskesmas:',
+        defaultStatus: 'Menunggu verifikasi Dinas Kesehatan',
+    },
+    LEPTO_PE_VERIFIED: {
+        title: '[VEKTORIS · LEPTO] PE Leptospirosis Terverifikasi Dinkes',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
+        intro: 'Dengan hormat, hasil PE kasus Leptospirosis berikut telah diverifikasi Dinas Kesehatan:',
+        defaultStatus: 'Terverifikasi Dinkes — lanjut laporan mingguan',
+    },
+    LEPTO_PE_REJECTED: {
+        title: '[VEKTORIS · LEPTO] Hasil PE Dikembalikan Dinkes',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
+        intro: 'Dengan hormat, hasil PE kasus Leptospirosis berikut dikembalikan untuk dilengkapi:',
+        defaultStatus: 'Perlu revisi / pelengkapan PE oleh Puskesmas',
+    },
+    LEPTO_KLB_ALERT: {
+        title: '[VEKTORIS · DARURAT 24 JAM] ALERT KLB Leptospirosis',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
+        intro: 'SEGERA TINDAKLANJUTI (Alert 24 Jam): tercatat kasus Leptospirosis pada area KLB/bencana berikut:',
+        defaultStatus: 'ALERT KLB 24 JAM — Leptospirosis',
+    },
+    LEPTO_WEEKLY_REMINDER: {
+        title: '[VEKTORIS · LEPTO] Pengingat Laporan Mingguan Leptospirosis',
+        salutation: 'Yth. Petugas Zoonosis Puskesmas,',
+        intro: 'Dengan hormat, mohon kirimkan Laporan Mingguan Leptospirosis (Lampiran 6) Puskesmas Anda. Bila tidak ada kasus, cukup tandai NIHIL:',
+        defaultStatus: 'Laporan mingguan menunggu diisi',
+    },
+};
+
+export function buildWaLeptoMessage(input: WaLeptoTemplateInput): string {
+    const meta = LEPTO_EVENT_HEADERS[input.eventKind];
+    const patientNik = sanitizePiiField(input.patientNik);
+    const patientName = sanitizePiiField(input.patientName);
+    const phone = sanitizePiiField(input.patientPhone);
+    const fullAddress = formatWaFullAddress({
+        patientAddress: input.patientAddress,
+        rt: input.rt,
+        rw: input.rw,
+        kelurahan: input.kelurahan,
+        kecamatan: input.kecamatan,
+        kota: input.kota,
+    });
+    const onsetLabel = formatWaDate(input.onsetDate);
+    const targetPath =
+        input.pathOverride?.trim() || `/lepto/${input.leptoReportId}`;
+    const url = buildAppUrl(targetPath, input.origin);
+
+    const lines: string[] = [
+        `*${meta.title}*`,
+        '',
+        meta.salutation,
+        meta.intro,
+        '',
+        '*Ringkasan Kasus Leptospirosis*',
+        `• No. Laporan: ${input.reportNumber}`,
+        `• NIK: ${patientNik ?? '-'}`,
+    ];
+
+    if (patientName) lines.push(`• Nama Pasien: ${patientName}`);
+    if (phone) lines.push(`• No. HP Kontak: ${phone}`);
+    if (onsetLabel) lines.push(`• Mulai Sakit (Demam): ${onsetLabel}`);
+    if (input.caseClassLabel?.trim()) {
+        lines.push(`• Klasifikasi: ${input.caseClassLabel.trim()}`);
+    }
+    if (input.outcomeLabel?.trim()) {
+        lines.push(`• Keadaan Penderita: ${input.outcomeLabel.trim()}`);
+    }
+    if (input.isKlbAlert) {
+        lines.push('• Flag KLB/Bencana: YA — perhatian khusus');
+    }
+    lines.push(`• Alamat Domisili: ${fullAddress}`);
+    if (input.sourceFacilityName?.trim()) {
+        lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    lines.push(
+        `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,
+    );
+    if (input.note?.trim()) {
+        lines.push(`• Catatan: ${input.note.trim()}`);
+    }
+
+    lines.push('');
+    lines.push(`Tautan Detail & Tindak Lanjut: ${url}`);
+
+    const showReplyInstructions =
+        input.includeReplyInstructions ??
+        input.eventKind === 'LEPTO_ASSIGNMENT';
+    if (showReplyInstructions) {
+        lines.push('');
+        lines.push('*Konfirmasi Balasan via WhatsApp:*');
+        lines.push(
+            `• Balas *TERIMA ${input.reportNumber}* (atau cukup balas *TERIMA*) untuk menerima penugasan kasus Leptospirosis.`,
+        );
+        lines.push(
+            `• Balas *TOLAK ${input.reportNumber} <alasan>* apabila bukan wilayah kerja Puskesmas Anda.`,
         );
     }
 

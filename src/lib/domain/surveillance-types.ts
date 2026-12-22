@@ -4,16 +4,16 @@
  * unit tests can import from here without pulling Postgres into the browser.
  */
 
+import type { ReportStatus } from './report-labels';
 import {
     daysInMonth,
     isWeekendWib,
     MONTH_NAMES_ID,
     MONTH_NAMES_UPPER,
+    type PeriodSpec,
     toWibParts,
     wibMidnight,
-    type PeriodSpec,
 } from './report-period';
-import type { ReportStatus } from './report-labels';
 
 export type AgeGroupCounts = {
     l_p: number; // Laki-laki Penderita
@@ -22,11 +22,7 @@ export type AgeGroupCounts = {
     p_m: number; // Perempuan Meninggal
 };
 
-export const DIAGNOSIS_KEYS = [
-    'SUSPECTED_DENGUE',
-    'DENGUE',
-    'DSS',
-] as const;
+export const DIAGNOSIS_KEYS = ['SUSPECTED_DENGUE', 'DENGUE', 'DSS'] as const;
 
 export type DiagnosisKey = (typeof DIAGNOSIS_KEYS)[number];
 
@@ -79,9 +75,7 @@ export function parseDiagnosisFilter(
 
 export function diagnosisLabel(key?: DiagnosisKey | null): string {
     if (!key) return 'Semua Diagnosa (TOTAL)';
-    return (
-        DIAGNOSIS_FILTER_OPTIONS.find((o) => o.key === key)?.label ?? key
-    );
+    return DIAGNOSIS_FILTER_OPTIONS.find((o) => o.key === key)?.label ?? key;
 }
 
 export function createEmptyDiagnosisCounts(): DiagnosisCounts {
@@ -109,7 +103,8 @@ export function incrementDiagnosisCounts(
     target.total += 1;
 }
 
-export type AgeBracketKey = 'under1' | 'age1_4' | 'age5_14' | 'age15_44' | 'over44';
+export type AgeBracketKey =
+    'under1' | 'age1_4' | 'age5_14' | 'age15_44' | 'over44';
 
 export const AGE_BRACKET_LABELS: Record<AgeBracketKey, string> = {
     under1: '< 1 th',
@@ -353,12 +348,7 @@ export type EpiWeekReportResult = {
 };
 
 export type DailyTableId =
-    | 'sovsdg'
-    | 'pevsso'
-    | 'tindaklanjut'
-    | 'kepulangan'
-    | 'diagnosa'
-    | 'faskes';
+    'sovsdg' | 'pevsso' | 'tindaklanjut' | 'kepulangan' | 'diagnosa' | 'faskes';
 
 export type DailyTableRow = {
     key: string;
@@ -492,7 +482,10 @@ export function parseRtRwNumber(raw?: string | null): number | null {
     return n;
 }
 
-export function formatRtRwLabel(prefix: 'RT' | 'RW', num: number | null): string {
+export function formatRtRwLabel(
+    prefix: 'RT' | 'RW',
+    num: number | null,
+): string {
     if (!num) return `${prefix} -`;
     return `${prefix} ${String(num).padStart(2, '0')}`;
 }
@@ -544,7 +537,7 @@ export const DISCHARGE_BUCKET_ROWS: Array<{
 export function classifyDischargeStatus(
     raw?: string | null,
 ): DischargeBucketKey {
-    if (!raw || !raw.trim()) return 'TIDAK_DIKETAHUI';
+    if (!raw?.trim()) return 'TIDAK_DIKETAHUI';
     const upper = raw.trim().toUpperCase();
     if (upper === 'PULANG_SEMBUH') return 'PULANG_SEMBUH';
     if (upper === 'MENINGGAL') return 'MENINGGAL';
@@ -575,12 +568,7 @@ export function isDeceasedStatus(raw?: string | null): boolean {
     return classifyDischargeStatus(raw) === 'MENINGGAL';
 }
 
-export type IntervalBucketKey =
-    | 'LT_1W'
-    | 'W1_2'
-    | 'W2_4'
-    | 'GT_4W'
-    | 'UNKNOWN';
+export type IntervalBucketKey = 'LT_1W' | 'W1_2' | 'W2_4' | 'GT_4W' | 'UNKNOWN';
 
 export const INTERVAL_BUCKET_ROWS: Array<{
     key: IntervalBucketKey;
@@ -687,7 +675,9 @@ export const FOLLOW_UP_BUCKET_ROWS: Array<{
     { key: 'DITOLAK', label: 'Ditolak' },
 ];
 
-export function classifyFollowUpStatus(status: ReportStatus): FollowUpBucketKey {
+export function classifyFollowUpStatus(
+    status: ReportStatus,
+): FollowUpBucketKey {
     switch (status) {
         case 'PE_IN_PROGRESS':
             return 'PE_BERJALAN';
@@ -725,10 +715,7 @@ export function resolveFaskesPenemu(params: {
     sourceFacilityName?: string | null;
     reporterInstName?: string | null;
     reporterInstType?: string | null;
-    institutionLookupByLowerName?: Map<
-        string,
-        { name: string; type: string }
-    >;
+    institutionLookupByLowerName?: Map<string, { name: string; type: string }>;
 }): { name: string; category: FaskesCategory } {
     const mapType = (t?: string | null): FaskesCategory => {
         if (t === 'RUMAH_SAKIT') return 'RUMAH_SAKIT';
@@ -1082,7 +1069,9 @@ export function sortGroupKeysForLevel(
         const aIsNum = a.startsWith(prefix);
         const bIsNum = b.startsWith(prefix);
         if (aIsNum && bIsNum) {
-            return Number(a.slice(prefix.length)) - Number(b.slice(prefix.length));
+            return (
+                Number(a.slice(prefix.length)) - Number(b.slice(prefix.length))
+            );
         }
         if (aIsNum) return -1;
         if (bIsNum) return 1;
@@ -1421,8 +1410,9 @@ export function buildAgeReportFromRecords(params: {
         [...skeletonOrder, ...extraKeys],
         params.level,
     );
-    const rows: SurveillanceRow[] = orderedKeys.map((k, idx) => {
-        const g = groupMap.get(k)!;
+    const rows: SurveillanceRow[] = orderedKeys.flatMap((k, idx) => {
+        const g = groupMap.get(k);
+        if (!g) return [];
         const totalGender = createEmptyAgeCounts();
         addAgeCounts(totalGender, g.under1);
         addAgeCounts(totalGender, g.age1_4);
@@ -1468,9 +1458,9 @@ export function buildAgeReportFromRecords(params: {
         };
     });
 
-    const faskesPenemu: FaskesPenemuItem[] = Array.from(faskesMap.values()).sort(
-        (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'id'),
-    );
+    const faskesPenemu: FaskesPenemuItem[] = Array.from(
+        faskesMap.values(),
+    ).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'id'));
 
     const rtCases: RtCaseItem[] =
         params.level === 'rt_cases'
@@ -1778,8 +1768,7 @@ export function buildDailyCaseReportsFromRecords(params: {
             id: 'diagnosa',
             shortTitle: 'Diagnosa',
             title: `LAPORAN KASUS HARIAN DEMAM BERDARAH ${params.titlePrefix} BERDASARKAN DIAGNOSA (DD/DBD/DSS) ${monthUpper} ${year}`,
-            dateBasisNote:
-                'Tanggal kolom: Tanggal Masuk RS (DD, DBD/DHF, DSS)',
+            dateBasisNote: 'Tanggal kolom: Tanggal Masuk RS (DD, DBD/DHF, DSS)',
             daysCount,
             orderedCategories: DIAGNOSIS_FILTER_OPTIONS.map((o) => ({
                 key: o.key,
@@ -1895,9 +1884,7 @@ export function buildFaskesDiscoveryReportFromRecords(params: {
         const category: FaskesCategory = params.isRs
             ? 'RUMAH_SAKIT'
             : r.faskesCategory;
-        const name = params.isRs
-            ? params.rsName || r.faskesName
-            : r.faskesName;
+        const name = params.isRs ? params.rsName || r.faskesName : r.faskesName;
         const entry = ensureEntry(category, name);
 
         entry.totalCases += 1;
@@ -2050,21 +2037,16 @@ export function buildFaskesDiscoveryReportFromRecords(params: {
                 puskesmas.deceasedCount +
                 lainnya.deceasedCount,
             maleCount:
-                rumahSakit.maleCount +
-                puskesmas.maleCount +
-                lainnya.maleCount,
+                rumahSakit.maleCount + puskesmas.maleCount + lainnya.maleCount,
             femaleCount:
                 rumahSakit.femaleCount +
                 puskesmas.femaleCount +
                 lainnya.femaleCount,
             diagnosisCounts: totalDiagnosis,
             diPe: rumahSakit.diPe + puskesmas.diPe + lainnya.diPe,
-            belumPe:
-                rumahSakit.belumPe + puskesmas.belumPe + lainnya.belumPe,
+            belumPe: rumahSakit.belumPe + puskesmas.belumPe + lainnya.belumPe,
             difogging:
-                rumahSakit.difogging +
-                puskesmas.difogging +
-                lainnya.difogging,
+                rumahSakit.difogging + puskesmas.difogging + lainnya.difogging,
         },
     };
 }

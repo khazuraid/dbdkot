@@ -43,8 +43,7 @@ export const ROLE_PROFILE_DESC: Record<RoleProfile, string> = {
     DINKES: 'Pengelola operasional Dinas Kesehatan lintas program (Arbovirosis, Zoonosis, PAGHBTB, stok & master) tanpa panel kelola pengguna/audit.',
     DINKES_LINSEK:
         'Monitoring & rekap lintas program tingkat kota (hanya lihat & cetak, tanpa edit/verifikasi).',
-    DKPPP:
-        'Pemantauan hewan penular rabies (HPR) 14 hari & tindak lanjut lintas sektor DKPPP pada kasus GHPR tingkat kota.',
+    DKPPP: 'Pemantauan hewan penular rabies (HPR) 14 hari & tindak lanjut lintas sektor DKPPP pada kasus GHPR tingkat kota.',
     SURVEILANS_RS:
         'Pelaporan kasus Arbovirosis, Zoonosis, dan PAGHBTB untuk fasilitas Rumah Sakit terkait.',
     SURVEILANS_PUSKESMAS:
@@ -175,6 +174,12 @@ export const PERMISSION_MENUS = [
         actions: ['view', 'create', 'export', 'update', 'delete'] as const,
     },
     {
+        id: 'lepto',
+        label: 'Surveilans Leptospirosis',
+        subtitle: 'Kasus lepto, PE Lampiran 4B & laporan mingguan',
+        actions: ['view', 'create', 'export', 'update', 'delete'] as const,
+    },
+    {
         id: 'stok',
         label: 'Stok SAR, VAR & SABU',
         subtitle: 'Inventaris & mutasi stok serum/vaksin',
@@ -283,6 +288,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr_hewan:view',
         'paghbtb:view',
         'paghbtb:export',
+        'lepto:view',
+        'lepto:export',
         'rekap:view',
         'rekap:export',
         'pengumuman:view',
@@ -311,6 +318,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'paghbtb:export',
         'paghbtb:update',
         'paghbtb:delete',
+        'lepto:view',
+        'lepto:create',
+        'lepto:export',
+        'lepto:update',
+        'lepto:delete',
         'rekap:view',
         'rekap:export',
         'pengumuman:view',
@@ -347,6 +359,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'paghbtb:export',
         'paghbtb:update',
         'paghbtb:delete',
+        'lepto:view',
+        'lepto:create',
+        'lepto:export',
+        'lepto:update',
+        'lepto:delete',
         'rekap:view',
         'rekap:export',
         'pengumuman:view',
@@ -399,6 +416,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'paghbtb:export',
         'paghbtb:update',
         'paghbtb:delete',
+        'lepto:view',
+        'lepto:create',
+        'lepto:export',
+        'lepto:update',
+        'lepto:delete',
         'stok:view',
         'stok:create',
         'stok:update',
@@ -493,6 +515,26 @@ export function roleProfilesNeedInstitution(
 ): boolean {
     const base = deriveBaseRoleFromProfiles(profiles);
     return base === 'PUSKESMAS' || base === 'RUMAH_SAKIT';
+}
+
+/**
+ * Single definition of "this account is a Super Admin".
+ *
+ * The base role alone is not enough: `ADMIN` is derived from the
+ * `SUPER_ADMIN` profile, so any code that tests `role === 'ADMIN'` is really
+ * testing for this profile while hiding the fact. Call sites that need to
+ * protect or restrict Super Admin accounts must use this predicate.
+ */
+export function isSuperAdminAccount(input: {
+    role?: string | null;
+    roleProfile?: string | null;
+    roleProfiles?: readonly string[] | null;
+}): boolean {
+    const profiles = sanitizeRoleProfiles(input.roleProfiles);
+    if (profiles.includes('SUPER_ADMIN')) return true;
+    if (normalizeRoleProfile(input.roleProfile) === 'SUPER_ADMIN') return true;
+    // Legacy rows carry no profiles at all; `ADMIN` then means Super Admin.
+    return profiles.length === 0 && input.role === 'ADMIN';
 }
 
 export type InstitutionType = 'PUSKESMAS' | 'RUMAH_SAKIT' | 'DINAS_KESEHATAN';
@@ -902,7 +944,8 @@ export function resolveEffectivePermissions(opts: {
                 (k) =>
                     !k.startsWith('ghpr:') &&
                     !k.startsWith('ghpr_hewan:') &&
-                    !k.startsWith('paghbtb:'),
+                    !k.startsWith('paghbtb:') &&
+                    !k.startsWith('lepto:'),
             );
         }
         if (opts.programScope === 'ZOONOSIS') {
@@ -928,7 +971,9 @@ export function deriveProgramScopeFromPermissions(
     if (role === 'ADMIN' || role === 'DINKES') return 'ALL';
     const hasDbd = perms.includes('dbd:view');
     const hasZoonosis =
-        perms.includes('ghpr:view') || perms.includes('paghbtb:view');
+        perms.includes('ghpr:view') ||
+        perms.includes('paghbtb:view') ||
+        perms.includes('lepto:view');
     if (hasDbd && hasZoonosis) return 'ALL';
     if (hasDbd) return 'ARBOVIROSIS';
     if (hasZoonosis) return 'ZOONOSIS';

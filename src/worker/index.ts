@@ -1,18 +1,6 @@
-import { Worker, type Job } from 'bullmq';
 import { mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import ExcelJS from 'exceljs';
-import { sanitizeExcelCell } from '@/lib/security';
-import { QUEUE_NAMES, redisConnection } from '@/lib/queue/connection';
-import type {
-    AssignJob,
-    ClusterDetectorJob,
-    ExportJob,
-    FoggingSchedulerJob,
-    NotifyJob,
-    SlaJob,
-    WhatsAppDispatchJob,
-} from '@/lib/queue';
+import { type Job, Worker } from 'bullmq';
 import {
     and,
     desc,
@@ -23,12 +11,17 @@ import {
     ne,
     notInArray,
 } from 'drizzle-orm';
+import { andAll } from '@/db/sql-helpers';
+import ExcelJS from 'exceljs';
 import { closeDb, getDb } from '@/db';
 import {
     foggingCycles,
     ghprReports,
     ghprVarDoses,
+    institutions,
+    leptoWeeklyMonitorings,
     reportsRS,
+    users,
 } from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
 import {
@@ -36,18 +29,59 @@ import {
     findOverdueReportIds,
     findUnassignedReportIds,
 } from '@/lib/domain/assignment';
-import { dispatchWaJobDirect, insertNotifications } from '@/lib/domain/notify';
 import { buildReportExport, type ExportRow } from '@/lib/domain/export';
+import { formatGhprExposureLabel } from '@/lib/domain/ghpr-labels';
+import { dispatchWaJobDirect, insertNotifications } from '@/lib/domain/notify';
+import { puskesmasProgramOfficerSql } from '@/lib/domain/program-officers';
 import {
     buildWaGhprMessage,
+    buildWaLeptoMessage,
     buildWaReportMessage,
 } from '@/lib/domain/wa-templates';
-import { findSpatialClusterMatches } from '@/lib/spatial-cluster';
+import type {
+    AssignJob,
+    ClusterDetectorJob,
+    ExportJob,
+    FoggingSchedulerJob,
+    NotifyJob,
+    SlaJob,
+    WhatsAppDispatchJob,
+} from '@/lib/queue';
 import {
     clearWaWorkerHeartbeat,
     enqueueWhatsAppDispatch,
     publishWaWorkerHeartbeat,
 } from '@/lib/queue';
+import { QUEUE_NAMES, redisConnection } from '@/lib/queue/connection';
+import { sanitizeExcelCell } from '@/lib/security';
+import { findSpatialClusterMatches } from '@/lib/spatial-cluster';
+
+/**
+ * Scheduled reminders used to be pushed straight onto the queue and swallowed
+ * with `.catch(() => undefined)`. When Redis or the worker was unavailable the
+ * reminder vanished without a row in `wa_dispatches` and without a log line —
+ * worst of all for VAR dose reminders, which are time-critical. This keeps the
+ * queue as the fast path but falls back to a direct dispatch that always writes
+ * its own audit row.
+ */
+async function sendSlaWaWithFallback(job: WhatsAppDispatchJob): Promise<void> {
+    try {
+        await enqueueWhatsAppDispatch(job);
+    } catch (err) {
+        console.error(
+            '[worker] gagal enqueue WA terjadwal, kirim langsung:',
+            err,
+        );
+        try {
+            await dispatchWaJobDirect(job);
+        } catch (directErr) {
+            console.error(
+                '[worker] gagal kirim WA terjadwal (langsung):',
+                directErr,
+            );
+        }
+    }
+}
 
 function decryptPiiSafe(encrypted: string | null | undefined): string | null {
     if (!encrypted) return null;
@@ -138,6 +172,10 @@ async function handleAssign(job: Job<AssignJob>) {
 async function handleSla(job: Job<SlaJob>) {
     const phase = job.data.phase ?? 'ASSIGN_BREACH_24H';
 
+    if (phase === 'LEPTO_WEEKLY_REMINDER') {
+        return handleLeptoWeeklyReminder();
+    }
+
     if (
         (phase === 'GHPR_SLA_24H' ||
             phase === 'GHPR_VAR_H1' ||
@@ -173,7 +211,10 @@ async function handleSla(job: Job<SlaJob>) {
             rw: ghpr.rw,
             kota: ghpr.kota,
             animalInfo: `${ghpr.animalType} (${ghpr.animalOwnership})`,
-            exposureCategoryLabel: ghpr.exposureCategory.replace('_', ' '),
+            exposureCategoryLabel: formatGhprExposureLabel(
+                ghpr.exposureCategory,
+                ghpr.isHighRiskWound,
+            ),
             treatmentDate: ghpr.treatmentDate,
             incidentAt: ghpr.incidentAt,
             sourceFacilityName: ghpr.sourceFacilityName,
@@ -197,19 +238,20 @@ async function handleSla(job: Job<SlaJob>) {
                         entityId: ghpr.id,
                     },
                 );
-                await enqueueWhatsAppDispatch({
+                await sendSlaWaWithFallback({
                     recipientPhone: '',
                     recipientRole: 'PUSKESMAS',
                     institutionId: ghpr.assignedPuskesmasId,
                     ghprReportId: ghpr.id,
-                    eventKind: 'GHPR_ASSIGNMENT',
+                    eventKind: 'GHPR_SLA_BREACH',
                     message: buildWaGhprMessage({
-                        eventKind: 'GHPR_ASSIGNMENT',
+                        eventKind: 'GHPR_SLA_BREACH',
+                        includeReplyInstructions: false,
                         ...identity,
                         statusOrSla:
                             'Melewati SLA 24 jam — mohon segera terima atau kembalikan dengan catatan',
                     }),
-                }).catch(() => undefined);
+                });
             }
             await insertNotifications(
                 { kind: 'ROLE', role: 'DINKES' },
@@ -233,7 +275,7 @@ async function handleSla(job: Job<SlaJob>) {
                 .from(ghprVarDoses)
                 .where(eq(ghprVarDoses.id, job.data.doseId))
                 .limit(1);
-            if (!dose || dose.status !== 'SCHEDULED') {
+            if (dose?.status !== 'SCHEDULED') {
                 return { checked: 1, reminded: 0 };
             }
             const eventKind =
@@ -253,7 +295,7 @@ async function handleSla(job: Job<SlaJob>) {
                     entityId: ghpr.id,
                 },
             );
-            await enqueueWhatsAppDispatch({
+            await sendSlaWaWithFallback({
                 recipientPhone: '',
                 recipientRole: 'PUSKESMAS',
                 institutionId: targetInstitutionId,
@@ -264,7 +306,7 @@ async function handleSla(job: Job<SlaJob>) {
                     ...identity,
                     varSummary: `${dose.doseType} · ${dose.dayLabel} (${dose.doseCount} dosis)`,
                 }),
-            }).catch(() => undefined);
+            });
             return { checked: 1, reminded: 1 };
         }
 
@@ -289,7 +331,7 @@ async function handleSla(job: Job<SlaJob>) {
                         entityId: ghpr.id,
                     },
                 );
-                await enqueueWhatsAppDispatch({
+                await sendSlaWaWithFallback({
                     recipientPhone: '',
                     recipientRole: 'PUSKESMAS',
                     institutionId: ghpr.assignedPuskesmasId,
@@ -299,7 +341,7 @@ async function handleSla(job: Job<SlaJob>) {
                         eventKind: 'GHPR_OBS_14D_REMINDER',
                         ...identity,
                     }),
-                }).catch(() => undefined);
+                });
             }
             return { checked: 1, reminded: 1 };
         }
@@ -483,7 +525,7 @@ async function handleSla(job: Job<SlaJob>) {
             .where(eq(reportsRS.id, reportId))
             .limit(1);
 
-        if (!row || row.status !== 'ASSIGNED' || row.reviewedAt) {
+        if (row?.status !== 'ASSIGNED' || row.reviewedAt) {
             continue;
         }
 
@@ -610,6 +652,123 @@ async function handleSla(job: Job<SlaJob>) {
     return { checked: ids.length, reminded };
 }
 
+/** ISO week in WIB, matching the week numbers stored by the Lepto module. */
+function currentWeekWib(date = new Date()): {
+    year: number;
+    weekNumber: number;
+} {
+    const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+    const d = new Date(
+        Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()),
+    );
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNumber = Math.ceil(
+        ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+    );
+    return { year: d.getUTCFullYear(), weekNumber };
+}
+
+/**
+ * Lampiran 6 reminder: every active Puskesmas that has not submitted the
+ * current week's weekly Leptospirosis report gets one reminder. `LEPTO_WEEKLY_REMINDER`
+ * existed as an event kind with no producer, so the reminder advertised in the
+ * UI never actually fired.
+ */
+async function handleLeptoWeeklyReminder() {
+    const db = getDb();
+    const { year, weekNumber } = currentWeekWib();
+
+    const pkmRows = await db
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+        })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.type, 'PUSKESMAS'),
+                eq(institutions.isActive, true),
+            ),
+        );
+
+    if (pkmRows.length === 0) {
+        return { checked: 0, reminded: 0 };
+    }
+
+    const submitted = await db
+        .select({ institutionId: leptoWeeklyMonitorings.institutionId })
+        .from(leptoWeeklyMonitorings)
+        .where(
+            and(
+                eq(leptoWeeklyMonitorings.year, year),
+                eq(leptoWeeklyMonitorings.weekNumber, weekNumber),
+                inArray(leptoWeeklyMonitorings.status, [
+                    'SUBMITTED',
+                    'VERIFIED',
+                ]),
+            ),
+        );
+
+    const submittedIds = new Set(submitted.map((r) => r.institutionId));
+    let reminded = 0;
+
+    for (const pkm of pkmRows) {
+        if (submittedIds.has(pkm.id)) continue;
+
+        // Only bother institutions that actually hold a zoonosis officer.
+        const [officer] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(
+                and(
+                    eq(users.institutionId, pkm.id),
+                    puskesmasProgramOfficerSql('GHPR'),
+                    eq(users.isActive, true),
+                    eq(users.status, 'APPROVED'),
+                ),
+            )
+            .limit(1);
+        if (!officer) continue;
+
+        await insertNotifications(
+            {
+                kind: 'INSTITUTION',
+                institutionId: pkm.id,
+                program: 'LEPTO',
+            },
+            {
+                title: `Laporan Mingguan Leptospirosis M${weekNumber}`,
+                message: `Laporan mingguan (Lampiran 6) ${pkm.name} tahun ${year} minggu ${weekNumber} belum dikirim. Isi atau tandai NIHIL.`,
+                type: 'LEPTO_WEEKLY_REMINDER',
+                entityType: undefined,
+                entityId: undefined,
+            },
+        );
+
+        await sendSlaWaWithFallback({
+            recipientPhone: '',
+            recipientRole: 'PUSKESMAS',
+            institutionId: pkm.id,
+            eventKind: 'LEPTO_WEEKLY_REMINDER',
+            message: buildWaLeptoMessage({
+                eventKind: 'LEPTO_WEEKLY_REMINDER',
+                leptoReportId: '',
+                reportNumber: `MINGGU-${year}-M${weekNumber}`,
+                sourceFacilityName: pkm.name,
+                statusOrSla: `Laporan mingguan (Lampiran 6) ${pkm.name} tahun ${year} minggu ${weekNumber} belum dikirim`,
+                includeReplyInstructions: false,
+                pathOverride: '/lepto/pemantauan',
+            }),
+        });
+
+        reminded++;
+    }
+
+    return { checked: pkmRows.length, reminded };
+}
+
 async function handleReconcile() {
     const ids = await findUnassignedReportIds();
     const { enqueueAssign } = await import('@/lib/queue');
@@ -716,7 +875,7 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         })
         .from(reportsRS)
         .where(
-            and(
+            andAll(
                 ne(reportsRS.id, target.id),
                 notInArray(reportsRS.status, [...EXCLUDED_CLUSTER_STATUSES]),
                 isNotNull(reportsRS.latitude),
@@ -734,13 +893,21 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
             longitude: target.longitude,
             createdAt: target.createdAt,
         },
-        candidates.map((c) => ({
-            id: c.id,
-            latitude: c.latitude!,
-            longitude: c.longitude!,
-            createdAt: c.createdAt,
-            clusterId: c.clusterId,
-        })),
+        // The query filters on `is not null`, but the column type stays
+        // nullable, so the invariant is re-checked here instead of asserted.
+        candidates.flatMap((c) =>
+            c.latitude === null || c.longitude === null
+                ? []
+                : [
+                      {
+                          id: c.id,
+                          latitude: c.latitude,
+                          longitude: c.longitude,
+                          createdAt: c.createdAt,
+                          clusterId: c.clusterId,
+                      },
+                  ],
+        ),
     );
 
     if (matches.neighbors.length === 0) {
@@ -1065,6 +1232,16 @@ async function scheduleRecurring() {
         'assign-reconcile',
         { pattern: '30 23 * * *' },
         { name: 'assign-reconcile', data: {} },
+    );
+
+    // Senin 08:00 WIB — Reminder Lampiran 6 bagi Puskesmas yang belum submit.
+    await queue.upsertJobScheduler(
+        'lepto-weekly-reminder',
+        { pattern: '0 1 * * 1' },
+        {
+            name: 'lepto-weekly-reminder',
+            data: { phase: 'LEPTO_WEEKLY_REMINDER' },
+        },
     );
 }
 

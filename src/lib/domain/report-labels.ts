@@ -165,7 +165,8 @@ export function classifyReassignReason(params: {
     return 'Menunggu pencocokan atau penugasan ulang';
 }
 
-export type CrossBorderCategory = 'OUT_OF_CITY' | 'CROSS_PUSKESMAS' | 'ARCHIVED';
+export type CrossBorderCategory =
+    'OUT_OF_CITY' | 'CROSS_PUSKESMAS' | 'ARCHIVED';
 
 const TERMINAL_NON_CROSS_BORDER = new Set<ReportStatus>([
     'DRAFT',
@@ -248,12 +249,7 @@ export type ReportListRow = {
 export type ReportPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export type ReportAgeGroup = 'under_5' | '5_14' | '15_44' | '45_plus';
 export type ReportStageKey =
-    | 'all'
-    | 'action'
-    | 'kdrs'
-    | 'pe'
-    | 'fogging'
-    | 'closed';
+    'all' | 'action' | 'kdrs' | 'pe' | 'fogging' | 'closed';
 
 export type ActiveReportFilters = {
     search?: string;
@@ -365,10 +361,7 @@ export function isReportSlaOverdue(
         if (Number.isNaN(start)) return false;
         return nowMs > start + 24 * 3_600_000;
     }
-    if (
-        row.status === 'ASSIGNED_ACCEPTED' ||
-        row.status === 'PE_IN_PROGRESS'
-    ) {
+    if (row.status === 'ASSIGNED_ACCEPTED' || row.status === 'PE_IN_PROGRESS') {
         const start = new Date(row.acceptedAt ?? row.createdAt).getTime();
         if (Number.isNaN(start)) return false;
         return nowMs > start + 72 * 3_600_000;
@@ -459,7 +452,10 @@ export function canManagePeRow(params: {
     if (params.actorRole !== 'PUSKESMAS') {
         return false;
     }
-    if (!params.actorInstitutionId || params.actorInstitutionId !== params.peInstitutionId) {
+    if (
+        !params.actorInstitutionId ||
+        params.actorInstitutionId !== params.peInstitutionId
+    ) {
         return false;
     }
     if (
@@ -477,7 +473,9 @@ export function canRoleWriteAssets(
     targetInstitutionId: string,
 ): boolean {
     if (actorRole === 'ADMIN' || actorRole === 'DINKES') return true;
-    return actorRole === 'PUSKESMAS' && actorInstitutionId === targetInstitutionId;
+    return (
+        actorRole === 'PUSKESMAS' && actorInstitutionId === targetInstitutionId
+    );
 }
 
 export const FACILITY_MUTABLE_REPORT_STATUSES = new Set<ReportStatus>([
@@ -696,7 +694,8 @@ export function computeEpisodeRankings<T extends EpisodeRankInput>(
         .filter((r) => !EPISODE_EXCLUDED_SET.has(r.status))
         .slice()
         .sort((a, b) => {
-            const admDiff = a.admissionDate.getTime() - b.admissionDate.getTime();
+            const admDiff =
+                a.admissionDate.getTime() - b.admissionDate.getTime();
             if (admDiff !== 0) return admDiff;
             const createdDiff = a.createdAt.getTime() - b.createdAt.getTime();
             if (createdDiff !== 0) return createdDiff;
@@ -705,7 +704,8 @@ export function computeEpisodeRankings<T extends EpisodeRankInput>(
 
     const totalEpisodes = eligible.length;
     return eligible.map((row, index) => {
-        const prev = index > 0 ? eligible[index - 1]! : null;
+        // `slice(-1)` returns [] for index 0, so this never reads out of range.
+        const prev = eligible.slice(Math.max(0, index - 1), index)[0] ?? null;
         const daysSincePrevious = prev
             ? Math.max(
                   0,

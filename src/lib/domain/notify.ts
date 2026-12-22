@@ -1,9 +1,11 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { orAny } from '@/db/sql-helpers';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     ghprReports,
     institutions,
+    leptospirosisReports,
     notifications,
     paghbtbReports,
     reportsRS,
@@ -12,6 +14,7 @@ import {
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { decryptPii } from '@/lib/crypto';
+import { buildRecipientMessageVariant } from '@/lib/openwa-webhook';
 import {
     enqueueClusterDetector,
     enqueuePeSla,
@@ -20,42 +23,20 @@ import {
     isWaWorkerAlive,
     type WhatsAppDispatchJob,
 } from '@/lib/queue';
+import type { Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
+import type { Actor } from '@/lib/session';
 import { shortenAppUrlsInMessage } from '@/lib/short-links';
-import { type Actor } from '@/lib/session';
 import {
+    type DispatchWhatsAppResult,
     dispatchWhatsApp,
     normalizeIndonesianPhone,
-    type DispatchWhatsAppResult,
     type WaEventKind,
 } from '@/lib/whatsapp';
-import { buildRecipientMessageVariant } from '@/lib/openwa-webhook';
-import type { Role } from '@/lib/roles';
-import { resolveNewCaseWaTargets } from './wa-routing';
-import {
-    programOfficerProfileSql,
-    puskesmasProgramOfficerSql,
-} from './program-officers';
 import {
     assignReportByKelurahan,
     findPuskesmasByKelurahan,
 } from './assignment';
-import {
-    buildDefaultManualNotifyMessage,
-    buildManualNotifyTargets,
-    matchesDinkesRecipient,
-    type ManualNotifyContext,
-    type ManualNotifyTarget,
-    type ManualNotifyTargetOption,
-    type PuskesmasOfficerOption,
-} from './report-labels';
-import { reportTenantScopeSql } from './reports';
-import {
-    buildManualWaTemplate,
-    buildWaGhprMessage,
-    buildWaPaghbtbMessage,
-    buildWaReportMessage,
-} from './wa-templates';
 import {
     buildGhprManualNotifyTargets,
     canManageGhprReport,
@@ -66,6 +47,7 @@ import {
     type GhprManualNotifyTarget,
     type GhprManualNotifyTargetOption,
 } from './ghpr-labels';
+import { canManageLeptoPe } from './lepto-labels';
 import {
     buildPaghbtbManualNotifyTargets,
     canManagePaghbtbReport,
@@ -78,6 +60,29 @@ import {
     type PaghbtbManualNotifyTarget,
     type PaghbtbManualNotifyTargetOption,
 } from './paghbtb-labels';
+import {
+    type NotificationProgram,
+    notificationProgramScopeSql,
+    programOfficerProfileSql,
+    puskesmasProgramOfficerSql,
+} from './program-officers';
+import {
+    buildDefaultManualNotifyMessage,
+    buildManualNotifyTargets,
+    type ManualNotifyContext,
+    type ManualNotifyTarget,
+    type ManualNotifyTargetOption,
+    matchesDinkesRecipient,
+    type PuskesmasOfficerOption,
+} from './report-labels';
+import { reportTenantScopeSql } from './reports';
+import { resolveNewCaseWaTargets } from './wa-routing';
+import {
+    buildManualWaTemplate,
+    buildWaGhprMessage,
+    buildWaPaghbtbMessage,
+    buildWaReportMessage,
+} from './wa-templates';
 
 export type {
     ManualNotifyContext,
@@ -102,24 +107,35 @@ function decryptPiiSafe(encrypted: string | null | undefined): string | null {
 }
 
 export type NotifyTarget =
-    | { kind: 'USER'; userId: string }
-    | { kind: 'INSTITUTION'; institutionId: string }
-    | { kind: 'ROLE'; role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' };
+    | { kind: 'USER'; userId: string; program?: NotificationProgram }
+    | {
+          kind: 'INSTITUTION';
+          institutionId: string;
+          /**
+           * Program that owns the notification. When set, accounts that are
+           * provably bound to the other program (a DBD-only officer inside a
+           * Puskesmas, for instance) are skipped instead of being notified
+           * about zoonosis cases they do not handle.
+           */
+          program?: NotificationProgram;
+      }
+    | {
+          kind: 'ROLE';
+          role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT';
+          program?: NotificationProgram;
+      };
 
 function roleRecipientCondition(
     role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
 ) {
     if (role === 'DINKES') {
-        return or(
-            and(
-                eq(users.role, 'DINKES'),
-                or(
-                    isNull(users.roleProfile),
-                    ne(users.roleProfile, 'DINKES_LINSEK'),
-                ),
-            ),
+        // Semua user DINKES (termasuk DINKES_LINSEK — linsek = lintas sektor
+        // yang selalu menerima notifikasi Dinkes) + ADMIN yang act-as DINKES.
+        return orAny(
+            eq(users.role, 'DINKES'),
+            sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['DINKES', 'DINKES_LINSEK']::text[]`,
             and(eq(users.role, 'ADMIN'), eq(users.actAsDinkes, true)),
-        )!;
+        );
     }
     return eq(users.role, role);
 }
@@ -173,6 +189,8 @@ export async function insertNotifications(
             return [{ id: target.userId }];
         }
 
+        const programScope = notificationProgramScopeSql(target.program);
+
         if (target.kind === 'INSTITUTION') {
             return db
                 .select({ id: users.id })
@@ -182,6 +200,7 @@ export async function insertNotifications(
                         eq(users.institutionId, target.institutionId),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
+                        ...(programScope ? [programScope] : []),
                     ),
                 );
         }
@@ -197,6 +216,7 @@ export async function insertNotifications(
                     roleRecipientCondition(target.role),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
+                    ...(programScope ? [programScope] : []),
                 ),
             );
     })();
@@ -229,14 +249,14 @@ export async function insertNotifications(
  * Resolves deduplicated Indonesian WhatsApp recipient numbers for a dispatch job.
  * - Explicit `recipientPhone` is normalized and returned directly.
  * - Role-based resolution queries active approved opt-in users.
- * - For `DINKES` without an explicit phone, merges all opt-in DINKES users WITH
- *   `DINKES_ALERT_PHONE` (never overwriting opt-in officers).
+ * - For `DINKES` the opt-in officers are resolved first and
+ *   `DINKES_ALERT_PHONE` is used only when nobody opted in.
  */
 export async function resolveWaRecipients(params: {
     recipientPhone?: string | null;
     recipientRole?: string | null;
     institutionId?: string | null;
-    program?: 'DBD' | 'GHPR';
+    program?: 'DBD' | 'GHPR' | 'LEPTO';
 }): Promise<string[]> {
     const explicit = normalizeIndonesianPhone(params.recipientPhone ?? '');
     if (explicit) {
@@ -246,17 +266,15 @@ export async function resolveWaRecipients(params: {
     const phones: string[] = [];
     if (params.recipientRole) {
         const targetRole = params.recipientRole as
-            | 'ADMIN'
-            | 'DINKES'
-            | 'PUSKESMAS'
-            | 'RUMAH_SAKIT';
+            'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT';
         if (targetRole === 'DINKES') {
             await ensureDatabaseSchema();
         }
         const isPuskesmasDbd =
             targetRole === 'PUSKESMAS' && params.program === 'DBD';
         const isPuskesmasGhpr =
-            targetRole === 'PUSKESMAS' && params.program === 'GHPR';
+            targetRole === 'PUSKESMAS' &&
+            (params.program === 'GHPR' || params.program === 'LEPTO');
         const scopeFilter =
             !isPuskesmasDbd &&
             !isPuskesmasGhpr &&
@@ -267,6 +285,16 @@ export async function resolveWaRecipients(params: {
                       params.program === 'DBD' ? 'ARBOVIROSIS' : 'ZOONOSIS',
                   ])
                 : undefined;
+
+        const programScope = notificationProgramScopeSql(
+            params.program === 'DBD'
+                ? 'DBD'
+                : params.program === 'GHPR'
+                  ? 'GHPR'
+                  : params.program === 'LEPTO'
+                    ? 'LEPTO'
+                    : undefined,
+        );
 
         const recipients = await getDb()
             .select({ phone: users.whatsappPhone })
@@ -282,6 +310,7 @@ export async function resolveWaRecipients(params: {
                         ? [eq(users.institutionId, params.institutionId)]
                         : []),
                     ...(scopeFilter ? [scopeFilter] : []),
+                    ...(programScope ? [programScope] : []),
                     eq(users.whatsappOptIn, true),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
@@ -295,7 +324,11 @@ export async function resolveWaRecipients(params: {
         }
     }
 
-    if (params.recipientRole === 'DINKES') {
+    // Env fallback exists so alerts still have a destination when no officer has
+    // opted in. It used to be appended unconditionally, which made a single
+    // number receive every event of every program forever — so it only applies
+    // when role resolution produced nothing.
+    if (params.recipientRole === 'DINKES' && phones.length === 0) {
         const fallbackDinkes = process.env.DINKES_ALERT_PHONE?.trim();
         if (fallbackDinkes) {
             phones.push(fallbackDinkes);
@@ -314,15 +347,17 @@ export async function resolveWaRecipients(params: {
 export async function dispatchWaJobDirect(
     job: WhatsAppDispatchJob,
 ): Promise<DirectWaJobResult> {
-    const program: 'DBD' | 'GHPR' | undefined =
+    const program: 'DBD' | 'GHPR' | 'LEPTO' | undefined =
         job.ghprReportId ||
         job.paghbtbReportId ||
         job.eventKind.startsWith('GHPR_') ||
         job.eventKind.startsWith('PAGHBTB_')
             ? 'GHPR'
-            : job.reportRSId
-              ? 'DBD'
-              : undefined;
+            : job.eventKind.startsWith('LEPTO_')
+              ? 'LEPTO'
+              : job.reportRSId
+                ? 'DBD'
+                : undefined;
 
     const uniquePhones = await resolveWaRecipients({
         recipientPhone: job.recipientPhone,
@@ -343,6 +378,7 @@ export async function dispatchWaJobDirect(
                 reportRSId: job.reportRSId ?? null,
                 ghprReportId: job.ghprReportId ?? null,
                 paghbtbReportId: job.paghbtbReportId ?? null,
+                leptoReportId: job.leptoReportId ?? null,
                 eventKind: job.eventKind,
                 message: job.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -403,6 +439,7 @@ export async function dispatchWaJobDirect(
             reportRSId: job.reportRSId,
             ghprReportId: job.ghprReportId,
             paghbtbReportId: job.paghbtbReportId,
+            leptoReportId: job.leptoReportId,
             eventKind: job.eventKind,
             message: personalizedMessage,
             bypassCooldown: job.bypassCooldown,
@@ -417,7 +454,8 @@ export async function dispatchWaJobDirect(
             sentCount += 1;
         } else if (res.deliveryStatus === 'FAILED') {
             failedCount += 1;
-            const detail = res.errorDetail ?? res.detail ?? 'Pengiriman WA gagal';
+            const detail =
+                res.errorDetail ?? res.detail ?? 'Pengiriman WA gagal';
             errorSummary ??= detail;
             if (res.retryable && !retryableError) {
                 retryableError = detail;
@@ -472,7 +510,10 @@ export async function enqueueWaSafe(
             return true;
         }
     } catch (err) {
-        console.error('[wa] gagal enqueue ke BullMQ, fallback kirim langsung:', err);
+        console.error(
+            '[wa] gagal enqueue ke BullMQ, fallback kirim langsung:',
+            err,
+        );
     }
 
     try {
@@ -1233,20 +1274,21 @@ export async function sendGhprManualNotification(
     const phone2 = decryptPiiSafe(row.phoneSecondaryEncrypted);
     const hasPatientPhone = Boolean(
         normalizeIndonesianPhone(phone1 ?? '') ||
-            normalizeIndonesianPhone(phone2 ?? ''),
+        normalizeIndonesianPhone(phone2 ?? ''),
     );
 
-    const allowed: GhprManualNotifyTargetOption[] = buildGhprManualNotifyTargets({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: row.institutionId,
-        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
-        puskesmasId: pkmRow?.id ?? null,
-        puskesmasName: pkmRow?.name ?? null,
-        rabiesCenterId: rcRow?.id ?? null,
-        rabiesCenterName: rcRow?.name ?? null,
-        hasPatientPhone,
-    });
+    const allowed: GhprManualNotifyTargetOption[] =
+        buildGhprManualNotifyTargets({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: row.institutionId,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            puskesmasId: pkmRow?.id ?? null,
+            puskesmasName: pkmRow?.name ?? null,
+            rabiesCenterId: rcRow?.id ?? null,
+            rabiesCenterName: rcRow?.name ?? null,
+            hasPatientPhone,
+        });
 
     const selectedOption = allowed.find((o) => o.value === input.target);
     if (!selectedOption) {
@@ -1619,7 +1661,7 @@ export async function sendPaghbtbManualNotification(
     const phone2 = decryptPiiSafe(row.phoneSecondaryEncrypted);
     const hasPatientPhone = Boolean(
         normalizeIndonesianPhone(phone1 ?? '') ||
-            normalizeIndonesianPhone(phone2 ?? ''),
+        normalizeIndonesianPhone(phone2 ?? ''),
     );
 
     const allowed: PaghbtbManualNotifyTargetOption[] =
@@ -1907,8 +1949,7 @@ export async function sendPaghbtbManualNotification(
 }
 
 export type RetryWaDispatchResult =
-    | { ok: true; result: DispatchWhatsAppResult }
-    | { ok: false; error: string };
+    { ok: true; result: DispatchWhatsAppResult } | { ok: false; error: string };
 
 /**
  * Retries a FAILED or FALLBACK_LOGGED WhatsApp dispatch row with tenant
@@ -1930,7 +1971,10 @@ export async function retryWaDispatch(
         .limit(1);
 
     if (!entry) {
-        return { ok: false, error: 'Riwayat pengiriman WhatsApp tidak ditemukan.' };
+        return {
+            ok: false,
+            error: 'Riwayat pengiriman WhatsApp tidak ditemukan.',
+        };
     }
 
     if (
@@ -2012,6 +2056,32 @@ export async function retryWaDispatch(
                 error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan PAGHBTB ini.',
             };
         }
+    } else if (entry.leptoReportId) {
+        const [leptoRow] = await db
+            .select({
+                institutionId: leptospirosisReports.institutionId,
+                assignedPuskesmasId: leptospirosisReports.assignedPuskesmasId,
+                sourceInstitutionId: leptospirosisReports.sourceInstitutionId,
+            })
+            .from(leptospirosisReports)
+            .where(eq(leptospirosisReports.id, entry.leptoReportId))
+            .limit(1);
+
+        if (
+            !leptoRow ||
+            (!canManageLeptoPe({
+                actorRole: actor.role,
+                actorInstitutionId: actor.institutionId,
+                assignedPuskesmasId: leptoRow.assignedPuskesmasId,
+                reportInstitutionId: leptoRow.institutionId,
+            }) &&
+                actor.institutionId !== leptoRow.sourceInstitutionId)
+        ) {
+            return {
+                ok: false,
+                error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan Leptospirosis ini.',
+            };
+        }
     } else if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
         return {
             ok: false,
@@ -2032,6 +2102,7 @@ export async function retryWaDispatch(
             reportRSId: entry.reportRSId,
             ghprReportId: entry.ghprReportId,
             paghbtbReportId: entry.paghbtbReportId,
+            leptoReportId: entry.leptoReportId,
             eventKind: entry.eventKind as WaEventKind,
             message: entry.message,
             bypassCooldown: true,
@@ -2045,6 +2116,7 @@ export async function retryWaDispatch(
             reportRSId: entry.reportRSId,
             ghprReportId: entry.ghprReportId,
             paghbtbReportId: entry.paghbtbReportId,
+            leptoReportId: entry.leptoReportId,
             eventKind: entry.eventKind as WaEventKind,
             message: entry.message,
             bypassCooldown: true,
@@ -2060,11 +2132,14 @@ export async function retryWaDispatch(
               ? 'GHPR_REPORT'
               : entry.paghbtbReportId
                 ? 'PAGHBTB_REPORT'
-                : 'WA_DISPATCH',
+                : entry.leptoReportId
+                  ? 'LEPTO_REPORT'
+                  : 'WA_DISPATCH',
         entityId:
             entry.reportRSId ??
             entry.ghprReportId ??
             entry.paghbtbReportId ??
+            entry.leptoReportId ??
             entry.id,
         changes: {
             waRetry: {

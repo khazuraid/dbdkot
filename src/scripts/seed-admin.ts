@@ -46,7 +46,12 @@ function readConfig() {
         process.exit(1);
     }
 
-    return { email: email!, password: password!, name };
+    // Both are guaranteed by the `problems` check above; re-check so the
+    // return type is honest without an assertion.
+    if (!email || !password) {
+        throw new Error('Konfigurasi admin tidak lengkap.');
+    }
+    return { email, password, name };
 }
 
 async function main() {

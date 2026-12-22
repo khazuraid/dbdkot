@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
-import { requireActor } from '@/lib/session';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { requireActor, type Actor } from '@/lib/session';
 import {
     canReadConversation,
     deleteConversation,
@@ -14,7 +15,7 @@ export async function GET(
     request: NextRequest,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -52,7 +53,7 @@ export async function POST(
     request: NextRequest,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -61,6 +62,25 @@ export async function POST(
 
     await ensureDatabaseSchema();
     const { id } = await context.params;
+
+    // Per-user burst guard. Sending and typing both fan out to realtime
+    // listeners for every participant, so an unchecked loop floods other
+    // people's streams rather than only the caller's own connection.
+    const rate = await consumeRateLimit(
+        `chat:send:${actor.userId}`,
+        60,
+        30,
+    );
+    if (!rate.allowed) {
+        return NextResponse.json(
+            { ok: false, error: 'Terlalu banyak pesan. Coba sebentar lagi.' },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
+        );
+    }
+
     const body = (await request.json().catch(() => null)) as {
         action?: 'send' | 'typing';
         content?: string;
@@ -100,7 +120,7 @@ export async function DELETE(
     _request: NextRequest,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {

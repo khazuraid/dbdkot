@@ -1,21 +1,10 @@
-import { NextResponse } from 'next/server';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { requireActor, scopeToInstitution } from '@/lib/session';
-import { getReport } from '@/lib/domain/report-detail';
-import {
-    deleteCaseAttachment,
-    listAttachments,
-    listPeAttachments,
-} from '@/lib/domain/attachments';
-import { peDetail } from '@/lib/domain/pe';
+import { eq, sql } from 'drizzle-orm';
+import { NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { attachments } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
-import { audit } from '@/lib/audit';
-import { consumeRateLimit } from '@/lib/rate-limit';
-import { isValidUuid } from '@/lib/security';
 import {
     assertInsideUploadRoot,
     attachmentUploadSchema,
@@ -24,6 +13,17 @@ import {
     resolveUploadRoot,
     validateMagicBytes,
 } from '@/lib/attachments';
+import { audit } from '@/lib/audit';
+import {
+    deleteCaseAttachment,
+    listAttachments,
+    listPeAttachments,
+} from '@/lib/domain/attachments';
+import { peDetail } from '@/lib/domain/pe';
+import { getReport } from '@/lib/domain/report-detail';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { isValidUuid } from '@/lib/security';
+import { requireActor, scopeToInstitution } from '@/lib/session';
 
 /**
  * One attachment's bytes, for the download link the report page renders.
@@ -126,9 +126,12 @@ async function serve(request: Request) {
             .where(eq(attachments.id, id))
             .limit(1);
         if (dbRow?.fileData && dbRow.fileData.byteLength > 0) {
-            bytes = new Uint8Array(dbRow.fileData);
+            const cachedBytes = new Uint8Array(dbRow.fileData);
+            bytes = cachedBytes;
+            // Narrowed into a const: inside the callback the outer `bytes`
+            // widens back to its declared type.
             void mkdir(dirname(absolute), { recursive: true })
-                .then(() => writeFile(absolute, bytes!))
+                .then(() => writeFile(absolute, cachedBytes))
                 .catch(() => {});
         }
     }
@@ -161,9 +164,10 @@ async function serve(request: Request) {
             'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
             'X-Content-Type-Options': 'nosniff',
             'X-Frame-Options': 'SAMEORIGIN',
-            'Content-Security-Policy': isInline && (isImage || isPdf)
-                ? "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'"
-                : "default-src 'none'; sandbox",
+            'Content-Security-Policy':
+                isInline && (isImage || isPdf)
+                    ? "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'"
+                    : "default-src 'none'; sandbox",
             'Cache-Control': 'private, no-store',
         },
     });
@@ -229,14 +233,21 @@ export async function POST(request: Request) {
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak unggahan. Coba sebentar lagi.' },
-            { status: 429, headers: { 'Retry-After': String(rate.retryAfter ?? 60) } },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
         );
     }
 
     const form = await request.formData();
     const file = form.get('file');
-    const reportRSId = form.get('reportRSId') ? String(form.get('reportRSId')) : null;
-    const reportPEId = form.get('reportPEId') ? String(form.get('reportPEId')) : null;
+    const reportRSId = form.get('reportRSId')
+        ? String(form.get('reportRSId'))
+        : null;
+    const reportPEId = form.get('reportPEId')
+        ? String(form.get('reportPEId'))
+        : null;
 
     if (!(file instanceof File)) {
         return NextResponse.json(
@@ -279,7 +290,9 @@ export async function POST(request: Request) {
         }
         if (actor.role === 'PUSKESMAS' && pe.pe.status === 'VERIFIED') {
             return NextResponse.json(
-                { error: 'Laporan PE yang sudah diverifikasi tidak dapat ditambah lampiran.' },
+                {
+                    error: 'Laporan PE yang sudah diverifikasi tidak dapat ditambah lampiran.',
+                },
                 { status: 403 },
             );
         }
@@ -293,12 +306,11 @@ export async function POST(request: Request) {
             );
         }
         // Only the originating facility, assigned Puskesmas, Dinkes, or Admin may attach files
-        if (
-            actor.role === 'RUMAH_SAKIT' &&
-            report.institutionId !== instId
-        ) {
+        if (actor.role === 'RUMAH_SAKIT' && report.institutionId !== instId) {
             return NextResponse.json(
-                { error: 'Tidak memiliki izin mengunggah lampiran pada laporan ini.' },
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran pada laporan ini.',
+                },
                 { status: 403 },
             );
         }
@@ -330,7 +342,20 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: magic.error }, { status: 415 });
     }
 
-    const folderPrefix = reportPEId ? `pe_${reportPEId}` : targetReportRSId!;
+    // `targetReportRSId` is still nullable here: a PE upload inherits it from
+    // `pe.reportRSId`, which the PE row itself may leave empty. Without this
+    // guard the storage folder became the literal string "null".
+    let folderPrefix: string;
+    if (reportPEId) {
+        folderPrefix = `pe_${reportPEId}`;
+    } else if (targetReportRSId) {
+        folderPrefix = targetReportRSId;
+    } else {
+        return NextResponse.json(
+            { error: 'Laporan tidak memiliki induk untuk lampiran ini.' },
+            { status: 409 },
+        );
+    }
     const storagePath = assertInsideUploadRoot(
         buildStoragePath(folderPrefix, file.name),
     );

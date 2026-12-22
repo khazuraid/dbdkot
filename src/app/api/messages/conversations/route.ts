@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
-import { requireActor } from '@/lib/session';
 import { createConversation, listConversations } from '@/lib/domain/actions';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { requireActor, type Actor } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -38,6 +39,27 @@ export async function POST(request: NextRequest) {
     }
 
     await ensureDatabaseSchema();
+
+    // Starting a conversation creates a fan-out target for realtime events, so
+    // it needs the same burst guard as sending into one.
+    const rate = await consumeRateLimit(
+        `chat:new:${actor.userId}`,
+        60,
+        20,
+    );
+    if (!rate.allowed) {
+        return NextResponse.json(
+            {
+                ok: false,
+                error: 'Terlalu banyak percakapan baru. Coba sebentar lagi.',
+            },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
+        );
+    }
+
     const body = (await request.json().catch(() => null)) as {
         peerId?: string;
         body?: string;
@@ -49,7 +71,10 @@ export async function POST(request: NextRequest) {
         body?.body ?? '',
     );
     if (!result.ok) {
-        return NextResponse.json({ ok: false, error: result.message }, { status: 400 });
+        return NextResponse.json(
+            { ok: false, error: result.message },
+            { status: 400 },
+        );
     }
 
     return NextResponse.json({ ok: true, id: result.id }, { status: 201 });

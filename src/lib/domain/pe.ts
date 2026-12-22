@@ -1,29 +1,36 @@
 import { and, asc, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { peHouseholdSurveys, reportsPE, reportsRS, systemSettings } from '@/db/schema';
+import {
+    peHouseholdSurveys,
+    reportsPE,
+    reportsRS,
+    systemSettings,
+} from '@/db/schema';
 import { audit } from '@/lib/audit';
+import { decryptPii } from '@/lib/crypto';
 import {
     buildEntomologySurveyRows,
     calculateEntomologyMetrics,
 } from '@/lib/entomology-calculator';
 import { hasPermission } from '@/lib/permissions';
-import { scopeToInstitution, type Actor } from '@/lib/session';
-import { decryptPii } from '@/lib/crypto';
 import { isValidUuid } from '@/lib/security';
+import { type Actor, scopeToInstitution } from '@/lib/session';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { reportTenantScopeSql } from './reports';
 import { buildWaReportMessage } from './wa-templates';
 
 export {
-    householdSchema,
-    createPeSchema,
-    updatePeDocumentMetaSchema,
-    savePuskesmasPeDefaultsSchema,
     type CreatePeInput,
-    type UpdatePeDocumentMetaInput,
+    createPeSchema,
+    householdSchema,
     type SavePuskesmasPeDefaultsInput,
+    savePuskesmasPeDefaultsSchema,
+    type UpdatePeDocumentMetaInput,
+    updatePeDocumentMetaSchema,
 } from './form-contracts';
+
 import {
+    type CreatePeInput,
     canEditPeDocumentMeta,
     extractPeLetterhead,
     isValidPeBannerDataUrl,
@@ -31,13 +38,12 @@ import {
     mergePeHouseholdsWithDetails,
     normalizeHouseholdSuspects,
     normalizeRtRw,
-    summarizePeHouseholdContacts,
-    type CreatePeInput,
     type PeDocumentDefaults,
     type PeHouseholdDetailMeta,
     type PeLetterhead,
     type ResolvedPeDocumentMeta,
     type SavePuskesmasPeDefaultsInput,
+    summarizePeHouseholdContacts,
     type UpdatePeDocumentMetaInput,
 } from './form-contracts';
 
@@ -208,10 +214,17 @@ function normalizeLetterheadFromInput(
     if (input.kopMode === 'text' || input.kopMode === 'banner') {
         out.kopMode = input.kopMode;
     }
-    if (input.kopLogoSize === 'sm' || input.kopLogoSize === 'md' || input.kopLogoSize === 'lg') {
+    if (
+        input.kopLogoSize === 'sm' ||
+        input.kopLogoSize === 'md' ||
+        input.kopLogoSize === 'lg'
+    ) {
         out.kopLogoSize = input.kopLogoSize;
     }
-    if (input.kopLine12Weight === 'bold' || input.kopLine12Weight === 'normal') {
+    if (
+        input.kopLine12Weight === 'bold' ||
+        input.kopLine12Weight === 'normal'
+    ) {
         out.kopLine12Weight = input.kopLine12Weight;
     }
     if (input.kopAlign === 'center' || input.kopAlign === 'left') {
@@ -232,16 +245,29 @@ function normalizeLetterheadFromInput(
     ) {
         out.kopFontScale = input.kopFontScale;
     }
-    if (input.docFontFamily === 'Helvetica' || input.docFontFamily === 'Times-Roman') {
+    if (
+        input.docFontFamily === 'Helvetica' ||
+        input.docFontFamily === 'Times-Roman'
+    ) {
         out.docFontFamily = input.docFontFamily;
     }
-    if (input.bodyFontSize === 'sm' || input.bodyFontSize === 'md' || input.bodyFontSize === 'lg') {
+    if (
+        input.bodyFontSize === 'sm' ||
+        input.bodyFontSize === 'md' ||
+        input.bodyFontSize === 'lg'
+    ) {
         out.bodyFontSize = input.bodyFontSize;
     }
-    if (input.kadinkesSignerMode === 'head_only' || input.kadinkesSignerMode === 'both') {
+    if (
+        input.kadinkesSignerMode === 'head_only' ||
+        input.kadinkesSignerMode === 'both'
+    ) {
         out.kadinkesSignerMode = input.kadinkesSignerMode;
     }
-    if (input.camatSignerMode === 'head_only' || input.camatSignerMode === 'both') {
+    if (
+        input.camatSignerMode === 'head_only' ||
+        input.camatSignerMode === 'both'
+    ) {
         out.camatSignerMode = input.camatSignerMode;
     }
 
@@ -265,7 +291,9 @@ function normalizeLetterheadFromInput(
 function hasAnyLetterheadInput(input: Partial<PeLetterhead>): boolean {
     return (
         LETTERHEAD_TEXT_KEYS.some((key) => input[key] !== undefined) ||
-        LETTERHEAD_CLEARABLE_TEXT_KEYS.some((key) => input[key] !== undefined) ||
+        LETTERHEAD_CLEARABLE_TEXT_KEYS.some(
+            (key) => input[key] !== undefined,
+        ) ||
         LETTERHEAD_BOOL_KEYS.some((key) => input[key] !== undefined) ||
         LETTERHEAD_IMAGE_KEYS.some((key) => input[key] !== undefined) ||
         input.kopBannerDataUrl !== undefined ||
@@ -297,7 +325,9 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
                 ? parsed[k].trim() || undefined
                 : undefined;
         const pickImg = (k: string) =>
-            isValidPeImageDataUrl(parsed[k]) ? (parsed[k] as string) : undefined;
+            isValidPeImageDataUrl(parsed[k])
+                ? (parsed[k] as string)
+                : undefined;
         const out: PeDocumentDefaults = {};
         for (const key of LETTERHEAD_TEXT_KEYS) {
             const v = pick(key);
@@ -319,10 +349,17 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
         if (isValidPeBannerDataUrl(parsed.kopBannerDataUrl)) {
             out.kopBannerDataUrl = parsed.kopBannerDataUrl;
         }
-        if (parsed.kopLogoSize === 'sm' || parsed.kopLogoSize === 'md' || parsed.kopLogoSize === 'lg') {
+        if (
+            parsed.kopLogoSize === 'sm' ||
+            parsed.kopLogoSize === 'md' ||
+            parsed.kopLogoSize === 'lg'
+        ) {
             out.kopLogoSize = parsed.kopLogoSize;
         }
-        if (parsed.kopLine12Weight === 'bold' || parsed.kopLine12Weight === 'normal') {
+        if (
+            parsed.kopLine12Weight === 'bold' ||
+            parsed.kopLine12Weight === 'normal'
+        ) {
             out.kopLine12Weight = parsed.kopLine12Weight;
         }
         if (parsed.kopAlign === 'center' || parsed.kopAlign === 'left') {
@@ -343,16 +380,29 @@ function parseDefaultsJson(raw: string): PeDocumentDefaults | null {
         ) {
             out.kopFontScale = parsed.kopFontScale;
         }
-        if (parsed.docFontFamily === 'Helvetica' || parsed.docFontFamily === 'Times-Roman') {
+        if (
+            parsed.docFontFamily === 'Helvetica' ||
+            parsed.docFontFamily === 'Times-Roman'
+        ) {
             out.docFontFamily = parsed.docFontFamily;
         }
-        if (parsed.bodyFontSize === 'sm' || parsed.bodyFontSize === 'md' || parsed.bodyFontSize === 'lg') {
+        if (
+            parsed.bodyFontSize === 'sm' ||
+            parsed.bodyFontSize === 'md' ||
+            parsed.bodyFontSize === 'lg'
+        ) {
             out.bodyFontSize = parsed.bodyFontSize;
         }
-        if (parsed.kadinkesSignerMode === 'head_only' || parsed.kadinkesSignerMode === 'both') {
+        if (
+            parsed.kadinkesSignerMode === 'head_only' ||
+            parsed.kadinkesSignerMode === 'both'
+        ) {
             out.kadinkesSignerMode = parsed.kadinkesSignerMode;
         }
-        if (parsed.camatSignerMode === 'head_only' || parsed.camatSignerMode === 'both') {
+        if (
+            parsed.camatSignerMode === 'head_only' ||
+            parsed.camatSignerMode === 'both'
+        ) {
             out.camatSignerMode = parsed.camatSignerMode;
         }
         for (const imgKey of LETTERHEAD_IMAGE_KEYS) {
@@ -382,7 +432,9 @@ export async function getPuskesmasPeDefaults(
         const [instRow] = await getDb()
             .select({ value: systemSettings.value })
             .from(systemSettings)
-            .where(eq(systemSettings.key, peLetterheadSettingKey(institutionId)))
+            .where(
+                eq(systemSettings.key, peLetterheadSettingKey(institutionId)),
+            )
             .limit(1);
         if (instRow?.value) {
             return parseDefaultsJson(instRow.value);
@@ -424,7 +476,8 @@ export async function savePuskesmasPeDefaults(
             value: JSON.stringify(payload),
             type: 'json',
             category: 'PE_LETTERHEAD',
-            description: 'Default kop surat dan penandatangan hasil PE Puskesmas',
+            description:
+                'Default kop surat dan penandatangan hasil PE Puskesmas',
             isPublic: false,
             updatedAt: now,
         })
@@ -699,12 +752,24 @@ export async function createPe(
         };
     }
 
-    const institutionId =
-        actor.role === 'PUSKESMAS'
-            ? actorInstitutionId!
-            : (actorInstitutionId ??
-              report.assignedPuskesmasId ??
-              report.institutionId);
+    // Resolve the PE owner explicitly: a Puskesmas actor must use its own
+    // institution (already guarded above), everything else falls back through
+    // the assigned Puskesmas to the reporting facility.
+    let institutionId: string;
+    if (actor.role === 'PUSKESMAS') {
+        if (!actorInstitutionId) {
+            return {
+                ok: false,
+                error: 'Akun Puskesmas Anda belum terhubung ke institusi.',
+            };
+        }
+        institutionId = actorInstitutionId;
+    } else {
+        institutionId =
+            actorInstitutionId ??
+            report.assignedPuskesmasId ??
+            report.institutionId;
+    }
 
     if (
         report.status !== 'ASSIGNED_ACCEPTED' &&
@@ -724,7 +789,9 @@ export async function createPe(
 
     const peDefaults = await getPuskesmasPeDefaults(institutionId);
     const resolvedOfficerName =
-        input.officerName.trim() || peDefaults?.officerName || input.officerName;
+        input.officerName.trim() ||
+        peDefaults?.officerName ||
+        input.officerName;
     const resolvedOfficerNip =
         input.officerNip?.trim() || peDefaults?.officerNip || null;
     const resolvedHeadName =
@@ -855,8 +922,12 @@ export async function createPe(
                 .update(reportsRS)
                 .set({
                     status: 'PE_COMPLETED',
-                    ...(input.rt ? { rt: normalizeRtRw(input.rt) ?? input.rt } : {}),
-                    ...(input.rw ? { rw: normalizeRtRw(input.rw) ?? input.rw } : {}),
+                    ...(input.rt
+                        ? { rt: normalizeRtRw(input.rt) ?? input.rt }
+                        : {}),
+                    ...(input.rw
+                        ? { rw: normalizeRtRw(input.rw) ?? input.rw }
+                        : {}),
                     updatedById: actor.userId,
                     updatedAt: new Date(),
                 })
@@ -1096,7 +1167,7 @@ export async function updatePe(
         return { ok: false, error: 'ID data PE tidak valid.' };
     }
     const db = getDb();
-        const [row] = await db
+    const [row] = await db
         .select({
             id: reportsPE.id,
             reportRSId: reportsPE.reportRSId,
@@ -1355,7 +1426,11 @@ export async function updatePe(
                 .where(eq(reportsPE.id, peId));
         }
 
-        if (normRt !== undefined || normRw !== undefined || isResubmittingRejectedPe) {
+        if (
+            normRt !== undefined ||
+            normRw !== undefined ||
+            isResubmittingRejectedPe
+        ) {
             await tx
                 .update(reportsRS)
                 .set({
@@ -1481,7 +1556,8 @@ export async function updatePeDocumentMeta(
         .where(eq(reportsPE.id, peId));
 
     if (input.saveAsDefault) {
-        const targetInstitutionId = row.peInstitutionId || row.assignedPuskesmasId;
+        const targetInstitutionId =
+            row.peInstitutionId || row.assignedPuskesmasId;
         await savePuskesmasPeDefaults(targetInstitutionId, {
             ...normalizeLetterheadFromInput(input, false),
             officerName: nextOfficerName,
@@ -1500,8 +1576,14 @@ export async function updatePeDocumentMeta(
             documentMetaUpdated: { from: null, to: true },
             saveAsDefault: { from: null, to: Boolean(input.saveAsDefault) },
             officerNip: { from: row.officerNip, to: nextOfficerNip },
-            headOfPuskesmasName: { from: row.headOfPuskesmasName, to: nextHeadName },
-            headOfPuskesmasNip: { from: row.headOfPuskesmasNip, to: nextHeadNip },
+            headOfPuskesmasName: {
+                from: row.headOfPuskesmasName,
+                to: nextHeadName,
+            },
+            headOfPuskesmasNip: {
+                from: row.headOfPuskesmasNip,
+                to: nextHeadNip,
+            },
         },
     });
 
@@ -1519,7 +1601,10 @@ export async function updatePuskesmasPeDefaults(
     let targetInstitutionId: string | null = null;
     if (actor.role === 'PUSKESMAS') {
         if (!actor.institutionId || !isValidUuid(actor.institutionId)) {
-            return { ok: false, error: 'Akun Puskesmas tidak memiliki institusi.' };
+            return {
+                ok: false,
+                error: 'Akun Puskesmas tidak memiliki institusi.',
+            };
         }
         targetInstitutionId = actor.institutionId;
     } else {
