@@ -364,6 +364,7 @@ export type LeptoReportDetail = {
     medicalRecordNumber: string | null;
     patientName: string;
     patientNik: string | null;
+    patientBirthDate: Date | null;
     patientAge: number;
     patientAgeMonths: number | null;
     patientGender: 'L' | 'P';

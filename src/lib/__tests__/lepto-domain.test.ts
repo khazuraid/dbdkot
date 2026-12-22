@@ -104,6 +104,7 @@ vi.mock('../domain/wa-routing', () => ({
 }));
 
 import {
+    createLeptoReport,
     saveLeptoWeeklyMonitoring,
     submitDraftLeptoReport,
     updateLeptoReport,
@@ -111,6 +112,7 @@ import {
 import {
     createLeptoReportSchema,
     leptoWeeklyMonitoringSchema,
+    updateLeptoReportSchema,
 } from '../domain/lepto-contracts';
 import { generateLeptoExcel } from '../domain/lepto-excel';
 
@@ -125,6 +127,9 @@ function baseRow(overrides: Record<string, unknown> = {}) {
         medicalRecordNumber: 'RM-9988',
         patientNameEncrypted: 'enc:Budi',
         patientNikEncrypted: null,
+        patientBirthDate: null,
+        patientAge: 30,
+        patientAgeMonths: null,
         patientAddressEncrypted: 'enc:Jl. Mawar',
         phoneEncrypted: null,
         kelurahan: 'Kalijaga',
@@ -204,12 +209,16 @@ describe('Leptospirosis domain regression tests', () => {
             ],
         );
 
-        const parsed = createLeptoReportSchema.parse({
+        const parsed = updateLeptoReportSchema.parse({
             submitMode: 'SUBMIT',
             patientName: 'Budi Santoso',
             patientAge: 30,
             patientGender: 'L',
             patientAddress: 'Jl. Mawar No. 1',
+            provinsi: 'Jawa Barat',
+            kota: 'Kota Cirebon',
+            kecamatan: 'Harjamukti',
+            kelurahan: 'Kalijaga',
             onsetDate: '2026-12-10',
             outcome: 'MASIH_DIRAWAT',
             caseClass: 'SUSPEK',
@@ -224,6 +233,93 @@ describe('Leptospirosis domain regression tests', () => {
         expect(setPayload.rw).toBe('002');
         expect(setPayload.latitude).toBe(-6.732);
         expect(setPayload.longitude).toBe(108.552);
+    });
+
+    it('updateLeptoReport and createLeptoReport derive patientAge & patientAgeMonths from patientBirthDate', async () => {
+        const adminActor: Actor = {
+            userId: 'u-admin',
+            email: 'admin@test.local',
+            role: 'ADMIN',
+            programScope: 'ALL',
+            institutionId: null,
+        };
+
+        // 1. Infant (6 months old relative to today)
+        const now = new Date();
+        const sixMonthsAgo = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 6, 1),
+        )
+            .toISOString()
+            .slice(0, 10);
+
+        mocks.selectQueue.push(
+            [baseRow()],
+            [
+                {
+                    id: '11111111-1111-4111-8111-111111111111',
+                    name: 'Dinas Kesehatan',
+                    type: 'DINAS_KESEHATAN',
+                },
+            ],
+        );
+
+        const infantInput = createLeptoReportSchema.parse({
+            submitMode: 'DRAFT',
+            patientName: 'Bayi Uji',
+            patientBirthDate: sixMonthsAgo,
+            patientAge: 99, // intentionally wrong; server must override from DOB
+            patientGender: 'L',
+            patientAddress: 'Jl. Melati No. 5',
+            provinsi: 'Jawa Barat',
+            kota: 'Kota Cirebon',
+            kecamatan: 'Harjamukti',
+            kelurahan: 'Kalijaga',
+            onsetDate: sixMonthsAgo,
+            outcome: 'MASIH_DIRAWAT',
+            caseClass: 'SUSPEK',
+        });
+
+        const updRes = await updateLeptoReport(
+            adminActor,
+            REPORT_ID,
+            infantInput,
+        );
+        expect(updRes.ok).toBe(true);
+        expect(mocks.updateSetCalls[0].patientAge).toBe(0);
+        expect(mocks.updateSetCalls[0].patientAgeMonths).toBeGreaterThanOrEqual(
+            5,
+        );
+        expect(mocks.updateSetCalls[0].patientBirthDate).toBeInstanceOf(Date);
+
+        // 2. Adult create via createLeptoReport
+        mocks.selectQueue.push(
+            [
+                {
+                    id: '11111111-1111-4111-8111-111111111111',
+                    name: 'Dinas Kesehatan',
+                    type: 'DINAS_KESEHATAN',
+                },
+            ],
+            [],
+        );
+
+        const adultInput = createLeptoReportSchema.parse({
+            submitMode: 'DRAFT',
+            patientName: 'Bapak Uji',
+            patientBirthDate: '1990-01-15',
+            patientGender: 'L',
+            patientAddress: 'Jl. Kenanga No. 10',
+            provinsi: 'Jawa Barat',
+            kota: 'Kota Cirebon',
+            kecamatan: 'Harjamukti',
+            kelurahan: 'Kalijaga',
+            onsetDate: '2026-12-10',
+            outcome: 'MASIH_DIRAWAT',
+            caseClass: 'SUSPEK',
+        });
+
+        const createRes = await createLeptoReport(adminActor, adultInput);
+        expect(createRes.ok).toBe(true);
     });
 
     it('submitDraftLeptoReport self-accepts for Puskesmas own kelurahan and prevents duplicate submit races', async () => {

@@ -26,6 +26,7 @@ import {
 
 function row(overrides: Partial<LeptoRegisterRow> = {}): LeptoRegisterRow {
     return {
+        id: 'rep-lepto-1',
         reportNumber: 'LEPTO-RS-20261212-0001',
         medicalRecordNumber: null,
         patientName: 'Budi Santoso',

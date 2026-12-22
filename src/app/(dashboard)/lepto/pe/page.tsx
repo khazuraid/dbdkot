@@ -6,11 +6,11 @@ import {
     FilePenLine,
     FilePlus2,
     FileText,
+    RotateCcw,
     Search,
     Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
-import { LeptoModuleNav } from '@/components/lepto/lepto-module-nav';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
@@ -40,6 +40,7 @@ import {
 import {
     canManageLeptoPe,
     LEPTO_CASE_CLASS_LABEL,
+    LEPTO_CASE_CLASS_TONE,
     LEPTO_OUTCOME_LABEL,
     LEPTO_OUTCOME_TONE,
     LEPTO_STATUS_LABEL,
@@ -57,6 +58,27 @@ type LeptoPeTab = 'riwayat' | 'tugas' | 'verifikasi';
 
 const SELECT_CLS =
     'h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
+
+function RiskTag({
+    tone,
+    children,
+}: {
+    tone: 'warn' | 'info';
+    children: React.ReactNode;
+}) {
+    return (
+        <span
+            className={cn(
+                'inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-none',
+                tone === 'warn'
+                    ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                    : 'border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]',
+            )}
+        >
+            {children}
+        </span>
+    );
+}
 
 export default async function LeptoPeHubPage({
     searchParams,
@@ -113,7 +135,7 @@ export default async function LeptoPeHubPage({
     const summary = await getLeptoPeSummary(actor);
 
     const tabStrip = (
-        <div className="flex flex-wrap items-center gap-1 border-b border-[var(--rule)] pb-3">
+        <div className="flex flex-wrap items-center gap-1 pt-1">
             {allowedTabs.map((t) => {
                 const isActive = activeTab === t.key;
                 const href =
@@ -128,6 +150,7 @@ export default async function LeptoPeHubPage({
                     <Link
                         key={t.key}
                         href={href}
+                        aria-current={isActive ? 'page' : undefined}
                         className={cn(
                             'inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] px-3.5 text-[13px] font-medium transition-colors',
                             isActive
@@ -139,10 +162,10 @@ export default async function LeptoPeHubPage({
                         {typeof badgeCount === 'number' && (
                             <span
                                 className={cn(
-                                    'rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                                    'rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums',
                                     isActive
                                         ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                                        : 'bg-[var(--surface-muted)] text-muted-foreground',
+                                        : 'bg-[var(--raised)] text-muted-foreground',
                                 )}
                             >
                                 {formatNumber(badgeCount)}
@@ -212,22 +235,24 @@ export default async function LeptoPeHubPage({
                     context="Daftar tugas lapangan PE aktif yang menunggu penerimaan atau pengisian formulir PE."
                     aside={headerAside}
                 >
-                    <LeptoModuleNav active="pe" role={actor.role} />
+                    {tabStrip}
                 </PageHeader>
-                <PageContent>
+                <PageContent className="space-y-5">
                     <AccessDeniedBanner code={sp.error} />
                     {kpiStrip}
-                    <Panel>
-                        <div className="border-b border-[var(--rule)] px-4 pt-3">
-                            {tabStrip}
-                        </div>
-                        <div className="space-y-3 p-4">
-                            {total === 0 ? (
+                    <Panel
+                        title="Tugas PE Aktif"
+                        aside={`${formatNumber(total)} tugas`}
+                    >
+                        {total === 0 ? (
+                            <div className="p-6">
                                 <Empty>
                                     Belum ada tugas PE Leptospirosis aktif saat
                                     ini.
                                 </Empty>
-                            ) : (
+                            </div>
+                        ) : (
+                            <>
                                 <DataTable
                                     rows={rows}
                                     minWidth={880}
@@ -266,8 +291,10 @@ export default async function LeptoPeHubPage({
                                             header: 'Wilayah & Puskesmas',
                                             cell: (r) => (
                                                 <div className="space-y-0.5">
-                                                    <p className="text-[12.5px]">
-                                                        {r.kelurahan ?? <Dash />}
+                                                    <p className="text-[12.5px] font-medium">
+                                                        {r.kelurahan ?? (
+                                                            <Dash />
+                                                        )}
                                                     </p>
                                                     <p className="text-[11.5px] text-muted-foreground">
                                                         {r.assignedPuskesmasName ??
@@ -281,7 +308,7 @@ export default async function LeptoPeHubPage({
                                             key: 'onset',
                                             header: 'Mulai Sakit',
                                             cell: (r) => (
-                                                <span className="text-[12.5px]">
+                                                <span className="text-[12.5px] tabular-nums">
                                                     {formatDate(r.onsetDate)}
                                                 </span>
                                             ),
@@ -367,17 +394,17 @@ export default async function LeptoPeHubPage({
                                         },
                                     ]}
                                 />
-                            )}
-                            <Pager
-                                info={{ page, perPage, total }}
-                                label="tugas"
-                                buildHref={(n) =>
-                                    n > 1
-                                        ? `/lepto/pe?tab=tugas&page=${n}`
-                                        : '/lepto/pe?tab=tugas'
-                                }
-                            />
-                        </div>
+                                <Pager
+                                    info={{ page, perPage, total }}
+                                    label="tugas"
+                                    buildHref={(n) =>
+                                        n > 1
+                                            ? `/lepto/pe?tab=tugas&page=${n}`
+                                            : '/lepto/pe?tab=tugas'
+                                    }
+                                />
+                            </>
+                        )}
                     </Panel>
                 </PageContent>
             </PageBody>
@@ -391,25 +418,27 @@ export default async function LeptoPeHubPage({
             <PageBody>
                 <PageHeader
                     title="Penyelidikan Epidemiologi Leptospirosis"
-                    context={`${total} hasil PE Leptospirosis menunggu keputusan verifikasi Dinkes.`}
+                    context={`${formatNumber(total)} hasil PE Leptospirosis menunggu keputusan verifikasi Dinkes.`}
                     aside={headerAside}
                 >
-                    <LeptoModuleNav active="pe" role={actor.role} />
+                    {tabStrip}
                 </PageHeader>
-                <PageContent>
+                <PageContent className="space-y-5">
                     <AccessDeniedBanner code={sp.error} />
                     {kpiStrip}
-                    <Panel>
-                        <div className="border-b border-[var(--rule)] px-4 pt-3">
-                            {tabStrip}
-                        </div>
-                        <div className="space-y-3 p-4">
-                            {total === 0 ? (
+                    <Panel
+                        title="Antrean Verifikasi PE"
+                        aside={`${formatNumber(total)} menunggu`}
+                    >
+                        {total === 0 ? (
+                            <div className="p-6">
                                 <Empty>
                                     Tidak ada hasil PE Leptospirosis yang
                                     menunggu verifikasi saat ini.
                                 </Empty>
-                            ) : (
+                            </div>
+                        ) : (
+                            <>
                                 <DataTable
                                     rows={rows}
                                     minWidth={980}
@@ -440,13 +469,19 @@ export default async function LeptoPeHubPage({
                                                     <p className="text-[12.5px] font-medium">
                                                         {r.patientName}
                                                     </p>
-                                                    <p className="text-[11.5px] text-muted-foreground">
+                                                    <StatusText
+                                                        tone={
+                                                            LEPTO_CASE_CLASS_TONE[
+                                                                r.caseClass
+                                                            ]
+                                                        }
+                                                    >
                                                         {
                                                             LEPTO_CASE_CLASS_LABEL[
                                                                 r.caseClass
                                                             ]
                                                         }
-                                                    </p>
+                                                    </StatusText>
                                                 </div>
                                             ),
                                         },
@@ -455,8 +490,10 @@ export default async function LeptoPeHubPage({
                                             header: 'Wilayah & Puskesmas',
                                             cell: (r) => (
                                                 <div className="space-y-0.5">
-                                                    <p className="text-[12.5px]">
-                                                        {r.kelurahan ?? <Dash />}
+                                                    <p className="text-[12.5px] font-medium">
+                                                        {r.kelurahan ?? (
+                                                            <Dash />
+                                                        )}
                                                     </p>
                                                     <p className="text-[11.5px] text-muted-foreground">
                                                         {r.puskesmasName ?? '—'}
@@ -472,7 +509,7 @@ export default async function LeptoPeHubPage({
                                                     <p className="text-[12.5px] font-medium">
                                                         {r.officerName ?? '—'}
                                                     </p>
-                                                    <p className="text-[11.5px] text-muted-foreground">
+                                                    <p className="text-[11.5px] text-muted-foreground tabular-nums">
                                                         {r.peDate
                                                             ? formatDate(
                                                                   r.peDate,
@@ -490,33 +527,24 @@ export default async function LeptoPeHubPage({
                                                     <div className="flex flex-wrap gap-1">
                                                         {r.floodTwoWeeks ===
                                                             'YA' && (
-                                                            <Badge
-                                                                variant="secondary"
-                                                                className="text-[10.5px]"
-                                                            >
+                                                            <RiskTag tone="warn">
                                                                 Riwayat Banjir
-                                                            </Badge>
+                                                            </RiskTag>
                                                         )}
                                                         {r.ratsAtHome ===
                                                             'YA' && (
-                                                            <Badge
-                                                                variant="secondary"
-                                                                className="text-[10.5px]"
-                                                            >
+                                                            <RiskTag tone="warn">
                                                                 Tikus di Rumah
-                                                            </Badge>
+                                                            </RiskTag>
                                                         )}
                                                         {r.specimensCount >
                                                             0 && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="text-[10.5px]"
-                                                            >
+                                                            <RiskTag tone="info">
                                                                 {
                                                                     r.specimensCount
                                                                 }{' '}
                                                                 Spesimen
-                                                            </Badge>
+                                                            </RiskTag>
                                                         )}
                                                     </div>
                                                     {r.conclusion && (
@@ -566,17 +594,17 @@ export default async function LeptoPeHubPage({
                                         },
                                     ]}
                                 />
-                            )}
-                            <Pager
-                                info={{ page, perPage, total }}
-                                label="antrean"
-                                buildHref={(n) =>
-                                    n > 1
-                                        ? `/lepto/pe?tab=verifikasi&page=${n}`
-                                        : '/lepto/pe?tab=verifikasi'
-                                }
-                            />
-                        </div>
+                                <Pager
+                                    info={{ page, perPage, total }}
+                                    label="antrean"
+                                    buildHref={(n) =>
+                                        n > 1
+                                            ? `/lepto/pe?tab=verifikasi&page=${n}`
+                                            : '/lepto/pe?tab=verifikasi'
+                                    }
+                                />
+                            </>
+                        )}
                     </Panel>
                 </PageContent>
             </PageBody>
@@ -589,6 +617,7 @@ export default async function LeptoPeHubPage({
         page: pageNum,
         perPage: 25,
     });
+    const hasFilters = Boolean(sp.q?.trim() || sp.status);
 
     return (
         <PageBody>
@@ -597,61 +626,74 @@ export default async function LeptoPeHubPage({
                 context="Riwayat PE, tugas lapangan Puskesmas, dan verifikasi hasil PE Dinas Kesehatan."
                 aside={headerAside}
             >
-                <LeptoModuleNav active="pe" role={actor.role} />
+                {tabStrip}
             </PageHeader>
-            <PageContent>
+            <PageContent className="space-y-5">
                 <AccessDeniedBanner code={sp.error} />
                 {kpiStrip}
                 <Panel>
-                    <div className="space-y-3 border-b border-[var(--rule)] px-4 pt-3">
-                        {tabStrip}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-                            <p className="text-[13px] font-semibold">
-                                Daftar Hasil PE ({formatNumber(total)})
-                            </p>
-                            <AutoFilterForm action="/lepto/pe">
-                                <input type="hidden" name="tab" value="riwayat" />
-                                <InputGroup className="w-60">
-                                    <InputGroupAddon>
-                                        <Search className="size-3.5" />
-                                    </InputGroupAddon>
-                                    <InputGroupInput
-                                        name="q"
-                                        defaultValue={sp.q ?? ''}
-                                        placeholder="No. laporan / petugas / No. Epid"
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] px-4 py-3">
+                        <p className="text-[13px] font-semibold">
+                            Daftar Hasil PE
+                            <span className="ml-2 font-mono text-[12px] font-normal text-muted-foreground tabular-nums">
+                                {formatNumber(total)}
+                            </span>
+                        </p>
+                        <AutoFilterForm
+                            action="/lepto/pe"
+                            className="flex flex-wrap items-center gap-2"
+                        >
+                            <input type="hidden" name="tab" value="riwayat" />
+                            <InputGroup className="h-8 w-full sm:w-60">
+                                <InputGroupAddon>
+                                    <Search className="size-3.5" aria-hidden />
+                                </InputGroupAddon>
+                                <InputGroupInput
+                                    name="q"
+                                    defaultValue={sp.q ?? ''}
+                                    placeholder="No. laporan / petugas / No. Epid"
+                                />
+                            </InputGroup>
+                            <select
+                                name="status"
+                                defaultValue={sp.status ?? ''}
+                                className={SELECT_CLS}
+                                aria-label="Status kasus"
+                            >
+                                <option value="">Semua status</option>
+                                {LEPTO_STATUSES.map((s) => (
+                                    <option key={s} value={s}>
+                                        {LEPTO_STATUS_LABEL[s]}
+                                    </option>
+                                ))}
+                            </select>
+                            <Button type="submit" size="sm" variant="outline">
+                                Terapkan
+                            </Button>
+                            {hasFilters && (
+                                <Link
+                                    href="/lepto/pe"
+                                    className="inline-flex items-center gap-1 px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                >
+                                    <RotateCcw
+                                        className="size-3"
+                                        aria-hidden
                                     />
-                                </InputGroup>
-                                <select
-                                    name="status"
-                                    defaultValue={sp.status ?? ''}
-                                    className={SELECT_CLS}
-                                    aria-label="Status kasus"
-                                >
-                                    <option value="">Semua status</option>
-                                    {LEPTO_STATUSES.map((s) => (
-                                        <option key={s} value={s}>
-                                            {LEPTO_STATUS_LABEL[s]}
-                                        </option>
-                                    ))}
-                                </select>
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    variant="outline"
-                                >
-                                    Terapkan
-                                </Button>
-                            </AutoFilterForm>
-                        </div>
+                                    Reset
+                                </Link>
+                            )}
+                        </AutoFilterForm>
                     </div>
 
-                    <div className="space-y-3 p-4">
-                        {total === 0 ? (
+                    {total === 0 ? (
+                        <div className="p-6">
                             <Empty>
                                 Belum ada formulir PE Leptospirosis yang
                                 tersimpan pada filter ini.
                             </Empty>
-                        ) : (
+                        </div>
+                    ) : (
+                        <>
                             <DataTable
                                 rows={rows}
                                 minWidth={920}
@@ -699,7 +741,7 @@ export default async function LeptoPeHubPage({
                                         header: 'Wilayah & Puskesmas',
                                         cell: (r) => (
                                             <div className="space-y-0.5">
-                                                <p className="text-[12.5px]">
+                                                <p className="text-[12.5px] font-medium">
                                                     {r.kelurahan ?? <Dash />}
                                                 </p>
                                                 <p className="text-[11.5px] text-muted-foreground">
@@ -718,7 +760,7 @@ export default async function LeptoPeHubPage({
                                                 <p className="text-[12.5px] font-medium">
                                                     {r.officerName}
                                                 </p>
-                                                <p className="text-[11.5px] text-muted-foreground">
+                                                <p className="text-[11.5px] text-muted-foreground tabular-nums">
                                                     {formatDate(r.peDate)}
                                                 </p>
                                             </div>
@@ -730,29 +772,20 @@ export default async function LeptoPeHubPage({
                                         cell: (r) => (
                                             <div className="flex flex-wrap gap-1">
                                                 {r.floodTwoWeeks === 'YA' && (
-                                                    <Badge
-                                                        variant="secondary"
-                                                        className="text-[10.5px]"
-                                                    >
+                                                    <RiskTag tone="warn">
                                                         Banjir
-                                                    </Badge>
+                                                    </RiskTag>
                                                 )}
                                                 {r.ratsAtHome === 'YA' && (
-                                                    <Badge
-                                                        variant="secondary"
-                                                        className="text-[10.5px]"
-                                                    >
+                                                    <RiskTag tone="warn">
                                                         Tikus
-                                                    </Badge>
+                                                    </RiskTag>
                                                 )}
                                                 {r.specimensCount > 0 && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10.5px]"
-                                                    >
+                                                    <RiskTag tone="info">
                                                         {r.specimensCount}{' '}
                                                         Spesimen
-                                                    </Badge>
+                                                    </RiskTag>
                                                 )}
                                                 {r.floodTwoWeeks !== 'YA' &&
                                                     r.ratsAtHome !== 'YA' &&
@@ -852,20 +885,21 @@ export default async function LeptoPeHubPage({
                                     },
                                 ]}
                             />
-                        )}
-                        <Pager
-                            info={{ page, perPage, total }}
-                            label="PE"
-                            buildHref={(n) => {
-                                const params = new URLSearchParams();
-                                if (sp.q) params.set('q', sp.q);
-                                if (sp.status) params.set('status', sp.status);
-                                if (n > 1) params.set('page', String(n));
-                                const qs = params.toString();
-                                return qs ? `/lepto/pe?${qs}` : '/lepto/pe';
-                            }}
-                        />
-                    </div>
+                            <Pager
+                                info={{ page, perPage, total }}
+                                label="PE"
+                                buildHref={(n) => {
+                                    const params = new URLSearchParams();
+                                    if (sp.q) params.set('q', sp.q);
+                                    if (sp.status)
+                                        params.set('status', sp.status);
+                                    if (n > 1) params.set('page', String(n));
+                                    const qs = params.toString();
+                                    return qs ? `/lepto/pe?${qs}` : '/lepto/pe';
+                                }}
+                            />
+                        </>
+                    )}
                 </Panel>
             </PageContent>
         </PageBody>

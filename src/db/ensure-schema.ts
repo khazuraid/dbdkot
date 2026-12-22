@@ -885,6 +885,7 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{
             "patient_name_encrypted" text NOT NULL,
             "patient_nik_encrypted" text,
             "patient_nik_hash" text,
+            "patient_birth_date" timestamp with time zone,
             "patient_age" integer NOT NULL,
             "patient_age_months" integer,
             "patient_gender" "Gender" NOT NULL,
@@ -975,6 +976,10 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{
     {
         label: 'lepto_reports_nik_hash_idx',
         sqlText: `CREATE INDEX IF NOT EXISTS "lepto_reports_nik_hash_idx" ON "leptospirosis_reports" ("patient_nik_hash")`,
+    },
+    {
+        label: 'lepto_reports_patient_birth_date_col',
+        sqlText: `ALTER TABLE "leptospirosis_reports" ADD COLUMN IF NOT EXISTS "patient_birth_date" timestamp with time zone`,
     },
     {
         label: 'lepto_pe_investigations_table',

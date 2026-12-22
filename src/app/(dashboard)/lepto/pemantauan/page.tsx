@@ -1,12 +1,19 @@
-import { LeptoModuleNav } from '@/components/lepto/lepto-module-nav';
+import {
+    CalendarCheck,
+    CheckCircle2,
+    Clock,
+    FileSpreadsheet,
+} from 'lucide-react';
 import {
     PageBody,
     PageContent,
     PageHeader,
-    Panel,
 } from '@/components/shell/page';
+import { Stat, StatRow } from '@/components/shell/stat';
 import { listLeptoWeeklyMonitorings } from '@/lib/domain/lepto';
+import { currentWeekWib } from '@/lib/domain/lepto-labels';
 import { listActivePuskesmasOptions } from '@/lib/domain/master';
+import { formatNumber } from '@/lib/format';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import {
     LeptoWeeklyClient,
@@ -56,47 +63,71 @@ export default async function LeptoPemantauanPage() {
         rejectionReason: r.rejectionReason,
     }));
 
+    const cur = currentWeekWib();
+    const curWeekSubmitted = viewRows.filter(
+        (r) =>
+            r.year === cur.year &&
+            r.weekNumber === cur.weekNumber &&
+            (r.status === 'SUBMITTED' || r.status === 'VERIFIED'),
+    ).length;
+    const verifiedCount = viewRows.filter((r) => r.status === 'VERIFIED').length;
+    const pendingCount = viewRows.filter((r) => r.status === 'SUBMITTED').length;
+    const rejectedCount = viewRows.filter((r) => r.status === 'REJECTED').length;
+
     return (
         <PageBody>
             <PageHeader
                 title="Laporan Mingguan Leptospirosis"
-                context="Lampiran 6 — Pemantauan mingguan kasus Leptospirosis per Puskesmas/Pustu."
-            >
-                <LeptoModuleNav active="pemantauan" role={actor.role} />
-            </PageHeader>
-            <PageContent>
-                <Panel>
-                    <div className="border-b border-[var(--rule)] px-4 py-3">
-                        <p className="text-[13px] font-semibold">
-                            Pemantauan Mingguan Puskesmas
-                            <span className="ml-2 font-normal text-muted-foreground">
-                                {total} laporan
-                            </span>
-                        </p>
-                        <p className="mt-0.5 text-[12px] text-muted-foreground">
-                            {canInput
-                                ? 'Puskesmas mengisi daftar kasus Leptospirosis mingguan atau menandai NIHIL, lalu mengirim untuk verifikasi Dinkes.'
-                                : 'Daftar laporan mingguan Puskesmas. Dinkes/Admin dapat memverifikasi atau mengembalikan laporan.'}
-                        </p>
-                    </div>
-                    <div className="p-4">
-                        <LeptoWeeklyClient
-                            rows={viewRows}
-                            canInput={canInput}
-                            canVerify={canVerify}
-                            canExport={canExport}
-                            canSelectInstitution={
-                                canInput && actor.role === 'ADMIN'
-                            }
-                            puskesmasOptions={puskesmasOptions}
-                            defaultInstitutionId={
-                                actor.role === 'PUSKESMAS'
-                                    ? actor.institutionId
-                                    : null
-                            }
-                        />
-                    </div>
-                </Panel>
+                context={`Lampiran 6 · Minggu berjalan M${cur.weekNumber} (${cur.year}) · ${formatNumber(total)} laporan tercatat`}
+            />
+            <PageContent className="space-y-5">
+                <StatRow className="grid-cols-2 lg:grid-cols-4">
+                    <Stat
+                        label="Total Laporan"
+                        value={total}
+                        icon={FileSpreadsheet}
+                        hint="Seluruh periode tersimpan"
+                    />
+                    <Stat
+                        label={`Minggu M${cur.weekNumber} · ${cur.year}`}
+                        value={curWeekSubmitted}
+                        icon={CalendarCheck}
+                        signal={curWeekSubmitted > 0 ? 'good' : 'warn'}
+                        hint={
+                            curWeekSubmitted > 0
+                                ? 'Laporan minggu ini masuk'
+                                : 'Belum ada kiriman minggu ini'
+                        }
+                    />
+                    <Stat
+                        label="Terverifikasi"
+                        value={verifiedCount}
+                        icon={CheckCircle2}
+                        signal="good"
+                        hint="Validasi Dinkes selesai"
+                    />
+                    <Stat
+                        label="Antrean / Revisi"
+                        value={pendingCount + rejectedCount}
+                        icon={Clock}
+                        signal={
+                            pendingCount + rejectedCount > 0 ? 'warn' : 'good'
+                        }
+                        hint={`${pendingCount} menunggu · ${rejectedCount} revisi`}
+                    />
+                </StatRow>
+
+                <LeptoWeeklyClient
+                    rows={viewRows}
+                    canInput={canInput}
+                    canVerify={canVerify}
+                    canExport={canExport}
+                    canSelectInstitution={canInput && actor.role === 'ADMIN'}
+                    puskesmasOptions={puskesmasOptions}
+                    defaultInstitutionId={
+                        actor.role === 'PUSKESMAS' ? actor.institutionId : null
+                    }
+                />
             </PageContent>
         </PageBody>
     );

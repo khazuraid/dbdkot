@@ -1,17 +1,18 @@
 import {
     Droplets,
+    FilePenLine,
     FilePlus2,
     FileText,
+    RotateCcw,
     Search,
     Siren,
     Skull,
     Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
-import { LeptoModuleNav } from '@/components/lepto/lepto-module-nav';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable } from '@/components/shell/data-table';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     Empty,
     PageBody,
@@ -33,6 +34,7 @@ import type { StatusTone } from '@/lib/domain/account-labels';
 import { getLeptoStats, listLeptoReports } from '@/lib/domain/lepto';
 import {
     LEPTO_CASE_CLASS_LABEL,
+    LEPTO_CASE_CLASS_TONE,
     LEPTO_OUTCOME_LABEL,
     LEPTO_OUTCOME_TONE,
     LEPTO_STATUS_LABEL,
@@ -42,6 +44,7 @@ import {
 } from '@/lib/domain/lepto-labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { actorHasPermission, requireProgram } from '@/lib/session';
+import { cn } from '@/lib/utils';
 
 export const instant = false;
 
@@ -66,9 +69,12 @@ export default async function LeptoPage({
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const canCreate = actorHasPermission(actor, 'lepto:create');
+    const canUpdate = actorHasPermission(actor, 'lepto:update');
 
     const tab: TabKey =
-        sp.tab === 'tindakan' || sp.tab === 'lintas_wilayah' || sp.tab === 'klb'
+        sp.tab === 'tindakan' ||
+        (sp.tab === 'lintas_wilayah' && isCity) ||
+        sp.tab === 'klb'
             ? sp.tab
             : 'all';
 
@@ -85,7 +91,29 @@ export default async function LeptoPage({
         getLeptoStats(actor),
     ]);
 
-    const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
+    const hasFilters = Boolean(sp.q?.trim() || sp.status || sp.caseClass);
+
+    function buildHref(overrides: {
+        tab?: TabKey;
+        page?: number;
+        resetFilters?: boolean;
+    }) {
+        const nextTab = overrides.tab ?? tab;
+        const params = new URLSearchParams();
+        if (nextTab !== 'all') params.set('tab', nextTab);
+        if (!overrides.resetFilters) {
+            if (sp.status) params.set('status', sp.status);
+            if (sp.caseClass) params.set('caseClass', sp.caseClass);
+            if (sp.q) params.set('q', sp.q);
+        }
+        if (overrides.page && overrides.page > 1) {
+            params.set('page', String(overrides.page));
+        }
+        const qs = params.toString();
+        return qs ? `/lepto?${qs}` : '/lepto';
+    }
+
+    const tabs: Array<{ key: TabKey; label: string; count: number }> = [
         { key: 'all', label: 'Semua', count: stats.total },
         { key: 'tindakan', label: 'Perlu Tindakan', count: stats.needAction },
         ...(isCity
@@ -104,81 +132,114 @@ export default async function LeptoPage({
         <PageBody>
             <PageHeader
                 title="Surveilans Leptospirosis"
-                context="Kasus tersangka Leptospirosis, PE di fasyankes & surat notifikasi Dinkes."
+                context={`${formatNumber(stats.total)} kasus tercatat · ${formatNumber(stats.needAction)} perlu tindakan`}
                 aside={
-                    <div className="flex flex-wrap items-center gap-2">
-                        {actor.role !== 'RUMAH_SAKIT' && (
-                            <Button asChild variant="outline" size="sm">
-                                <Link href="/lepto/pe">
-                                    <Search className="size-3.5" aria-hidden />
-                                    PE Leptospirosis
-                                </Link>
-                            </Button>
-                        )}
-                        {canCreate && (
-                            <Button asChild size="sm">
-                                <Link href="/lepto/baru">
-                                    <FilePlus2
-                                        className="size-3.5"
-                                        aria-hidden
-                                    />
-                                    Lapor Lepto Baru
-                                </Link>
-                            </Button>
-                        )}
-                    </div>
+                    canCreate ? (
+                        <Button asChild size="sm">
+                            <Link href="/lepto/baru">
+                                <FilePlus2 className="size-3.5" aria-hidden />
+                                Lapor Lepto Baru
+                            </Link>
+                        </Button>
+                    ) : undefined
                 }
-            >
-                <LeptoModuleNav active="kasus" role={actor.role} />
-            </PageHeader>
+            />
 
-            <PageContent>
+            <PageContent className="space-y-5">
                 <AccessDeniedBanner code={sp.error} />
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
                         label="Total Kasus"
                         value={stats.total}
                         icon={Droplets}
-                        hint="Seluruh laporan tercatat"
+                        hint={`Suspek ${stats.suspect} · Probable ${stats.probable} · Konfirmasi ${stats.confirmed}`}
                     />
                     <Stat
                         label="Perlu Tindakan"
                         value={stats.needAction}
                         icon={Stethoscope}
-                        signal={stats.needAction > 0 ? 'warn' : 'neutral'}
-                        hint="Menunggu tindak lanjut"
+                        signal={stats.needAction > 0 ? 'warn' : 'good'}
+                        hint={
+                            stats.needAction > 0
+                                ? 'Menunggu tindak lanjut'
+                                : 'Tidak ada antrean'
+                        }
                     />
                     <Stat
                         label="KLB / Bencana"
                         value={stats.klb}
                         icon={Siren}
                         signal={stats.klb > 0 ? 'bad' : 'neutral'}
-                        hint="Alert 24 jam aktif"
+                        hint={
+                            stats.klb > 0
+                                ? 'Alert 24 jam aktif'
+                                : 'Tidak ada alert KLB'
+                        }
                     />
                     <Stat
                         label="Meninggal"
                         value={stats.died}
                         icon={Skull}
-                        signal={stats.died > 0 ? 'bad' : 'neutral'}
+                        signal={stats.died > 0 ? 'bad' : 'good'}
                         hint="Outcome fatal tercatat"
                     />
                 </StatRow>
 
                 <Panel>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] px-4 py-3">
-                        <p className="text-[13px] font-semibold">
-                            Daftar Kasus Leptospirosis
-                        </p>
-                        <AutoFilterForm action="/lepto">
-                            <input type="hidden" name="tab" value={tab} />
-                            <InputGroup className="w-56">
+                    <div className="space-y-3 border-b border-[var(--rule)] px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div
+                                role="navigation"
+                                aria-label="Filter antrean kasus Leptospirosis"
+                                className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                            >
+                                {tabs.map((t) => {
+                                    const active = tab === t.key;
+                                    return (
+                                        <Link
+                                            key={t.key}
+                                            href={buildHref({
+                                                tab: t.key,
+                                                page: 1,
+                                            })}
+                                            aria-current={
+                                                active ? 'page' : undefined
+                                            }
+                                            className={cn(
+                                                'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
+                                                active
+                                                    ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>{t.label}</span>
+                                            <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
+                                                {formatNumber(t.count)}
+                                            </span>
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                            <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                                {formatNumber(total)} kasus
+                            </span>
+                        </div>
+
+                        <AutoFilterForm
+                            action="/lepto"
+                            className="flex flex-wrap items-center gap-2"
+                        >
+                            {tab !== 'all' && (
+                                <input type="hidden" name="tab" value={tab} />
+                            )}
+                            <InputGroup className="h-8 w-full sm:w-[240px]">
                                 <InputGroupAddon>
-                                    <Search className="size-3.5" />
+                                    <Search className="size-3.5" aria-hidden />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     name="q"
                                     defaultValue={sp.q ?? ''}
-                                    placeholder="No. laporan / kelurahan"
+                                    placeholder="No. laporan / kelurahan / RM"
                                 />
                             </InputGroup>
                             <select
@@ -216,30 +277,26 @@ export default async function LeptoPage({
                             <Button type="submit" size="sm" variant="outline">
                                 Terapkan
                             </Button>
+                            {hasFilters && (
+                                <Link
+                                    href={buildHref({
+                                        page: 1,
+                                        resetFilters: true,
+                                    })}
+                                    className="inline-flex items-center gap-1 px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                >
+                                    <RotateCcw
+                                        className="size-3"
+                                        aria-hidden
+                                    />
+                                    Reset
+                                </Link>
+                            )}
                         </AutoFilterForm>
                     </div>
-                    <div className="space-y-3 p-4">
-                        <div className="mb-3 flex flex-wrap gap-1.5">
-                            {tabs.map((t) => (
-                                <Link
-                                    key={t.key}
-                                    href={`/lepto?tab=${t.key}`}
-                                    className={
-                                        'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ' +
-                                        (tab === t.key
-                                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                            : 'border-[var(--border)] text-muted-foreground hover:text-foreground')
-                                    }
-                                >
-                                    {t.label}
-                                    {typeof t.count === 'number'
-                                        ? ` · ${formatNumber(t.count)}`
-                                        : ''}
-                                </Link>
-                            ))}
-                        </div>
 
-                        {total === 0 ? (
+                    {total === 0 ? (
+                        <div className="p-6">
                             <Empty
                                 action={
                                     canCreate
@@ -252,7 +309,9 @@ export default async function LeptoPage({
                             >
                                 Belum ada kasus Leptospirosis pada filter ini.
                             </Empty>
-                        ) : (
+                        </div>
+                    ) : (
+                        <>
                             <DataTable
                                 rows={rows}
                                 minWidth={920}
@@ -308,11 +367,11 @@ export default async function LeptoPage({
                                         header: 'Wilayah',
                                         cell: (r) => (
                                             <div className="space-y-0.5">
-                                                <p className="text-[12.5px]">
-                                                    {r.kelurahan ?? '—'}
+                                                <p className="text-[12.5px] font-medium">
+                                                    {r.kelurahan ?? <Dash />}
                                                 </p>
                                                 <p className="text-[11.5px] text-muted-foreground">
-                                                    {r.kecamatan ?? ''}
+                                                    {r.kecamatan ?? '—'}
                                                 </p>
                                             </div>
                                         ),
@@ -323,11 +382,11 @@ export default async function LeptoPage({
                                         header: 'Mulai Sakit',
                                         cell: (r) => (
                                             <div className="space-y-0.5">
-                                                <p className="text-[12.5px]">
+                                                <p className="text-[12.5px] tabular-nums">
                                                     {formatDate(r.onsetDate)}
                                                 </p>
                                                 {r.admissionDate && (
-                                                    <p className="text-[11.5px] text-muted-foreground">
+                                                    <p className="text-[11.5px] text-muted-foreground tabular-nums">
                                                         Masuk RS{' '}
                                                         {formatDate(
                                                             r.admissionDate,
@@ -343,23 +402,19 @@ export default async function LeptoPage({
                                         key: 'case',
                                         header: 'Klasifikasi',
                                         cell: (r) => (
-                                            <div className="flex flex-col items-start gap-1">
-                                                <Badge
-                                                    variant={
-                                                        r.caseClass ===
-                                                        'KONFIRMASI'
-                                                            ? 'destructive'
-                                                            : 'secondary'
-                                                    }
-                                                    className="text-[10.5px]"
-                                                >
-                                                    {
-                                                        LEPTO_CASE_CLASS_LABEL[
-                                                            r.caseClass
-                                                        ]
-                                                    }
-                                                </Badge>
-                                            </div>
+                                            <StatusText
+                                                tone={
+                                                    LEPTO_CASE_CLASS_TONE[
+                                                        r.caseClass
+                                                    ]
+                                                }
+                                            >
+                                                {
+                                                    LEPTO_CASE_CLASS_LABEL[
+                                                        r.caseClass
+                                                    ]
+                                                }
+                                            </StatusText>
                                         ),
                                         sortBy: (r) => r.caseClass,
                                     },
@@ -383,7 +438,7 @@ export default async function LeptoPage({
                                     },
                                     {
                                         key: 'status',
-                                        header: 'Status',
+                                        header: 'Status & PE',
                                         cell: (r) => (
                                             <div className="flex flex-col items-start gap-1">
                                                 <StatusText
@@ -398,18 +453,18 @@ export default async function LeptoPage({
                                                     ] ?? r.status}
                                                 </StatusText>
                                                 <div className="flex flex-wrap items-center gap-1.5">
-                                                    <Badge
-                                                        variant={
+                                                    <span
+                                                        className={cn(
+                                                            'inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-none',
                                                             r.hasPe
-                                                                ? 'secondary'
-                                                                : 'outline'
-                                                        }
-                                                        className="text-[10px]"
+                                                                ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                                : 'border-[var(--border)] bg-[var(--raised)] text-muted-foreground',
+                                                        )}
                                                     >
                                                         {r.hasPe
                                                             ? 'PE Selesai'
                                                             : 'Belum PE'}
-                                                    </Badge>
+                                                    </span>
                                                     {r.assignedPuskesmasName && (
                                                         <span className="text-[11px] text-muted-foreground">
                                                             {
@@ -425,50 +480,61 @@ export default async function LeptoPage({
                                     {
                                         key: 'aksi',
                                         header: 'Aksi',
-                                        cell: (r) => (
-                                            <div className="flex items-center justify-end gap-2">
-                                                <Button
-                                                    asChild
-                                                    variant="outline"
-                                                    size="xs"
-                                                >
-                                                    <Link
-                                                        href={`/lepto/${r.id}`}
+                                        align: 'right',
+                                        cell: (r) => {
+                                            const showPeShortcut =
+                                                !r.hasPe &&
+                                                actor.role !== 'RUMAH_SAKIT' &&
+                                                canUpdate &&
+                                                (r.status === 'ACCEPTED' ||
+                                                    r.status ===
+                                                        'IN_FOLLOW_UP');
+                                            return (
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    {showPeShortcut && (
+                                                        <Button
+                                                            asChild
+                                                            size="xs"
+                                                        >
+                                                            <Link
+                                                                href={`/lepto/${r.id}/pe`}
+                                                            >
+                                                                <FilePenLine
+                                                                    className="size-3"
+                                                                    aria-hidden
+                                                                />
+                                                                Isi PE
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="xs"
                                                     >
-                                                        <FileText
-                                                            className="size-3"
-                                                            aria-hidden
-                                                        />
-                                                        Detail
-                                                    </Link>
-                                                </Button>
-                                            </div>
-                                        ),
+                                                        <Link
+                                                            href={`/lepto/${r.id}`}
+                                                        >
+                                                            <FileText
+                                                                className="size-3"
+                                                                aria-hidden
+                                                            />
+                                                            Detail
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            );
+                                        },
                                     },
                                 ]}
                             />
-                        )}
-
-                        <div className="mt-4 flex items-center justify-between gap-4">
-                            <p className="text-[12px] text-muted-foreground">
-                                {formatNumber(total)} kasus · halaman {page}
-                            </p>
                             <Pager
                                 info={{ page, perPage: 25, total }}
-                                buildHref={(p) => {
-                                    const params = new URLSearchParams();
-                                    if (tab !== 'all') params.set('tab', tab);
-                                    if (sp.status)
-                                        params.set('status', sp.status);
-                                    if (sp.caseClass)
-                                        params.set('caseClass', sp.caseClass);
-                                    if (sp.q) params.set('q', sp.q);
-                                    params.set('page', String(p));
-                                    return `/lepto?${params.toString()}`;
-                                }}
+                                label="kasus"
+                                buildHref={(p) => buildHref({ page: p })}
                             />
-                        </div>
-                    </div>
+                        </>
+                    )}
                 </Panel>
             </PageContent>
         </PageBody>

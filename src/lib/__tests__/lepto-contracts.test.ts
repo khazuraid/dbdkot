@@ -17,6 +17,7 @@ function baseLeptoPayload(
         submitMode: 'SUBMIT',
         patientName: 'Budi Santoso',
         patientNik: '327401 120595 0001',
+        patientBirthDate: '1995-05-12',
         patientAge: 31,
         patientGender: 'L',
         phone: '0812-3456-7890',
@@ -26,8 +27,8 @@ function baseLeptoPayload(
         kota: 'Kota Cirebon',
         kecamatan: 'Harjamukti',
         kelurahan: 'Kalijaga',
-        rt: '01',
-        rw: '02',
+        rt: '1',
+        rw: '2',
         onsetDate: '2026-12-10',
         outcome: 'MASIH_DIRAWAT',
         caseClass: 'SUSPEK',
@@ -36,37 +37,169 @@ function baseLeptoPayload(
 }
 
 describe('Leptospirosis report contracts', () => {
-    it('accepts a valid SUBMIT payload and normalizes NIK & phone digits', () => {
+    it('accepts a valid SUBMIT payload and normalizes NIK, phone & RT/RW', () => {
         const res = createLeptoReportSchema.safeParse(baseLeptoPayload());
         expect(res.success).toBe(true);
         if (!res.success) return;
         expect(res.data.patientNik).toBe('3274011205950001');
         expect(res.data.phone).toBe('081234567890');
+        expect(res.data.rt).toBe('001');
+        expect(res.data.rw).toBe('002');
         expect(res.data.caseClass).toBe('SUSPEK');
         expect(res.data.outcome).toBe('MASIH_DIRAWAT');
         expect(res.data.symFever).toBe(false);
     });
 
-    it('rejects invalid NIK length and missing required identity fields', () => {
-        const badNik = createLeptoReportSchema.safeParse(
-            baseLeptoPayload({ patientNik: '12345' }),
-        );
-        expect(badNik.success).toBe(false);
+    it('rejects invalid NIK length, short name/address, bad phones and missing wilayah/DOB', () => {
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientNik: '12345' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientName: 'AB' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientAddress: 'Jl.' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ onsetDate: '' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientBirthDate: '' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ phone: '12345' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ relativePhone: 'abc' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ provinsi: '' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(baseLeptoPayload({ kota: '' }))
+                .success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ kecamatan: '' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ kelurahan: '' }),
+            ).success,
+        ).toBe(false);
+    });
 
-        const noName = createLeptoReportSchema.safeParse(
-            baseLeptoPayload({ patientName: 'A' }),
-        );
-        expect(noName.success).toBe(false);
+    it('enforces DBD-aligned calendar validity, no future dates, and date ordering', () => {
+        // Impossible calendar date
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientBirthDate: '2026-02-31' }),
+            ).success,
+        ).toBe(false);
 
-        const noAddress = createLeptoReportSchema.safeParse(
-            baseLeptoPayload({ patientAddress: '' }),
-        );
-        expect(noAddress.success).toBe(false);
+        // Future dates
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ patientBirthDate: '2099-01-01' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ onsetDate: '2099-01-01' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ admissionDate: '2099-01-01' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    outcome: 'SEMBUH',
+                    outcomeDate: '2099-01-01',
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ medicationDate: '2099-01-01' }),
+            ).success,
+        ).toBe(false);
 
-        const noOnset = createLeptoReportSchema.safeParse(
-            baseLeptoPayload({ onsetDate: '' }),
-        );
-        expect(noOnset.success).toBe(false);
+        // Birth date after onset / admission
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    patientBirthDate: '2026-12-12',
+                    onsetDate: '2026-12-10',
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    patientBirthDate: '2026-12-12',
+                    onsetDate: '2026-12-10',
+                    admissionDate: '2026-12-11',
+                }),
+            ).success,
+        ).toBe(false);
+
+        // Admission / outcome / medication before onset or admission
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    onsetDate: '2026-12-10',
+                    admissionDate: '2026-12-09',
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    onsetDate: '2026-12-10',
+                    outcome: 'SEMBUH',
+                    outcomeDate: '2026-12-08',
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    onsetDate: '2026-12-10',
+                    admissionDate: '2026-12-12',
+                    outcome: 'SEMBUH',
+                    outcomeDate: '2026-12-11',
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    onsetDate: '2026-12-10',
+                    medicationDate: '2026-12-09',
+                }),
+            ).success,
+        ).toBe(false);
     });
 
     it('rejects invalid age, gender, coordinates and enums', () => {
@@ -153,7 +286,7 @@ describe('Leptospirosis report contracts', () => {
         expect(complete.success).toBe(true);
     });
 
-    it('accepts DRAFT mode and source metadata; update schema mirrors create', () => {
+    it('accepts DRAFT mode and source metadata; update schema allows legacy edit without DOB when age exists', () => {
         const draft = createLeptoReportSchema.safeParse(
             baseLeptoPayload({
                 submitMode: 'DRAFT',
@@ -163,7 +296,23 @@ describe('Leptospirosis report contracts', () => {
             }),
         );
         expect(draft.success).toBe(true);
-        expect(updateLeptoReportSchema).toBe(createLeptoReportSchema);
+
+        const legacyUpdate = updateLeptoReportSchema.safeParse(
+            baseLeptoPayload({
+                patientBirthDate: '',
+                patientAge: 42,
+            }),
+        );
+        expect(legacyUpdate.success).toBe(true);
+
+        // Update still enforces date ordering when DOB is provided
+        const invalidOrderUpdate = updateLeptoReportSchema.safeParse(
+            baseLeptoPayload({
+                patientBirthDate: '2026-12-15',
+                onsetDate: '2026-12-10',
+            }),
+        );
+        expect(invalidOrderUpdate.success).toBe(false);
     });
 
     it('validates similar case notes, specimens and nested arrays', () => {

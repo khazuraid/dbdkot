@@ -25,7 +25,11 @@ import { encryptPii, hashPii } from '@/lib/crypto';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { type Actor, scopeToInstitution } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
-import { normalizeRtRw, parseWibDateOnly } from './form-contracts';
+import {
+    calculateAgeFromBirthDate,
+    normalizeRtRw,
+    parseWibDateOnly,
+} from './form-contracts';
 import type { CreateLeptoReportInput } from './lepto-contracts';
 import {
     canEditOrDeleteLeptoReport,
@@ -397,6 +401,7 @@ export async function getLeptoReportDetail(
         patientNik: r.patientNikEncrypted
             ? decryptOrDash(r.patientNikEncrypted) || null
             : null,
+        patientBirthDate: r.patientBirthDate,
         patientAge: r.patientAge,
         patientAgeMonths: r.patientAgeMonths,
         patientGender: r.patientGender,
@@ -574,6 +579,23 @@ async function resolveAssignedZoonosisOfficerId(
     return officer?.id ?? null;
 }
 
+function resolveLeptoAge(
+    birthDate: Date | null,
+    fallbackAge?: number,
+    fallbackMonths?: number | null,
+): { patientAge: number; patientAgeMonths: number | null } {
+    if (birthDate) {
+        const { years, months } = calculateAgeFromBirthDate(birthDate);
+        const ageMonths =
+            years === 0 ? months : years < 5 && months > 0 ? months : null;
+        return { patientAge: years, patientAgeMonths: ageMonths };
+    }
+    return {
+        patientAge: fallbackAge ?? 0,
+        patientAgeMonths: fallbackMonths ?? null,
+    };
+}
+
 export async function createLeptoReport(
     actor: Actor,
     input: CreateLeptoReportInput,
@@ -647,6 +669,12 @@ export async function createLeptoReport(
         }
     }
 
+    const patientBirthDate = parseWibDateOnly(input.patientBirthDate);
+    const { patientAge, patientAgeMonths } = resolveLeptoAge(
+        patientBirthDate,
+        input.patientAge,
+        input.patientAgeMonths,
+    );
     const onsetDate =
         parseWibDateOnly(input.onsetDate) ?? new Date(input.onsetDate);
     if (Number.isNaN(onsetDate.getTime())) {
@@ -672,8 +700,9 @@ export async function createLeptoReport(
             ? encryptPii(input.patientNik)
             : null,
         patientNikHash: input.patientNik ? hashPii(input.patientNik) : null,
-        patientAge: input.patientAge,
-        patientAgeMonths: input.patientAgeMonths ?? null,
+        patientBirthDate,
+        patientAge,
+        patientAgeMonths,
         patientGender: input.patientGender,
         parentOrKKName: input.parentOrKKName ?? null,
         phoneEncrypted: input.phone ? encryptPii(input.phone) : null,
@@ -896,6 +925,20 @@ export async function updateLeptoReport(
             ? (input.longitude ?? null)
             : row.longitude;
 
+    const parsedBirthDate = parseWibDateOnly(input.patientBirthDate);
+    const nextBirthDate =
+        input.patientBirthDate !== undefined
+            ? parsedBirthDate
+            : row.patientBirthDate;
+    const { patientAge: nextAge, patientAgeMonths: nextAgeMonths } =
+        resolveLeptoAge(
+            nextBirthDate,
+            input.patientAge ?? row.patientAge,
+            input.patientAgeMonths !== undefined
+                ? input.patientAgeMonths
+                : row.patientAgeMonths,
+        );
+
     await db.transaction(async (tx) => {
         await tx
             .update(leptospirosisReports)
@@ -908,8 +951,9 @@ export async function updateLeptoReport(
                 patientNikHash: input.patientNik
                     ? hashPii(input.patientNik)
                     : null,
-                patientAge: input.patientAge,
-                patientAgeMonths: input.patientAgeMonths ?? null,
+                patientBirthDate: nextBirthDate,
+                patientAge: nextAge,
+                patientAgeMonths: nextAgeMonths,
                 patientGender: input.patientGender,
                 parentOrKKName: input.parentOrKKName ?? null,
                 phoneEncrypted: input.phone ? encryptPii(input.phone) : null,
@@ -1583,6 +1627,7 @@ export async function deleteLeptoReport(
 }
 
 export type LeptoRegisterRow = {
+    id: string;
     reportNumber: string;
     medicalRecordNumber: string | null;
     patientName: string;
@@ -1702,12 +1747,14 @@ export async function listLeptoRegisterRows(
         .limit(limit);
 
     return rows.map(({ r, pkmName, hasPe }) => ({
+        id: r.id,
         reportNumber: r.reportNumber,
         medicalRecordNumber: r.medicalRecordNumber,
         patientName: decryptOrDash(r.patientNameEncrypted) || '-',
         patientNik: r.patientNikEncrypted
             ? decryptOrDash(r.patientNikEncrypted) || null
             : null,
+        patientBirthDate: r.patientBirthDate,
         patientAge: r.patientAge,
         patientAgeMonths: r.patientAgeMonths,
         patientGender: r.patientGender,

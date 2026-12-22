@@ -1,8 +1,17 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, Save, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import {
+    Controller,
+    type FieldErrors,
+    useFieldArray,
+    useForm,
+    useWatch,
+} from 'react-hook-form';
+import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
 import {
     WilayahCascadingSelect,
@@ -20,7 +29,13 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { createLeptoReportSchema } from '@/lib/domain/lepto-contracts';
+import { calculateAgeFromBirthDate } from '@/lib/domain/form-contracts';
+import {
+    type CreateLeptoReportInput,
+    createLeptoReportSchema,
+    type LeptoReportFormValues,
+    updateLeptoReportSchema,
+} from '@/lib/domain/lepto-contracts';
 import {
     LEPTO_CASE_CLASS_LABEL,
     LEPTO_CASE_CLASSES,
@@ -58,6 +73,7 @@ export type LeptoFormInitial = {
     medicalRecordNumber?: string;
     patientName: string;
     patientNik: string;
+    patientBirthDate?: string;
     patientAge: string;
     patientAgeMonths: string;
     patientGender: 'L' | 'P' | '';
@@ -99,7 +115,23 @@ export type LeptoFormInitial = {
     clinicalNotes: string;
 };
 
-const SYMPTOM_CHECKS: Array<{ key: string; label: string }> = [
+const BIRTH_START_MONTH = new Date(1900, 0);
+
+type SymptomFieldKey =
+    | 'symFever'
+    | 'symHeadache'
+    | 'symMyalgia'
+    | 'symMalaise'
+    | 'symConjunctivalSuffusion'
+    | 'symCalfPain'
+    | 'symJaundice'
+    | 'symCoughBlood'
+    | 'symHemorrhage'
+    | 'symAnuriaAlogoria'
+    | 'symArrhythmia'
+    | 'symRenalFailure';
+
+const SYMPTOM_CHECKS: Array<{ key: SymptomFieldKey; label: string }> = [
     { key: 'symFever', label: 'Demam Akut' },
     { key: 'symHeadache', label: 'Nyeri Kepala' },
     { key: 'symMyalgia', label: 'Myalgia (Nyeri Otot)' },
@@ -117,6 +149,60 @@ const SYMPTOM_CHECKS: Array<{ key: string; label: string }> = [
 const SECTION_CLS = 'surface p-4 md:p-5 space-y-4';
 const SECTION_TITLE_CLS =
     'text-[13.5px] font-semibold text-foreground flex items-center gap-2';
+
+const FIELD_ORDER: Array<keyof LeptoReportFormValues> = [
+    'sourceType',
+    'sourceInstitutionId',
+    'sourceFacilityName',
+    'patientName',
+    'patientNik',
+    'patientBirthDate',
+    'patientAge',
+    'patientGender',
+    'parentOrKKName',
+    'phone',
+    'occupation',
+    'occupationOther',
+    'workAddress',
+    'medicalRecordNumber',
+    'patientAddress',
+    'rt',
+    'rw',
+    'provinsi',
+    'kota',
+    'kecamatan',
+    'kelurahan',
+    'relativeName',
+    'relativeAddress',
+    'relativePhone',
+    'onsetDate',
+    'admissionDate',
+    'wardName',
+    'outcome',
+    'outcomeDate',
+    'medicationDate',
+    'caseClass',
+    'clinicalNotes',
+];
+
+function FieldError({
+    id,
+    message,
+}: {
+    id: string;
+    message?: string | null;
+}) {
+    if (!message) return null;
+    return (
+        <p
+            id={id}
+            role="alert"
+            className="mt-1 text-[12px] text-[var(--negative)]"
+        >
+            {message}
+        </p>
+    );
+}
 
 export function LeptoForm({
     kelurahanOptions,
@@ -140,228 +226,224 @@ export function LeptoForm({
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
-    const [error, setError] = useState<string | null>(null);
-    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [formError, setFormError] = useState<string | null>(null);
 
     const isCity = actorRole === 'DINKES' || actorRole === 'ADMIN';
     const isPuskesmas = actorRole === 'PUSKESMAS';
     const isRs = actorRole === 'RUMAH_SAKIT';
+    const isEdit = Boolean(reportId);
 
-    const [sourceType, setSourceType] = useState<'RS' | 'PUSKESMAS' | 'MANUAL'>(
-        initial?.sourceType ?? (isRs ? 'RS' : isPuskesmas ? 'PUSKESMAS' : 'RS'),
-    );
-    const [sourceInstitutionId, setSourceInstitutionId] = useState(
-        initial?.sourceInstitutionId ?? '',
-    );
-    const [sourceFacilityName, setSourceFacilityName] = useState(
-        initial?.sourceFacilityName ?? '',
-    );
+    const birthEndMonth = useMemo(() => new Date(), []);
 
-    const [medicalRecordNumber, setMedicalRecordNumber] = useState(
-        initial?.medicalRecordNumber ?? '',
-    );
-    const [rt, setRt] = useState(initial?.rt ?? '');
-    const [rw, setRw] = useState(initial?.rw ?? '');
-    const [patientName, setPatientName] = useState(initial?.patientName ?? '');
-    const [patientNik, setPatientNik] = useState(initial?.patientNik ?? '');
-    const [patientAge, setPatientAge] = useState(initial?.patientAge ?? '');
-    const [patientAgeMonths, setPatientAgeMonths] = useState(
-        initial?.patientAgeMonths ?? '',
-    );
-    const [patientGender, setPatientGender] = useState<'L' | 'P' | ''>(
-        initial?.patientGender ?? '',
-    );
-    const [parentOrKKName, setParentOrKKName] = useState(
-        initial?.parentOrKKName ?? '',
-    );
-    const [phone, setPhone] = useState(initial?.phone ?? '');
-    const [patientAddress, setPatientAddress] = useState(
-        initial?.patientAddress ?? '',
-    );
-    const [occupation, setOccupation] = useState<string>(
-        initial?.occupation ?? 'PETANI',
-    );
-    const [occupationOther, setOccupationOther] = useState(
-        initial?.occupationOther ?? '',
-    );
-    const [workAddress, setWorkAddress] = useState(initial?.workAddress ?? '');
-    const [relativeName, setRelativeName] = useState(
-        initial?.relativeName ?? '',
-    );
-    const [relativeAddress, setRelativeAddress] = useState(
-        initial?.relativeAddress ?? '',
-    );
-    const [relativePhone, setRelativePhone] = useState(
-        initial?.relativePhone ?? '',
+    const initialWilayah = useMemo<WilayahSelection>(
+        () => ({
+            provinsi: initial?.provinsi ?? 'Jawa Barat',
+            kota: initial?.kota ?? actorInstitutionCity ?? 'Kota Cirebon',
+            kecamatan: initial?.kecamatan ?? '',
+            kelurahan: initial?.kelurahan ?? '',
+        }),
+        [
+            actorInstitutionCity,
+            initial?.kecamatan,
+            initial?.kelurahan,
+            initial?.kota,
+            initial?.provinsi,
+        ],
     );
 
-    const [wilayah, setWilayah] = useState<WilayahSelection>(() => {
-        if (
-            initial?.provinsi ||
-            initial?.kota ||
-            initial?.kecamatan ||
-            initial?.kelurahan
-        ) {
-            return {
-                provinsi: initial?.provinsi,
-                kota: initial?.kota,
-                kecamatan: initial?.kecamatan,
-                kelurahan: initial?.kelurahan,
-            };
-        }
-        const kel = kelurahanOptions.find(
-            (k) => k.kota === actorInstitutionCity,
-        );
-        return {
-            provinsi: kel?.provinsi,
-            kota: kel?.kota ?? actorInstitutionCity ?? undefined,
-            kecamatan: kel?.kecamatan,
-            kelurahan: kel?.name,
-        };
+    const schema = useMemo(
+        () => (reportId ? updateLeptoReportSchema : createLeptoReportSchema),
+        [reportId],
+    );
+
+    const {
+        register,
+        control,
+        setValue,
+        setError,
+        clearErrors,
+        handleSubmit,
+        formState: { errors },
+    } = useForm<LeptoReportFormValues, unknown, CreateLeptoReportInput>({
+        resolver: zodResolver(schema),
+        mode: 'onTouched',
+        defaultValues: {
+            submitMode: 'SUBMIT',
+            sourceType:
+                initial?.sourceType ??
+                (isRs ? 'RS' : isPuskesmas ? 'PUSKESMAS' : 'RS'),
+            sourceInstitutionId: initial?.sourceInstitutionId ?? '',
+            sourceFacilityName: initial?.sourceFacilityName ?? '',
+            medicalRecordNumber: initial?.medicalRecordNumber ?? '',
+            patientName: initial?.patientName ?? '',
+            patientNik: initial?.patientNik ?? '',
+            patientBirthDate: initial?.patientBirthDate ?? '',
+            patientAge:
+                initial?.patientAge && initial.patientAge !== ''
+                    ? Number(initial.patientAge)
+                    : undefined,
+            patientAgeMonths:
+                initial?.patientAgeMonths && initial.patientAgeMonths !== ''
+                    ? Number(initial.patientAgeMonths)
+                    : undefined,
+            patientGender:
+                initial?.patientGender === 'P' ? 'P' : 'L',
+            parentOrKKName: initial?.parentOrKKName ?? '',
+            phone: initial?.phone ?? '',
+            patientAddress: initial?.patientAddress ?? '',
+            rt: initial?.rt ?? '',
+            rw: initial?.rw ?? '',
+            occupation:
+                (initial?.occupation as LeptoReportFormValues['occupation']) ??
+                'PETANI',
+            occupationOther: initial?.occupationOther ?? '',
+            workAddress: initial?.workAddress ?? '',
+            relativeName: initial?.relativeName ?? '',
+            relativeAddress: initial?.relativeAddress ?? '',
+            relativePhone: initial?.relativePhone ?? '',
+            provinsi: initialWilayah.provinsi ?? 'Jawa Barat',
+            kota: initialWilayah.kota ?? 'Kota Cirebon',
+            kecamatan: initialWilayah.kecamatan ?? '',
+            kelurahan: initialWilayah.kelurahan ?? '',
+            onsetDate: initial?.onsetDate ?? '',
+            admissionDate: initial?.admissionDate ?? '',
+            wardName: initial?.wardName ?? '',
+            hospitalHistory: initial?.hospitalHistory ?? [],
+            outcome:
+                (initial?.outcome as LeptoReportFormValues['outcome']) ??
+                'MASIH_DIRAWAT',
+            outcomeDate: initial?.outcomeDate ?? '',
+            medicationDate: initial?.medicationDate ?? '',
+            symFever: Boolean(initial?.symptoms?.symFever),
+            symHeadache: Boolean(initial?.symptoms?.symHeadache),
+            symMyalgia: Boolean(initial?.symptoms?.symMyalgia),
+            symMalaise: Boolean(initial?.symptoms?.symMalaise),
+            symConjunctivalSuffusion: Boolean(
+                initial?.symptoms?.symConjunctivalSuffusion,
+            ),
+            symCalfPain: Boolean(initial?.symptoms?.symCalfPain),
+            symJaundice: Boolean(initial?.symptoms?.symJaundice),
+            symCoughBlood: Boolean(initial?.symptoms?.symCoughBlood),
+            symHemorrhage: Boolean(initial?.symptoms?.symHemorrhage),
+            symAnuriaAlogoria: Boolean(initial?.symptoms?.symAnuriaAlogoria),
+            symArrhythmia: Boolean(initial?.symptoms?.symArrhythmia),
+            symRenalFailure: Boolean(initial?.symptoms?.symRenalFailure),
+            labLeukocyte: initial?.labLeukocyte ?? '',
+            labPlateletMin: initial?.labPlateletMin ?? '',
+            labBilirubin: initial?.labBilirubin ?? '',
+            labSgotSgptMax: initial?.labSgotSgptMax ?? '',
+            labChestXray: initial?.labChestXray ?? '',
+            labCreatinine: initial?.labCreatinine ?? '',
+            caseClass:
+                (initial?.caseClass as LeptoReportFormValues['caseClass']) ??
+                'SUSPEK',
+            isKlbAlert: Boolean(initial?.isKlbAlert),
+            clinicalNotes: initial?.clinicalNotes ?? '',
+        },
     });
 
-    const [onsetDate, setOnsetDate] = useState(initial?.onsetDate ?? '');
-    const [admissionDate, setAdmissionDate] = useState(
-        initial?.admissionDate ?? '',
-    );
-    const [wardName, setWardName] = useState(initial?.wardName ?? '');
-    const [hospitalHistory, setHospitalHistory] = useState<
-        Array<{ name: string; address: string; admissionDate: string }>
-    >(initial?.hospitalHistory ?? []);
-    const [outcome, setOutcome] = useState(initial?.outcome ?? 'MASIH_DIRAWAT');
-    const [outcomeDate, setOutcomeDate] = useState(initial?.outcomeDate ?? '');
-    const [medicationDate, setMedicationDate] = useState(
-        initial?.medicationDate ?? '',
-    );
+    const { fields: historyFields, append: appendHistory, remove: removeHistory } =
+        useFieldArray({ control, name: 'hospitalHistory' });
 
-    const [symptoms, setSymptoms] = useState<Record<string, boolean>>(
-        initial?.symptoms ?? {},
-    );
-    const [labLeukocyte, setLabLeukocyte] = useState(
-        initial?.labLeukocyte ?? '',
-    );
-    const [labPlateletMin, setLabPlateletMin] = useState(
-        initial?.labPlateletMin ?? '',
-    );
-    const [labBilirubin, setLabBilirubin] = useState(
-        initial?.labBilirubin ?? '',
-    );
-    const [labSgotSgptMax, setLabSgotSgptMax] = useState(
-        initial?.labSgotSgptMax ?? '',
-    );
-    const [labChestXray, setLabChestXray] = useState(
-        initial?.labChestXray ?? '',
-    );
-    const [labCreatinine, setLabCreatinine] = useState(
-        initial?.labCreatinine ?? '',
-    );
+    const watched = useWatch({ control });
+    const sourceType = watched.sourceType ?? 'RS';
+    const sourceInstitutionId = watched.sourceInstitutionId ?? '';
+    const occupation = watched.occupation ?? 'PETANI';
+    const outcome = watched.outcome ?? 'MASIH_DIRAWAT';
+    const birthDateVal =
+        typeof watched.patientBirthDate === 'string'
+            ? watched.patientBirthDate
+            : '';
 
-    const [caseClass, setCaseClass] = useState(initial?.caseClass ?? 'SUSPEK');
-    const [isKlbAlert, setIsKlbAlert] = useState(initial?.isKlbAlert ?? false);
-    const [clinicalNotes, setClinicalNotes] = useState(
-        initial?.clinicalNotes ?? '',
-    );
+    const cleanedNik = String(watched.patientNik ?? '').replace(/\D/g, '');
+    const nikDigits = cleanedNik.length;
+    const isValid16Nik = /^\d{16}$/.test(cleanedNik);
+
+    // Auto-calculate patientAge and patientAgeMonths whenever patientBirthDate changes
+    const calculatedAge = useMemo(() => {
+        if (!birthDateVal || !birthDateVal.trim()) return null;
+        return calculateAgeFromBirthDate(birthDateVal);
+    }, [birthDateVal]);
+
+    useEffect(() => {
+        if (calculatedAge !== null) {
+            setValue('patientAge', calculatedAge.years, {
+                shouldValidate: true,
+            });
+            const derivedMonths =
+                calculatedAge.years === 0
+                    ? calculatedAge.months
+                    : calculatedAge.years < 5 && calculatedAge.months > 0
+                      ? calculatedAge.months
+                      : undefined;
+            setValue('patientAgeMonths', derivedMonths, {
+                shouldValidate: true,
+            });
+        } else if (!isEdit) {
+            setValue('patientAge', undefined);
+            setValue('patientAgeMonths', undefined);
+        }
+    }, [calculatedAge, isEdit, setValue]);
 
     const activeKelurahan = useMemo(
-        () => kelurahanOptions.find((k) => k.name === wilayah.kelurahan),
-        [kelurahanOptions, wilayah.kelurahan],
+        () =>
+            kelurahanOptions.find(
+                (k) =>
+                    k.name.trim().toLowerCase() ===
+                    (watched.kelurahan ?? '').trim().toLowerCase(),
+            ),
+        [kelurahanOptions, watched.kelurahan],
     );
 
-    function toggleSymptom(key: string) {
-        setSymptoms((prev) => ({ ...prev, [key]: !prev[key] }));
+    const displayedAge =
+        calculatedAge !== null
+            ? String(calculatedAge.years)
+            : isEdit && initial?.patientAge
+              ? initial.patientAge
+              : '';
+
+    function handleWilayahSelect(sel: WilayahSelection) {
+        setValue('provinsi', sel.provinsi ?? '', {
+            shouldValidate: true,
+            shouldDirty: true,
+        });
+        setValue('kota', sel.kota ?? '', {
+            shouldValidate: true,
+            shouldDirty: true,
+        });
+        setValue('kecamatan', sel.kecamatan ?? '', {
+            shouldValidate: true,
+            shouldDirty: true,
+        });
+        setValue('kelurahan', sel.kelurahan ?? '', {
+            shouldValidate: true,
+            shouldDirty: true,
+        });
     }
 
-    function submit(mode: 'DRAFT' | 'SUBMIT') {
-        setError(null);
-        setFieldErrors({});
-
-        const normalizedSourceInstId =
-            sourceInstitutionId && sourceInstitutionId !== 'none'
-                ? sourceInstitutionId
-                : undefined;
-        const payload = {
-            submitMode: mode,
-            medicalRecordNumber: medicalRecordNumber.trim() || undefined,
-            patientName,
-            patientNik: patientNik || undefined,
-            patientAge: patientAge === '' ? undefined : Number(patientAge),
-            patientAgeMonths:
-                patientAgeMonths === '' ? undefined : Number(patientAgeMonths),
-            patientGender: patientGender || undefined,
-            parentOrKKName: parentOrKKName || undefined,
-            phone: phone || undefined,
-            patientAddress,
-            rt: rt.trim() || undefined,
-            rw: rw.trim() || undefined,
-            occupation: occupation || undefined,
-            occupationOther: occupationOther || undefined,
-            workAddress: workAddress || undefined,
-            relativeName: relativeName || undefined,
-            relativeAddress: relativeAddress || undefined,
-            relativePhone: relativePhone || undefined,
-            provinsi: wilayah.provinsi,
-            kota: wilayah.kota,
-            kecamatan: wilayah.kecamatan,
-            kelurahan: wilayah.kelurahan,
-            onsetDate,
-            admissionDate: admissionDate || undefined,
-            wardName: wardName || undefined,
-            hospitalHistory: hospitalHistory.filter((h) => h.name.trim()),
-            outcome,
-            outcomeDate: outcomeDate || undefined,
-            medicationDate: medicationDate || undefined,
-            symFever: Boolean(symptoms.symFever),
-            symHeadache: Boolean(symptoms.symHeadache),
-            symMyalgia: Boolean(symptoms.symMyalgia),
-            symMalaise: Boolean(symptoms.symMalaise),
-            symConjunctivalSuffusion: Boolean(
-                symptoms.symConjunctivalSuffusion,
+    function onValid(data: CreateLeptoReportInput) {
+        setFormError(null);
+        const mode = data.submitMode;
+        const payload: CreateLeptoReportInput = {
+            ...data,
+            hospitalHistory: (data.hospitalHistory ?? []).filter((h) =>
+                Boolean(h.name?.trim()),
             ),
-            symCalfPain: Boolean(symptoms.symCalfPain),
-            symJaundice: Boolean(symptoms.symJaundice),
-            symCoughBlood: Boolean(symptoms.symCoughBlood),
-            symHemorrhage: Boolean(symptoms.symHemorrhage),
-            symAnuriaAlogoria: Boolean(symptoms.symAnuriaAlogoria),
-            symArrhythmia: Boolean(symptoms.symArrhythmia),
-            symRenalFailure: Boolean(symptoms.symRenalFailure),
-            labLeukocyte: labLeukocyte || undefined,
-            labPlateletMin: labPlateletMin || undefined,
-            labBilirubin: labBilirubin || undefined,
-            labSgotSgptMax: labSgotSgptMax || undefined,
-            labChestXray: labChestXray || undefined,
-            labCreatinine: labCreatinine || undefined,
-            caseClass,
-            isKlbAlert,
-            clinicalNotes: clinicalNotes || undefined,
-            sourceType,
-            sourceInstitutionId: normalizedSourceInstId,
-            sourceFacilityName:
-                sourceFacilityName.trim() || undefined,
+            sourceInstitutionId:
+                data.sourceInstitutionId &&
+                data.sourceInstitutionId !== 'none' &&
+                data.sourceInstitutionId !== 'MANUAL'
+                    ? data.sourceInstitutionId
+                    : undefined,
+            sourceFacilityName: data.sourceFacilityName?.trim() || undefined,
         };
-
-        const parsed = createLeptoReportSchema.safeParse(payload);
-        if (!parsed.success) {
-            const errs: Record<string, string> = {};
-            for (const issue of parsed.error.issues) {
-                const key = String(issue.path[0] ?? 'form');
-                errs[key] ??= issue.message;
-            }
-            setFieldErrors(errs);
-            setError(
-                parsed.error.issues[0]?.message ?? 'Periksa isian formulir.',
-            );
-            return;
-        }
 
         startTransition(async () => {
             const res = reportId
-                ? await updateLeptoReportAction(reportId, parsed.data)
-                : await createLeptoReportAction(parsed.data);
+                ? await updateLeptoReportAction(reportId, payload)
+                : await createLeptoReportAction(payload);
+
             if (res.ok) {
-                // The WA fan-out is best-effort: it can be skipped for lack of
-                // an opted-in officer, a disabled gateway, or anti-ban limits.
-                // Promising "sudah dikirim" here was a lie the user could not
-                // verify, so the copy stays truthful.
                 toast.success(
                     reportId
                         ? 'Perubahan data kasus tersimpan.'
@@ -370,21 +452,71 @@ export function LeptoForm({
                           : `Laporan ${res.reportNumber} terkirim. Notifikasi sedang diproses.`,
                 );
                 router.push(`/lepto/${res.id}`);
-            } else {
-                setError(res.error);
-                toast.error(res.error);
+                return;
             }
+
+            if ('fieldErrors' in res && res.fieldErrors) {
+                for (const [key, msg] of Object.entries(res.fieldErrors)) {
+                    if (key !== 'form' && msg) {
+                        setError(key as keyof LeptoReportFormValues, {
+                            type: 'server',
+                            message: msg,
+                        });
+                    }
+                }
+            }
+            setFormError(res.error);
+            toast.error(res.error);
         });
     }
 
+    function onInvalid(invalidErrors: FieldErrors<LeptoReportFormValues>) {
+        const firstKey =
+            FIELD_ORDER.find((k) => Boolean(invalidErrors[k])) ??
+            (Object.keys(invalidErrors)[0] as
+                | keyof LeptoReportFormValues
+                | undefined);
+        const firstMessage =
+            (firstKey && invalidErrors[firstKey]?.message) ||
+            'Periksa kembali isian formulir yang ditandai merah.';
+        setFormError(String(firstMessage));
+        toast.error(String(firstMessage));
+
+        if (firstKey && typeof document !== 'undefined') {
+            const el =
+                document.getElementById(String(firstKey)) ??
+                document.querySelector(`[name="${String(firstKey)}"]`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if ('focus' in el && typeof el.focus === 'function') {
+                    el.focus({ preventScroll: true });
+                }
+            }
+        }
+    }
+
+    function submitWithMode(mode: 'DRAFT' | 'SUBMIT') {
+        clearErrors();
+        setFormError(null);
+        setValue('submitMode', mode, { shouldValidate: false });
+        void handleSubmit(onValid, onInvalid)();
+    }
+
     return (
-        <div className="space-y-4">
-            {error && (
+        <form
+            noValidate
+            onSubmit={(e) => {
+                e.preventDefault();
+                submitWithMode(isEdit ? 'SUBMIT' : 'SUBMIT');
+            }}
+            className="space-y-4"
+        >
+            {formError && (
                 <div
                     role="alert"
                     className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-4 py-3 text-[13px] text-[var(--pill-negative-ink)]"
                 >
-                    {error}
+                    {formError}
                 </div>
             )}
 
@@ -393,61 +525,81 @@ export function LeptoForm({
                 <h2 className={SECTION_TITLE_CLS}>1. Sumber Laporan</h2>
                 <div className="grid gap-3 md:grid-cols-2">
                     <div>
-                        <Label>Sumber Kasus</Label>
-                        <Select
-                            value={sourceType}
-                            onValueChange={(v) =>
-                                setSourceType(
-                                    v as 'RS' | 'PUSKESMAS' | 'MANUAL',
-                                )
-                            }
-                        >
-                            <SelectTrigger className="mt-1 w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="RS">
-                                    Rujukan / Laporan Rumah Sakit
-                                </SelectItem>
-                                <SelectItem value="PUSKESMAS">
-                                    Temuan Poli Puskesmas
-                                </SelectItem>
-                                <SelectItem value="MANUAL">
-                                    Laporan Warga / Manual
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <Label htmlFor="sourceType">Sumber Kasus</Label>
+                        <Controller
+                            control={control}
+                            name="sourceType"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ?? 'RS'}
+                                    onValueChange={(v) =>
+                                        field.onChange(
+                                            v as 'RS' | 'PUSKESMAS' | 'MANUAL',
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger
+                                        id="sourceType"
+                                        className="mt-1 w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="RS">
+                                            Rujukan / Laporan Rumah Sakit
+                                        </SelectItem>
+                                        <SelectItem value="PUSKESMAS">
+                                            Temuan Poli Puskesmas
+                                        </SelectItem>
+                                        <SelectItem value="MANUAL">
+                                            Laporan Warga / Manual
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
                     </div>
                     {sourceType === 'RS' && (
                         <div>
-                            <Label>Rumah Sakit Sumber</Label>
-                            <Select
-                                value={sourceInstitutionId}
-                                onValueChange={setSourceInstitutionId}
-                            >
-                                <SelectTrigger className="mt-1 w-full">
-                                    <SelectValue placeholder="Pilih RS (opsional)" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">
-                                        Ketik manual
-                                    </SelectItem>
-                                    {hospitalOptions.map((h) => (
-                                        <SelectItem key={h.id} value={h.id}>
-                                            {h.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <Label htmlFor="sourceInstitutionId">
+                                Rumah Sakit Sumber
+                            </Label>
+                            <Controller
+                                control={control}
+                                name="sourceInstitutionId"
+                                render={({ field }) => (
+                                    <Select
+                                        value={field.value ?? ''}
+                                        onValueChange={field.onChange}
+                                    >
+                                        <SelectTrigger
+                                            id="sourceInstitutionId"
+                                            className="mt-1 w-full"
+                                        >
+                                            <SelectValue placeholder="Pilih RS (opsional)" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">
+                                                Ketik manual
+                                            </SelectItem>
+                                            {hospitalOptions.map((h) => (
+                                                <SelectItem
+                                                    key={h.id}
+                                                    value={h.id}
+                                                >
+                                                    {h.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                             {sourceInstitutionId === 'none' ||
                             sourceInstitutionId === '' ? (
                                 <Input
                                     className="mt-1.5"
                                     placeholder="Nama RS sumber (jika tidak ada di daftar)"
-                                    value={sourceFacilityName}
-                                    onChange={(e) =>
-                                        setSourceFacilityName(e.target.value)
-                                    }
+                                    {...register('sourceFacilityName')}
                                 />
                             ) : null}
                         </div>
@@ -459,7 +611,7 @@ export function LeptoForm({
                                 className="mt-1"
                                 value={
                                     isCity
-                                        ? sourceFacilityName ||
+                                        ? watched.sourceFacilityName ||
                                           actorInstitutionName ||
                                           'Dinas Kesehatan'
                                         : (actorInstitutionName ?? '')
@@ -470,25 +622,39 @@ export function LeptoForm({
                     )}
                     {isCity && sourceType !== 'RS' && (
                         <div>
-                            <Label>Atas Nama Faskes (opsional)</Label>
-                            <Select
-                                value={sourceInstitutionId}
-                                onValueChange={setSourceInstitutionId}
-                            >
-                                <SelectTrigger className="mt-1 w-full">
-                                    <SelectValue placeholder="Pilih Puskesmas" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">
-                                        Dinas Kesehatan
-                                    </SelectItem>
-                                    {puskesmasOptions.map((p) => (
-                                        <SelectItem key={p.id} value={p.id}>
-                                            {p.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <Label htmlFor="sourceInstitutionId">
+                                Atas Nama Faskes (opsional)
+                            </Label>
+                            <Controller
+                                control={control}
+                                name="sourceInstitutionId"
+                                render={({ field }) => (
+                                    <Select
+                                        value={field.value ?? ''}
+                                        onValueChange={field.onChange}
+                                    >
+                                        <SelectTrigger
+                                            id="sourceInstitutionId"
+                                            className="mt-1 w-full"
+                                        >
+                                            <SelectValue placeholder="Pilih Puskesmas" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">
+                                                Dinas Kesehatan
+                                            </SelectItem>
+                                            {puskesmasOptions.map((p) => (
+                                                <SelectItem
+                                                    key={p.id}
+                                                    value={p.id}
+                                                >
+                                                    {p.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                         </div>
                     )}
                 </div>
@@ -502,116 +668,209 @@ export function LeptoForm({
                         <Label htmlFor="patientName">Nama Pasien *</Label>
                         <Input
                             id="patientName"
-                            className="mt-1"
-                            value={patientName}
-                            onChange={(e) => setPatientName(e.target.value)}
+                            className={cn(
+                                'mt-1',
+                                errors.patientName &&
+                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                            )}
+                            placeholder="Sesuai KTP / KK / Rekam Medis"
                             aria-describedby={
-                                fieldErrors.patientName
+                                errors.patientName
                                     ? 'patientNameError'
                                     : undefined
                             }
-                            aria-invalid={Boolean(fieldErrors.patientName)}
+                            aria-invalid={Boolean(errors.patientName)}
+                            {...register('patientName')}
                         />
-                        {fieldErrors.patientName && (
-                            <p
-                                id="patientNameError"
-                                className="mt-1 text-[12px] text-[var(--negative)]"
-                            >
-                                {fieldErrors.patientName}
-                            </p>
-                        )}
-                    </div>
-                    <div>
-                        <Label htmlFor="patientNik">NIK</Label>
-                        <Input
-                            id="patientNik"
-                            className="mt-1"
-                            inputMode="numeric"
-                            maxLength={16}
-                            value={patientNik}
-                            onChange={(e) =>
-                                setPatientNik(e.target.value.replace(/\D/g, ''))
-                            }
-                            aria-describedby={
-                                fieldErrors.patientNik
-                                    ? 'patientNikError'
-                                    : undefined
-                            }
-                            aria-invalid={Boolean(fieldErrors.patientNik)}
-                        />
-                        {fieldErrors.patientNik && (
-                            <p
-                                id="patientNikError"
-                                className="mt-1 text-[12px] text-[var(--negative)]"
-                            >
-                                {fieldErrors.patientNik}
-                            </p>
-                        )}
-                    </div>
-                    <div>
-                        <Label htmlFor="patientAge">Umur (tahun) *</Label>
-                        <Input
-                            id="patientAge"
-                            className="mt-1"
-                            inputMode="numeric"
-                            value={patientAge}
-                            onChange={(e) =>
-                                setPatientAge(e.target.value.replace(/\D/g, ''))
-                            }
-                            aria-describedby={
-                                fieldErrors.patientAge
-                                    ? 'patientAgeError'
-                                    : undefined
-                            }
-                            aria-invalid={Boolean(fieldErrors.patientAge)}
-                        />
-                        {fieldErrors.patientAge && (
-                            <p
-                                id="patientAgeError"
-                                className="mt-1 text-[12px] text-[var(--negative)]"
-                            >
-                                {fieldErrors.patientAge}
-                            </p>
-                        )}
-                    </div>
-                    <div>
-                        <Label htmlFor="patientAgeMonths">Umur (bulan)</Label>
-                        <Input
-                            id="patientAgeMonths"
-                            className="mt-1"
-                            inputMode="numeric"
-                            value={patientAgeMonths}
-                            onChange={(e) =>
-                                setPatientAgeMonths(
-                                    e.target.value.replace(/\D/g, ''),
-                                )
-                            }
+                        <FieldError
+                            id="patientNameError"
+                            message={errors.patientName?.message}
                         />
                     </div>
                     <div>
-                        <Label>Jenis Kelamin *</Label>
-                        <Select
-                            value={patientGender}
-                            onValueChange={(v) =>
-                                setPatientGender(v as 'L' | 'P')
-                            }
-                        >
-                            <SelectTrigger className="mt-1 w-full">
-                                <SelectValue placeholder="Pilih" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="L">Laki-laki</SelectItem>
-                                <SelectItem value="P">Perempuan</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        {fieldErrors.patientGender && (
-                            <p
-                                id="patientGenderError"
-                                className="mt-1 text-[12px] text-[var(--negative)]"
-                            >
-                                {fieldErrors.patientGender}
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="patientNik">NIK (Opsional)</Label>
+                            {nikDigits > 0 && (
+                                <span
+                                    className={cn(
+                                        'rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums',
+                                        isValid16Nik
+                                            ? 'bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                            : 'bg-[var(--raised)] text-muted-foreground',
+                                    )}
+                                >
+                                    {isValid16Nik
+                                        ? '16/16 Valid'
+                                        : `${nikDigits}/16 digit`}
+                                </span>
+                            )}
+                        </div>
+                        <Controller
+                            control={control}
+                            name="patientNik"
+                            render={({ field }) => (
+                                <PatternFormat
+                                    id="patientNik"
+                                    value={
+                                        typeof field.value === 'string'
+                                            ? field.value
+                                            : ''
+                                    }
+                                    onValueChange={(val) =>
+                                        field.onChange(val.value)
+                                    }
+                                    onBlur={field.onBlur}
+                                    format="#### #### #### ####"
+                                    mask="_"
+                                    placeholder="3274 0123 4567 8901"
+                                    aria-describedby={
+                                        errors.patientNik
+                                            ? 'patientNikError'
+                                            : undefined
+                                    }
+                                    aria-invalid={Boolean(errors.patientNik)}
+                                    className={cn(
+                                        'mt-1 h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 font-mono text-[13.5px] text-foreground transition-colors outline-none placeholder:text-faint focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
+                                        errors.patientNik &&
+                                            'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                    )}
+                                />
+                            )}
+                        />
+                        <FieldError
+                            id="patientNikError"
+                            message={errors.patientNik?.message}
+                        />
+                    </div>
+                    <div>
+                        <Label htmlFor="patientGender">Jenis Kelamin *</Label>
+                        <Controller
+                            control={control}
+                            name="patientGender"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ?? 'L'}
+                                    onValueChange={(v) =>
+                                        field.onChange(v as 'L' | 'P')
+                                    }
+                                >
+                                    <SelectTrigger
+                                        id="patientGender"
+                                        aria-invalid={Boolean(
+                                            errors.patientGender,
+                                        )}
+                                        aria-describedby={
+                                            errors.patientGender
+                                                ? 'patientGenderError'
+                                                : undefined
+                                        }
+                                        className={cn(
+                                            'mt-1 w-full',
+                                            errors.patientGender &&
+                                                'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                        )}
+                                    >
+                                        <SelectValue placeholder="Pilih" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="L">
+                                            Laki-laki
+                                        </SelectItem>
+                                        <SelectItem value="P">
+                                            Perempuan
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
+                        <FieldError
+                            id="patientGenderError"
+                            message={errors.patientGender?.message}
+                        />
+                    </div>
+                    <div>
+                        <Label htmlFor="patientBirthDate">
+                            Tanggal Lahir {!isEdit ? '*' : ''}
+                        </Label>
+                        <Controller
+                            control={control}
+                            name="patientBirthDate"
+                            render={({ field }) => (
+                                <DateField
+                                    id="patientBirthDate"
+                                    value={
+                                        typeof field.value === 'string'
+                                            ? field.value
+                                            : ''
+                                    }
+                                    onChange={(v) => field.onChange(v)}
+                                    captionLayout="dropdown"
+                                    startMonth={BIRTH_START_MONTH}
+                                    endMonth={birthEndMonth}
+                                    placeholder="Pilih tgl lahir"
+                                    className="mt-1"
+                                    aria-invalid={
+                                        errors.patientBirthDate
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.patientBirthDate
+                                            ? 'patientBirthDateError'
+                                            : undefined
+                                    }
+                                />
+                            )}
+                        />
+                        {isEdit && !birthDateVal && initial?.patientAge && (
+                            <p className="mt-1 text-[11.5px] text-muted-foreground">
+                                Data lama belum memiliki tanggal lahir (isi
+                                untuk menghitung ulang otomatis).
                             </p>
                         )}
+                        <FieldError
+                            id="patientBirthDateError"
+                            message={errors.patientBirthDate?.message}
+                        />
+                    </div>
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="patientAge">
+                                Umur (Otomatis)
+                            </Label>
+                            {calculatedAge !== null &&
+                                calculatedAge.years === 0 && (
+                                    <span className="rounded bg-[var(--pill-info-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                        Bayi ({calculatedAge.months} bln)
+                                    </span>
+                                )}
+                            {calculatedAge !== null &&
+                                calculatedAge.years > 0 &&
+                                calculatedAge.years < 5 &&
+                                calculatedAge.months > 0 && (
+                                    <span className="rounded bg-[var(--pill-info-bg)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pill-info-ink)]">
+                                        {calculatedAge.years} th{' '}
+                                        {calculatedAge.months} bln
+                                    </span>
+                                )}
+                        </div>
+                        <div className="relative mt-1">
+                            <Input
+                                id="patientAge"
+                                readOnly
+                                tabIndex={-1}
+                                value={displayedAge}
+                                placeholder="Otomatis"
+                                className="cursor-not-allowed bg-[var(--raised)]/65 pr-16 font-mono tabular-nums"
+                            />
+                            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11.5px] font-medium text-muted-foreground">
+                                Tahun
+                            </span>
+                        </div>
+                        <FieldError
+                            id="patientAgeError"
+                            message={errors.patientAge?.message}
+                        />
                     </div>
                     <div>
                         <Label htmlFor="parentOrKKName">
@@ -620,51 +879,82 @@ export function LeptoForm({
                         <Input
                             id="parentOrKKName"
                             className="mt-1"
-                            value={parentOrKKName}
-                            onChange={(e) => setParentOrKKName(e.target.value)}
+                            {...register('parentOrKKName')}
                         />
                     </div>
                     <div>
-                        <Label htmlFor="phone">Telp/HP</Label>
+                        <Label htmlFor="phone">Telp/HP (Opsional)</Label>
                         <Input
                             id="phone"
-                            className="mt-1"
+                            type="tel"
+                            className={cn(
+                                'mt-1 font-mono text-[13px]',
+                                errors.phone &&
+                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                            )}
                             inputMode="tel"
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="0812-3456-7890"
+                            aria-invalid={Boolean(errors.phone)}
+                            aria-describedby={
+                                errors.phone ? 'phoneError' : undefined
+                            }
+                            {...register('phone')}
+                        />
+                        <FieldError
+                            id="phoneError"
+                            message={errors.phone?.message}
                         />
                     </div>
                     <div>
-                        <Label>Pekerjaan</Label>
-                        <Select
-                            value={occupation}
-                            onValueChange={setOccupation}
-                        >
-                            <SelectTrigger className="mt-1 w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {LEPTO_OCCUPATIONS.map((o) => (
-                                    <SelectItem key={o} value={o}>
-                                        {LEPTO_OCCUPATION_LABEL[o]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <Label htmlFor="occupation">Pekerjaan</Label>
+                        <Controller
+                            control={control}
+                            name="occupation"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ?? 'PETANI'}
+                                    onValueChange={field.onChange}
+                                >
+                                    <SelectTrigger
+                                        id="occupation"
+                                        className="mt-1 w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {LEPTO_OCCUPATIONS.map((o) => (
+                                            <SelectItem key={o} value={o}>
+                                                {LEPTO_OCCUPATION_LABEL[o]}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
                     </div>
                     {occupation === 'LAINNYA' && (
                         <div>
-                            <Label htmlFor="occupationOther">Sebutkan</Label>
+                            <Label htmlFor="occupationOther">
+                                Sebutkan Pekerjaan *
+                            </Label>
                             <Input
                                 id="occupationOther"
-                                className="mt-1"
-                                value={occupationOther}
-                                onChange={(e) =>
-                                    setOccupationOther(e.target.value)
-                                }
-                                aria-invalid={Boolean(
-                                    fieldErrors.occupationOther,
+                                className={cn(
+                                    'mt-1',
+                                    errors.occupationOther &&
+                                        'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
                                 )}
+                                aria-invalid={Boolean(errors.occupationOther)}
+                                aria-describedby={
+                                    errors.occupationOther
+                                        ? 'occupationOtherError'
+                                        : undefined
+                                }
+                                {...register('occupationOther')}
+                            />
+                            <FieldError
+                                id="occupationOtherError"
+                                message={errors.occupationOther?.message}
                             />
                         </div>
                     )}
@@ -673,8 +963,7 @@ export function LeptoForm({
                         <Input
                             id="workAddress"
                             className="mt-1"
-                            value={workAddress}
-                            onChange={(e) => setWorkAddress(e.target.value)}
+                            {...register('workAddress')}
                         />
                     </div>
                     <div>
@@ -684,11 +973,8 @@ export function LeptoForm({
                         <Input
                             id="medicalRecordNumber"
                             className="mt-1"
-                            value={medicalRecordNumber}
-                            onChange={(e) =>
-                                setMedicalRecordNumber(e.target.value)
-                            }
                             placeholder="Opsional"
+                            {...register('medicalRecordNumber')}
                         />
                     </div>
                     <div className="md:col-span-3 grid gap-3 sm:grid-cols-[1fr_110px_110px]">
@@ -698,28 +984,24 @@ export function LeptoForm({
                             </Label>
                             <Textarea
                                 id="patientAddress"
-                                className="mt-1 min-h-[64px]"
-                                value={patientAddress}
-                                onChange={(e) =>
-                                    setPatientAddress(e.target.value)
-                                }
+                                className={cn(
+                                    'mt-1 min-h-[64px]',
+                                    errors.patientAddress &&
+                                        'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                                )}
+                                placeholder="Minimal 5 karakter (nama jalan, blok, nomor rumah)"
                                 aria-describedby={
-                                    fieldErrors.patientAddress
+                                    errors.patientAddress
                                         ? 'patientAddressError'
                                         : undefined
                                 }
-                                aria-invalid={Boolean(
-                                    fieldErrors.patientAddress,
-                                )}
+                                aria-invalid={Boolean(errors.patientAddress)}
+                                {...register('patientAddress')}
                             />
-                            {fieldErrors.patientAddress && (
-                                <p
-                                    id="patientAddressError"
-                                    className="mt-1 text-[12px] text-[var(--negative)]"
-                                >
-                                    {fieldErrors.patientAddress}
-                                </p>
-                            )}
+                            <FieldError
+                                id="patientAddressError"
+                                message={errors.patientAddress?.message}
+                            />
                         </div>
                         <div>
                             <Label htmlFor="rt">RT</Label>
@@ -729,8 +1011,7 @@ export function LeptoForm({
                                 inputMode="numeric"
                                 maxLength={8}
                                 placeholder="001"
-                                value={rt}
-                                onChange={(e) => setRt(e.target.value)}
+                                {...register('rt')}
                             />
                         </div>
                         <div>
@@ -741,8 +1022,7 @@ export function LeptoForm({
                                 inputMode="numeric"
                                 maxLength={8}
                                 placeholder="002"
-                                value={rw}
-                                onChange={(e) => setRw(e.target.value)}
+                                {...register('rw')}
                             />
                         </div>
                     </div>
@@ -750,12 +1030,14 @@ export function LeptoForm({
                         <Label>Wilayah Domisili (Provinsi → Kelurahan) *</Label>
                         <div className="mt-1">
                             <WilayahCascadingSelect
-                                initialSelection={wilayah}
-                                onSelect={setWilayah}
+                                initialSelection={initialWilayah}
+                                onSelect={handleWilayahSelect}
                                 maxLevel="kelurahan"
                                 required
-                                kelurahanError={fieldErrors.kelurahan}
-                                kotaError={fieldErrors.kota}
+                                provinsiError={errors.provinsi?.message}
+                                kotaError={errors.kota?.message}
+                                kecamatanError={errors.kecamatan?.message}
+                                kelurahanError={errors.kelurahan?.message}
                             />
                         </div>
                     </div>
@@ -772,8 +1054,7 @@ export function LeptoForm({
                         <Input
                             id="relativeName"
                             className="mt-1"
-                            value={relativeName}
-                            onChange={(e) => setRelativeName(e.target.value)}
+                            {...register('relativeName')}
                         />
                     </div>
                     <div className="md:col-span-2">
@@ -783,19 +1064,34 @@ export function LeptoForm({
                         <Input
                             id="relativeAddress"
                             className="mt-1"
-                            value={relativeAddress}
-                            onChange={(e) => setRelativeAddress(e.target.value)}
+                            {...register('relativeAddress')}
                         />
                     </div>
                     <div>
-                        <Label htmlFor="relativePhone">No. HP Saudara</Label>
+                        <Label htmlFor="relativePhone">
+                            No. HP Saudara (Opsional)
+                        </Label>
                         <Input
                             id="relativePhone"
-                            className="mt-1"
+                            type="tel"
+                            className={cn(
+                                'mt-1 font-mono text-[13px]',
+                                errors.relativePhone &&
+                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                            )}
                             inputMode="tel"
-                            placeholder="08xx"
-                            value={relativePhone}
-                            onChange={(e) => setRelativePhone(e.target.value)}
+                            placeholder="0812-3456-7890"
+                            aria-invalid={Boolean(errors.relativePhone)}
+                            aria-describedby={
+                                errors.relativePhone
+                                    ? 'relativePhoneError'
+                                    : undefined
+                            }
+                            {...register('relativePhone')}
+                        />
+                        <FieldError
+                            id="relativePhoneError"
+                            message={errors.relativePhone?.message}
                         />
                     </div>
                 </div>
@@ -806,30 +1102,69 @@ export function LeptoForm({
                 <h2 className={SECTION_TITLE_CLS}>3. Riwayat Sakit</h2>
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
-                        <Label>Tanggal Mulai Sakit (Demam) *</Label>
-                        <DateField
-                            id="onsetDate"
-                            value={onsetDate}
-                            onChange={setOnsetDate}
-                            aria-invalid={
-                                Boolean(fieldErrors.onsetDate) || undefined
-                            }
+                        <Label htmlFor="onsetDate">
+                            Tanggal Mulai Sakit (Demam) *
+                        </Label>
+                        <Controller
+                            control={control}
+                            name="onsetDate"
+                            render={({ field }) => (
+                                <DateField
+                                    id="onsetDate"
+                                    value={
+                                        typeof field.value === 'string'
+                                            ? field.value
+                                            : ''
+                                    }
+                                    onChange={(v) => field.onChange(v)}
+                                    className="mt-1"
+                                    aria-invalid={
+                                        errors.onsetDate ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.onsetDate
+                                            ? 'onsetDateError'
+                                            : undefined
+                                    }
+                                />
+                            )}
                         />
-                        {fieldErrors.onsetDate && (
-                            <p
-                                id="onsetDateError"
-                                className="mt-1 text-[12px] text-[var(--negative)]"
-                            >
-                                {fieldErrors.onsetDate}
-                            </p>
-                        )}
+                        <FieldError
+                            id="onsetDateError"
+                            message={errors.onsetDate?.message}
+                        />
                     </div>
                     <div>
-                        <Label>Tanggal Masuk RS / Klinik</Label>
-                        <DateField
-                            id="admissionDate"
-                            value={admissionDate}
-                            onChange={setAdmissionDate}
+                        <Label htmlFor="admissionDate">
+                            Tanggal Masuk RS / Klinik
+                        </Label>
+                        <Controller
+                            control={control}
+                            name="admissionDate"
+                            render={({ field }) => (
+                                <DateField
+                                    id="admissionDate"
+                                    value={
+                                        typeof field.value === 'string'
+                                            ? field.value
+                                            : ''
+                                    }
+                                    onChange={(v) => field.onChange(v)}
+                                    className="mt-1"
+                                    aria-invalid={
+                                        errors.admissionDate ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.admissionDate
+                                            ? 'admissionDateError'
+                                            : undefined
+                                    }
+                                />
+                            )}
+                        />
+                        <FieldError
+                            id="admissionDateError"
+                            message={errors.admissionDate?.message}
                         />
                     </div>
                     <div>
@@ -837,45 +1172,108 @@ export function LeptoForm({
                         <Input
                             id="wardName"
                             className="mt-1"
-                            value={wardName}
-                            onChange={(e) => setWardName(e.target.value)}
+                            {...register('wardName')}
                         />
                     </div>
                     <div>
-                        <Label>Keadaan Penderita Saat Ini</Label>
-                        <Select value={outcome} onValueChange={setOutcome}>
-                            <SelectTrigger className="mt-1 w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {LEPTO_OUTCOMES.map((o) => (
-                                    <SelectItem key={o} value={o}>
-                                        {LEPTO_OUTCOME_LABEL[o]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <Label htmlFor="outcome">
+                            Keadaan Penderita Saat Ini
+                        </Label>
+                        <Controller
+                            control={control}
+                            name="outcome"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ?? 'MASIH_DIRAWAT'}
+                                    onValueChange={field.onChange}
+                                >
+                                    <SelectTrigger
+                                        id="outcome"
+                                        className="mt-1 w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {LEPTO_OUTCOMES.map((o) => (
+                                            <SelectItem key={o} value={o}>
+                                                {LEPTO_OUTCOME_LABEL[o]}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
                     </div>
                     {outcome !== 'MASIH_DIRAWAT' && (
                         <div>
-                            <Label>Tanggal Keadaan *</Label>
-                            <DateField
-                                id="outcomeDate"
-                                value={outcomeDate}
-                                onChange={setOutcomeDate}
-                                aria-invalid={
-                                    Boolean(fieldErrors.outcomeDate) ||
-                                    undefined
-                                }
+                            <Label htmlFor="outcomeDate">
+                                Tanggal Keadaan *
+                            </Label>
+                            <Controller
+                                control={control}
+                                name="outcomeDate"
+                                render={({ field }) => (
+                                    <DateField
+                                        id="outcomeDate"
+                                        value={
+                                            typeof field.value === 'string'
+                                                ? field.value
+                                                : ''
+                                        }
+                                        onChange={(v) => field.onChange(v)}
+                                        className="mt-1"
+                                        aria-invalid={
+                                            errors.outcomeDate
+                                                ? true
+                                                : undefined
+                                        }
+                                        aria-describedby={
+                                            errors.outcomeDate
+                                                ? 'outcomeDateError'
+                                                : undefined
+                                        }
+                                    />
+                                )}
+                            />
+                            <FieldError
+                                id="outcomeDateError"
+                                message={errors.outcomeDate?.message}
                             />
                         </div>
                     )}
                     <div>
-                        <Label>Tanggal Pemberian Obat</Label>
-                        <DateField
-                            id="medicationDate"
-                            value={medicationDate}
-                            onChange={setMedicationDate}
+                        <Label htmlFor="medicationDate">
+                            Tanggal Pemberian Obat
+                        </Label>
+                        <Controller
+                            control={control}
+                            name="medicationDate"
+                            render={({ field }) => (
+                                <DateField
+                                    id="medicationDate"
+                                    value={
+                                        typeof field.value === 'string'
+                                            ? field.value
+                                            : ''
+                                    }
+                                    onChange={(v) => field.onChange(v)}
+                                    className="mt-1"
+                                    aria-invalid={
+                                        errors.medicationDate
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.medicationDate
+                                            ? 'medicationDateError'
+                                            : undefined
+                                    }
+                                />
+                            )}
+                        />
+                        <FieldError
+                            id="medicationDateError"
+                            message={errors.medicationDate?.message}
                         />
                     </div>
                 </div>
@@ -884,40 +1282,24 @@ export function LeptoForm({
                     <Label>
                         Klinik / RS yang Pernah Memeriksa atau Merawat
                     </Label>
-                    {hospitalHistory.map((h, i) => (
+                    {historyFields.map((item, i) => (
                         <div
-                            key={i}
+                            key={item.id}
                             className="grid gap-2 rounded-[var(--radius-control)] border border-[var(--border)] p-2 md:grid-cols-[1fr_1fr_auto]"
                         >
                             <Input
-                                placeholder="Nama Klinis/RS"
-                                value={h.name}
-                                onChange={(e) => {
-                                    const next = [...hospitalHistory];
-                                    next[i] = { ...h, name: e.target.value };
-                                    setHospitalHistory(next);
-                                }}
+                                placeholder="Nama Klinik/RS"
+                                {...register(`hospitalHistory.${i}.name`)}
                             />
                             <Input
                                 placeholder="Alamat"
-                                value={h.address}
-                                onChange={(e) => {
-                                    const next = [...hospitalHistory];
-                                    next[i] = { ...h, address: e.target.value };
-                                    setHospitalHistory(next);
-                                }}
+                                {...register(`hospitalHistory.${i}.address`)}
                             />
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="xs"
-                                onClick={() =>
-                                    setHospitalHistory(
-                                        hospitalHistory.filter(
-                                            (_, j) => j !== i,
-                                        ),
-                                    )
-                                }
+                                onClick={() => removeHistory(i)}
                             >
                                 Hapus
                             </Button>
@@ -928,10 +1310,11 @@ export function LeptoForm({
                         variant="outline"
                         size="xs"
                         onClick={() =>
-                            setHospitalHistory([
-                                ...hospitalHistory,
-                                { name: '', address: '', admissionDate: '' },
-                            ])
+                            appendHistory({
+                                name: '',
+                                address: '',
+                                admissionDate: '',
+                            })
                         }
                     >
                         + Tambah Klinik/RS
@@ -945,25 +1328,27 @@ export function LeptoForm({
                     4. Gejala dan Hasil Pemeriksaan Penunjang
                 </h2>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {SYMPTOM_CHECKS.map((s) => (
-                        <label
-                            key={s.key}
-                            className={cn(
-                                'flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-[12.5px] transition-colors',
-                                symptoms[s.key]
-                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-foreground'
-                                    : 'border-[var(--border)] text-muted-foreground',
-                            )}
-                        >
-                            <input
-                                type="checkbox"
-                                className="size-3.5 accent-[var(--accent)]"
-                                checked={Boolean(symptoms[s.key])}
-                                onChange={() => toggleSymptom(s.key)}
-                            />
-                            {s.label}
-                        </label>
-                    ))}
+                    {SYMPTOM_CHECKS.map((s) => {
+                        const checked = Boolean(watched[s.key]);
+                        return (
+                            <label
+                                key={s.key}
+                                className={cn(
+                                    'flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-[12.5px] transition-colors',
+                                    checked
+                                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-foreground'
+                                        : 'border-[var(--border)] text-muted-foreground',
+                                )}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="size-3.5 accent-[var(--accent)]"
+                                    {...register(s.key)}
+                                />
+                                {s.label}
+                            </label>
+                        );
+                    })}
                 </div>
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
@@ -971,8 +1356,7 @@ export function LeptoForm({
                         <Input
                             id="labLeukocyte"
                             className="mt-1"
-                            value={labLeukocyte}
-                            onChange={(e) => setLabLeukocyte(e.target.value)}
+                            {...register('labLeukocyte')}
                         />
                     </div>
                     <div>
@@ -982,8 +1366,7 @@ export function LeptoForm({
                         <Input
                             id="labPlateletMin"
                             className="mt-1"
-                            value={labPlateletMin}
-                            onChange={(e) => setLabPlateletMin(e.target.value)}
+                            {...register('labPlateletMin')}
                         />
                     </div>
                     <div>
@@ -991,8 +1374,7 @@ export function LeptoForm({
                         <Input
                             id="labBilirubin"
                             className="mt-1"
-                            value={labBilirubin}
-                            onChange={(e) => setLabBilirubin(e.target.value)}
+                            {...register('labBilirubin')}
                         />
                     </div>
                     <div>
@@ -1002,8 +1384,7 @@ export function LeptoForm({
                         <Input
                             id="labSgotSgptMax"
                             className="mt-1"
-                            value={labSgotSgptMax}
-                            onChange={(e) => setLabSgotSgptMax(e.target.value)}
+                            {...register('labSgotSgptMax')}
                         />
                     </div>
                     <div>
@@ -1011,8 +1392,7 @@ export function LeptoForm({
                         <Input
                             id="labChestXray"
                             className="mt-1"
-                            value={labChestXray}
-                            onChange={(e) => setLabChestXray(e.target.value)}
+                            {...register('labChestXray')}
                         />
                     </div>
                     <div>
@@ -1020,8 +1400,7 @@ export function LeptoForm({
                         <Input
                             id="labCreatinine"
                             className="mt-1"
-                            value={labCreatinine}
-                            onChange={(e) => setLabCreatinine(e.target.value)}
+                            {...register('labCreatinine')}
                         />
                     </div>
                 </div>
@@ -1032,26 +1411,37 @@ export function LeptoForm({
                 <h2 className={SECTION_TITLE_CLS}>5. Klasifikasi & Catatan</h2>
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
-                        <Label>Klasifikasi Kasus</Label>
-                        <Select value={caseClass} onValueChange={setCaseClass}>
-                            <SelectTrigger className="mt-1 w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {LEPTO_CASE_CLASSES.map((c) => (
-                                    <SelectItem key={c} value={c}>
-                                        {LEPTO_CASE_CLASS_LABEL[c]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <Label htmlFor="caseClass">Klasifikasi Kasus</Label>
+                        <Controller
+                            control={control}
+                            name="caseClass"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ?? 'SUSPEK'}
+                                    onValueChange={field.onChange}
+                                >
+                                    <SelectTrigger
+                                        id="caseClass"
+                                        className="mt-1 w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {LEPTO_CASE_CLASSES.map((c) => (
+                                            <SelectItem key={c} value={c}>
+                                                {LEPTO_CASE_CLASS_LABEL[c]}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
                     </div>
                     <label className="flex items-center gap-2 self-end rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2.5 text-[12.5px]">
                         <input
                             type="checkbox"
                             className="size-3.5 accent-[var(--accent)]"
-                            checked={isKlbAlert}
-                            onChange={(e) => setIsKlbAlert(e.target.checked)}
+                            {...register('isKlbAlert')}
                         />
                         Tandai KLB / Bencana (Alert WA 24 jam)
                     </label>
@@ -1061,9 +1451,22 @@ export function LeptoForm({
                         </Label>
                         <Textarea
                             id="clinicalNotes"
-                            className="mt-1 min-h-[72px]"
-                            value={clinicalNotes}
-                            onChange={(e) => setClinicalNotes(e.target.value)}
+                            className={cn(
+                                'mt-1 min-h-[72px]',
+                                errors.clinicalNotes &&
+                                    'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
+                            )}
+                            aria-invalid={Boolean(errors.clinicalNotes)}
+                            aria-describedby={
+                                errors.clinicalNotes
+                                    ? 'clinicalNotesError'
+                                    : undefined
+                            }
+                            {...register('clinicalNotes')}
+                        />
+                        <FieldError
+                            id="clinicalNotesError"
+                            message={errors.clinicalNotes?.message}
                         />
                     </div>
                 </div>
@@ -1074,11 +1477,7 @@ export function LeptoForm({
                     <Button
                         type="button"
                         disabled={pending}
-                        onClick={() =>
-                            submit(
-                                initial?.sourceType ? 'SUBMIT' : 'DRAFT',
-                            )
-                        }
+                        onClick={() => submitWithMode('SUBMIT')}
                     >
                         {pending ? (
                             <Loader2
@@ -1096,7 +1495,7 @@ export function LeptoForm({
                             type="button"
                             variant="outline"
                             disabled={pending}
-                            onClick={() => submit('DRAFT')}
+                            onClick={() => submitWithMode('DRAFT')}
                         >
                             {pending ? (
                                 <Loader2
@@ -1111,7 +1510,7 @@ export function LeptoForm({
                         <Button
                             type="button"
                             disabled={pending}
-                            onClick={() => submit('SUBMIT')}
+                            onClick={() => submitWithMode('SUBMIT')}
                         >
                             {pending ? (
                                 <Loader2
@@ -1126,6 +1525,6 @@ export function LeptoForm({
                     </>
                 )}
             </div>
-        </div>
+        </form>
     );
 }

@@ -1743,6 +1743,9 @@ export const leptospirosisReports = pgTable(
         patientNameEncrypted: text('patient_name_encrypted').notNull(),
         patientNikEncrypted: text('patient_nik_encrypted'),
         patientNikHash: text('patient_nik_hash'),
+        patientBirthDate: timestamp('patient_birth_date', {
+            withTimezone: true,
+        }),
         patientAge: integer('patient_age').notNull(),
         patientAgeMonths: integer('patient_age_months'),
         patientGender: gender('patient_gender').notNull(),

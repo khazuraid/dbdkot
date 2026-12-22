@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeRtRw, todayJakartaIso } from './form-contracts';
 import {
     LEPTO_CASE_CLASSES,
     LEPTO_DRAIN_CONDITIONS,
@@ -22,6 +23,19 @@ const trimOptional = (max: number) =>
 const yaNo = z.enum(['YA', 'TIDAK']).optional();
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const INDONESIA_PHONE_RE = /^(\+?62|0|8)[0-9]{7,14}$/;
+const NIK_RE = /^\d{16}$/;
+
+function isValidCalendarIsoDate(value: string): boolean {
+    if (!ISO_DATE_RE.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (
+        dt.getUTCFullYear() === y &&
+        dt.getUTCMonth() === m - 1 &&
+        dt.getUTCDate() === d
+    );
+}
 
 const dateStr = z
     .string()
@@ -30,16 +44,57 @@ const dateStr = z
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined))
     .refine(
-        (v) => !v || ISO_DATE_RE.test(v),
+        (v) => !v || isValidCalendarIsoDate(v),
         'Format tanggal harus YYYY-MM-DD',
     );
+
+const pastOrTodayOptionalDate = (label: string) =>
+    z
+        .string()
+        .trim()
+        .max(30, 'Maksimal 30 karakter')
+        .optional()
+        .transform((v) => (v && v.length > 0 ? v : undefined))
+        .refine(
+            (v) => !v || isValidCalendarIsoDate(v),
+            `${label} tidak valid (gunakan YYYY-MM-DD)`,
+        )
+        .refine(
+            (v) => !v || v <= todayJakartaIso(),
+            `${label} tidak boleh di masa depan`,
+        );
+
+const pastOrTodayRequiredDate = (label: string) =>
+    z
+        .string()
+        .trim()
+        .min(1, `${label} wajib diisi`)
+        .refine(isValidCalendarIsoDate, 'Format tanggal harus YYYY-MM-DD')
+        .refine(
+            (v) => v <= todayJakartaIso(),
+            `${label} tidak boleh di masa depan`,
+        );
 
 const requiredDateStr = (message: string) =>
     z
         .string()
         .trim()
         .min(1, message)
-        .refine((v) => ISO_DATE_RE.test(v), 'Format tanggal harus YYYY-MM-DD');
+        .refine(isValidCalendarIsoDate, 'Format tanggal harus YYYY-MM-DD');
+
+const optionalPhone = z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => {
+        if (!v) return undefined;
+        const cleaned = v.replace(/[\s\-()]/g, '');
+        return cleaned.length > 0 ? cleaned : undefined;
+    })
+    .refine(
+        (v) => !v || INDONESIA_PHONE_RE.test(v),
+        'Nomor HP tidak valid. Gunakan format Indonesia (contoh: 081234567890 atau 81234567890)',
+    );
 
 const numberOptional = (opts?: { min?: number; max?: number }) =>
     z.preprocess(
@@ -90,140 +145,265 @@ export const leptoHospitalHistorySchema = z.object({
     admissionDate: dateStr,
 });
 
-export const createLeptoReportSchema = z
-    .object({
-        submitMode: z.enum(['DRAFT', 'SUBMIT']).default('SUBMIT'),
-        medicalRecordNumber: trimOptional(64),
-        patientName: z
-            .string()
-            .trim()
-            .min(2, 'Nama pasien wajib diisi')
-            .max(150),
-        patientNik: z
-            .string()
-            .trim()
-            .optional()
-            .transform((v) => (v ? v.replace(/\D/g, '') : undefined))
-            .refine(
-                (v) => !v || v.length === 16,
-                'NIK harus tepat 16 digit angka',
-            ),
-        patientAge: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
-            z
-                .number()
-                .int('Umur harus bilangan bulat')
-                .min(0, 'Umur minimal 0')
-                .max(130, 'Umur maksimal 130'),
+const leptoReportBaseSchema = z.object({
+    submitMode: z.enum(['DRAFT', 'SUBMIT']).default('SUBMIT'),
+    medicalRecordNumber: trimOptional(64),
+    patientName: z
+        .string()
+        .trim()
+        .min(3, 'Nama minimal 3 karakter')
+        .max(150, 'Nama maksimal 150 karakter'),
+    patientNik: z
+        .string()
+        .optional()
+        .transform((v) => {
+            const cleaned = (v ?? '').trim().replace(/[\s_-]/g, '');
+            return cleaned === '' ? undefined : cleaned;
+        })
+        .refine(
+            (v) => v === undefined || NIK_RE.test(v),
+            'NIK harus 16 digit angka (atau kosongkan bila belum ada)',
         ),
-        patientAgeMonths: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
-            z.number().int().min(0).max(11).optional(),
+    patientBirthDate: pastOrTodayOptionalDate('Tanggal lahir'),
+    patientAge: z.preprocess(
+        (v) =>
+            v === '' || v === undefined || v === null || Number.isNaN(v)
+                ? undefined
+                : Number(v),
+        z
+            .number({ error: 'Umur harus berupa angka' })
+            .int('Umur harus bilangan bulat')
+            .min(0, 'Umur minimal 0')
+            .max(130, 'Umur maksimal 130')
+            .optional(),
+    ),
+    patientAgeMonths: z.preprocess(
+        (v) =>
+            v === '' || v === undefined || v === null || Number.isNaN(v)
+                ? undefined
+                : Number(v),
+        z.number().int().min(0).max(11).optional(),
+    ),
+    patientGender: z.enum(['L', 'P'], {
+        error: 'Jenis kelamin wajib dipilih',
+    }),
+    parentOrKKName: trimOptional(150),
+    phone: optionalPhone,
+    patientAddress: z
+        .string()
+        .trim()
+        .min(5, 'Alamat minimal 5 karakter')
+        .max(400, 'Alamat maksimal 400 karakter'),
+    occupation: z.enum(LEPTO_OCCUPATIONS).optional(),
+    occupationOther: trimOptional(120),
+    workAddress: trimOptional(300),
+    relativeName: trimOptional(150),
+    relativeAddress: trimOptional(300),
+    relativePhone: optionalPhone,
+    provinsi: z
+        .string()
+        .trim()
+        .min(2, 'Provinsi wajib diisi')
+        .max(100, 'Maksimal 100 karakter'),
+    kota: z
+        .string()
+        .trim()
+        .min(2, 'Kota wajib diisi')
+        .max(100, 'Maksimal 100 karakter'),
+    kecamatan: z
+        .string()
+        .trim()
+        .min(2, 'Kecamatan wajib diisi')
+        .max(100, 'Maksimal 100 karakter'),
+    kelurahan: z
+        .string()
+        .trim()
+        .min(2, 'Kelurahan wajib diisi')
+        .max(120, 'Maksimal 120 karakter'),
+    rt: z
+        .string()
+        .trim()
+        .max(32)
+        .optional()
+        .transform((v) => normalizeRtRw(v)),
+    rw: z
+        .string()
+        .trim()
+        .max(32)
+        .optional()
+        .transform((v) => normalizeRtRw(v)),
+    latitude: z.preprocess(
+        (v) =>
+            v === '' || v === undefined || v === null ? undefined : Number(v),
+        z.number().min(-90).max(90).optional(),
+    ),
+    longitude: z.preprocess(
+        (v) =>
+            v === '' || v === undefined || v === null ? undefined : Number(v),
+        z.number().min(-180).max(180).optional(),
+    ),
+    onsetDate: pastOrTodayRequiredDate('Tanggal mulai sakit (demam)'),
+    admissionDate: pastOrTodayOptionalDate('Tanggal masuk RS'),
+    wardName: trimOptional(120),
+    hospitalHistory: z.array(leptoHospitalHistorySchema).max(50).default([]),
+    outcome: z.enum(LEPTO_OUTCOMES).default('MASIH_DIRAWAT'),
+    outcomeDate: pastOrTodayOptionalDate('Tanggal keadaan penderita'),
+    medicationDate: pastOrTodayOptionalDate('Tanggal pemberian obat'),
+    // Gejala
+    symFever: z.boolean().default(false),
+    symHeadache: z.boolean().default(false),
+    symMyalgia: z.boolean().default(false),
+    symMalaise: z.boolean().default(false),
+    symConjunctivalSuffusion: z.boolean().default(false),
+    symCalfPain: z.boolean().default(false),
+    symJaundice: z.boolean().default(false),
+    symCoughBlood: z.boolean().default(false),
+    symHemorrhage: z.boolean().default(false),
+    symAnuriaAlogoria: z.boolean().default(false),
+    symArrhythmia: z.boolean().default(false),
+    symRenalFailure: z.boolean().default(false),
+    // Lab
+    labLeukocyte: trimOptional(60),
+    labPlateletMin: trimOptional(60),
+    labBilirubin: trimOptional(60),
+    labSgotSgptMax: trimOptional(60),
+    labChestXray: trimOptional(200),
+    labCreatinine: trimOptional(60),
+    caseClass: z.enum(LEPTO_CASE_CLASSES).default('SUSPEK'),
+    isKlbAlert: z.boolean().default(false),
+    clinicalNotes: trimOptional(2000),
+    // Sumber laporan
+    sourceType: z.enum(['RS', 'PUSKESMAS', 'MANUAL']).optional(),
+    sourceInstitutionId: z
+        .string()
+        .trim()
+        .max(64, 'Maksimal 64 karakter')
+        .optional()
+        .transform((v) =>
+            v && v.length > 0 && v !== 'none' && v !== 'MANUAL' ? v : undefined,
         ),
-        patientGender: z.enum(['L', 'P'], {
-            error: 'Jenis kelamin wajib dipilih',
-        }),
-        parentOrKKName: trimOptional(150),
-        phone: z
-            .string()
-            .trim()
-            .optional()
-            .transform((v) => (v ? v.replace(/[\s\-()]/g, '') : undefined)),
-        patientAddress: z
-            .string()
-            .trim()
-            .min(1, 'Alamat pasien wajib diisi')
-            .max(400),
-        occupation: z.enum(LEPTO_OCCUPATIONS).optional(),
-        occupationOther: trimOptional(120),
-        workAddress: trimOptional(300),
-        relativeName: trimOptional(150),
-        relativeAddress: trimOptional(300),
-        relativePhone: z
-            .string()
-            .trim()
-            .optional()
-            .transform((v) => (v ? v.replace(/[\s\-()]/g, '') : undefined)),
-        provinsi: trimOptional(100),
-        kota: trimOptional(100),
-        kecamatan: trimOptional(100),
-        kelurahan: trimOptional(120),
-        rt: trimOptional(32),
-        rw: trimOptional(32),
-        latitude: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
-            z.number().min(-90).max(90).optional(),
-        ),
-        longitude: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
-            z.number().min(-180).max(180).optional(),
-        ),
-        onsetDate: requiredDateStr('Tanggal mulai sakit (demam) wajib diisi'),
-        admissionDate: dateStr,
-        wardName: trimOptional(120),
-        hospitalHistory: z.array(leptoHospitalHistorySchema).max(50).default([]),
-        outcome: z.enum(LEPTO_OUTCOMES).default('MASIH_DIRAWAT'),
-        outcomeDate: dateStr,
-        medicationDate: dateStr,
-        // Gejala
-        symFever: z.boolean().default(false),
-        symHeadache: z.boolean().default(false),
-        symMyalgia: z.boolean().default(false),
-        symMalaise: z.boolean().default(false),
-        symConjunctivalSuffusion: z.boolean().default(false),
-        symCalfPain: z.boolean().default(false),
-        symJaundice: z.boolean().default(false),
-        symCoughBlood: z.boolean().default(false),
-        symHemorrhage: z.boolean().default(false),
-        symAnuriaAlogoria: z.boolean().default(false),
-        symArrhythmia: z.boolean().default(false),
-        symRenalFailure: z.boolean().default(false),
-        // Lab
-        labLeukocyte: trimOptional(60),
-        labPlateletMin: trimOptional(60),
-        labBilirubin: trimOptional(60),
-        labSgotSgptMax: trimOptional(60),
-        labChestXray: trimOptional(200),
-        labCreatinine: trimOptional(60),
-        caseClass: z.enum(LEPTO_CASE_CLASSES).default('SUSPEK'),
-        isKlbAlert: z.boolean().default(false),
-        clinicalNotes: trimOptional(2000),
-        // Sumber laporan
-        sourceType: z.enum(['RS', 'PUSKESMAS', 'MANUAL']).optional(),
-        sourceInstitutionId: trimOptional(64),
-        sourceFacilityName: trimOptional(200),
-    })
-    .superRefine((data, ctx) => {
-        if (data.occupation === 'LAINNYA' && !data.occupationOther) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['occupationOther'],
-                message: 'Sebutkan pekerjaan pasien',
-            });
-        }
-        if (data.outcome !== 'MASIH_DIRAWAT' && !data.outcomeDate) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['outcomeDate'],
-                message: 'Tanggal keadaan penderita wajib diisi',
-            });
-        }
-    });
+    sourceFacilityName: trimOptional(200),
+});
+
+function refineLeptoReport(
+    data: z.infer<typeof leptoReportBaseSchema>,
+    ctx: z.RefinementCtx,
+    opts: { requireBirthDate: boolean },
+) {
+    if (opts.requireBirthDate && !data.patientBirthDate) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['patientBirthDate'],
+            message: 'Tanggal lahir wajib diisi',
+        });
+    } else if (
+        !opts.requireBirthDate &&
+        !data.patientBirthDate &&
+        data.patientAge === undefined
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['patientBirthDate'],
+            message: 'Tanggal lahir wajib diisi',
+        });
+    }
+
+    if (
+        data.patientBirthDate &&
+        data.onsetDate &&
+        data.patientBirthDate > data.onsetDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['patientBirthDate'],
+            message: 'Tanggal lahir tidak boleh setelah tanggal mulai sakit',
+        });
+    }
+    if (
+        data.patientBirthDate &&
+        data.admissionDate &&
+        data.patientBirthDate > data.admissionDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['patientBirthDate'],
+            message: 'Tanggal lahir tidak boleh setelah tanggal masuk RS',
+        });
+    }
+    if (
+        data.admissionDate &&
+        data.onsetDate &&
+        data.admissionDate < data.onsetDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['admissionDate'],
+            message: 'Tanggal masuk RS tidak boleh sebelum tanggal mulai sakit',
+        });
+    }
+    if (
+        data.outcomeDate &&
+        data.onsetDate &&
+        data.outcomeDate < data.onsetDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['outcomeDate'],
+            message:
+                'Tanggal keadaan penderita tidak boleh sebelum tanggal mulai sakit',
+        });
+    }
+    if (
+        data.outcomeDate &&
+        data.admissionDate &&
+        data.outcomeDate < data.admissionDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['outcomeDate'],
+            message:
+                'Tanggal keadaan penderita tidak boleh sebelum tanggal masuk RS',
+        });
+    }
+    if (
+        data.medicationDate &&
+        data.onsetDate &&
+        data.medicationDate < data.onsetDate
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['medicationDate'],
+            message:
+                'Tanggal pemberian obat tidak boleh sebelum tanggal mulai sakit',
+        });
+    }
+
+    if (data.occupation === 'LAINNYA' && !data.occupationOther) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['occupationOther'],
+            message: 'Sebutkan pekerjaan pasien',
+        });
+    }
+    if (data.outcome !== 'MASIH_DIRAWAT' && !data.outcomeDate) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['outcomeDate'],
+            message: 'Tanggal keadaan penderita wajib diisi',
+        });
+    }
+}
+
+export const createLeptoReportSchema = leptoReportBaseSchema.superRefine(
+    (data, ctx) => refineLeptoReport(data, ctx, { requireBirthDate: true }),
+);
+
+export const updateLeptoReportSchema = leptoReportBaseSchema.superRefine(
+    (data, ctx) => refineLeptoReport(data, ctx, { requireBirthDate: false }),
+);
 
 export type CreateLeptoReportInput = z.infer<typeof createLeptoReportSchema>;
-export const updateLeptoReportSchema = createLeptoReportSchema;
+export type LeptoReportFormValues = z.input<typeof createLeptoReportSchema>;
 
 export const rejectLeptoSchema = z.object({
     id: z.string().trim().min(1),

@@ -85,6 +85,7 @@ export default async function LeptoEditPage({
         medicalRecordNumber: detail.medicalRecordNumber ?? '',
         patientName: detail.patientName,
         patientNik: detail.patientNik ?? '',
+        patientBirthDate: dateInput(detail.patientBirthDate),
         patientAge: String(detail.patientAge),
         patientAgeMonths:
             detail.patientAgeMonths === null

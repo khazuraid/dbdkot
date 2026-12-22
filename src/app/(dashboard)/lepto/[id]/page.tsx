@@ -221,6 +221,18 @@ export default async function LeptoDetailPage({
                                 </div>
                                 <div>
                                     <dt className="text-muted-foreground">
+                                        Tanggal Lahir
+                                    </dt>
+                                    <dd>
+                                        {detail.patientBirthDate
+                                            ? formatDate(
+                                                  detail.patientBirthDate,
+                                              )
+                                            : '—'}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">
                                         Umur / JK
                                     </dt>
                                     <dd>
