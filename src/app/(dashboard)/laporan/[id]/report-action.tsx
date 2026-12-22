@@ -212,7 +212,7 @@ export function ReportAction({
                     <DialogContent
                         className={
                             isRejectTask && hasGeoMaster
-                                ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                                ? 'max-h-[90vh] overflow-y-auto sm:max-w-2xl'
                                 : 'sm:max-w-md'
                         }
                         onInteractOutside={(e) => {

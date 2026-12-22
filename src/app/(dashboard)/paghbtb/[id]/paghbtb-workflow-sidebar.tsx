@@ -119,6 +119,7 @@ export function PaghbtbWorkflowSidebar({
                 currentDomicile,
                 kelurahanOptions,
                 puskesmasOptions,
+                seedFromCurrent: true,
             }),
     );
 
@@ -387,6 +388,7 @@ export function PaghbtbWorkflowSidebar({
                                                             currentDomicile,
                                                             kelurahanOptions,
                                                             puskesmasOptions,
+                                                            seedFromCurrent: true,
                                                         },
                                                     ),
                                                 );
@@ -528,6 +530,12 @@ export function PaghbtbWorkflowSidebar({
                             onChange={(e) => setCrossNotes(e.target.value)}
                             placeholder="Catatan koordinasi Dinkes daerah asal..."
                         />
+                        <p className="text-[11px] text-muted-foreground">
+                            Saat diverifikasi &amp; diarsipkan, PDF resmi +
+                            tautan terenkripsi (3 hari) &amp; PIN otomatis
+                            dikirim via WA ke kontak di menu{' '}
+                            <strong>Rujukan Luar Wilayah</strong>.
+                        </p>
                         <Button
                             type="button"
                             size="sm"
@@ -564,9 +572,30 @@ export function PaghbtbWorkflowSidebar({
                                         toast.error(res.error);
                                         return;
                                     }
-                                    toast.success(
-                                        'Kasus diarsipkan sebagai disposisi lintas wilayah',
-                                    );
+                                    const cb = res.data.crossBorderReferral;
+                                    const base =
+                                        'Kasus diarsipkan sebagai disposisi lintas wilayah';
+                                    if (cb?.waStatus === 'SENT_WITH_PDF') {
+                                        toast.success(
+                                            `${base} · PDF + tautan terenkripsi otomatis dikirim via WA ke ${cb.pdfSentCount} kontak Dinkes tujuan.`,
+                                        );
+                                    } else if (
+                                        cb?.waStatus === 'SENT_TEXT_ONLY'
+                                    ) {
+                                        toast.success(
+                                            `${base} · Tautan terenkripsi & PIN otomatis dikirim via WA ke ${cb.sentCount} kontak Dinkes tujuan.`,
+                                        );
+                                    } else if (cb?.waStatus === 'NO_CONTACT') {
+                                        toast.warning(
+                                            `${base} · Belum ada kontak WA cocok untuk ${cb.targetCity}; tambahkan di menu Rujukan Luar Wilayah.`,
+                                        );
+                                    } else if (cb?.waStatus === 'FAILED') {
+                                        toast.warning(
+                                            `${base} · Pengiriman WA gagal; kirim ulang melalui menu Rujukan Luar Wilayah.`,
+                                        );
+                                    } else {
+                                        toast.success(base);
+                                    }
                                     router.refresh();
                                 });
                             }}
@@ -653,7 +682,7 @@ export function PaghbtbWorkflowSidebar({
                     if (!isPending) setRejectOpen(next);
                 }}
             >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>
                             Tolak Alamat / Kembalikan Kasus PAGHBTB

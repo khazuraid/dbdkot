@@ -35,7 +35,18 @@ import { revisedDomicileSchema } from '@/lib/domain/revised-domicile-contracts';
  * helper can toast any of them.
  */
 
-export type ActionState = { ok: boolean; error?: string };
+export type CrossBorderToastSummary = {
+    waStatus: 'SENT_WITH_PDF' | 'SENT_TEXT_ONLY' | 'NO_CONTACT' | 'FAILED';
+    targetCity: string;
+    sentCount: number;
+    pdfSentCount: number;
+};
+
+export type ActionState = {
+    ok: boolean;
+    error?: string;
+    crossBorderReferral?: CrossBorderToastSummary | null;
+};
 
 async function guard(): Promise<ActionState | null> {
     try {
@@ -182,11 +193,22 @@ export async function disposeCrossBorderQueueAction(
     }
 
     revalidatePath('/admin/koreksi-wilayah');
+    revalidatePath('/admin/rujukan-luar-wilayah');
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     revalidatePath(`/laporan/${reportId}`);
     revalidatePath('/dasbor');
-    return { ok: true };
+    return {
+        ok: true,
+        crossBorderReferral: result.crossBorderReferral
+            ? {
+                  waStatus: result.crossBorderReferral.waStatus,
+                  targetCity: result.crossBorderReferral.targetCity,
+                  sentCount: result.crossBorderReferral.sentCount,
+                  pdfSentCount: result.crossBorderReferral.pdfSentCount,
+              }
+            : null,
+    };
 }
 
 /* ── verifikasi PE ─────────────────────────────────────────────────────── */

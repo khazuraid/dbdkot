@@ -34,6 +34,7 @@ export function WilayahCascadingSelect({
     disabled = false,
     maxLevel = 'kota',
     required = false,
+    idPrefix = 'wilayah',
     provinsiError,
     kotaError,
     kecamatanError,
@@ -44,6 +45,7 @@ export function WilayahCascadingSelect({
     disabled?: boolean;
     maxLevel?: 'kota' | 'kelurahan';
     required?: boolean;
+    idPrefix?: string;
     provinsiError?: string;
     kotaError?: string;
     kecamatanError?: string;
@@ -325,7 +327,7 @@ export function WilayahCascadingSelect({
                 {/* Provinsi */}
                 <div className="space-y-1">
                     <label
-                        htmlFor="wilayah-provinsi"
+                        htmlFor={`${idPrefix}-provinsi`}
                         className="text-[11.5px] font-medium text-muted-foreground"
                     >
                         Provinsi
@@ -334,7 +336,7 @@ export function WilayahCascadingSelect({
                         )}
                     </label>
                     <select
-                        id="wilayah-provinsi"
+                        id={`${idPrefix}-provinsi`}
                         aria-label="Provinsi"
                         aria-invalid={Boolean(provinsiError) || undefined}
                         value={selectedProv}
@@ -373,7 +375,7 @@ export function WilayahCascadingSelect({
                 {/* Kota / Kabupaten */}
                 <div className="space-y-1">
                     <label
-                        htmlFor="wilayah-kota"
+                        htmlFor={`${idPrefix}-kota`}
                         className="text-[11.5px] font-medium text-muted-foreground"
                     >
                         Kota / Kabupaten
@@ -382,7 +384,7 @@ export function WilayahCascadingSelect({
                         )}
                     </label>
                     <select
-                        id="wilayah-kota"
+                        id={`${idPrefix}-kota`}
                         aria-label="Kota atau Kabupaten"
                         aria-invalid={Boolean(kotaError) || undefined}
                         value={selectedKota}
@@ -421,7 +423,7 @@ export function WilayahCascadingSelect({
                         {/* Kecamatan */}
                         <div className="space-y-1">
                             <label
-                                htmlFor="wilayah-kecamatan"
+                                htmlFor={`${idPrefix}-kecamatan`}
                                 className="text-[11.5px] font-medium text-muted-foreground"
                             >
                                 Kecamatan
@@ -433,7 +435,7 @@ export function WilayahCascadingSelect({
                                 )}
                             </label>
                             <select
-                                id="wilayah-kecamatan"
+                                id={`${idPrefix}-kecamatan`}
                                 aria-label="Kecamatan"
                                 aria-invalid={
                                     Boolean(kecamatanError) || undefined
@@ -479,7 +481,7 @@ export function WilayahCascadingSelect({
                         {/* Kelurahan / Desa */}
                         <div className="space-y-1">
                             <label
-                                htmlFor="wilayah-kelurahan"
+                                htmlFor={`${idPrefix}-kelurahan`}
                                 className="text-[11.5px] font-medium text-muted-foreground"
                             >
                                 Kelurahan / Desa
@@ -491,7 +493,7 @@ export function WilayahCascadingSelect({
                                 )}
                             </label>
                             <select
-                                id="wilayah-kelurahan"
+                                id={`${idPrefix}-kelurahan`}
                                 aria-label="Kelurahan atau Desa"
                                 aria-invalid={
                                     Boolean(kelurahanError) || undefined

@@ -179,6 +179,7 @@ export function normalizeTargetCity(raw: string): string {
         .toLowerCase()
         .replace(/[.,/\\()_-]+/g, ' ')
         .replace(/\bkabupaten\b/g, 'kab')
+        .replace(/\badministrasi\b/g, 'adm')
         .replace(/\s+/g, ' ')
         .trim();
 }

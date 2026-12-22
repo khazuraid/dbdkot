@@ -170,7 +170,23 @@ export async function disposeCrossBorderGhprAction(raw: unknown) {
         parsed.data.targetCity,
         parsed.data.revisedDomicile,
     );
-    if (res.ok) revalidateGhpr(parsed.data.id);
+    if (res.ok) {
+        revalidateGhpr(parsed.data.id);
+        revalidatePath('/admin/rujukan-luar-wilayah');
+        return {
+            ok: true as const,
+            id: res.id,
+            reportNumber: res.reportNumber,
+            crossBorderReferral: res.crossBorderReferral
+                ? {
+                      waStatus: res.crossBorderReferral.waStatus,
+                      targetCity: res.crossBorderReferral.targetCity,
+                      sentCount: res.crossBorderReferral.sentCount,
+                      pdfSentCount: res.crossBorderReferral.pdfSentCount,
+                  }
+                : null,
+        };
+    }
     return res;
 }
 

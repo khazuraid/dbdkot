@@ -179,7 +179,22 @@ export async function disposeCrossBorderPaghbtbAction(input: {
         const actor = await requirePaghbtbActor('paghbtb:update');
         const updated = await disposeCrossBorderPaghbtb(actor, input);
         revalidatePaghbtbPaths(input.id);
-        return { ok: true as const, data: updated };
+        revalidatePath('/admin/rujukan-luar-wilayah');
+        return {
+            ok: true as const,
+            data: {
+                ...updated,
+                crossBorderReferral: updated.crossBorderReferral
+                    ? {
+                          waStatus: updated.crossBorderReferral.waStatus,
+                          targetCity: updated.crossBorderReferral.targetCity,
+                          sentCount: updated.crossBorderReferral.sentCount,
+                          pdfSentCount:
+                              updated.crossBorderReferral.pdfSentCount,
+                      }
+                    : null,
+            },
+        };
     } catch (e) {
         return {
             ok: false as const,

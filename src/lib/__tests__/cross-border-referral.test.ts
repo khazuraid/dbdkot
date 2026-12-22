@@ -33,9 +33,20 @@ describe('Cross-border referral security, matching & WA dispatch', () => {
         expect(normalizeTargetCity('Kota Cirebon')).toBe('kota cirebon');
 
         expect(doesCityMatch('kab cirebon', 'Kabupaten Cirebon')).toBe(true);
+        expect(doesCityMatch('kab cirebon', 'KAB. CIREBON')).toBe(true);
         expect(doesCityMatch('kab cirebon', 'Kab. Cirebon')).toBe(true);
         expect(doesCityMatch('kab cirebon', 'Kota Cirebon')).toBe(false);
         expect(doesCityMatch('kota cirebon', 'Kabupaten Cirebon')).toBe(false);
+        expect(doesCityMatch('kota bandung', 'KOTA BANDUNG')).toBe(true);
+        expect(
+            normalizeTargetCity('Kabupaten Administrasi Kepulauan Seribu'),
+        ).toBe('kab adm kepulauan seribu');
+        expect(
+            doesCityMatch(
+                'Kabupaten Administrasi Kepulauan Seribu',
+                'Kab. Adm. Kepulauan Seribu',
+            ),
+        ).toBe(true);
         expect(doesCityMatch('kab cirebon', 'Cirebon')).toBe(true);
         expect(doesCityMatch('kab indramayu', 'Kabupaten Majalengka')).toBe(
             false,

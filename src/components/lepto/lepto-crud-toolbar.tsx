@@ -142,6 +142,7 @@ export function LeptoCrudToolbar({
                 currentDomicile,
                 kelurahanOptions,
                 puskesmasOptions,
+                seedFromCurrent: true,
             }),
         );
         setDialog('reassign');
@@ -275,6 +276,26 @@ export function LeptoCrudToolbar({
                 targetCity: revisedDomicile?.kota || targetCity.trim() || undefined,
                 revisedDomicile,
             });
+            if (res.ok) {
+                const cb = res.crossBorderReferral;
+                if (cb?.waStatus === 'SENT_WITH_PDF') {
+                    toast.info(
+                        `PDF + tautan terenkripsi otomatis dikirim via WA ke ${cb.pdfSentCount} kontak Dinkes tujuan.`,
+                    );
+                } else if (cb?.waStatus === 'SENT_TEXT_ONLY') {
+                    toast.info(
+                        `Tautan terenkripsi & PIN otomatis dikirim via WA ke ${cb.sentCount} kontak Dinkes tujuan.`,
+                    );
+                } else if (cb?.waStatus === 'NO_CONTACT') {
+                    toast.warning(
+                        `Belum ada kontak WA cocok untuk ${cb.targetCity}; tambahkan di menu Rujukan Luar Wilayah.`,
+                    );
+                } else if (cb?.waStatus === 'FAILED') {
+                    toast.warning(
+                        'Pengiriman WA gagal; kirim ulang melalui menu Rujukan Luar Wilayah.',
+                    );
+                }
+            }
             return res.ok ? { ok: true } : { ok: false, error: res.error };
         });
     }
@@ -435,7 +456,7 @@ export function LeptoCrudToolbar({
                 <DialogContent
                     className={
                         useWideDialog
-                            ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                            ? 'max-h-[90vh] overflow-y-auto sm:max-w-2xl'
                             : 'max-w-md'
                     }
                 >
@@ -650,6 +671,12 @@ export function LeptoCrudToolbar({
                                     onChange={(e) => setNotes(e.target.value)}
                                     className="min-h-[72px]"
                                 />
+                                <p className="text-[11px] text-muted-foreground">
+                                    Saat diverifikasi &amp; diteruskan, PDF
+                                    resmi + tautan terenkripsi (3 hari) &amp;
+                                    PIN otomatis dikirim via WA ke kontak di
+                                    menu <strong>Rujukan Luar Wilayah</strong>.
+                                </p>
                             </div>
                         </div>
                     )}

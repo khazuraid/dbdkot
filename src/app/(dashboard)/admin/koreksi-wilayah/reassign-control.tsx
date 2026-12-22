@@ -82,6 +82,7 @@ export function ReassignControl({
                 currentDomicile: currentDomicile ?? { kelurahan, kota },
                 kelurahanOptions,
                 puskesmasOptions: options,
+                seedFromCurrent: true,
             }),
     );
     const [updateLuarAddress, setUpdateLuarAddress] = useState(false);
@@ -120,6 +121,7 @@ export function ReassignControl({
                 currentDomicile: effectiveCurrentDomicile,
                 kelurahanOptions,
                 puskesmasOptions: options,
+                seedFromCurrent: true,
             }),
         );
         setOpen(true);
@@ -203,15 +205,58 @@ export function ReassignControl({
                 toast.error(result.error ?? 'Gagal mengarsipkan laporan.');
                 return;
             }
-            toast.success(
-                `${reportNumber} didisposisikan & diarsipkan sebagai kasus luar wilayah.`,
-                {
+            const base = `${reportNumber} didisposisikan & diarsipkan sebagai kasus luar wilayah.`;
+            const cb = result.crossBorderReferral;
+            if (cb?.waStatus === 'SENT_WITH_PDF') {
+                toast.success(
+                    `${base} · PDF + tautan terenkripsi otomatis dikirim via WA ke ${cb.pdfSentCount} kontak Dinkes tujuan.`,
+                    {
+                        action: {
+                            label: 'Lihat laporan',
+                            onClick: () => router.push(`/laporan/${reportId}`),
+                        },
+                    },
+                );
+            } else if (cb?.waStatus === 'SENT_TEXT_ONLY') {
+                toast.success(
+                    `${base} · Tautan terenkripsi & PIN otomatis dikirim via WA ke ${cb.sentCount} kontak Dinkes tujuan.`,
+                    {
+                        action: {
+                            label: 'Lihat laporan',
+                            onClick: () => router.push(`/laporan/${reportId}`),
+                        },
+                    },
+                );
+            } else if (cb?.waStatus === 'NO_CONTACT') {
+                toast.warning(
+                    `${base} · Belum ada kontak WA cocok untuk ${cb.targetCity}; tambahkan di menu Rujukan Luar Wilayah.`,
+                    {
+                        action: {
+                            label: 'Buka kontak WA',
+                            onClick: () =>
+                                router.push('/admin/rujukan-luar-wilayah'),
+                        },
+                    },
+                );
+            } else if (cb?.waStatus === 'FAILED') {
+                toast.warning(
+                    `${base} · Pengiriman WA gagal; kirim ulang melalui menu Rujukan Luar Wilayah.`,
+                    {
+                        action: {
+                            label: 'Buka rujukan',
+                            onClick: () =>
+                                router.push('/admin/rujukan-luar-wilayah'),
+                        },
+                    },
+                );
+            } else {
+                toast.success(base, {
                     action: {
                         label: 'Lihat laporan',
                         onClick: () => router.push(`/laporan/${reportId}`),
                     },
-                },
-            );
+                });
+            }
             setArchiveOpen(false);
             setArchiveNotes('');
             router.refresh();
@@ -262,7 +307,7 @@ export function ReassignControl({
                 <DialogContent
                     className={
                         updateDalamKotaAddress
-                            ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                            ? 'max-h-[90vh] overflow-y-auto sm:max-w-2xl'
                             : 'sm:max-w-[440px]'
                     }
                 >
@@ -393,7 +438,7 @@ export function ReassignControl({
                     <DialogContent
                         className={
                             updateLuarAddress
-                                ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                                ? 'max-h-[90vh] overflow-y-auto sm:max-w-2xl'
                                 : 'sm:max-w-[460px]'
                         }
                     >
@@ -492,8 +537,11 @@ export function ReassignControl({
                                     rows={3}
                                 />
                                 <p className="text-[11.5px] text-muted-foreground">
-                                    Minimal 5 karakter. Dicatat ke audit log
-                                    sistem.
+                                    Minimal 5 karakter. Saat diverifikasi &amp;
+                                    diarsipkan, PDF resmi + tautan terenkripsi
+                                    (3 hari) &amp; PIN otomatis dikirim via WA
+                                    ke kontak di menu{' '}
+                                    <strong>Rujukan Luar Wilayah</strong>.
                                 </p>
                             </div>
                         </div>

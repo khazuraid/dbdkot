@@ -6,6 +6,8 @@ import {
     Edit3,
     KeyRound,
     Link2,
+    Lock,
+    MapPin,
     Phone,
     Plus,
     RefreshCw,
@@ -18,6 +20,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -217,6 +220,8 @@ export function RujukanLuarWilayahClient({
 
     // Contact form dialog
     const [contactOpen, setContactOpen] = useState(false);
+    const [contactFormKey, setContactFormKey] = useState(0);
+    const [manualCityFallback, setManualCityFallback] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [targetCity, setTargetCity] = useState('');
     const [institutionName, setInstitutionName] = useState('');
@@ -301,6 +306,8 @@ export function RujukanLuarWilayahClient({
         setWhatsappPhone('');
         setProgramScope('ALL');
         setNotes('');
+        setManualCityFallback(false);
+        setContactFormKey((k) => k + 1);
         setContactOpen(true);
     }
 
@@ -312,10 +319,18 @@ export function RujukanLuarWilayahClient({
         setWhatsappPhone(c.whatsappPhone);
         setProgramScope(c.programScope);
         setNotes(c.notes ?? '');
+        setManualCityFallback(false);
+        setContactFormKey((k) => k + 1);
         setContactOpen(true);
     }
 
     function submitContact() {
+        if (!targetCity.trim()) {
+            toast.error(
+                'Pilih Provinsi dan Kabupaten / Kota tujuan terlebih dahulu.',
+            );
+            return;
+        }
         startTransition(async () => {
             const res = await saveCrossBorderContactAction({
                 id: editingId ?? undefined,
@@ -940,7 +955,7 @@ export function RujukanLuarWilayahClient({
 
             {/* Add/Edit Contact Dialog */}
             <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-                <DialogContent className="sm:max-w-[480px]">
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[540px]">
                     <DialogHeader>
                         <DialogTitle>
                             {editingId
@@ -955,16 +970,112 @@ export function RujukanLuarWilayahClient({
                     </DialogHeader>
 
                     <div className="space-y-3.5">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="cb-city">
-                                Kabupaten / Kota Tujuan
-                            </Label>
-                            <Input
-                                id="cb-city"
-                                value={targetCity}
-                                onChange={(e) => setTargetCity(e.target.value)}
-                                placeholder="Contoh: Kabupaten Cirebon"
-                            />
+                        <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+                                    <MapPin
+                                        className="size-3.5 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                    Wilayah Tujuan (Sinkron Otomatis)
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={pending}
+                                    onClick={() =>
+                                        setManualCityFallback((prev) => !prev)
+                                    }
+                                    className="cursor-pointer text-[11.5px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                >
+                                    {manualCityFallback
+                                        ? 'Pilih dari master wilayah'
+                                        : 'Input manual'}
+                                </button>
+                            </div>
+
+                            {!manualCityFallback ? (
+                                <>
+                                    <WilayahCascadingSelect
+                                        key={contactFormKey}
+                                        idPrefix="cb-contact-wilayah"
+                                        maxLevel="kota"
+                                        required={!editingId}
+                                        disabled={pending}
+                                        initialSelection={
+                                            editingId
+                                                ? undefined
+                                                : { provinsi: 'Jawa Barat' }
+                                        }
+                                        onSelect={(sel) => {
+                                            if (sel.kota) {
+                                                setTargetCity(sel.kota);
+                                                if (
+                                                    !editingId &&
+                                                    !institutionName.trim()
+                                                ) {
+                                                    setInstitutionName(
+                                                        `Dinas Kesehatan ${sel.kota}`,
+                                                    );
+                                                }
+                                            }
+                                        }}
+                                    />
+                                    <div className="space-y-1.5">
+                                        <Label
+                                            htmlFor="cb-city"
+                                            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-foreground"
+                                        >
+                                            <span>
+                                                Kabupaten / Kota Tujuan{' '}
+                                                <span className="text-[var(--negative)]">
+                                                    *
+                                                </span>
+                                            </span>
+                                            <Lock
+                                                className="size-3 shrink-0 text-muted-foreground"
+                                                aria-hidden
+                                            />
+                                        </Label>
+                                        <Input
+                                            id="cb-city"
+                                            value={targetCity}
+                                            readOnly
+                                            disabled={pending}
+                                            placeholder="Otomatis dari pilihan wilayah di atas"
+                                            className="cursor-default bg-[var(--raised)]/70 text-muted-foreground focus-visible:border-[var(--border)] focus-visible:ring-0"
+                                        />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            {editingId
+                                                ? 'Pilih Provinsi & Kota/Kab baru di atas hanya jika ingin mengubah wilayah tujuan.'
+                                                : 'Format nama kota otomatis disamakan dengan form Tolak Kasus / Lintas Wilayah agar sinkron saat diverifikasi Dinkes.'}
+                                        </p>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="cb-city">
+                                        Kabupaten / Kota Tujuan{' '}
+                                        <span className="text-[var(--negative)]">
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="cb-city"
+                                        value={targetCity}
+                                        disabled={pending}
+                                        onChange={(e) =>
+                                            setTargetCity(e.target.value)
+                                        }
+                                        placeholder="Contoh: Kabupaten Cirebon"
+                                    />
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Mode cadangan manual. Gunakan awalan
+                                        &ldquo;Kabupaten&rdquo; atau
+                                        &ldquo;Kota&rdquo; secara lengkap agar
+                                        pencocokan otomatis tepat.
+                                    </p>
+                                </div>
+                            )}
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="cb-inst">

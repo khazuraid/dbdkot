@@ -143,6 +143,7 @@ export function GhprWorkflowSidebar({
                 currentDomicile,
                 kelurahanOptions,
                 puskesmasOptions,
+                seedFromCurrent: true,
             }),
     );
 
@@ -280,6 +281,28 @@ export function GhprWorkflowSidebar({
                     targetCity:
                         revisedDomicile?.kota || cbTargetCity || undefined,
                     revisedDomicile,
+                }).then((res) => {
+                    if (res.ok) {
+                        const cb = res.crossBorderReferral;
+                        if (cb?.waStatus === 'SENT_WITH_PDF') {
+                            toast.info(
+                                `PDF + tautan terenkripsi otomatis dikirim via WA ke ${cb.pdfSentCount} kontak Dinkes tujuan.`,
+                            );
+                        } else if (cb?.waStatus === 'SENT_TEXT_ONLY') {
+                            toast.info(
+                                `Tautan terenkripsi & PIN otomatis dikirim via WA ke ${cb.sentCount} kontak Dinkes tujuan.`,
+                            );
+                        } else if (cb?.waStatus === 'NO_CONTACT') {
+                            toast.warning(
+                                `Belum ada kontak WA cocok untuk ${cb.targetCity}; tambahkan di menu Rujukan Luar Wilayah.`,
+                            );
+                        } else if (cb?.waStatus === 'FAILED') {
+                            toast.warning(
+                                'Pengiriman WA gagal; kirim ulang melalui menu Rujukan Luar Wilayah.',
+                            );
+                        }
+                    }
+                    return res;
                 }),
             'Kasus lintas wilayah diarsipkan.',
         );
@@ -660,6 +683,16 @@ export function GhprWorkflowSidebar({
                                             }
                                             placeholder="Catatan koordinasi dengan Dinkes luar wilayah..."
                                         />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Saat diverifikasi &amp; diteruskan,
+                                            PDF resmi + tautan terenkripsi (3
+                                            hari) &amp; PIN otomatis dikirim via
+                                            WA ke kontak di menu{' '}
+                                            <strong>
+                                                Rujukan Luar Wilayah
+                                            </strong>
+                                            .
+                                        </p>
                                         <Button
                                             type="button"
                                             size="sm"
@@ -814,7 +847,7 @@ export function GhprWorkflowSidebar({
                     if (!pending) setRejectOpen(next);
                 }}
             >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Tolak / Kembalikan Kasus GHPR</DialogTitle>
                         <DialogDescription>

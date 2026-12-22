@@ -247,6 +247,7 @@ export type LeptoMutationResult =
           reportNumber: string;
           crossBorderReferral?: {
               referralId: string;
+              targetCity?: string;
               waStatus: string;
               matchedContacts: number;
               sentCount: number;
