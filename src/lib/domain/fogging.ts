@@ -410,26 +410,34 @@ export async function executeFoggingCycle(
             pathOverride: '/tindak-lanjut',
         });
         await Promise.all([
+            ...(actor.role !== 'PUSKESMAS'
+                ? [
+                      insertNotifications(
+                          {
+                              kind: 'INSTITUTION',
+                              institutionId: targetInstitutionId,
+                              program: 'DBD',
+                          },
+                          {
+                              title: 'Fogging Siklus 2 dijadwalkan (H+7)',
+                              message: `Kasus ${report.reportNumber} dijadwalkan untuk Fogging Siklus 2 pada ${cycle2DateLabel}.`,
+                              type: 'FOGGING_SCHEDULED',
+                              entityType: 'REPORT_RS',
+                              entityId: input.reportRSId,
+                          },
+                      ),
+                      enqueueWaSafe({
+                          recipientPhone: '',
+                          recipientRole: 'PUSKESMAS',
+                          institutionId: targetInstitutionId,
+                          reportRSId: input.reportRSId,
+                          eventKind: 'FOGGING_SCHEDULED',
+                          message: cycle1WaMessage,
+                      }),
+                  ]
+                : []),
             insertNotifications(
-                { kind: 'INSTITUTION', institutionId: targetInstitutionId },
-                {
-                    title: 'Fogging Siklus 2 dijadwalkan (H+7)',
-                    message: `Kasus ${report.reportNumber} dijadwalkan untuk Fogging Siklus 2 pada ${cycle2DateLabel}.`,
-                    type: 'FOGGING_SCHEDULED',
-                    entityType: 'REPORT_RS',
-                    entityId: input.reportRSId,
-                },
-            ),
-            enqueueWaSafe({
-                recipientPhone: '',
-                recipientRole: 'PUSKESMAS',
-                institutionId: targetInstitutionId,
-                reportRSId: input.reportRSId,
-                eventKind: 'FOGGING_SCHEDULED',
-                message: cycle1WaMessage,
-            }),
-            insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Fogging Siklus 1 selesai · Siklus 2 terjadwal',
                     message: `Fogging Siklus 1 kasus ${report.reportNumber} (Kel. ${kelLabel}) selesai. Siklus 2 dijadwalkan ${cycle2DateLabel}.`,
@@ -467,7 +475,7 @@ export async function executeFoggingCycle(
         });
         await Promise.all([
             insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Penanggulangan fokus tuntas',
                     message: `Fogging Siklus 2 untuk ${report.reportNumber} selesai dan kasus ditutup.`,
@@ -489,6 +497,7 @@ export async function executeFoggingCycle(
                           {
                               kind: 'INSTITUTION',
                               institutionId: targetInstitutionId,
+                              program: 'DBD',
                           },
                           {
                               title: 'Fogging Siklus 2 selesai & kasus ditutup',

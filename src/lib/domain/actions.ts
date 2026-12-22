@@ -314,7 +314,7 @@ export async function reassignReport(
                 },
             }),
             insertNotifications(
-                { kind: 'INSTITUTION', institutionId: puskesmasId },
+                { kind: 'INSTITUTION', institutionId: puskesmasId, program: 'DBD' },
                 {
                     title: 'Disposisi kasus dari Dinkes',
                     message: `Laporan ${state.reportNumber} ditugaskan ke Puskesmas Anda untuk Penyelidikan Epidemiologi (SLA 24 jam).`,
@@ -391,7 +391,7 @@ export async function reassignReport(
 
         await Promise.all([
             insertNotifications(
-                { kind: 'INSTITUTION', institutionId: result.puskesmasId },
+                { kind: 'INSTITUTION', institutionId: result.puskesmasId, program: 'DBD' },
                 {
                     title: 'Laporan kasus baru masuk',
                     message: `Laporan ${reportLabel} ditugaskan ke Puskesmas Anda untuk verifikasi dan PE.`,

@@ -4,6 +4,7 @@ import {
     attachmentFileExists,
     resolveUploadRoot,
 } from '../attachments';
+import { resolveSafePdfLogoDataUrl } from '../pdf/logo';
 import { hashOtp } from '../rate-limit';
 import {
     escapeHtml,
@@ -107,6 +108,10 @@ describe('security client-safe helpers', () => {
             false,
         );
         expect(isSafeBrandingUrl('//evil.example/x.png')).toBe(false);
+        expect(isSafeBrandingUrl('/../.env')).toBe(false);
+        expect(isSafeBrandingUrl('/foo/../bar.png')).toBe(false);
+        expect(isSafeBrandingUrl('/%2e%2e/.env')).toBe(false);
+        expect(isSafeBrandingUrl('/\\windows\\win.ini')).toBe(false);
 
         expect(isValidWilayahCode('32')).toBe(true);
         expect(isValidWilayahCode('32.73.01')).toBe(true);
@@ -318,6 +323,16 @@ describe('security server-only helpers', () => {
                 process.env.SMTP_ALLOWED_INTERNAL_HOSTS = origSmtpAllowed;
             }
         }
+    });
+
+    it('blocks path traversal in resolveSafePdfLogoDataUrl', async () => {
+        expect(await resolveSafePdfLogoDataUrl('/../.env')).toBeNull();
+        expect(await resolveSafePdfLogoDataUrl('/%2e%2e/.env')).toBeNull();
+        expect(await resolveSafePdfLogoDataUrl('/foo/../../package.json')).toBeNull();
+        expect(await resolveSafePdfLogoDataUrl('https://evil.example/a.png')).toBeNull();
+        expect(
+            await resolveSafePdfLogoDataUrl('data:image/png;base64,iVBORw0KGgo='),
+        ).toBe('data:image/png;base64,iVBORw0KGgo=');
     });
 
     it('strips CR/LF/NUL characters from email header values (CWE-93)', () => {

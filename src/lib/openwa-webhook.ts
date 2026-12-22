@@ -152,8 +152,15 @@ const HEALTHY_SESSION_STATUSES = new Set([
     'online',
 ]);
 
-const QUIET_HOURS_BYPASS_EVENTS = new Set([
+export const URGENT_ALERT_EVENTS: ReadonlySet<string> = new Set([
     'CLUSTER_ALERT',
+    'GHPR_LYSSA_KLB_ALERT',
+    'PAGHBTB_SEVERE_ALERT',
+    'LEPTO_KLB_ALERT',
+]);
+
+const QUIET_HOURS_BYPASS_EVENTS = new Set([
+    ...URGENT_ALERT_EVENTS,
     'MANUAL_ALERT',
     'TEST',
 ]);
@@ -512,9 +519,9 @@ export function evaluateAntiBanGuard(params: {
         };
     }
 
-    // Layer 5: Daily Total Cap (allow CLUSTER_ALERT even at cap)
+    // Layer 5: Daily Total Cap (allow urgent KLB / cluster / severe alerts even at cap)
     if (
-        params.eventKind !== 'CLUSTER_ALERT' &&
+        !URGENT_ALERT_EVENTS.has(params.eventKind) &&
         params.config.dailyLimit > 0 &&
         params.todaySentTotal >= params.config.dailyLimit
     ) {

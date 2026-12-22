@@ -1,8 +1,8 @@
 import {
-    AlertTriangle,
     Droplets,
     FilePlus2,
     FileText,
+    Search,
     Siren,
     Skull,
     Stethoscope,
@@ -32,11 +32,11 @@ import {
 import type { StatusTone } from '@/lib/domain/account-labels';
 import { getLeptoStats, listLeptoReports } from '@/lib/domain/lepto';
 import {
-    canEditOrDeleteLeptoReport,
     LEPTO_CASE_CLASS_LABEL,
     LEPTO_OUTCOME_LABEL,
     LEPTO_OUTCOME_TONE,
     LEPTO_STATUS_LABEL,
+    LEPTO_STATUS_TONE,
     LEPTO_STATUSES,
     type LeptoReportStatus,
 } from '@/lib/domain/lepto-labels';
@@ -104,16 +104,29 @@ export default async function LeptoPage({
         <PageBody>
             <PageHeader
                 title="Surveilans Leptospirosis"
-                context="Kasus tersangka Leptospirosis, PE Lampiran 4B & surat notifikasi Dinkes."
+                context="Kasus tersangka Leptospirosis, PE di fasyankes & surat notifikasi Dinkes."
                 aside={
-                    canCreate ? (
-                        <Button asChild size="sm">
-                            <Link href="/lepto/baru">
-                                <FilePlus2 className="size-3.5" aria-hidden />
-                                Lapor Lepto Baru
-                            </Link>
-                        </Button>
-                    ) : undefined
+                    <div className="flex flex-wrap items-center gap-2">
+                        {actor.role !== 'RUMAH_SAKIT' && (
+                            <Button asChild variant="outline" size="sm">
+                                <Link href="/lepto/pe">
+                                    <Search className="size-3.5" aria-hidden />
+                                    PE Leptospirosis
+                                </Link>
+                            </Button>
+                        )}
+                        {canCreate && (
+                            <Button asChild size="sm">
+                                <Link href="/lepto/baru">
+                                    <FilePlus2
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
+                                    Lapor Lepto Baru
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
                 }
             >
                 <LeptoModuleNav active="kasus" role={actor.role} />
@@ -121,29 +134,33 @@ export default async function LeptoPage({
 
             <PageContent>
                 <AccessDeniedBanner code={sp.error} />
-                <StatRow>
+                <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
                         label="Total Kasus"
                         value={stats.total}
                         icon={Droplets}
+                        hint="Seluruh laporan tercatat"
                     />
                     <Stat
                         label="Perlu Tindakan"
                         value={stats.needAction}
                         icon={Stethoscope}
                         signal={stats.needAction > 0 ? 'warn' : 'neutral'}
+                        hint="Menunggu tindak lanjut"
                     />
                     <Stat
                         label="KLB / Bencana"
                         value={stats.klb}
                         icon={Siren}
                         signal={stats.klb > 0 ? 'bad' : 'neutral'}
+                        hint="Alert 24 jam aktif"
                     />
                     <Stat
                         label="Meninggal"
                         value={stats.died}
                         icon={Skull}
                         signal={stats.died > 0 ? 'bad' : 'neutral'}
+                        hint="Outcome fatal tercatat"
                     />
                 </StatRow>
 
@@ -156,7 +173,7 @@ export default async function LeptoPage({
                             <input type="hidden" name="tab" value={tab} />
                             <InputGroup className="w-56">
                                 <InputGroupAddon>
-                                    <AlertTriangle className="size-3.5" />
+                                    <Search className="size-3.5" />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     name="q"
@@ -240,7 +257,7 @@ export default async function LeptoPage({
                                 rows={rows}
                                 minWidth={920}
                                 empty="Belum ada kasus Leptospirosis."
-                                caption="Daftar kasus tersangka Leptospirosis (Lampiran 4B / 7)"
+                                caption="Daftar kasus tersangka Leptospirosis (PE & surat notifikasi)"
                                 columns={[
                                     {
                                         key: 'number',
@@ -371,22 +388,36 @@ export default async function LeptoPage({
                                             <div className="flex flex-col items-start gap-1">
                                                 <StatusText
                                                     tone={
-                                                        LEPTO_STATUS_TONE_MAP[
+                                                        LEPTO_STATUS_TONE[
                                                             r.status as LeptoReportStatus
-                                                        ]
+                                                        ] ?? 'neutral'
                                                     }
                                                 >
                                                     {LEPTO_STATUS_LABEL[
                                                         r.status as LeptoReportStatus
                                                     ] ?? r.status}
                                                 </StatusText>
-                                                {r.assignedPuskesmasName && (
-                                                    <span className="text-[11px] text-muted-foreground">
-                                                        {
-                                                            r.assignedPuskesmasName
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <Badge
+                                                        variant={
+                                                            r.hasPe
+                                                                ? 'secondary'
+                                                                : 'outline'
                                                         }
-                                                    </span>
-                                                )}
+                                                        className="text-[10px]"
+                                                    >
+                                                        {r.hasPe
+                                                            ? 'PE Selesai'
+                                                            : 'Belum PE'}
+                                                    </Badge>
+                                                    {r.assignedPuskesmasName && (
+                                                        <span className="text-[11px] text-muted-foreground">
+                                                            {
+                                                                r.assignedPuskesmasName
+                                                            }
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                         ),
                                         sortBy: (r) => r.status,
@@ -411,18 +442,6 @@ export default async function LeptoPage({
                                                         Detail
                                                     </Link>
                                                 </Button>
-                                                {canEditOrDeleteLeptoReport({
-                                                    actorRole: actor.role,
-                                                    actorInstitutionId:
-                                                        actor.institutionId,
-                                                    reportInstitutionId:
-                                                        r.institutionId,
-                                                    reportSourceInstitutionId:
-                                                        null,
-                                                    status: r.status,
-                                                })
-                                                    ? null
-                                                    : null}
                                             </div>
                                         ),
                                     },
@@ -455,21 +474,3 @@ export default async function LeptoPage({
         </PageBody>
     );
 }
-
-const LEPTO_STATUS_TONE_MAP: Record<
-    LeptoReportStatus,
-    'neutral' | 'good' | 'warn' | 'bad'
-> = {
-    DRAFT: 'neutral',
-    SUBMITTED: 'neutral',
-    CROSS_BORDER_PENDING: 'warn',
-    ARCHIVED_CROSS_BORDER: 'neutral',
-    ASSIGNED: 'warn',
-    ACCEPTED: 'warn',
-    PUSKESMAS_REJECTED: 'bad',
-    IN_FOLLOW_UP: 'warn',
-    FOLLOW_UP_COMPLETED: 'good',
-    VERIFIED: 'good',
-    CLOSED: 'good',
-    REJECTED: 'bad',
-};

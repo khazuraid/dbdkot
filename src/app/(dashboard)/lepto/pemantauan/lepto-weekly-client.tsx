@@ -28,6 +28,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { leptoWeeklyMonitoringSchema } from '@/lib/domain/lepto-contracts';
 import {
+    currentWeekWib,
     LEPTO_WEEKLY_STATUS_LABEL,
     LEPTO_WEEKLY_STATUS_TONE,
     type LeptoWeeklyStatus,
@@ -72,23 +73,6 @@ function emptyEntry(index: number): EntryDraft {
     };
 }
 
-function currentWeek(): { year: number; weekNumber: number; today: string } {
-    const now = new Date();
-    const today = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Jakarta',
-    }).format(now);
-    const d = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const weekNumber = Math.ceil(
-        ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
-    );
-    return { year: d.getUTCFullYear(), weekNumber, today };
-}
-
 function entryToDraft(
     entry: Record<string, unknown>,
     index: number,
@@ -124,7 +108,7 @@ export function LeptoWeeklyClient({
 }) {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
-    const init = currentWeek();
+    const init = currentWeekWib();
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [institutionId, setInstitutionId] = useState(
@@ -142,7 +126,7 @@ export function LeptoWeeklyClient({
     const [rejectNotes, setRejectNotes] = useState('');
 
     function resetForm() {
-        const w = currentWeek();
+        const w = currentWeekWib();
         setEditingId(null);
         setInstitutionId(
             defaultInstitutionId ??
@@ -299,7 +283,10 @@ export function LeptoWeeklyClient({
                         )}
                     </div>
                     {error && (
-                        <div className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3 py-2 text-[12.5px] text-[var(--pill-negative-ink)]">
+                        <div
+                            role="alert"
+                            className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3 py-2 text-[12.5px] text-[var(--pill-negative-ink)]"
+                        >
                             {error}
                         </div>
                     )}
@@ -642,10 +629,9 @@ export function LeptoWeeklyClient({
                                     )}
                                     {canInput &&
                                         r.status !== 'VERIFIED' &&
-                                        r.institutionId ===
-                                            (defaultInstitutionId ??
-                                                puskesmasOptions[0]?.id ??
-                                                r.institutionId) && (
+                                        (canSelectInstitution ||
+                                            r.institutionId ===
+                                                defaultInstitutionId) && (
                                             <Button
                                                 type="button"
                                                 variant="outline"

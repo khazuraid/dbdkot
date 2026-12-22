@@ -129,7 +129,7 @@ export const LEPTO_OUTCOME_TONE: Record<LeptoOutcome, StatusTone> = {
     MENINGGAL: 'bad',
 };
 
-/** Pilihan gejala & pemeriksaan penunjang (Lampiran 4B bagian III.2). */
+/** Pilihan gejala & pemeriksaan penunjang (PE bagian II.2). */
 export const LEPTO_SYMPTOM_KEY_LABEL: Record<string, string> = {
     fever: 'Demam Akut',
     headache: 'Nyeri Kepala',
@@ -300,7 +300,7 @@ export function canEditOrDeleteLeptoReport(params: {
 }
 
 /**
- * PE Lampiran 4B hanya boleh diisi Puskesmas yang ditugaskan (petugas
+ * PE Leptospirosis hanya boleh diisi Puskesmas yang ditugaskan (petugas
  * zoonosis), atau Dinkes/Admin saat mendampingi. RS selalu read-only.
  */
 export function canManageLeptoPe(params: {
@@ -352,4 +352,46 @@ export function leptoOutcomeLabel(value: string | null | undefined): string {
 export function leptoOccupationLabel(value: string | null | undefined): string {
     if (!value) return '—';
     return LEPTO_OCCUPATION_LABEL[value as LeptoOccupation] ?? value;
+}
+
+/**
+ * Pure JS ISO week calculation in Asia/Jakarta (WIB, UTC+7). Safe for client,
+ * server, and worker so all three agree on the calendar day and week number.
+ */
+export function currentWeekWib(date = new Date()): {
+    year: number;
+    weekNumber: number;
+    today: string;
+} {
+    const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+    const yyyy = wib.getUTCFullYear();
+    const mm = String(wib.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(wib.getUTCDate()).padStart(2, '0');
+    const today = `${yyyy}-${mm}-${dd}`;
+    const d = new Date(
+        Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()),
+    );
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNumber = Math.ceil(
+        ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+    );
+    return { year: d.getUTCFullYear(), weekNumber, today };
+}
+
+/** ISO week immediately preceding `date` in WIB (used by Monday reminder). */
+export function previousWeekWib(date = new Date()): {
+    year: number;
+    weekNumber: number;
+} {
+    const weekAgo = new Date(date.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const { year, weekNumber } = currentWeekWib(weekAgo);
+    return { year, weekNumber };
+}
+
+/** Current calendar year in Asia/Jakarta (WIB). */
+export function currentYearWib(date = new Date()): number {
+    const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+    return wib.getUTCFullYear();
 }

@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
@@ -12,6 +10,7 @@ import {
     LeptoPeDocument,
     LeptoSuratNotifikasiDocument,
 } from '@/lib/pdf/lepto-templates';
+import { resolveSafePdfLogoDataUrl } from '@/lib/pdf/logo';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessLepto } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
@@ -34,34 +33,6 @@ async function getPuskesmasLeptoDefaults(
         headOfPuskesmasName: defaults.headOfPuskesmasName ?? null,
         headOfPuskesmasNip: defaults.headOfPuskesmasNip ?? null,
     };
-}
-
-/**
- * Turns a stored logo URL into a data URL React-PDF can embed. Only local
- * `public/` files and already-encoded data URLs are accepted, so branding can
- * never make the PDF renderer fetch an arbitrary remote origin.
- */
-async function resolveSafePdfLogoDataUrl(
-    logoUrl: string | null | undefined,
-): Promise<string | null> {
-    if (!logoUrl) return null;
-    if (logoUrl.startsWith('data:image/')) return logoUrl;
-    if (logoUrl.startsWith('/') && !logoUrl.startsWith('//')) {
-        try {
-            const rel = logoUrl.replace(/^\/+/, '');
-            const abs = join(process.cwd(), 'public', rel);
-            const buf = await readFile(abs);
-            const ext =
-                rel.toLowerCase().endsWith('.jpg') ||
-                rel.toLowerCase().endsWith('.jpeg')
-                    ? 'jpeg'
-                    : 'png';
-            return `data:image/${ext};base64,${buf.toString('base64')}`;
-        } catch {
-            return null;
-        }
-    }
-    return null;
 }
 
 export async function GET(
@@ -113,7 +84,7 @@ export async function GET(
 
     const kind = new URL(req.url).searchParams.get('kind') ?? 'surat';
     const [detail, branding] = await Promise.all([
-        getLeptoReportDetail(actor, id),
+        getLeptoReportDetail(actor, id, { includeHistory: false }),
         getPortalBranding(),
     ]);
     if (!detail) {
@@ -173,6 +144,7 @@ export async function GET(
                         kelurahan: detail.kelurahan,
                         kecamatan: detail.kecamatan,
                         kota: detail.kota,
+                        onsetDate: detail.onsetDate,
                         unitPelayananName: unitName,
                         kabKotaName: kabKota,
                         portalInstitutionName: branding.institutionName,

@@ -31,6 +31,7 @@ import {
 } from '@/lib/domain/assignment';
 import { buildReportExport, type ExportRow } from '@/lib/domain/export';
 import { formatGhprExposureLabel } from '@/lib/domain/ghpr-labels';
+import { previousWeekWib } from '@/lib/domain/lepto-labels';
 import { dispatchWaJobDirect, insertNotifications } from '@/lib/domain/notify';
 import { puskesmasProgramOfficerSql } from '@/lib/domain/program-officers';
 import {
@@ -128,7 +129,11 @@ async function handleAssign(job: Job<AssignJob>) {
         const kelNote = rep?.kelurahan ? ` (Kel. ${rep.kelurahan})` : '';
 
         await insertNotifications(
-            { kind: 'INSTITUTION', institutionId: result.puskesmasId },
+            {
+                kind: 'INSTITUTION',
+                institutionId: result.puskesmasId,
+                program: 'DBD',
+            },
             {
                 title: 'Laporan baru ditugaskan',
                 message: `Laporan ${reportLabel}${kelNote} menunggu verifikasi Puskesmas (SLA 24 jam).`,
@@ -138,7 +143,7 @@ async function handleAssign(job: Job<AssignJob>) {
             },
         );
 
-        await enqueueWhatsAppDispatch({
+        await sendSlaWaWithFallback({
             recipientPhone: '',
             recipientRole: 'PUSKESMAS',
             institutionId: result.puskesmasId,
@@ -229,6 +234,7 @@ async function handleSla(job: Job<SlaJob>) {
                     {
                         kind: 'INSTITUTION',
                         institutionId: ghpr.assignedPuskesmasId,
+                        program: 'GHPR',
                     },
                     {
                         title: 'GHPR melewati SLA 24 jam',
@@ -254,7 +260,7 @@ async function handleSla(job: Job<SlaJob>) {
                 });
             }
             await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
                 {
                     title: 'Eskalasi GHPR SLA 24 jam',
                     message: `Kasus GHPR ${ghpr.reportNumber} melewati SLA respon Puskesmas 24 jam.`,
@@ -282,8 +288,21 @@ async function handleSla(job: Job<SlaJob>) {
                 phase === 'GHPR_VAR_H1'
                     ? 'GHPR_VAR_REMINDER_H1'
                     : 'GHPR_VAR_DAY0';
+            const [targetInst] = await db
+                .select({ type: institutions.type })
+                .from(institutions)
+                .where(eq(institutions.id, targetInstitutionId))
+                .limit(1);
+            const targetRecipientRole =
+                targetInst?.type === 'RUMAH_SAKIT'
+                    ? 'RUMAH_SAKIT'
+                    : 'PUSKESMAS';
             await insertNotifications(
-                { kind: 'INSTITUTION', institutionId: targetInstitutionId },
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: targetInstitutionId,
+                    program: 'GHPR',
+                },
                 {
                     title:
                         phase === 'GHPR_VAR_H1'
@@ -297,7 +316,7 @@ async function handleSla(job: Job<SlaJob>) {
             );
             await sendSlaWaWithFallback({
                 recipientPhone: '',
-                recipientRole: 'PUSKESMAS',
+                recipientRole: targetRecipientRole,
                 institutionId: targetInstitutionId,
                 ghprReportId: ghpr.id,
                 eventKind,
@@ -322,6 +341,7 @@ async function handleSla(job: Job<SlaJob>) {
                     {
                         kind: 'INSTITUTION',
                         institutionId: ghpr.assignedPuskesmasId,
+                        program: 'GHPR',
                     },
                     {
                         title: 'Evaluasi Observasi HPR H-14',
@@ -402,6 +422,7 @@ async function handleSla(job: Job<SlaJob>) {
                     {
                         kind: 'INSTITUTION',
                         institutionId: row.assignedPuskesmasId,
+                        program: 'DBD',
                     },
                     {
                         title: 'Peringatan SLA PE 12 jam',
@@ -411,32 +432,32 @@ async function handleSla(job: Job<SlaJob>) {
                         entityId: job.data.reportId,
                     },
                 );
-                try {
-                    await enqueueWhatsAppDispatch({
-                        recipientPhone: '',
-                        recipientRole: 'PUSKESMAS',
-                        institutionId: row.assignedPuskesmasId,
-                        reportRSId: job.data.reportId,
+                await sendSlaWaWithFallback({
+                    recipientPhone: '',
+                    recipientRole: 'PUSKESMAS',
+                    institutionId: row.assignedPuskesmasId,
+                    reportRSId: job.data.reportId,
+                    eventKind: 'PE_SLA_WARNING_12H',
+                    message: buildWaReportMessage({
                         eventKind: 'PE_SLA_WARNING_12H',
-                        message: buildWaReportMessage({
-                            eventKind: 'PE_SLA_WARNING_12H',
-                            reportId: job.data.reportId,
-                            reportNumber: row.reportNumber,
-                            ...patientIdentity,
-                            statusOrSla:
-                                'Tersisa 12 jam sebelum batas SLA PE 72 jam — mohon segera lengkapi laporan PE',
-                        }),
-                    });
-                } catch {
-                    // Non-blocking WA dispatch
-                }
+                        reportId: job.data.reportId,
+                        reportNumber: row.reportNumber,
+                        ...patientIdentity,
+                        statusOrSla:
+                            'Tersisa 12 jam sebelum batas SLA PE 72 jam — mohon segera lengkapi laporan PE',
+                    }),
+                });
             }
             return { checked: 1, reminded: 1 };
         }
 
         if (row.assignedPuskesmasId) {
             await insertNotifications(
-                { kind: 'INSTITUTION', institutionId: row.assignedPuskesmasId },
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: row.assignedPuskesmasId,
+                    program: 'DBD',
+                },
                 {
                     title: 'PE melewati SLA 72 jam',
                     message: `Investigasi PE untuk ${row.reportNumber} belum disubmit dalam 72 jam.`,
@@ -445,40 +466,10 @@ async function handleSla(job: Job<SlaJob>) {
                     entityId: job.data.reportId,
                 },
             );
-            try {
-                await enqueueWhatsAppDispatch({
-                    recipientPhone: '',
-                    recipientRole: 'PUSKESMAS',
-                    institutionId: row.assignedPuskesmasId,
-                    reportRSId: job.data.reportId,
-                    eventKind: 'PE_SLA_WARNING',
-                    message: buildWaReportMessage({
-                        eventKind: 'PE_SLA_WARNING',
-                        reportId: job.data.reportId,
-                        reportNumber: row.reportNumber,
-                        ...patientIdentity,
-                        statusOrSla:
-                            'Investigasi PE melewati batas SLA 72 jam — mohon segera lengkapi laporan PE',
-                    }),
-                });
-            } catch {
-                // Non-blocking WA dispatch
-            }
-        }
-        await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
-            {
-                title: 'Eskalasi PE SLA 72 jam',
-                message: `PE kasus ${row.reportNumber} melewati batas 72 jam sejak diterima Puskesmas.`,
-                type: 'PE_SLA_BREACH',
-                entityType: 'REPORT_RS',
-                entityId: job.data.reportId,
-            },
-        );
-        try {
-            await enqueueWhatsAppDispatch({
+            await sendSlaWaWithFallback({
                 recipientPhone: '',
-                recipientRole: 'DINKES',
+                recipientRole: 'PUSKESMAS',
+                institutionId: row.assignedPuskesmasId,
                 reportRSId: job.data.reportId,
                 eventKind: 'PE_SLA_WARNING',
                 message: buildWaReportMessage({
@@ -487,12 +478,34 @@ async function handleSla(job: Job<SlaJob>) {
                     reportNumber: row.reportNumber,
                     ...patientIdentity,
                     statusOrSla:
-                        'Eskalasi Dinkes: laporan PE belum disubmit Puskesmas (>72 jam)',
+                        'Investigasi PE melewati batas SLA 72 jam — mohon segera lengkapi laporan PE',
                 }),
             });
-        } catch {
-            // Non-blocking WA dispatch
         }
+        await insertNotifications(
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
+            {
+                title: 'Eskalasi PE SLA 72 jam',
+                message: `PE kasus ${row.reportNumber} melewati batas 72 jam sejak diterima Puskesmas.`,
+                type: 'PE_SLA_BREACH',
+                entityType: 'REPORT_RS',
+                entityId: job.data.reportId,
+            },
+        );
+        await sendSlaWaWithFallback({
+            recipientPhone: '',
+            recipientRole: 'DINKES',
+            reportRSId: job.data.reportId,
+            eventKind: 'PE_SLA_WARNING',
+            message: buildWaReportMessage({
+                eventKind: 'PE_SLA_WARNING',
+                reportId: job.data.reportId,
+                reportNumber: row.reportNumber,
+                ...patientIdentity,
+                statusOrSla:
+                    'Eskalasi Dinkes: laporan PE belum disubmit Puskesmas (>72 jam)',
+            }),
+        });
         return { checked: 1, reminded: 1 };
     }
 
@@ -550,6 +563,7 @@ async function handleSla(job: Job<SlaJob>) {
                     {
                         kind: 'INSTITUTION',
                         institutionId: row.assignedPuskesmasId,
+                        program: 'DBD',
                     },
                     {
                         title: 'Peringatan SLA 18 jam',
@@ -559,25 +573,21 @@ async function handleSla(job: Job<SlaJob>) {
                         entityId: reportId,
                     },
                 );
-                try {
-                    await enqueueWhatsAppDispatch({
-                        recipientPhone: '',
-                        recipientRole: 'PUSKESMAS',
-                        institutionId: row.assignedPuskesmasId,
-                        reportRSId: reportId,
+                await sendSlaWaWithFallback({
+                    recipientPhone: '',
+                    recipientRole: 'PUSKESMAS',
+                    institutionId: row.assignedPuskesmasId,
+                    reportRSId: reportId,
+                    eventKind: 'SLA_WARNING_6H',
+                    message: buildWaReportMessage({
                         eventKind: 'SLA_WARNING_6H',
-                        message: buildWaReportMessage({
-                            eventKind: 'SLA_WARNING_6H',
-                            reportId,
-                            reportNumber: row.reportNumber,
-                            ...patientIdentity,
-                            statusOrSla:
-                                'Tersisa 6 jam sebelum batas verifikasi SLA 24 jam',
-                        }),
-                    });
-                } catch {
-                    // Non-blocking WA dispatch
-                }
+                        reportId,
+                        reportNumber: row.reportNumber,
+                        ...patientIdentity,
+                        statusOrSla:
+                            'Tersisa 6 jam sebelum batas verifikasi SLA 24 jam',
+                    }),
+                });
             }
             reminded++;
             continue;
@@ -585,7 +595,11 @@ async function handleSla(job: Job<SlaJob>) {
 
         if (row.assignedPuskesmasId) {
             await insertNotifications(
-                { kind: 'INSTITUTION', institutionId: row.assignedPuskesmasId },
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: row.assignedPuskesmasId,
+                    program: 'DBD',
+                },
                 {
                     title: 'Laporan melewati SLA 24 jam',
                     message: `Laporan ${row.reportNumber} belum diterima dalam 24 jam.`,
@@ -594,30 +608,26 @@ async function handleSla(job: Job<SlaJob>) {
                     entityId: reportId,
                 },
             );
-            try {
-                await enqueueWhatsAppDispatch({
-                    recipientPhone: '',
-                    recipientRole: 'PUSKESMAS',
-                    institutionId: row.assignedPuskesmasId,
-                    reportRSId: reportId,
+            await sendSlaWaWithFallback({
+                recipientPhone: '',
+                recipientRole: 'PUSKESMAS',
+                institutionId: row.assignedPuskesmasId,
+                reportRSId: reportId,
+                eventKind: 'SLA_ESCALATION_24H',
+                message: buildWaReportMessage({
                     eventKind: 'SLA_ESCALATION_24H',
-                    message: buildWaReportMessage({
-                        eventKind: 'SLA_ESCALATION_24H',
-                        reportId,
-                        reportNumber: row.reportNumber,
-                        ...patientIdentity,
-                        includeReplyInstructions: true,
-                        statusOrSla:
-                            'Melewati batas SLA 24 jam dan dieskalasikan ke Dinkes',
-                    }),
-                });
-            } catch {
-                // Non-blocking WA dispatch
-            }
+                    reportId,
+                    reportNumber: row.reportNumber,
+                    ...patientIdentity,
+                    includeReplyInstructions: true,
+                    statusOrSla:
+                        'Melewati batas SLA 24 jam dan dieskalasikan ke Dinkes',
+                }),
+            });
         }
 
         await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             {
                 title: 'Eskalasi SLA 24 jam',
                 message: `Laporan ${row.reportNumber} melewati tenggat penerimaan Puskesmas (24 jam).`,
@@ -626,25 +636,21 @@ async function handleSla(job: Job<SlaJob>) {
                 entityId: reportId,
             },
         );
-        try {
-            await enqueueWhatsAppDispatch({
-                recipientPhone: '',
-                recipientRole: 'DINKES',
-                reportRSId: reportId,
+        await sendSlaWaWithFallback({
+            recipientPhone: '',
+            recipientRole: 'DINKES',
+            reportRSId: reportId,
+            eventKind: 'SLA_ESCALATION_24H',
+            message: buildWaReportMessage({
                 eventKind: 'SLA_ESCALATION_24H',
-                message: buildWaReportMessage({
-                    eventKind: 'SLA_ESCALATION_24H',
-                    reportId,
-                    reportNumber: row.reportNumber,
-                    ...patientIdentity,
-                    includeReplyInstructions: false,
-                    statusOrSla:
-                        'Eskalasi SLA 24 jam: laporan belum diterima Puskesmas',
-                }),
-            });
-        } catch {
-            // Non-blocking WA dispatch
-        }
+                reportId,
+                reportNumber: row.reportNumber,
+                ...patientIdentity,
+                includeReplyInstructions: false,
+                statusOrSla:
+                    'Eskalasi SLA 24 jam: laporan belum diterima Puskesmas',
+            }),
+        });
 
         reminded++;
     }
@@ -652,33 +658,14 @@ async function handleSla(job: Job<SlaJob>) {
     return { checked: ids.length, reminded };
 }
 
-/** ISO week in WIB, matching the week numbers stored by the Lepto module. */
-function currentWeekWib(date = new Date()): {
-    year: number;
-    weekNumber: number;
-} {
-    const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
-    const d = new Date(
-        Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()),
-    );
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const weekNumber = Math.ceil(
-        ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
-    );
-    return { year: d.getUTCFullYear(), weekNumber };
-}
-
 /**
- * Lampiran 6 reminder: every active Puskesmas that has not submitted the
- * current week's weekly Leptospirosis report gets one reminder. `LEPTO_WEEKLY_REMINDER`
- * existed as an event kind with no producer, so the reminder advertised in the
- * UI never actually fired.
+ * Lampiran 6 reminder: runs Monday 08:00 WIB (`0 1 * * 1`), so it checks the
+ * week that just ended (`previousWeekWib()`) rather than the new week that
+ * started 8 hours ago.
  */
 async function handleLeptoWeeklyReminder() {
     const db = getDb();
-    const { year, weekNumber } = currentWeekWib();
+    const { year, weekNumber } = previousWeekWib();
 
     const pkmRows = await db
         .select({
@@ -805,9 +792,22 @@ async function handleWhatsAppDispatch(job: Job<WhatsAppDispatchJob>) {
     const res = await dispatchWaJobDirect(job.data);
 
     // Surface retryable gateway failures (429, 5xx, network/timeout) to BullMQ
-    // so the 3x exponential backoff policy executes. Recipients that already
-    // succeeded are automatically deduplicated via cooldown on retry.
+    // so the 3x exponential backoff policy executes. Persist already-succeeded
+    // phones into job data so retries NEVER double-send even when cooldown is 0
+    // or `bypassCooldown: true`.
     if (res.retryableError) {
+        if (res.succeededPhones.length > 0) {
+            const merged = Array.from(
+                new Set([
+                    ...(job.data.alreadySentPhones ?? []),
+                    ...res.succeededPhones,
+                ]),
+            );
+            await job.updateData({
+                ...job.data,
+                alreadySentPhones: merged,
+            });
+        }
         throw new Error(`Retryable WA gateway failure: ${res.retryableError}`);
     }
 
@@ -947,7 +947,7 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
     });
 
     await insertNotifications(
-        { kind: 'ROLE', role: 'DINKES' },
+        { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
         {
             title: 'Klaster spasial <=100m terdeteksi',
             message: `Kasus ${target.reportNumber} (${target.kelurahan ?? '-'}) berada dalam radius <=100m dengan ${matches.neighbors.length} kasus lain (Klaster ${clusterId}).`,
@@ -957,21 +957,21 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
         },
     );
 
-    try {
-        await enqueueWhatsAppDispatch({
-            recipientPhone: '',
-            recipientRole: 'DINKES',
-            reportRSId: target.id,
-            eventKind: 'CLUSTER_ALERT',
-            message: clusterMessage,
-        });
-    } catch {
-        // Non-blocking WA dispatch
-    }
+    await sendSlaWaWithFallback({
+        recipientPhone: '',
+        recipientRole: 'DINKES',
+        reportRSId: target.id,
+        eventKind: 'CLUSTER_ALERT',
+        message: clusterMessage,
+    });
 
     if (target.assignedPuskesmasId) {
         await insertNotifications(
-            { kind: 'INSTITUTION', institutionId: target.assignedPuskesmasId },
+            {
+                kind: 'INSTITUTION',
+                institutionId: target.assignedPuskesmasId,
+                program: 'DBD',
+            },
             {
                 title: 'Klaster spasial <=100m terdeteksi',
                 message: `Kasus ${target.reportNumber} (${target.kelurahan ?? '-'}) berada dalam radius <=100m dengan ${matches.neighbors.length} kasus lain (Klaster ${clusterId}).`,
@@ -980,18 +980,14 @@ async function handleClusterDetector(job: Job<ClusterDetectorJob>) {
                 entityId: target.id,
             },
         );
-        try {
-            await enqueueWhatsAppDispatch({
-                recipientPhone: '',
-                recipientRole: 'PUSKESMAS',
-                institutionId: target.assignedPuskesmasId,
-                reportRSId: target.id,
-                eventKind: 'CLUSTER_ALERT',
-                message: clusterMessage,
-            });
-        } catch {
-            // Non-blocking WA dispatch
-        }
+        await sendSlaWaWithFallback({
+            recipientPhone: '',
+            recipientRole: 'PUSKESMAS',
+            institutionId: target.assignedPuskesmasId,
+            reportRSId: target.id,
+            eventKind: 'CLUSTER_ALERT',
+            message: clusterMessage,
+        });
     }
 
     return { matched: matches.neighbors.length, clusterId };
@@ -1052,7 +1048,11 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
 
     if (report.assignedPuskesmasId) {
         await insertNotifications(
-            { kind: 'INSTITUTION', institutionId: report.assignedPuskesmasId },
+            {
+                kind: 'INSTITUTION',
+                institutionId: report.assignedPuskesmasId,
+                program: 'DBD',
+            },
             {
                 title,
                 message,
@@ -1062,7 +1062,7 @@ async function handleFoggingScheduler(job: Job<FoggingSchedulerJob>) {
             },
         );
 
-        await enqueueWhatsAppDispatch({
+        await sendSlaWaWithFallback({
             recipientPhone: '',
             recipientRole: 'PUSKESMAS',
             institutionId: report.assignedPuskesmasId,

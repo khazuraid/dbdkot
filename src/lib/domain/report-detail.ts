@@ -585,7 +585,7 @@ export async function transitionReport(
         // (and that the 72h SLA clock is running) before it is submitted.
         try {
             await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Investigasi PE dimulai',
                     message: `Puskesmas mulai investigasi PE untuk ${current.reportNumber} (Kel. ${current.kelurahan ?? '-'}).`,
@@ -641,6 +641,7 @@ export async function transitionReport(
                 {
                     kind: 'INSTITUTION',
                     institutionId: current.assignedPuskesmasId,
+                    program: 'DBD',
                 },
                 {
                     title: 'Status laporan dikembalikan ke Menunggu Respon',
@@ -681,19 +682,44 @@ export async function transitionReport(
                 : current.institutionType === 'DINAS_KESEHATAN'
                   ? 'DINKES'
                   : 'RUMAH_SAKIT';
+        const shouldNotifyReporter =
+            reporterRole !== 'DINKES' &&
+            current.institutionId !== actor.institutionId;
         await Promise.all([
+            ...(shouldNotifyReporter
+                ? [
+                      insertNotifications(
+                          {
+                              kind: 'INSTITUTION',
+                              institutionId: current.institutionId,
+                              program: 'DBD',
+                          },
+                          {
+                              title: 'Laporan ditolak puskesmas',
+                              message: `Laporan ${current.reportNumber} ditolak.${rejectReasonText}`,
+                              type: 'REJECTED',
+                              entityType: 'REPORT_RS',
+                              entityId: id,
+                          },
+                      ),
+                      enqueueWaSafe({
+                          recipientPhone: '',
+                          recipientRole: reporterRole,
+                          institutionId: current.institutionId,
+                          reportRSId: id,
+                          eventKind: 'REPORT_REJECTED',
+                          message: buildWaReportMessage({
+                              ...waCommon,
+                              eventKind: 'REPORT_REJECTED',
+                              statusOrSla:
+                                  'Laporan ditolak Puskesmas — mohon periksa kembali data wilayah/laporan',
+                              note: noteCheck.note,
+                          }),
+                      }),
+                  ]
+                : []),
             insertNotifications(
-                { kind: 'INSTITUTION', institutionId: current.institutionId },
-                {
-                    title: 'Laporan ditolak puskesmas',
-                    message: `Laporan ${current.reportNumber} ditolak.${rejectReasonText}`,
-                    type: 'REJECTED',
-                    entityType: 'REPORT_RS',
-                    entityId: id,
-                },
-            ),
-            insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Kasus ditolak Puskesmas — perlu disposisi ulang',
                     message: `Laporan ${current.reportNumber} dikembalikan oleh Puskesmas.${rejectReasonText}`,
@@ -702,20 +728,6 @@ export async function transitionReport(
                     entityId: id,
                 },
             ),
-            enqueueWaSafe({
-                recipientPhone: '',
-                recipientRole: reporterRole,
-                institutionId: current.institutionId,
-                reportRSId: id,
-                eventKind: 'REPORT_REJECTED',
-                message: buildWaReportMessage({
-                    ...waCommon,
-                    eventKind: 'REPORT_REJECTED',
-                    statusOrSla:
-                        'Laporan ditolak Puskesmas — mohon periksa kembali data wilayah/laporan',
-                    note: noteCheck.note,
-                }),
-            }),
             enqueueWaSafe({
                 recipientPhone: '',
                 recipientRole: 'DINKES',
@@ -737,7 +749,7 @@ export async function transitionReport(
         const rejectTargetId =
             current.assignedPuskesmasId ?? current.institutionId;
         await insertNotifications(
-            { kind: 'INSTITUTION', institutionId: rejectTargetId },
+            { kind: 'INSTITUTION', institutionId: rejectTargetId, program: 'DBD' },
             {
                 title: 'Hasil PE ditolak Dinas Kesehatan',
                 message: `Hasil PE untuk ${current.reportNumber} ditolak Dinkes.${noteCheck.note ? ` Alasan: ${noteCheck.note}` : ''}`,
@@ -784,6 +796,7 @@ export async function transitionReport(
             {
                 kind: 'INSTITUTION',
                 institutionId: current.assignedPuskesmasId,
+                program: 'DBD',
             },
             {
                 title: 'Hasil PE terverifikasi Dinkes',
@@ -830,6 +843,7 @@ export async function transitionReport(
             {
                 kind: 'INSTITUTION',
                 institutionId: current.assignedPuskesmasId,
+                program: 'DBD',
             },
             {
                 title: 'Wajib Fogging Fokus — Siklus 1',

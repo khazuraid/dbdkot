@@ -234,6 +234,34 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
         expect(urgentAllowed.allowed).toBe(true);
     });
 
+    it('allows urgent cross-program alerts during quiet hours and above daily limits', () => {
+        const deepNightWib = new Date(Date.UTC(2026, 11, 2, 16, 0, 0)); // 23:00 WIB
+        for (const eventKind of [
+            'GHPR_LYSSA_KLB_ALERT',
+            'PAGHBTB_SEVERE_ALERT',
+            'LEPTO_KLB_ALERT',
+        ]) {
+            const decision = evaluateAntiBanGuard({
+                eventKind,
+                now: deepNightWib,
+                config: {
+                    ...DEFAULT_WA_ANTIBAN_CONFIG,
+                    dailyLimit: 5,
+                    dailyColdLimit: 2,
+                },
+                sessionState: {
+                    status: 'ready',
+                    updatedAt: deepNightWib.toISOString(),
+                },
+                isWarmContact: false,
+                isContactSuppressed: false,
+                todaySentTotal: 100,
+                todaySentCold: 100,
+            });
+            expect(decision.allowed).toBe(true);
+        }
+    });
+
     it('enforces daily cold cap while still allowing 2-way warm contacts', () => {
         const coldBlocked = evaluateAntiBanGuard({
             eventKind: 'ASSIGNMENT',
@@ -306,6 +334,10 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
             action: 'ACCEPT',
             reportNumber: 'GHPR-RS-20261215-0001',
         });
+        expect(parseWaReplyCommand('TERIMA LEPTO-RS-20261215-0001')).toEqual({
+            action: 'ACCEPT',
+            reportNumber: 'LEPTO-RS-20261215-0001',
+        });
     });
 
     it('parses TOLAK / KEMBALIKAN commands with optional report number and reason', () => {
@@ -326,6 +358,16 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
         ).toEqual({
             action: 'REJECT',
             reportNumber: 'GHPR-RS-20261215-0001',
+            reason: 'Bukan wilayah kerja kami',
+        });
+
+        expect(
+            parseWaReplyCommand(
+                'TOLAK LEPTO-RS-20261215-0001 Bukan wilayah kerja kami',
+            ),
+        ).toEqual({
+            action: 'REJECT',
+            reportNumber: 'LEPTO-RS-20261215-0001',
             reason: 'Bukan wilayah kerja kami',
         });
 

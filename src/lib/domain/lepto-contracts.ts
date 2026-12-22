@@ -21,7 +21,25 @@ const trimOptional = (max: number) =>
 
 const yaNo = z.enum(['YA', 'TIDAK']).optional();
 
-const dateStr = trimOptional(30);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const dateStr = z
+    .string()
+    .trim()
+    .max(30, 'Maksimal 30 karakter')
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .refine(
+        (v) => !v || ISO_DATE_RE.test(v),
+        'Format tanggal harus YYYY-MM-DD',
+    );
+
+const requiredDateStr = (message: string) =>
+    z
+        .string()
+        .trim()
+        .min(1, message)
+        .refine((v) => ISO_DATE_RE.test(v), 'Format tanggal harus YYYY-MM-DD');
 
 const numberOptional = (opts?: { min?: number; max?: number }) =>
     z.preprocess(
@@ -152,13 +170,10 @@ export const createLeptoReportSchema = z
                     : Number(v),
             z.number().min(-180).max(180).optional(),
         ),
-        onsetDate: z
-            .string()
-            .trim()
-            .min(1, 'Tanggal mulai sakit (demam) wajib diisi'),
+        onsetDate: requiredDateStr('Tanggal mulai sakit (demam) wajib diisi'),
         admissionDate: dateStr,
         wardName: trimOptional(120),
-        hospitalHistory: z.array(leptoHospitalHistorySchema).default([]),
+        hospitalHistory: z.array(leptoHospitalHistorySchema).max(50).default([]),
         outcome: z.enum(LEPTO_OUTCOMES).default('MASIH_DIRAWAT'),
         outcomeDate: dateStr,
         medicationDate: dateStr,
@@ -243,10 +258,13 @@ export const verifyLeptoSchema = z.object({
     notes: trimOptional(500),
 });
 
-/** PE Lampiran 4B lengkap (bagian I–VII). */
+/**
+ * PE Leptospirosis, bagian I–VI. Menggabungkan isian PE di fasyankes dengan blok
+ * penyelidikan KLB; bukan salinan utuh satu lampiran bernomor tertentu.
+ */
 export const leptoPeSchema = z.object({
     reportId: z.string().trim().min(1),
-    peDate: z.string().trim().min(1, 'Tanggal PE wajib diisi'),
+    peDate: requiredDateStr('Tanggal PE wajib diisi'),
     investigationDate: dateStr,
     investigatorName: trimOptional(150),
     officerName: z.string().trim().min(2, 'Nama petugas wajib diisi').max(150),
@@ -307,9 +325,9 @@ export const leptoPeSchema = z.object({
     readyFoodStorage: z.enum(LEPTO_READY_FOOD_STORAGE).optional(),
     ratControlDone: yaNo,
     ratControlAction: trimOptional(300),
-    similarCases: z.array(leptoSimilarCaseSchema).default([]),
-    specimens: z.array(leptoSpecimenSchema).default([]),
-    contactOfficers: z.array(leptoContactOfficerSchema).default([]),
+    similarCases: z.array(leptoSimilarCaseSchema).max(50).default([]),
+    specimens: z.array(leptoSpecimenSchema).max(50).default([]),
+    contactOfficers: z.array(leptoContactOfficerSchema).max(50).default([]),
     investigationTeam: z.array(leptoTeamMemberSchema).max(5).default([]),
     klbPopulationAtRisk: numberOptional({ min: 0 }),
     klbRodentContacts: numberOptional({ min: 0 }),
@@ -359,7 +377,7 @@ export const leptoWeeklyMonitoringSchema = z
             z.number().int().min(1).max(53, 'Nomor minggu 1–53'),
         ),
         reportDate: dateStr,
-        entries: z.array(leptoWeeklyEntrySchema).default([]),
+        entries: z.array(leptoWeeklyEntrySchema).max(200).default([]),
         isNil: z.boolean().default(false),
         riskNote: trimOptional(1000),
         submitMode: z.enum(['DRAFT', 'SUBMIT']).default('SUBMIT'),

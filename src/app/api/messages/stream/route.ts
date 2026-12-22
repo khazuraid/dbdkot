@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireActor, type Actor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 import {
     serializeSseEvent,
     subscribeUserChatEvents,
@@ -16,6 +16,12 @@ export async function GET(request: NextRequest) {
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:view')) {
+        return NextResponse.json(
+            { error: 'Tidak memiliki izin mengakses pesan.' },
+            { status: 403 },
+        );
     }
 
     const encoder = new TextEncoder();

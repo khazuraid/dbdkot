@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { NextResponse } from 'next/server';
 import React from 'react';
@@ -9,33 +7,11 @@ import {
     LeptoWeeklyDocument,
     type LeptoWeeklyPdfData,
 } from '@/lib/pdf/lepto-templates';
+import { resolveSafePdfLogoDataUrl } from '@/lib/pdf/logo';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessLepto } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
-
-async function resolveSafePdfLogoDataUrl(
-    logoUrl: string | null | undefined,
-): Promise<string | null> {
-    if (!logoUrl) return null;
-    if (logoUrl.startsWith('data:image/')) return logoUrl;
-    if (logoUrl.startsWith('/') && !logoUrl.startsWith('//')) {
-        try {
-            const rel = logoUrl.replace(/^\/+/, '');
-            const abs = join(process.cwd(), 'public', rel);
-            const buf = await readFile(abs);
-            const ext =
-                rel.toLowerCase().endsWith('.jpg') ||
-                rel.toLowerCase().endsWith('.jpeg')
-                    ? 'jpeg'
-                    : 'png';
-            return `data:image/${ext};base64,${buf.toString('base64')}`;
-        } catch {
-            return null;
-        }
-    }
-    return null;
-}
 
 export async function GET(
     _req: Request,

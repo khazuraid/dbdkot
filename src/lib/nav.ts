@@ -106,6 +106,10 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
                 { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                {
+                    href: '/lepto/pe',
+                    label: 'Penyelidikan Epidemiologi (PE)',
+                },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
@@ -167,6 +171,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
                 { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
@@ -245,6 +250,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
                 { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
@@ -350,6 +356,7 @@ function isNavItemPermitted(
                 hasPermission(perms, 'rekap:view')
             );
         case '/lepto':
+        case '/lepto/pe':
         case '/lepto/pemantauan':
             return hasPermission(perms, 'lepto:view');
         case '/lepto/baru':

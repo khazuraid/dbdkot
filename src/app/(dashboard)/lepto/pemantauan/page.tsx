@@ -24,10 +24,11 @@ function dateInput(value: Date | null | undefined): string | null {
 
 export default async function LeptoPemantauanPage() {
     const actor = await requireProgram('LEPTO');
-    const canVerify = actor.role === 'DINKES' || actor.role === 'ADMIN';
+    const canUpdate = actorHasPermission(actor, 'lepto:update');
+    const canVerify =
+        canUpdate && (actor.role === 'DINKES' || actor.role === 'ADMIN');
     const canInput =
-        actorHasPermission(actor, 'lepto:update') &&
-        (actor.role === 'PUSKESMAS' || actor.role === 'ADMIN');
+        canUpdate && (actor.role === 'PUSKESMAS' || actor.role === 'ADMIN');
     const canExport =
         actorHasPermission(actor, 'lepto:export') ||
         actorHasPermission(actor, 'rekap:export');

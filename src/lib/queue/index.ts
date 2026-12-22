@@ -138,6 +138,8 @@ export type WhatsAppDispatchJob = {
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;
+    /** Normalized phones that already succeeded on an earlier retry attempt. */
+    alreadySentPhones?: string[];
 };
 export type ClusterDetectorJob = { reportId: string };
 export type FoggingSchedulerJob = {

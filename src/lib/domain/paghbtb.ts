@@ -37,6 +37,10 @@ import {
     type NotifyTarget,
 } from './notify';
 import {
+    notificationProgramScopeSql,
+    puskesmasProgramOfficerSql,
+} from './program-officers';
+import {
     createPaghbtbReportSchema,
     disposeCrossBorderPaghbtbSchema,
     reassignPaghbtbSchema,
@@ -1596,24 +1600,10 @@ export async function getPaghbtbReportDetail(
                   .where(
                       and(
                           eq(users.institutionId, r.assignedPuskesmasId),
-                          or(
-                              and(
-                                  eq(users.role, 'PUSKESMAS'),
-                                  inArray(users.programScope, [
-                                      'ALL',
-                                      'ZOONOSIS',
-                                  ]),
-                              ),
-                              and(
-                                  or(
-                                      eq(users.roleProfile, 'ZOONOSIS'),
-                                      eq(users.roleProfile, 'PAGHBTB'),
-                                      sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['ZOONOSIS', 'PAGHBTB']::text[]`,
-                                  ),
-                                  sql`NOT ('DINKES' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-                                  sql`NOT ('SUPER_ADMIN' = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[])))`,
-                              ),
-                          ),
+                          puskesmasProgramOfficerSql('GHPR'),
+                          ...(notificationProgramScopeSql('PAGHBTB')
+                              ? [notificationProgramScopeSql('PAGHBTB')!]
+                              : []),
                           eq(users.isActive, true),
                           eq(users.status, 'APPROVED'),
                       ),
@@ -2335,41 +2325,59 @@ export async function verifyPaghbtbReport(actor: Actor, rawInput: unknown) {
             nextStatus === 'CLOSED' ? 'PAGHBTB_CLOSED' : 'PAGHBTB_VERIFIED';
         const targetInstitutionId =
             updated.assignedPuskesmasId ?? updated.institutionId;
-        await dispatchPaghbtbEventNotification({
-            reportId: updated.id,
-            reportNumber: updated.reportNumber,
-            eventKind,
-            notifyTarget: {
-                kind: 'INSTITUTION',
-                institutionId: targetInstitutionId,
-            },
-            waRole: updated.assignedPuskesmasId ? 'PUSKESMAS' : 'RUMAH_SAKIT',
-            waInstitutionId: targetInstitutionId,
-            inAppTitle: `${PAGHBTB_STATUS_LABEL[nextStatus]} · ${updated.reportNumber}`,
-            inAppMessage:
-                notes ??
-                `Laporan PAGHBTB ${updated.reportNumber} telah berstatus ${PAGHBTB_STATUS_LABEL[nextStatus]}.`,
-            patientName: decryptSafe(updated.patientNameEncrypted),
-            patientNik: decryptSafe(updated.patientNikEncrypted),
-            patientAddress: decryptSafe(updated.patientAddressEncrypted),
-            phonePrimary: decryptSafe(updated.phonePrimaryEncrypted),
-            phoneSecondary: decryptSafe(updated.phoneSecondaryEncrypted),
-            kelurahan: updated.kelurahan,
-            kecamatan: updated.kecamatan,
-            kota: updated.kota,
-            treatmentDate: updated.treatmentDate,
-            incidentAt: updated.incidentAt,
-            agentType: updated.agentType,
-            agentDetail: updated.agentDetail,
-            envenomationGrade: updated.envenomationGrade,
-            antivenomGiven: updated.antivenomGiven,
-            antivenomType: updated.antivenomType,
-            antivenomVialCount: updated.antivenomVialCount,
-            antivenomTotalVials: updated.antivenomTotalVials,
-            sourceFacilityName: updated.sourceFacilityName,
-            status: updated.status,
-            note: notes ?? null,
-        });
+        let waRole: 'PUSKESMAS' | 'RUMAH_SAKIT' | null =
+            updated.assignedPuskesmasId ? 'PUSKESMAS' : null;
+
+        if (!waRole && targetInstitutionId) {
+            const [inst] = await db
+                .select({ type: institutions.type })
+                .from(institutions)
+                .where(eq(institutions.id, targetInstitutionId))
+                .limit(1);
+            if (inst?.type !== 'DINAS_KESEHATAN') {
+                waRole =
+                    inst?.type === 'PUSKESMAS' ? 'PUSKESMAS' : 'RUMAH_SAKIT';
+            }
+        }
+
+        if (waRole && targetInstitutionId) {
+            await dispatchPaghbtbEventNotification({
+                reportId: updated.id,
+                reportNumber: updated.reportNumber,
+                eventKind,
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: targetInstitutionId,
+                    program: 'PAGHBTB',
+                },
+                waRole,
+                waInstitutionId: targetInstitutionId,
+                inAppTitle: `${PAGHBTB_STATUS_LABEL[nextStatus]} · ${updated.reportNumber}`,
+                inAppMessage:
+                    notes ??
+                    `Laporan PAGHBTB ${updated.reportNumber} telah berstatus ${PAGHBTB_STATUS_LABEL[nextStatus]}.`,
+                patientName: decryptSafe(updated.patientNameEncrypted),
+                patientNik: decryptSafe(updated.patientNikEncrypted),
+                patientAddress: decryptSafe(updated.patientAddressEncrypted),
+                phonePrimary: decryptSafe(updated.phonePrimaryEncrypted),
+                phoneSecondary: decryptSafe(updated.phoneSecondaryEncrypted),
+                kelurahan: updated.kelurahan,
+                kecamatan: updated.kecamatan,
+                kota: updated.kota,
+                treatmentDate: updated.treatmentDate,
+                incidentAt: updated.incidentAt,
+                agentType: updated.agentType,
+                agentDetail: updated.agentDetail,
+                envenomationGrade: updated.envenomationGrade,
+                antivenomGiven: updated.antivenomGiven,
+                antivenomType: updated.antivenomType,
+                antivenomVialCount: updated.antivenomVialCount,
+                antivenomTotalVials: updated.antivenomTotalVials,
+                sourceFacilityName: updated.sourceFacilityName,
+                status: updated.status,
+                note: notes ?? null,
+            });
+        }
     }
 
     return updated;

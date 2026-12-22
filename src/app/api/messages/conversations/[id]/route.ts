@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { consumeRateLimit } from '@/lib/rate-limit';
-import { requireActor, type Actor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 import {
     canReadConversation,
     deleteConversation,
@@ -20,6 +20,12 @@ export async function GET(
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:view')) {
+        return NextResponse.json(
+            { error: 'Tidak memiliki izin mengakses pesan.' },
+            { status: 403 },
+        );
     }
 
     await ensureDatabaseSchema();
@@ -58,6 +64,12 @@ export async function POST(
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:create')) {
+        return NextResponse.json(
+            { ok: false, error: 'Tidak memiliki izin mengirim pesan.' },
+            { status: 403 },
+        );
     }
 
     await ensureDatabaseSchema();
@@ -125,6 +137,12 @@ export async function DELETE(
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:delete')) {
+        return NextResponse.json(
+            { ok: false, error: 'Tidak memiliki izin menghapus percakapan.' },
+            { status: 403 },
+        );
     }
 
     await ensureDatabaseSchema();

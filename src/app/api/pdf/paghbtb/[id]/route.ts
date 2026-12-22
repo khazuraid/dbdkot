@@ -1,37 +1,15 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { audit } from '@/lib/audit';
 import { getPortalBranding } from '@/lib/branding';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
+import { resolveSafePdfLogoDataUrl } from '@/lib/pdf/logo';
 import { PaghbtbFormPdfDocument } from '@/lib/pdf/paghbtb-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessPaghbtb } from '@/lib/roles';
-import { isSafeBrandingUrl, isValidUuid } from '@/lib/security';
+import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
-
-async function resolveSafePdfLogoDataUrl(
-    logoUrl: string | null,
-): Promise<string | null> {
-    if (!logoUrl || !isSafeBrandingUrl(logoUrl)) return null;
-    if (logoUrl.startsWith('data:image/')) return logoUrl;
-    if (logoUrl.startsWith('/')) {
-        const safeRel = logoUrl.replace(/^\/+/, '');
-        if (safeRel.includes('..')) return null;
-        const absPath = path.join(process.cwd(), 'public', safeRel);
-        try {
-            const bytes = await fs.readFile(absPath);
-            const ext = path.extname(safeRel).toLowerCase().replace('.', '');
-            const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
-            return `data:${mime};base64,${bytes.toString('base64')}`;
-        } catch {
-            return null;
-        }
-    }
-    return null;
-}
 
 export async function GET(
     _req: Request,

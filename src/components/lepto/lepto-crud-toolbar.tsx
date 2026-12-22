@@ -1,6 +1,14 @@
 'use client';
 
-import { Check, Loader2, RotateCcw, Share2, Trash2, X } from 'lucide-react';
+import {
+    Check,
+    Loader2,
+    RotateCcw,
+    Send,
+    Share2,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -10,6 +18,7 @@ import {
     disposeCrossBorderLeptoAction,
     reassignLeptoAction,
     rejectLeptoAction,
+    submitLeptoDraftAction,
     verifyLeptoAction,
 } from '@/app/(dashboard)/lepto/actions';
 import { Button } from '@/components/ui/button';
@@ -36,7 +45,9 @@ export function LeptoCrudToolbar({
     reportId,
     status,
     assignedPuskesmasId,
-    canUpdate,
+    canAccept,
+    canReject,
+    canSubmitDraft,
     canDelete,
     canVerify,
     canEditCase,
@@ -45,7 +56,9 @@ export function LeptoCrudToolbar({
     reportId: string;
     status: LeptoReportStatus;
     assignedPuskesmasId: string | null;
-    canUpdate: boolean;
+    canAccept: boolean;
+    canReject: boolean;
+    canSubmitDraft: boolean;
     canDelete: boolean;
     canVerify: boolean;
     canEditCase: boolean;
@@ -68,14 +81,20 @@ export function LeptoCrudToolbar({
         setTargetPkm('');
     }
 
-    function runAction(fn: () => Promise<{ ok: boolean; error?: string }>) {
+    function runAction(
+        fn: () => Promise<{ ok: boolean; error?: string }>,
+        options?: { redirectTo?: string; successMessage?: string },
+    ) {
         setBusy(true);
         startTransition(async () => {
             const res = await fn();
             setBusy(false);
             if (res.ok) {
-                toast.success('Berhasil.');
+                toast.success(options?.successMessage ?? 'Berhasil.');
                 closeDialog();
+                if (options?.redirectTo) {
+                    router.push(options.redirectTo);
+                }
                 router.refresh();
             } else {
                 toast.error(res.error ?? 'Gagal.');
@@ -83,10 +102,11 @@ export function LeptoCrudToolbar({
         });
     }
 
+    const showSubmitDraft = canSubmitDraft && status === 'DRAFT';
     const showAccept =
-        canUpdate && status === 'ASSIGNED' && Boolean(assignedPuskesmasId);
+        canAccept && status === 'ASSIGNED' && Boolean(assignedPuskesmasId);
     const showReject =
-        canUpdate &&
+        canReject &&
         (status === 'ASSIGNED' || status === 'ACCEPTED') &&
         Boolean(assignedPuskesmasId);
     const showVerify =
@@ -94,14 +114,15 @@ export function LeptoCrudToolbar({
         (status === 'FOLLOW_UP_COMPLETED' ||
             status === 'VERIFIED' ||
             status === 'IN_FOLLOW_UP');
+    const showDelete = canDelete && canEditCase;
 
     if (
+        !showSubmitDraft &&
         !showAccept &&
         !showReject &&
         !showVerify &&
         !canVerify &&
-        !canDelete &&
-        !canEditCase
+        !showDelete
     ) {
         return null;
     }
@@ -109,6 +130,34 @@ export function LeptoCrudToolbar({
     return (
         <>
             <div className="flex flex-wrap items-center gap-2">
+                {showSubmitDraft && (
+                    <Button
+                        size="sm"
+                        disabled={pending}
+                        onClick={() =>
+                            runAction(
+                                async () => {
+                                    const res =
+                                        await submitLeptoDraftAction(reportId);
+                                    return res.ok
+                                        ? { ok: true }
+                                        : { ok: false, error: res.error };
+                                },
+                                {
+                                    successMessage:
+                                        'Draf laporan berhasil dikirim.',
+                                },
+                            )
+                        }
+                    >
+                        {pending ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                            <Send className="size-3.5" aria-hidden />
+                        )}
+                        Kirim Draf
+                    </Button>
+                )}
                 {showAccept && (
                     <Button
                         size="sm"
@@ -173,7 +222,7 @@ export function LeptoCrudToolbar({
                         Verifikasi / Tutup
                     </Button>
                 )}
-                {canDelete && (
+                {showDelete && (
                     <Button
                         size="sm"
                         variant="outline"
@@ -428,13 +477,25 @@ export function LeptoCrudToolbar({
                                 variant="destructive"
                                 disabled={busy}
                                 onClick={() =>
-                                    runAction(async () => {
-                                        const res =
-                                            await deleteLeptoAction(reportId);
-                                        return res.ok
-                                            ? { ok: true }
-                                            : { ok: false, error: res.error };
-                                    })
+                                    runAction(
+                                        async () => {
+                                            const res =
+                                                await deleteLeptoAction(
+                                                    reportId,
+                                                );
+                                            return res.ok
+                                                ? { ok: true }
+                                                : {
+                                                      ok: false,
+                                                      error: res.error,
+                                                  };
+                                        },
+                                        {
+                                            redirectTo: '/lepto',
+                                            successMessage:
+                                                'Laporan berhasil dihapus.',
+                                        },
+                                    )
                                 }
                             >
                                 Hapus Permanen

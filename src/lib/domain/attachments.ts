@@ -11,7 +11,7 @@ import {
 } from '@/lib/attachments';
 import { audit } from '@/lib/audit';
 import { isValidUuid } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
+import { actorHasPermission, scopeToInstitution, type Actor } from '@/lib/session';
 import { getReport } from './report-detail';
 import { peDetail } from './pe';
 
@@ -347,7 +347,11 @@ export async function deleteCaseAttachment(
     if (actor.role !== 'ADMIN') {
         const instId = scopeToInstitution(actor);
         if (existing.reportPEId) {
-            if (actor.role === 'RUMAH_SAKIT') {
+            if (
+                actor.role === 'RUMAH_SAKIT' ||
+                (!actorHasPermission(actor, 'pe:delete') &&
+                    !actorHasPermission(actor, 'pe:update'))
+            ) {
                 return {
                     ok: false,
                     status: 403,
@@ -363,6 +367,16 @@ export async function deleteCaseAttachment(
                 };
             }
         } else if (existing.reportRSId) {
+            if (
+                !actorHasPermission(actor, 'dbd:delete') &&
+                !actorHasPermission(actor, 'dbd:update')
+            ) {
+                return {
+                    ok: false,
+                    status: 403,
+                    error: 'Tidak memiliki izin menghapus lampiran pada laporan ini.',
+                };
+            }
             const report = await getReport(actor, existing.reportRSId);
             if (!report) {
                 return {

@@ -1,16 +1,23 @@
-import { CalendarCheck, ClipboardList, FileSpreadsheet } from 'lucide-react';
+import {
+    CalendarCheck,
+    ClipboardList,
+    FileSpreadsheet,
+    Search,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
-export type LeptoModuleTab = 'kasus' | 'pemantauan' | 'rekap';
+export type LeptoModuleTab = 'kasus' | 'pe' | 'pemantauan' | 'rekap';
 
 export function LeptoModuleNav({
     active,
+    role,
 }: {
     active: LeptoModuleTab;
     role?: Role;
 }) {
+    const isRs = role === 'RUMAH_SAKIT';
     const items: Array<{
         key: LeptoModuleTab;
         href: string;
@@ -23,12 +30,22 @@ export function LeptoModuleNav({
             label: 'Daftar Kasus',
             icon: ClipboardList,
         },
-        {
-            key: 'pemantauan',
-            href: '/lepto/pemantauan',
-            label: 'Laporan Mingguan',
-            icon: CalendarCheck,
-        },
+        ...(isRs
+            ? []
+            : [
+                  {
+                      key: 'pe' as const,
+                      href: '/lepto/pe',
+                      label: 'PE Leptospirosis',
+                      icon: Search,
+                  },
+                  {
+                      key: 'pemantauan' as const,
+                      href: '/lepto/pemantauan',
+                      label: 'Laporan Mingguan',
+                      icon: CalendarCheck,
+                  },
+              ]),
         {
             key: 'rekap',
             href: '/lepto/rekap',

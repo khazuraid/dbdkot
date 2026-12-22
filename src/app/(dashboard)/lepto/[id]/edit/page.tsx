@@ -5,7 +5,11 @@ import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { getLeptoReportDetail } from '@/lib/domain/lepto';
 import { canEditOrDeleteLeptoReport } from '@/lib/domain/lepto-labels';
-import { listHospitalOptions, listKelurahanOptions } from '@/lib/domain/master';
+import {
+    listActivePuskesmasOptions,
+    listHospitalOptions,
+    listKelurahanOptions,
+} from '@/lib/domain/master';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { LeptoForm, type LeptoFormInitial } from '../../baru/lepto-form';
 
@@ -47,12 +51,14 @@ export default async function LeptoEditPage({
     }
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const [kelurahanOptions, hospitalOptions] = await Promise.all([
-        listKelurahanOptions(),
-        isCity || actor.role === 'PUSKESMAS'
-            ? listHospitalOptions()
-            : Promise.resolve([]),
-    ]);
+    const [kelurahanOptions, hospitalOptions, puskesmasOptions] =
+        await Promise.all([
+            listKelurahanOptions(),
+            isCity || actor.role === 'PUSKESMAS'
+                ? listHospitalOptions()
+                : Promise.resolve([]),
+            isCity ? listActivePuskesmasOptions() : Promise.resolve([]),
+        ]);
 
     const symptoms: Record<string, boolean> = {
         symFever: detail.symFever,
@@ -76,6 +82,7 @@ export default async function LeptoEditPage({
                 : 'MANUAL',
         sourceInstitutionId: detail.sourceInstitutionId ?? '',
         sourceFacilityName: detail.sourceFacilityName ?? '',
+        medicalRecordNumber: detail.medicalRecordNumber ?? '',
         patientName: detail.patientName,
         patientNik: detail.patientNik ?? '',
         patientAge: String(detail.patientAge),
@@ -87,6 +94,8 @@ export default async function LeptoEditPage({
         parentOrKKName: detail.parentOrKKName ?? '',
         phone: detail.phone ?? '',
         patientAddress: detail.patientAddress,
+        rt: detail.rt ?? '',
+        rw: detail.rw ?? '',
         occupation: detail.occupation ?? 'PETANI',
         occupationOther: detail.occupationOther ?? '',
         workAddress: detail.workAddress ?? '',
@@ -138,7 +147,7 @@ export default async function LeptoEditPage({
                 <LeptoForm
                     kelurahanOptions={kelurahanOptions}
                     hospitalOptions={hospitalOptions}
-                    puskesmasOptions={[]}
+                    puskesmasOptions={puskesmasOptions}
                     actorRole={actor.role}
                     actorInstitutionName={null}
                     actorInstitutionCity={detail.kota}

@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { sanitizeExcelCell } from '@/lib/security';
+import { sanitizeExcelCell, sanitizeWorkbookStrings } from '@/lib/security';
 import type { Actor } from '@/lib/session';
 import { type LeptoRegisterRow, listLeptoRegisterRows } from './lepto';
 import {
@@ -156,6 +156,7 @@ export async function generateLeptoExcel(actor: Actor): Promise<Buffer> {
         c.width = Math.min(34, Math.max(10, (c.header?.length ?? 10) + 2));
     });
 
+    sanitizeWorkbookStrings(wb);
     const out = await wb.xlsx.writeBuffer();
     return Buffer.from(out);
 }

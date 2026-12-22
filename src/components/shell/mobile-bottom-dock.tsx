@@ -59,10 +59,11 @@ const LEPTO_DOCK: DockItem[] = [
     { href: '/lepto', label: 'Lepto', icon: Droplets },
     {
         href: '/lepto/baru',
-        label: 'Lapor Lepto',
+        label: 'Lapor',
         icon: FilePlus2,
         primary: true,
     },
+    { href: '/lepto/pe', label: 'PE Lepto', icon: Search },
     { href: '/lepto/pemantauan', label: 'Mingguan', icon: CalendarCheck },
     { href: '/lepto/rekap', label: 'Rekap', icon: ScrollText },
 ];
@@ -162,10 +163,14 @@ export function MobileBottomDock({
                     if (i.href === '/lepto/baru') {
                         return hasPermission(permissions, 'lepto:create');
                     }
+                    if (i.href === '/lepto/pe') {
+                        return role !== 'RUMAH_SAKIT';
+                    }
                     if (i.href === '/lepto/pemantauan') {
                         return (
-                            hasPermission(permissions, 'lepto:update') ||
-                            hasPermission(permissions, 'lepto:create')
+                            role !== 'RUMAH_SAKIT' &&
+                            (hasPermission(permissions, 'lepto:update') ||
+                                hasPermission(permissions, 'lepto:create'))
                         );
                     }
                     return true;

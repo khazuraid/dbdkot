@@ -1,5 +1,6 @@
 import { FileSpreadsheet } from 'lucide-react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { LeptoModuleNav } from '@/components/lepto/lepto-module-nav';
 import { DataTable } from '@/components/shell/data-table';
 import {
@@ -12,8 +13,12 @@ import {
 import { Stat, StatRow } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
-import { listLeptoRegisterRows } from '@/lib/domain/lepto';
 import {
+    listAvailableLeptoYears,
+    listLeptoRegisterRows,
+} from '@/lib/domain/lepto';
+import {
+    currentYearWib,
     LEPTO_CASE_CLASS_LABEL,
     LEPTO_CASE_CLASS_TONE,
     LEPTO_OUTCOME_LABEL,
@@ -23,7 +28,6 @@ import {
 } from '@/lib/domain/lepto-labels';
 import {
     buildLeptoRekap,
-    getAvailableLeptoYears,
     type LeptoRekapGroup,
 } from '@/lib/domain/lepto-rekap';
 import { formatDate } from '@/lib/format';
@@ -122,27 +126,26 @@ export default async function LeptoRekapPage({
     searchParams: Promise<{ year?: string }>;
 }) {
     const actor = await requireProgram('LEPTO');
+    if (!actorHasPermission(actor, 'rekap:view')) {
+        redirect('/lepto?error=unauthorized');
+    }
     const sp = await searchParams;
     const canExport =
         actorHasPermission(actor, 'lepto:export') ||
         actorHasPermission(actor, 'rekap:export');
 
-    const rows = await listLeptoRegisterRows(actor);
-    const years = getAvailableLeptoYears(rows);
-    const currentYear = new Date().getFullYear();
+    const years = await listAvailableLeptoYears(actor);
+    const currentYear = currentYearWib();
     const parsedYear = sp.year ? Number(sp.year) : NaN;
     const activeYear =
         Number.isInteger(parsedYear) && years.includes(parsedYear)
             ? parsedYear
             : (years[0] ?? currentYear);
 
+    const rows = await listLeptoRegisterRows(actor, { year: activeYear });
     const rekap = buildLeptoRekap(rows, { year: activeYear });
     const maxMonth = Math.max(1, ...rekap.byMonth.map((m) => m.total));
     const tableRows = rows
-        .filter((r) => {
-            const jakarta = new Date(r.onsetDate.getTime() + 7 * 3600 * 1000);
-            return jakarta.getUTCFullYear() === activeYear;
-        })
         .slice(0, 300)
         .map((r) => ({ ...r, id: r.reportNumber }));
 

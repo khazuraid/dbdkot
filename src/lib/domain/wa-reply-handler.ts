@@ -1,18 +1,35 @@
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getDb } from '../../db';
-import { ghprReports, reportsRS, users, waDispatches } from '../../db/schema';
+import {
+    ghprReports,
+    leptospirosisReports,
+    reportsRS,
+    users,
+    waDispatches,
+} from '../../db/schema';
 import { normalizeWaJidOrPhone } from '../openwa-webhook';
 import {
     isPuskesmasArbovirosisProfile,
     isPuskesmasZoonosisProfile,
     normalizeRoleProfile,
+    resolveEffectivePermissions,
+    sanitizePermissions,
     sanitizeRoleProfiles,
 } from '../permissions';
-import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    canAccessLepto,
+    effectiveProgramScope,
+    type ProgramScope,
+    type Role,
+} from '../roles';
 import type { Actor } from '../session';
 import { buildShortAppUrl } from '../short-links';
 import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
+import { LEPTO_STATUS_LABEL, type LeptoReportStatus } from './lepto-labels';
 import { STATUS_LABEL } from './report-labels';
+import { getRolePermissionsMap } from './role-permissions';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
@@ -31,7 +48,7 @@ export type WaReplyCommandResult = {
 };
 
 const REPORT_NUMBER_TOKEN =
-    /^#?((?:GHPR-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6})$/i;
+    /^#?((?:GHPR-|LEPTO-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6})$/i;
 
 function getRecord(val: unknown): Record<string, unknown> | null {
     return val && typeof val === 'object'
@@ -139,7 +156,7 @@ export function parseWaReplyCommand(
 
     // ACCEPT: strictly keyword + optional report number ONLY (prevents "Terima kasih")
     const acceptMatch = firstLine.match(
-        /^(TERIMA|SIAP|DITERIMA)(?:[\s:]+#?((?:GHPR-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6}))?\s*[.!]?\s*$/i,
+        /^(TERIMA|SIAP|DITERIMA)(?:[\s:]+#?((?:GHPR-|LEPTO-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6}))?\s*[.!]?\s*$/i,
     );
     if (acceptMatch && !normalized.includes('\n')) {
         return {
@@ -188,6 +205,7 @@ function buildConfirmationMessage(params: {
     title: string;
     recipientName: string;
     bodyLines: string[];
+    teamLabel?: string;
 }): string {
     return [
         `*${params.title}*`,
@@ -195,7 +213,7 @@ function buildConfirmationMessage(params: {
         `Yth. ${params.recipientName},`,
         ...params.bodyLines,
         '',
-        '_Tim Surveilans Arbovirosis — Dinas Kesehatan (VEKTORIS)_',
+        `_${params.teamLabel ?? 'Tim Surveilans Arbovirosis'} — Dinas Kesehatan (VEKTORIS)_`,
     ].join('\n');
 }
 
@@ -234,6 +252,7 @@ export async function handleInboundWaReplyCommand(params: {
             roleProfile: users.roleProfile,
             roleProfiles: users.roleProfiles,
             programScope: users.programScope,
+            customPermissions: users.customPermissions,
             institutionId: users.institutionId,
             whatsappPhone: users.whatsappPhone,
         })
@@ -258,9 +277,55 @@ export async function handleInboundWaReplyCommand(params: {
         };
     }
 
-    // Resolve target case (DBD or GHPR) BEFORE choosing the best matching officer account
+    const templateByProfile = await getRolePermissionsMap();
+
+    const canUserAccessModule = (
+        u: (typeof matchedUsers)[number],
+        mod: 'DBD' | 'GHPR' | 'LEPTO',
+    ) => {
+        const role = u.role as Role;
+        const programScope = (u.programScope ?? 'ALL') as ProgramScope;
+        const customPermissions = Array.isArray(u.customPermissions)
+            ? sanitizePermissions(u.customPermissions)
+            : null;
+        const perms = resolveEffectivePermissions({
+            role,
+            roleProfile: u.roleProfile,
+            roleProfiles: u.roleProfiles,
+            programScope,
+            customPermissions,
+            templateByProfile,
+        });
+        if (mod === 'DBD') {
+            return canAccessDbd(role, programScope, perms);
+        }
+        if (mod === 'GHPR') {
+            return canAccessGhpr(role, programScope, perms);
+        }
+        return canAccessLepto(role, programScope, perms);
+    };
+
+    const isDbdPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
+        canUserAccessModule(u, 'DBD') &&
+        (u.role === 'PUSKESMAS' ||
+            (isPuskesmasArbovirosisProfile(u.roleProfiles, u.roleProfile) &&
+                Boolean(u.institutionId)));
+
+    const isGhprPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
+        canUserAccessModule(u, 'GHPR') &&
+        (u.role === 'PUSKESMAS' ||
+            (isPuskesmasZoonosisProfile(u.roleProfiles, u.roleProfile) &&
+                Boolean(u.institutionId)));
+
+    const isLeptoPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
+        canUserAccessModule(u, 'LEPTO') &&
+        (u.role === 'PUSKESMAS' ||
+            (isPuskesmasZoonosisProfile(u.roleProfiles, u.roleProfile) &&
+                Boolean(u.institutionId)));
+
+    // Resolve target case (DBD, GHPR, or LEPTO) BEFORE choosing the best matching officer account
     type TargetCase = {
-        module: 'DBD' | 'GHPR';
+        module: 'DBD' | 'GHPR' | 'LEPTO';
         id: string;
         reportNumber: string;
         status: string;
@@ -289,6 +354,32 @@ export async function handleInboundWaReplyCommand(params: {
             if (found) {
                 target = {
                     module: 'GHPR',
+                    id: found.id,
+                    reportNumber: found.reportNumber,
+                    status: found.status,
+                    assignedPuskesmasId: found.assignedPuskesmasId,
+                    sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                };
+            }
+        } else if (cmd.reportNumber.startsWith('LEPTO-')) {
+            const [found] = await db
+                .select({
+                    id: leptospirosisReports.id,
+                    reportNumber: leptospirosisReports.reportNumber,
+                    status: leptospirosisReports.status,
+                    assignedPuskesmasId:
+                        leptospirosisReports.assignedPuskesmasId,
+                    assignedAt: leptospirosisReports.assignedAt,
+                    createdAt: leptospirosisReports.createdAt,
+                })
+                .from(leptospirosisReports)
+                .where(
+                    sql`upper(${leptospirosisReports.reportNumber}) = ${cmd.reportNumber}`,
+                )
+                .limit(1);
+            if (found) {
+                target = {
+                    module: 'LEPTO',
                     id: found.id,
                     reportNumber: found.reportNumber,
                     status: found.status,
@@ -328,6 +419,7 @@ export async function handleInboundWaReplyCommand(params: {
                 .select({
                     reportRSId: waDispatches.reportRSId,
                     ghprReportId: waDispatches.ghprReportId,
+                    leptoReportId: waDispatches.leptoReportId,
                 })
                 .from(waDispatches)
                 .where(
@@ -352,6 +444,37 @@ export async function handleInboundWaReplyCommand(params: {
                 if (found) {
                     target = {
                         module: 'GHPR',
+                        id: found.id,
+                        reportNumber: found.reportNumber,
+                        status: found.status,
+                        assignedPuskesmasId: found.assignedPuskesmasId,
+                        sortAtMs: (
+                            found.assignedAt ?? found.createdAt
+                        ).getTime(),
+                    };
+                }
+            } else if (quotedDispatch?.leptoReportId) {
+                const [found] = await db
+                    .select({
+                        id: leptospirosisReports.id,
+                        reportNumber: leptospirosisReports.reportNumber,
+                        status: leptospirosisReports.status,
+                        assignedPuskesmasId:
+                            leptospirosisReports.assignedPuskesmasId,
+                        assignedAt: leptospirosisReports.assignedAt,
+                        createdAt: leptospirosisReports.createdAt,
+                    })
+                    .from(leptospirosisReports)
+                    .where(
+                        eq(
+                            leptospirosisReports.id,
+                            quotedDispatch.leptoReportId,
+                        ),
+                    )
+                    .limit(1);
+                if (found) {
+                    target = {
+                        module: 'LEPTO',
                         id: found.id,
                         reportNumber: found.reportNumber,
                         status: found.status,
@@ -398,26 +521,23 @@ export async function handleInboundWaReplyCommand(params: {
                         .filter((x): x is string => Boolean(x)),
                 ),
             );
-            const canAnyDbd = matchedUsers.some((u) =>
-                (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-                canAccessDbd(u.role, u.programScope)
-                    ? true
-                    : isPuskesmasArbovirosisProfile(
-                          u.roleProfiles,
-                          u.roleProfile,
-                      ) && Boolean(u.institutionId),
+            const canAnyDbd = matchedUsers.some(
+                (u) =>
+                    (u.role === 'ADMIN' && canUserAccessModule(u, 'DBD')) ||
+                    isDbdPuskesmasResponder(u),
             );
-            const canAnyGhpr = matchedUsers.some((u) =>
-                (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-                canAccessGhpr(u.role, u.programScope)
-                    ? true
-                    : isPuskesmasZoonosisProfile(
-                          u.roleProfiles,
-                          u.roleProfile,
-                      ) && Boolean(u.institutionId),
+            const canAnyGhpr = matchedUsers.some(
+                (u) =>
+                    (u.role === 'ADMIN' && canUserAccessModule(u, 'GHPR')) ||
+                    isGhprPuskesmasResponder(u),
+            );
+            const canAnyLepto = matchedUsers.some(
+                (u) =>
+                    (u.role === 'ADMIN' && canUserAccessModule(u, 'LEPTO')) ||
+                    isLeptoPuskesmasResponder(u),
             );
 
-            const [latestDbd, latestGhpr] = await Promise.all([
+            const [latestDbd, latestGhpr, latestLepto] = await Promise.all([
                 canAnyDbd && (hasAdmin || instIds.length > 0)
                     ? db
                           .select({
@@ -478,6 +598,39 @@ export async function handleInboundWaReplyCommand(params: {
                           .limit(1)
                           .then((r) => r[0])
                     : Promise.resolve(undefined),
+                canAnyLepto && (hasAdmin || instIds.length > 0)
+                    ? db
+                          .select({
+                              id: leptospirosisReports.id,
+                              reportNumber: leptospirosisReports.reportNumber,
+                              status: leptospirosisReports.status,
+                              assignedPuskesmasId:
+                                  leptospirosisReports.assignedPuskesmasId,
+                              assignedAt: leptospirosisReports.assignedAt,
+                              createdAt: leptospirosisReports.createdAt,
+                          })
+                          .from(leptospirosisReports)
+                          .where(
+                              hasAdmin
+                                  ? eq(leptospirosisReports.status, 'ASSIGNED')
+                                  : and(
+                                        eq(
+                                            leptospirosisReports.status,
+                                            'ASSIGNED',
+                                        ),
+                                        inArray(
+                                            leptospirosisReports.assignedPuskesmasId,
+                                            instIds,
+                                        ),
+                                    ),
+                          )
+                          .orderBy(
+                              desc(leptospirosisReports.assignedAt),
+                              desc(leptospirosisReports.createdAt),
+                          )
+                          .limit(1)
+                          .then((r) => r[0])
+                    : Promise.resolve(undefined),
             ]);
 
             const candidates: TargetCase[] = [];
@@ -505,28 +658,35 @@ export async function handleInboundWaReplyCommand(params: {
                     ).getTime(),
                 });
             }
+            if (latestLepto) {
+                candidates.push({
+                    module: 'LEPTO',
+                    id: latestLepto.id,
+                    reportNumber: latestLepto.reportNumber,
+                    status: latestLepto.status,
+                    assignedPuskesmasId: latestLepto.assignedPuskesmasId,
+                    sortAtMs: (
+                        latestLepto.assignedAt ?? latestLepto.createdAt
+                    ).getTime(),
+                });
+            }
             candidates.sort((a, b) => b.sortAtMs - a.sortAtMs);
             target = candidates[0];
         }
     }
 
-    const isDbdPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
-        (u.role === 'PUSKESMAS' && canAccessDbd(u.role, u.programScope)) ||
-        (isPuskesmasArbovirosisProfile(u.roleProfiles, u.roleProfile) &&
-            Boolean(u.institutionId));
-
-    const isGhprPuskesmasResponder = (u: (typeof matchedUsers)[number]) =>
-        (u.role === 'PUSKESMAS' && canAccessGhpr(u.role, u.programScope)) ||
-        (isPuskesmasZoonosisProfile(u.roleProfiles, u.roleProfile) &&
-            Boolean(u.institutionId));
-
     const canOfficerHandle = (
         u: (typeof matchedUsers)[number],
-        mod: 'DBD' | 'GHPR',
+        mod: 'DBD' | 'GHPR' | 'LEPTO',
     ) =>
         mod === 'GHPR'
-            ? u.role === 'ADMIN' || isGhprPuskesmasResponder(u)
-            : u.role === 'ADMIN' || isDbdPuskesmasResponder(u);
+            ? (u.role === 'ADMIN' && canUserAccessModule(u, 'GHPR')) ||
+              isGhprPuskesmasResponder(u)
+            : mod === 'LEPTO'
+              ? (u.role === 'ADMIN' && canUserAccessModule(u, 'LEPTO')) ||
+                isLeptoPuskesmasResponder(u)
+              : (u.role === 'ADMIN' && canUserAccessModule(u, 'DBD')) ||
+                isDbdPuskesmasResponder(u);
 
     const officer = target
         ? (matchedUsers.find(
@@ -562,6 +722,7 @@ export async function handleInboundWaReplyCommand(params: {
         message: string,
         reportRSId?: string | null,
         ghprReportId?: string | null,
+        leptoReportId?: string | null,
     ): Promise<void> => {
         try {
             await dispatchWhatsApp({
@@ -570,6 +731,7 @@ export async function handleInboundWaReplyCommand(params: {
                 institutionId: officer.institutionId ?? null,
                 reportRSId: reportRSId ?? undefined,
                 ghprReportId: ghprReportId ?? undefined,
+                leptoReportId: leptoReportId ?? undefined,
                 eventKind: 'MANUAL_ALERT',
                 message,
                 bypassCooldown: true,
@@ -583,6 +745,7 @@ export async function handleInboundWaReplyCommand(params: {
         ? canOfficerHandle(officer, target.module)
         : isDbdPuskesmasResponder(officer) ||
           isGhprPuskesmasResponder(officer) ||
+          isLeptoPuskesmasResponder(officer) ||
           officer.role === 'ADMIN';
 
     if (!allowedForTarget) {
@@ -636,6 +799,7 @@ export async function handleInboundWaReplyCommand(params: {
             }),
             target.module === 'DBD' ? target.id : undefined,
             target.module === 'GHPR' ? target.id : undefined,
+            target.module === 'LEPTO' ? target.id : undefined,
         );
         return {
             handled: true,
@@ -684,6 +848,7 @@ export async function handleInboundWaReplyCommand(params: {
                 buildConfirmationMessage({
                     title: '[VEKTORIS · GHPR] Informasi Status Laporan',
                     recipientName: officer.name,
+                    teamLabel: 'Tim Surveilans Zoonosis',
                     bodyLines: [
                         ghprRes.error ||
                             `Kasus *${target.reportNumber}* berstatus *${statusText}* dan belum dapat diproses lewat balasan ini.`,
@@ -706,6 +871,7 @@ export async function handleInboundWaReplyCommand(params: {
                 buildConfirmationMessage({
                     title: '[VEKTORIS · GHPR] Konfirmasi Penerimaan Kasus Berhasil',
                     recipientName: officer.name,
+                    teamLabel: 'Tim Surveilans Zoonosis',
                     bodyLines: [
                         `Dengan hormat, penerimaan kasus GHPR *${target.reportNumber}* telah berhasil dicatat di sistem.`,
                         '',
@@ -728,6 +894,7 @@ export async function handleInboundWaReplyCommand(params: {
             buildConfirmationMessage({
                 title: '[VEKTORIS · GHPR] Konfirmasi Pengembalian Kasus Tercatat',
                 recipientName: officer.name,
+                teamLabel: 'Tim Surveilans Zoonosis',
                 bodyLines: [
                     `Dengan hormat, kasus GHPR *${target.reportNumber}* telah dikembalikan ke Dinas Kesehatan untuk disposisi ulang wilayah.`,
                     '',
@@ -743,6 +910,97 @@ export async function handleInboundWaReplyCommand(params: {
             action: 'REJECT',
             reportNumber: target.reportNumber,
             summary: `Konfirmasi WA TOLAK GHPR ${target.reportNumber} berhasil (${officer.name})`,
+        };
+    }
+
+    if (target.module === 'LEPTO') {
+        const { acceptLeptoReport, rejectLeptoReport } = await import(
+            './lepto'
+        );
+        const leptoUrl = await buildShortAppUrl(`/lepto/${target.id}`);
+        const leptoRes =
+            cmd.action === 'ACCEPT'
+                ? await acceptLeptoReport(actor, target.id)
+                : await rejectLeptoReport(
+                      actor,
+                      target.id,
+                      cmd.reason.trim(),
+                      'OUT_OF_AREA',
+                  );
+
+        if (!leptoRes.ok) {
+            const statusText =
+                LEPTO_STATUS_LABEL[target.status as LeptoReportStatus] ??
+                target.status;
+            await sendReply(
+                buildConfirmationMessage({
+                    title: '[VEKTORIS · LEPTO] Informasi Status Laporan',
+                    recipientName: officer.name,
+                    teamLabel: 'Tim Surveilans Zoonosis',
+                    bodyLines: [
+                        leptoRes.error ||
+                            `Kasus *${target.reportNumber}* berstatus *${statusText}* dan belum dapat diproses lewat balasan ini.`,
+                        `• Tautan: ${leptoUrl}`,
+                    ],
+                }),
+                undefined,
+                undefined,
+                target.id,
+            );
+            return {
+                handled: true,
+                action: cmd.action,
+                reportNumber: target.reportNumber,
+                summary: `Balasan ${cmd.action} LEPTO ${target.reportNumber} oleh ${officer.name}: ${leptoRes.error}`,
+            };
+        }
+
+        if (cmd.action === 'ACCEPT') {
+            await sendReply(
+                buildConfirmationMessage({
+                    title: '[VEKTORIS · LEPTO] Konfirmasi Penerimaan Kasus Berhasil',
+                    recipientName: officer.name,
+                    teamLabel: 'Tim Surveilans Zoonosis',
+                    bodyLines: [
+                        `Dengan hormat, penerimaan kasus Leptospirosis *${target.reportNumber}* telah berhasil dicatat di sistem.`,
+                        '',
+                        '• Status Terbaru: Diterima Puskesmas',
+                        `• Tautan Detail & Form PE: ${leptoUrl}`,
+                    ],
+                }),
+                undefined,
+                undefined,
+                target.id,
+            );
+            return {
+                handled: true,
+                action: 'ACCEPT',
+                reportNumber: target.reportNumber,
+                summary: `Konfirmasi WA TERIMA LEPTO ${target.reportNumber} berhasil (${officer.name})`,
+            };
+        }
+
+        await sendReply(
+            buildConfirmationMessage({
+                title: '[VEKTORIS · LEPTO] Konfirmasi Pengembalian Kasus Tercatat',
+                recipientName: officer.name,
+                teamLabel: 'Tim Surveilans Zoonosis',
+                bodyLines: [
+                    `Dengan hormat, kasus Leptospirosis *${target.reportNumber}* telah dikembalikan ke Dinas Kesehatan untuk disposisi ulang wilayah.`,
+                    '',
+                    `• Alasan: ${cmd.reason.trim()}`,
+                    `• Tautan Detail: ${leptoUrl}`,
+                ],
+            }),
+            undefined,
+            undefined,
+            target.id,
+        );
+        return {
+            handled: true,
+            action: 'REJECT',
+            reportNumber: target.reportNumber,
+            summary: `Konfirmasi WA TOLAK LEPTO ${target.reportNumber} berhasil (${officer.name})`,
         };
     }
 

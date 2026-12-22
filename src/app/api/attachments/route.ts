@@ -23,7 +23,7 @@ import { peDetail } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
-import { requireActor, scopeToInstitution } from '@/lib/session';
+import { actorHasPermission, requireActor, scopeToInstitution } from '@/lib/session';
 
 /**
  * One attachment's bytes, for the download link the report page renders.
@@ -275,7 +275,7 @@ export async function POST(request: Request) {
 
     let targetReportRSId = reportRSId;
     if (reportPEId) {
-        if (actor.role === 'RUMAH_SAKIT') {
+        if (actor.role === 'RUMAH_SAKIT' || !actorHasPermission(actor, 'pe:update')) {
             return NextResponse.json(
                 { error: 'Tidak memiliki izin mengunggah lampiran PE.' },
                 { status: 403 },
@@ -298,6 +298,14 @@ export async function POST(request: Request) {
         }
         if (!targetReportRSId) targetReportRSId = pe.reportRSId;
     } else if (reportRSId) {
+        if (!actorHasPermission(actor, 'dbd:update')) {
+            return NextResponse.json(
+                {
+                    error: 'Tidak memiliki izin mengunggah lampiran pada laporan ini.',
+                },
+                { status: 403 },
+            );
+        }
         const report = await getReport(actor, reportRSId);
         if (!report) {
             return NextResponse.json(

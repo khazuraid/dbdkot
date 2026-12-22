@@ -4,6 +4,8 @@ import {
     canEditOrDeleteLeptoReport,
     canManageLeptoPe,
     canVerifyLeptoReport,
+    currentWeekWib,
+    currentYearWib,
     isLeptoEditableStatus,
     LEPTO_STATUS_LABEL,
     LEPTO_STATUS_TONE,
@@ -13,6 +15,7 @@ import {
     leptoOutcomeLabel,
     leptoStatusLabel,
     leptoStatusTone,
+    previousWeekWib,
 } from '../domain/lepto-labels';
 import { buildLeptoRekap, getAvailableLeptoYears } from '../domain/lepto-rekap';
 import {
@@ -469,5 +472,25 @@ describe('Leptospirosis WhatsApp templates', () => {
             'Tautan Detail & Tindak Lanjut: /lepto/rep-lepto-2',
         );
         expect(msg).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+    });
+});
+
+describe('Leptospirosis WIB week and year helpers', () => {
+    it('computes ISO week and calendar year using Asia/Jakarta (UTC+7)', () => {
+        // Sunday 2026-12-20 18:00 UTC === Monday 2026-12-21 01:00 WIB (week 52)
+        const monWibEarly = new Date('2026-12-20T18:00:00Z');
+        expect(currentWeekWib(monWibEarly)).toEqual({
+            year: 2026,
+            weekNumber: 52,
+            today: '2026-12-21',
+        });
+        expect(previousWeekWib(monWibEarly)).toEqual({
+            year: 2026,
+            weekNumber: 51,
+        });
+
+        // 2026-12-31 18:00 UTC === 2027-01-01 01:00 WIB
+        const newYearWib = new Date('2026-12-31T18:00:00Z');
+        expect(currentYearWib(newYearWib)).toBe(2027);
     });
 });

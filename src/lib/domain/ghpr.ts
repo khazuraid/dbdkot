@@ -4003,37 +4003,41 @@ export async function verifyGhprReport(
             .from(institutions)
             .where(eq(institutions.id, report.institutionId))
             .limit(1);
-        const reporterRole =
-            reporterInst?.type === 'RUMAH_SAKIT' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
+        if (reporterInst?.type !== 'DINAS_KESEHATAN') {
+            const reporterRole =
+                reporterInst?.type === 'RUMAH_SAKIT'
+                    ? 'RUMAH_SAKIT'
+                    : 'PUSKESMAS';
 
-        await insertNotifications(
-            {
-                kind: 'INSTITUTION',
+            await insertNotifications(
+                {
+                    kind: 'INSTITUTION',
+                    institutionId: report.institutionId,
+                    program: 'GHPR',
+                },
+                {
+                    title: `Verifikasi GHPR · ${report.reportNumber}`,
+                    message: `Laporan GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}): ${outcomeLabel}${verifyNotes ? ` — ${verifyNotes}` : ''}.`,
+                    type: waEventKind,
+                    entityType: 'GHPR_REPORT',
+                    entityId: report.id,
+                },
+            );
+            await enqueueWaSafe({
+                recipientPhone: '',
+                recipientRole: reporterRole,
                 institutionId: report.institutionId,
-                program: 'GHPR',
-            },
-            {
-                title: `Verifikasi GHPR · ${report.reportNumber}`,
-                message: `Laporan GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}): ${outcomeLabel}${verifyNotes ? ` — ${verifyNotes}` : ''}.`,
-                type: waEventKind,
-                entityType: 'GHPR_REPORT',
-                entityId: report.id,
-            },
-        );
-        await enqueueWaSafe({
-            recipientPhone: '',
-            recipientRole: reporterRole,
-            institutionId: report.institutionId,
-            ghprReportId: report.id,
-            eventKind: waEventKind,
-            message: buildWaGhprMessage({
+                ghprReportId: report.id,
                 eventKind: waEventKind,
-                includeReplyInstructions: false,
-                statusOrSla: `Hasil verifikasi Dinkes: ${outcomeLabel}`,
-                note: verifyNotes || null,
-                ...waIdentity,
-            }),
-        });
+                message: buildWaGhprMessage({
+                    eventKind: waEventKind,
+                    includeReplyInstructions: false,
+                    statusOrSla: `Hasil verifikasi Dinkes: ${outcomeLabel}`,
+                    note: verifyNotes || null,
+                    ...waIdentity,
+                }),
+            });
+        }
     }
 
     return { ok: true, id: report.id, reportNumber: report.reportNumber };

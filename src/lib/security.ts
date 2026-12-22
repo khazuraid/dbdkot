@@ -84,7 +84,17 @@ export function isSafeBrandingUrl(raw: string | null | undefined): boolean {
     const trimmed = (raw ?? '').trim();
     if (!trimmed) return true;
     if (trimmed.startsWith('/')) {
-        return !trimmed.startsWith('//') && !/[\r\n\0]/.test(trimmed);
+        if (trimmed.startsWith('//') || /[\r\n\0\\]/.test(trimmed)) {
+            return false;
+        }
+        let decoded = trimmed;
+        try {
+            decoded = decodeURIComponent(trimmed);
+        } catch {
+            return false;
+        }
+        if (/[\r\n\0\\]/.test(decoded)) return false;
+        return !decoded.split('/').some((seg) => seg === '..');
     }
     try {
         const parsed = new URL(trimmed);

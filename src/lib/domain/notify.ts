@@ -25,7 +25,7 @@ import {
 } from '@/lib/queue';
 import type { Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
-import type { Actor } from '@/lib/session';
+import { actorHasPermission, type Actor } from '@/lib/session';
 import { shortenAppUrlsInMessage } from '@/lib/short-links';
 import {
     type DispatchWhatsAppResult,
@@ -61,11 +61,14 @@ import {
     type PaghbtbManualNotifyTargetOption,
 } from './paghbtb-labels';
 import {
+    isUserEligibleForProgramNotification,
     type NotificationProgram,
     notificationProgramScopeSql,
+    prioritizePuskesmasWaRecipients,
     programOfficerProfileSql,
     puskesmasProgramOfficerSql,
 } from './program-officers';
+import { getRolePermissionsMap } from './role-permissions';
 import {
     buildDefaultManualNotifyMessage,
     buildManualNotifyTargets,
@@ -164,7 +167,58 @@ export type DirectWaJobResult = {
     skippedCount: number;
     retryableError: string | null;
     errorSummary: string | null;
+    succeededPhones: string[];
 };
+
+const DBD_EVENT_KINDS = new Set<string>([
+    'ASSIGNMENT',
+    'NEW_REPORT',
+    'REPORT_REJECTED',
+    'CLUSTER_ALERT',
+    'SLA_WARNING_6H',
+    'SLA_ESCALATION_24H',
+    'PE_SLA_WARNING',
+    'PE_SLA_WARNING_12H',
+    'PE_STARTED',
+    'PE_COMPLETED',
+    'PE_VERIFIED',
+    'PE_REJECTED',
+    'FOGGING_REQUIRED',
+    'FOGGING_SCHEDULED',
+    'FOGGING_H_MINUS_1',
+    'FOGGING_DAY_0',
+    'FOGGING_COMPLETED',
+    'CROSS_BORDER',
+]);
+
+/**
+ * Infers the owning surveillance program of a WA dispatch job so recipient
+ * filtering never mixes DBD, GHPR, PAGHBTB, and Leptospirosis audiences.
+ */
+export function inferWaJobProgram(
+    job: Pick<
+        WhatsAppDispatchJob,
+        | 'reportRSId'
+        | 'ghprReportId'
+        | 'paghbtbReportId'
+        | 'leptoReportId'
+        | 'eventKind'
+    >,
+): NotificationProgram | undefined {
+    if (job.paghbtbReportId || job.eventKind.startsWith('PAGHBTB_')) {
+        return 'PAGHBTB';
+    }
+    if (job.ghprReportId || job.eventKind.startsWith('GHPR_')) {
+        return 'GHPR';
+    }
+    if (job.leptoReportId || job.eventKind.startsWith('LEPTO_')) {
+        return 'LEPTO';
+    }
+    if (job.reportRSId || DBD_EVENT_KINDS.has(job.eventKind)) {
+        return 'DBD';
+    }
+    return undefined;
+}
 
 /**
  * In-app notification fan-out. C8 in the audit: the prototype's realtime
@@ -190,10 +244,20 @@ export async function insertNotifications(
         }
 
         const programScope = notificationProgramScopeSql(target.program);
+        const templateByProfile = target.program
+            ? await getRolePermissionsMap()
+            : undefined;
 
         if (target.kind === 'INSTITUTION') {
-            return db
-                .select({ id: users.id })
+            const rows = await db
+                .select({
+                    id: users.id,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
+                })
                 .from(users)
                 .where(
                     and(
@@ -203,13 +267,32 @@ export async function insertNotifications(
                         ...(programScope ? [programScope] : []),
                     ),
                 );
+            return rows.filter((u) =>
+                isUserEligibleForProgramNotification(
+                    u,
+                    target.program,
+                    undefined,
+                    {
+                        channel: 'IN_APP',
+                        eventKind: payload.type,
+                        templateByProfile,
+                    },
+                ),
+            );
         }
 
         if (target.role === 'DINKES') {
             await ensureDatabaseSchema();
         }
-        return db
-            .select({ id: users.id })
+        const rows = await db
+            .select({
+                id: users.id,
+                role: users.role,
+                roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
+                programScope: users.programScope,
+                customPermissions: users.customPermissions,
+            })
             .from(users)
             .where(
                 and(
@@ -219,6 +302,18 @@ export async function insertNotifications(
                     ...(programScope ? [programScope] : []),
                 ),
             );
+        return rows.filter((u) =>
+            isUserEligibleForProgramNotification(
+                u,
+                target.program,
+                target.role,
+                {
+                    channel: 'IN_APP',
+                    eventKind: payload.type,
+                    templateByProfile,
+                },
+            ),
+        );
     })();
 
     if (recipients.length === 0) {
@@ -256,11 +351,26 @@ export async function resolveWaRecipients(params: {
     recipientPhone?: string | null;
     recipientRole?: string | null;
     institutionId?: string | null;
-    program?: 'DBD' | 'GHPR' | 'LEPTO';
+    program?: NotificationProgram;
+    eventKind?: string | null;
 }): Promise<string[]> {
     const explicit = normalizeIndonesianPhone(params.recipientPhone ?? '');
     if (explicit) {
         return [explicit];
+    }
+
+    // Fail-closed: never broadcast across every Puskesmas/RS in the city
+    // when an institution-scoped recipient is missing its institutionId.
+    if (
+        (params.recipientRole === 'PUSKESMAS' ||
+            params.recipientRole === 'RUMAH_SAKIT') &&
+        !params.institutionId
+    ) {
+        console.error('[wa] blocked unscoped institution recipient resolution', {
+            recipientRole: params.recipientRole,
+            program: params.program,
+        });
+        return [];
     }
 
     const phones: string[] = [];
@@ -272,12 +382,14 @@ export async function resolveWaRecipients(params: {
         }
         const isPuskesmasDbd =
             targetRole === 'PUSKESMAS' && params.program === 'DBD';
-        const isPuskesmasGhpr =
+        const isPuskesmasZoonosis =
             targetRole === 'PUSKESMAS' &&
-            (params.program === 'GHPR' || params.program === 'LEPTO');
+            (params.program === 'GHPR' ||
+                params.program === 'PAGHBTB' ||
+                params.program === 'LEPTO');
         const scopeFilter =
             !isPuskesmasDbd &&
-            !isPuskesmasGhpr &&
+            !isPuskesmasZoonosis &&
             params.program &&
             (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
                 ? inArray(users.programScope, [
@@ -286,24 +398,26 @@ export async function resolveWaRecipients(params: {
                   ])
                 : undefined;
 
-        const programScope = notificationProgramScopeSql(
-            params.program === 'DBD'
-                ? 'DBD'
-                : params.program === 'GHPR'
-                  ? 'GHPR'
-                  : params.program === 'LEPTO'
-                    ? 'LEPTO'
-                    : undefined,
-        );
+        const programScope = notificationProgramScopeSql(params.program);
+        const templateByProfile = params.program
+            ? await getRolePermissionsMap()
+            : undefined;
 
         const recipients = await getDb()
-            .select({ phone: users.whatsappPhone })
+            .select({
+                phone: users.whatsappPhone,
+                role: users.role,
+                roleProfile: users.roleProfile,
+                roleProfiles: users.roleProfiles,
+                programScope: users.programScope,
+                customPermissions: users.customPermissions,
+            })
             .from(users)
             .where(
                 and(
                     isPuskesmasDbd
                         ? puskesmasProgramOfficerSql('DBD')
-                        : isPuskesmasGhpr
+                        : isPuskesmasZoonosis
                           ? puskesmasProgramOfficerSql('GHPR')
                           : roleRecipientCondition(targetRole),
                     ...(params.institutionId
@@ -317,10 +431,32 @@ export async function resolveWaRecipients(params: {
                     isNotNull(users.whatsappPhone),
                 ),
             )
-            .limit(20);
+            .limit(100);
 
-        for (const r of recipients) {
-            if (r.phone) phones.push(r.phone);
+        const eligible = recipients.filter(
+            (r) =>
+                Boolean(r.phone) &&
+                isUserEligibleForProgramNotification(
+                    r,
+                    params.program,
+                    targetRole,
+                    {
+                        channel: 'WA',
+                        eventKind: params.eventKind,
+                        templateByProfile,
+                    },
+                ),
+        );
+
+        const prioritized =
+            targetRole === 'PUSKESMAS' && params.program
+                ? prioritizePuskesmasWaRecipients(eligible, params.program)
+                : eligible;
+
+        for (const r of prioritized) {
+            if (r.phone) {
+                phones.push(r.phone);
+            }
         }
     }
 
@@ -337,7 +473,7 @@ export async function resolveWaRecipients(params: {
 
     return Array.from(
         new Set(phones.map((p) => normalizeIndonesianPhone(p)).filter(Boolean)),
-    );
+    ).slice(0, 20);
 }
 
 /**
@@ -347,26 +483,29 @@ export async function resolveWaRecipients(params: {
 export async function dispatchWaJobDirect(
     job: WhatsAppDispatchJob,
 ): Promise<DirectWaJobResult> {
-    const program: 'DBD' | 'GHPR' | 'LEPTO' | undefined =
-        job.ghprReportId ||
-        job.paghbtbReportId ||
-        job.eventKind.startsWith('GHPR_') ||
-        job.eventKind.startsWith('PAGHBTB_')
-            ? 'GHPR'
-            : job.eventKind.startsWith('LEPTO_')
-              ? 'LEPTO'
-              : job.reportRSId
-                ? 'DBD'
-                : undefined;
+    const program = inferWaJobProgram(job);
 
-    const uniquePhones = await resolveWaRecipients({
+    const alreadySentSet = new Set(
+        (job.alreadySentPhones ?? [])
+            .map((p) => normalizeIndonesianPhone(p))
+            .filter(Boolean),
+    );
+
+    const allTargetPhones = await resolveWaRecipients({
         recipientPhone: job.recipientPhone,
         recipientRole: job.recipientRole,
         institutionId: job.institutionId,
         program,
+        eventKind: job.eventKind,
     });
 
-    if (uniquePhones.length === 0) {
+    const uniquePhones =
+        alreadySentSet.size > 0
+            ? allTargetPhones.filter((p) => !alreadySentSet.has(p))
+            : allTargetPhones;
+    const skippedAlreadySent = allTargetPhones.length - uniquePhones.length;
+
+    if (allTargetPhones.length === 0) {
         const reasonText =
             'Belum ada petugas tujuan yang mengaktifkan nomor WhatsApp.';
         const [row] = await getDb()
@@ -406,14 +545,29 @@ export async function dispatchWaJobDirect(
             skippedCount: 0,
             retryableError: null,
             errorSummary: reasonText,
+            succeededPhones: [],
+        };
+    }
+
+    if (uniquePhones.length === 0) {
+        return {
+            results: [],
+            sentCount: 0,
+            failedCount: 0,
+            fallbackCount: 0,
+            skippedCount: skippedAlreadySent,
+            retryableError: null,
+            errorSummary: null,
+            succeededPhones: Array.from(alreadySentSet),
         };
     }
 
     const results: DispatchWhatsAppResult[] = [];
+    const succeededPhones: string[] = Array.from(alreadySentSet);
     let sentCount = 0;
     let failedCount = 0;
     let fallbackCount = 0;
-    let skippedCount = 0;
+    let skippedCount = skippedAlreadySent;
     let retryableError: string | null = null;
     let errorSummary: string | null = null;
 
@@ -452,6 +606,7 @@ export async function dispatchWaJobDirect(
             res.deliveryStatus === 'READ'
         ) {
             sentCount += 1;
+            succeededPhones.push(uniquePhones[i]);
         } else if (res.deliveryStatus === 'FAILED') {
             failedCount += 1;
             const detail =
@@ -476,6 +631,7 @@ export async function dispatchWaJobDirect(
         skippedCount,
         retryableError,
         errorSummary,
+        succeededPhones,
     };
 }
 
@@ -578,7 +734,7 @@ export async function notifySubmittedReport(params: {
 
     if (params.isCrossBorder) {
         await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             {
                 title: 'Kasus luar wilayah terdeteksi',
                 message: `Laporan ${params.reportNumber} berdomisili di ${params.kota ?? '-'} dan menunggu disposisi Dinkes.`,
@@ -627,6 +783,7 @@ export async function notifySubmittedReport(params: {
                     {
                         kind: 'INSTITUTION',
                         institutionId: assignedPuskesmasId,
+                        program: 'DBD',
                     },
                     {
                         title: 'Laporan kasus baru masuk',
@@ -656,7 +813,7 @@ export async function notifySubmittedReport(params: {
                     ? 'UNMAPPED'
                     : assignRes.reason;
                 await insertNotifications(
-                    { kind: 'ROLE', role: 'DINKES' },
+                    { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                     {
                         title: 'Laporan perlu disposisi manual',
                         message: `Laporan ${params.reportNumber} di Kel. ${kelLabel} belum terpetakan ke Puskesmas aktif (${reasonLabel}).`,
@@ -695,7 +852,7 @@ export async function notifySubmittedReport(params: {
 
         try {
             await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Laporan kasus DBD baru',
                     message: `Laporan ${params.reportNumber} (${params.caseType}) diterima dari faskes di Kel. ${kelLabel}, Kec. ${kecLabel}.`,
@@ -734,7 +891,7 @@ export async function notifySubmittedReport(params: {
                 : 'Poli Puskesmas';
         try {
             await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: params.isPuskesmasPoli
                         ? 'Laporan kasus DBD dari Poli Puskesmas'
@@ -803,12 +960,21 @@ export async function listPuskesmasWaOfficers(
                     programOfficerProfileSql('GHPR'),
                 );
 
+    const templateByProfile = program
+        ? await getRolePermissionsMap()
+        : undefined;
+
     const rows = await getDb()
         .select({
             id: users.id,
             name: users.name,
             institutionId: users.institutionId,
             phone: users.whatsappPhone,
+            role: users.role,
+            roleProfile: users.roleProfile,
+            roleProfiles: users.roleProfiles,
+            programScope: users.programScope,
+            customPermissions: users.customPermissions,
         })
         .from(users)
         .where(
@@ -826,6 +992,15 @@ export async function listPuskesmasWaOfficers(
     const grouped: Record<string, PuskesmasOfficerOption[]> = {};
     for (const r of rows) {
         if (!r.institutionId || !r.phone) continue;
+        if (
+            program &&
+            !isUserEligibleForProgramNotification(r, program, 'PUSKESMAS', {
+                channel: 'WA',
+                templateByProfile,
+            })
+        ) {
+            continue;
+        }
         const phone = normalizeIndonesianPhone(r.phone);
         if (!phone) continue;
         (grouped[r.institutionId] ??= []).push({
@@ -851,6 +1026,12 @@ export async function sendManualNotification(
 ): Promise<ManualNotifyResult> {
     if (!isValidUuid(input.reportId)) {
         return { ok: false, error: 'ID laporan tidak valid.' };
+    }
+    if (actor.isReadOnly || !actorHasPermission(actor, 'dbd:update')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus DBD.',
+        };
     }
 
     const sendInApp = input.sendInApp ?? true;
@@ -1049,8 +1230,12 @@ export async function sendManualNotification(
 
         targets.push({
             notifyTarget: selectedOfficer
-                ? { kind: 'USER', userId: selectedOfficer.id }
-                : { kind: 'INSTITUTION', institutionId: puskesmas.id },
+                ? { kind: 'USER', userId: selectedOfficer.id, program: 'DBD' }
+                : {
+                      kind: 'INSTITUTION',
+                      institutionId: puskesmas.id,
+                      program: 'DBD',
+                  },
             waRole: 'PUSKESMAS',
             waInstitutionId: puskesmas.id,
             waPhoneOverride: selectedOfficer?.phone || undefined,
@@ -1058,7 +1243,7 @@ export async function sendManualNotification(
     }
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             waRole: 'DINKES',
             waInstitutionId: null,
         });
@@ -1068,6 +1253,7 @@ export async function sendManualNotification(
             notifyTarget: {
                 kind: 'INSTITUTION',
                 institutionId: row.institutionId,
+                program: 'DBD',
             },
             waRole: roleForInstitutionType(row.institutionType),
             waInstitutionId: row.institutionId,
@@ -1100,6 +1286,8 @@ export async function sendManualNotification(
                 recipientPhone: t.waPhoneOverride ?? '',
                 recipientRole: t.waRole,
                 institutionId: t.waInstitutionId,
+                program: 'DBD',
+                eventKind: 'MANUAL_ALERT',
             });
             waOptInCount += resolvedPhones.length;
 
@@ -1181,6 +1369,12 @@ export async function sendGhprManualNotification(
 ): Promise<ManualNotifyResult> {
     if (!isValidUuid(input.ghprReportId)) {
         return { ok: false, error: 'ID laporan GHPR tidak valid.' };
+    }
+    if (actor.isReadOnly || !actorHasPermission(actor, 'ghpr:update')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus GHPR.',
+        };
     }
 
     const sendInApp = input.sendInApp ?? true;
@@ -1397,8 +1591,12 @@ export async function sendGhprManualNotification(
         }
         targets.push({
             notifyTarget: selectedOfficer
-                ? { kind: 'USER', userId: selectedOfficer.id }
-                : { kind: 'INSTITUTION', institutionId: pkmRow.id },
+                ? { kind: 'USER', userId: selectedOfficer.id, program: 'GHPR' }
+                : {
+                      kind: 'INSTITUTION',
+                      institutionId: pkmRow.id,
+                      program: 'GHPR',
+                  },
             waRole: 'PUSKESMAS',
             waInstitutionId: pkmRow.id,
             waPhoneOverride: selectedOfficer?.phone || undefined,
@@ -1413,7 +1611,11 @@ export async function sendGhprManualNotification(
             };
         }
         targets.push({
-            notifyTarget: { kind: 'INSTITUTION', institutionId: rcRow.id },
+            notifyTarget: {
+                kind: 'INSTITUTION',
+                institutionId: rcRow.id,
+                program: 'GHPR',
+            },
             waRole: roleForInstitutionType(rcRow.type),
             waInstitutionId: rcRow.id,
         });
@@ -1421,7 +1623,7 @@ export async function sendGhprManualNotification(
 
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
             waRole: 'DINKES',
             waInstitutionId: null,
         });
@@ -1432,6 +1634,7 @@ export async function sendGhprManualNotification(
             notifyTarget: {
                 kind: 'INSTITUTION',
                 institutionId: row.institutionId,
+                program: 'GHPR',
             },
             waRole: roleForInstitutionType(row.institutionType),
             waInstitutionId: row.institutionId,
@@ -1501,6 +1704,7 @@ export async function sendGhprManualNotification(
                 recipientRole: t.waPhoneOverride ? undefined : t.waRole,
                 institutionId: t.waInstitutionId,
                 program: 'GHPR',
+                eventKind: 'MANUAL_ALERT',
             });
             waOptInCount += resolvedPhones.length;
 
@@ -1582,6 +1786,12 @@ export async function sendPaghbtbManualNotification(
 ): Promise<ManualNotifyResult> {
     if (!isValidUuid(input.paghbtbReportId)) {
         return { ok: false, error: 'ID laporan PAGHBTB tidak valid.' };
+    }
+    if (actor.isReadOnly || !actorHasPermission(actor, 'paghbtb:update')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus PAGHBTB.',
+        };
     }
 
     const sendInApp = input.sendInApp ?? true;
@@ -1792,8 +2002,16 @@ export async function sendPaghbtbManualNotification(
         }
         targets.push({
             notifyTarget: selectedOfficer
-                ? { kind: 'USER', userId: selectedOfficer.id }
-                : { kind: 'INSTITUTION', institutionId: pkmRow.id },
+                ? {
+                      kind: 'USER',
+                      userId: selectedOfficer.id,
+                      program: 'PAGHBTB',
+                  }
+                : {
+                      kind: 'INSTITUTION',
+                      institutionId: pkmRow.id,
+                      program: 'PAGHBTB',
+                  },
             waRole: 'PUSKESMAS',
             waInstitutionId: pkmRow.id,
             waPhoneOverride: selectedOfficer?.phone || undefined,
@@ -1802,7 +2020,7 @@ export async function sendPaghbtbManualNotification(
 
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
         });
@@ -1813,6 +2031,7 @@ export async function sendPaghbtbManualNotification(
             notifyTarget: {
                 kind: 'INSTITUTION',
                 institutionId: row.institutionId,
+                program: 'PAGHBTB',
             },
             waRole: roleForInstitutionType(row.institutionType),
             waInstitutionId: row.institutionId,
@@ -1881,7 +2100,8 @@ export async function sendPaghbtbManualNotification(
                 recipientPhone: t.waPhoneOverride ?? '',
                 recipientRole: t.waPhoneOverride ? undefined : t.waRole,
                 institutionId: t.waInstitutionId,
-                program: 'GHPR',
+                program: 'PAGHBTB',
+                eventKind: 'MANUAL_ALERT',
             });
             waOptInCount += resolvedPhones.length;
 
@@ -1962,6 +2182,12 @@ export async function retryWaDispatch(
     if (!isValidUuid(dispatchId)) {
         return { ok: false, error: 'ID riwayat WhatsApp tidak valid.' };
     }
+    if (actor.isReadOnly) {
+        return {
+            ok: false,
+            error: 'Akun baca-saja tidak berwenang mengirim ulang notifikasi WhatsApp.',
+        };
+    }
 
     const db = getDb();
     const [entry] = await db
@@ -1988,6 +2214,12 @@ export async function retryWaDispatch(
     }
 
     if (entry.reportRSId) {
+        if (!actorHasPermission(actor, 'dbd:update')) {
+            return {
+                ok: false,
+                error: 'Anda tidak memiliki izin mengirim ulang notifikasi DBD.',
+            };
+        }
         const tenantScope = reportTenantScopeSql(actor);
         const [accessible] = await db
             .select({ id: reportsRS.id })
@@ -2006,6 +2238,12 @@ export async function retryWaDispatch(
             };
         }
     } else if (entry.ghprReportId) {
+        if (!actorHasPermission(actor, 'ghpr:update')) {
+            return {
+                ok: false,
+                error: 'Anda tidak memiliki izin mengirim ulang notifikasi GHPR.',
+            };
+        }
         const [ghprRow] = await db
             .select({
                 institutionId: ghprReports.institutionId,
@@ -2033,6 +2271,12 @@ export async function retryWaDispatch(
             };
         }
     } else if (entry.paghbtbReportId) {
+        if (!actorHasPermission(actor, 'paghbtb:update')) {
+            return {
+                ok: false,
+                error: 'Anda tidak memiliki izin mengirim ulang notifikasi PAGHBTB.',
+            };
+        }
         const [paghbtbRow] = await db
             .select({
                 institutionId: paghbtbReports.institutionId,
@@ -2057,6 +2301,12 @@ export async function retryWaDispatch(
             };
         }
     } else if (entry.leptoReportId) {
+        if (!actorHasPermission(actor, 'lepto:update')) {
+            return {
+                ok: false,
+                error: 'Anda tidak memiliki izin mengirim ulang notifikasi Leptospirosis.',
+            };
+        }
         const [leptoRow] = await db
             .select({
                 institutionId: leptospirosisReports.institutionId,
@@ -2082,7 +2332,10 @@ export async function retryWaDispatch(
                 error: 'Anda tidak berwenang mengirim ulang notifikasi untuk laporan Leptospirosis ini.',
             };
         }
-    } else if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
+    } else if (
+        actor.role !== 'ADMIN' ||
+        !actorHasPermission(actor, 'admin:update')
+    ) {
         return {
             ok: false,
             error: 'Anda tidak berwenang mengirim ulang notifikasi ini.',
@@ -2107,6 +2360,12 @@ export async function retryWaDispatch(
             message: entry.message,
             bypassCooldown: true,
         });
+        if (!direct.results[0]) {
+            return {
+                ok: false,
+                error: direct.errorSummary ?? 'Gagal mengirim ulang pesan.',
+            };
+        }
         result = direct.results[0];
     } else {
         result = await dispatchWhatsApp({

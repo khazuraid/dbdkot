@@ -891,7 +891,7 @@ export async function createAbjSurvey(
 
     if (initialStatus === 'SUBMITTED') {
         await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             {
                 title: `Laporan ABJ Baru: ${resolved.kelRow.name}`,
                 message: `Survei ${surveyNumber} mencatat ABJ ${metrics.abj.toFixed(1)}% (${metrics.housesInspected} rumah diperiksa) dan menunggu verifikasi Dinkes.`,
@@ -1077,7 +1077,7 @@ export async function updateAbjSurvey(
 
     if (nextStatus === 'SUBMITTED' && existing.status !== 'SUBMITTED') {
         await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             {
                 title: `Laporan ABJ Dikirim: ${resolved.kelRow.name}`,
                 message: `Survei ${existing.surveyNumber} mencatat ABJ ${metrics.abj.toFixed(1)}% dan menunggu verifikasi Dinkes.`,
@@ -1151,7 +1151,7 @@ export async function submitAbjSurvey(
     });
 
     await insertNotifications(
-        { kind: 'ROLE', role: 'DINKES' },
+        { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
         {
             title: `Verifikasi ABJ Diperlukan: ${existing.kelurahanName}`,
             message: `Survei ${existing.surveyNumber} (ABJ ${Number(existing.abj).toFixed(1)}%, ${existing.housesInspected} rumah) menunggu verifikasi.`,
@@ -1231,7 +1231,7 @@ export async function verifyAbjSurvey(
     });
 
     await insertNotifications(
-        { kind: 'INSTITUTION', institutionId: existing.institutionId },
+        { kind: 'INSTITUTION', institutionId: existing.institutionId, program: 'DBD' },
         {
             title:
                 decision === 'VERIFIED'

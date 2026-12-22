@@ -31,12 +31,14 @@ import { actorHasPermission, requireActor } from '@/lib/session';
 
 function revalidateLepto(id?: string) {
     revalidatePath('/lepto');
+    revalidatePath('/lepto/pe');
     revalidatePath('/lepto/pemantauan');
     revalidatePath('/lepto/rekap');
     revalidatePath('/dasbor');
     if (id) {
         revalidatePath(`/lepto/${id}`);
         revalidatePath(`/lepto/${id}/edit`);
+        revalidatePath(`/lepto/${id}/pe`);
     }
 }
 

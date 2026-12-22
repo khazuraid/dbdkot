@@ -519,10 +519,18 @@ export function classifyGhprOfficialTableMembership(params: {
     followUpInstitutionIds: string[];
 }): { tabel1: boolean; tabel2: boolean; tabel3: boolean } {
     const firstCareId = params.sourceInstitutionId ?? params.institutionId;
+    // Tabel 2 is "Tatalaksana Lanjutan", so a case belongs there only once
+    // follow-up care actually happened: a dose beyond day 0 was administered, or
+    // observation was stopped because the animal stayed healthy.
+    //
+    // `rabiesCenterInstitutionId` alone must NOT qualify a case — it records
+    // where a referral points and is filled as soon as a facility is chosen, so
+    // counting it swept cases that had only received dose 1 at the finding
+    // facility into the follow-up table. A second dose on day 0 (Zagreb 2-1-1)
+    // does not count either: it is still the same first-care visit. The field
+    // remains in `matchesFollowUpInst` to decide *which* facility owns the row.
     const hasFollowUpCare =
-        params.hasFollowUpCompleted ||
-        params.stoppedHealthy ||
-        params.rabiesCenterInstitutionId !== null;
+        params.hasFollowUpCompleted || params.stoppedHealthy;
     const matchesFollowUpInst = (instId: string) =>
         params.followUpInstitutionIds.includes(instId) ||
         params.rabiesCenterInstitutionId === instId ||

@@ -95,6 +95,7 @@ export type LeptoPePdfData = LeptoPdfKop & {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    onsetDate: Date | string;
     pe: {
         peDate: Date | string;
         investigationDate: Date | string | null;
@@ -593,7 +594,11 @@ export function LeptoSuratNotifikasiDocument({
     );
 }
 
-/** Form PE KLB Leptospirosis — Lampiran 4B (bagian I–VII). */
+/**
+ * PE Leptospirosis (bagian I–VI). Combines the Kemenkes "PE di fasyankes" fields
+ * with the KLB investigation block; it is not a verbatim copy of a single
+ * numbered lampiran, so the document does not claim one.
+ */
 export function LeptoPeDocument({ data }: { data: LeptoPePdfData }) {
     const pe = data.pe;
     const symValue = (key: string): string => {
@@ -618,7 +623,9 @@ export function LeptoPeDocument({ data }: { data: LeptoPePdfData }) {
                     logoSrc={data.logoSrc}
                     facilityName={data.unitPelayananName}
                 />
-                <Text style={styles.lampiranTag}>LAMPIRAN 4B</Text>
+                <Text style={styles.lampiranTag}>
+                    FORM PENYELIDIKAN EPIDEMIOLOGI
+                </Text>
                 <Text style={styles.title}>Penyelidikan Epidemiologi</Text>
                 <Text style={styles.titleSub}>
                     Kejadian Luar Biasa Leptospirosis
@@ -684,9 +691,7 @@ export function LeptoPeDocument({ data }: { data: LeptoPePdfData }) {
                     rows={[
                         {
                             label: '1. Tanggal mulai sakit (demam)',
-                            value: formatDateId(
-                                pe.investigationDate ?? pe.peDate,
-                            ),
+                            value: formatDateId(data.onsetDate),
                         },
                         {
                             label: '2. Gejala & Tanda Sakit',
@@ -1146,7 +1151,7 @@ export function LeptoPeDocument({ data }: { data: LeptoPePdfData }) {
                     <Text>
                         VEKTORIS — PE Leptospirosis ({data.reportNumber})
                     </Text>
-                    <Text>Lampiran 4B</Text>
+                    <Text>PE Leptospirosis — PE di Fasyankes</Text>
                 </View>
             </Page>
         </Document>

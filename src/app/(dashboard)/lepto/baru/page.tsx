@@ -61,7 +61,7 @@ export default async function LeptoBaruPage() {
         <PageBody>
             <PageHeader
                 title="Form Pelaporan Kasus Leptospirosis"
-                context="Tersangka kasus Leptospirosis — dasar Surat Notifikasi Lampiran 7 (≤24 jam) & PE Lampiran 4B."
+                context="Tersangka kasus Leptospirosis — dasar Surat Notifikasi (≤24 jam) & Penyelidikan Epidemiologi (PE di fasyankes)."
                 aside={
                     <Button asChild variant="outline" size="sm">
                         <Link href="/lepto">

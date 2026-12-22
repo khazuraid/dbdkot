@@ -432,4 +432,42 @@ describe('Lepto weekly monitoring (Lampiran 6) contracts', () => {
             }).success,
         ).toBe(false);
     });
+
+    it('rejects non-ISO date strings and oversized arrays', () => {
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ onsetDate: 'besok' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({ admissionDate: '12/10/2026' }),
+            ).success,
+        ).toBe(false);
+        expect(
+            leptoPeSchema.safeParse({
+                reportId: 'rep-1',
+                peDate: '12-12-2026',
+                officerName: 'Petugas Zoonosis',
+            }).success,
+        ).toBe(false);
+        expect(
+            createLeptoReportSchema.safeParse(
+                baseLeptoPayload({
+                    hospitalHistory: Array.from({ length: 51 }, () => ({
+                        name: 'RS',
+                    })),
+                }),
+            ).success,
+        ).toBe(false);
+        expect(
+            leptoWeeklyMonitoringSchema.safeParse({
+                ...baseWeek,
+                isNil: false,
+                entries: Array.from({ length: 201 }, () => ({
+                    riskCondition: 'Banjir',
+                })),
+            }).success,
+        ).toBe(false);
+    });
 });

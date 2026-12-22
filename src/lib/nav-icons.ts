@@ -45,6 +45,7 @@ export const NAV_ICON: Record<string, LucideIcon> = {
     '/paghbtb/rekap': ScrollText,
     '/lepto': Droplets,
     '/lepto/baru': FilePlus2,
+    '/lepto/pe': Search,
     '/lepto/pemantauan': CalendarCheck,
     '/lepto/rekap': ScrollText,
     '/pe': Search,

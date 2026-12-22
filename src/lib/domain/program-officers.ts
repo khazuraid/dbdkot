@@ -1,6 +1,24 @@
 import { eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { andAll, orAny } from '@/db/sql-helpers';
 import { users } from '@/db/schema';
+import { URGENT_ALERT_EVENTS } from '@/lib/openwa-webhook';
+import {
+    inferRoleProfiles,
+    isDkpppOnlyActor,
+    type PermissionKey,
+    resolveEffectivePermissions,
+    type RoleProfile,
+    sanitizePermissions,
+    sanitizeRoleProfiles,
+} from '@/lib/permissions';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    canAccessLepto,
+    canAccessPaghbtb,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 
 /**
  * Single source of truth for "which account rows are program officers".
@@ -69,6 +87,9 @@ export function puskesmasProgramOfficerSql(
             inArray(users.programScope, [
                 ...PROGRAM_SCOPES_BY_PROGRAM[program],
             ]),
+            program === 'DBD'
+                ? notPureZoonosisProfileSql()
+                : notPureArbovirosisProfileSql(),
         ),
         programOfficerProfileSql(program),
     );
@@ -104,11 +125,22 @@ const ZOONOSIS_PROFILES = [
     'DINKES_LINSEK',
 ] as const;
 
-const ARBOVIROSIS_PROFILES = [
-    'ARBOVIROSIS',
+const ARBOVIROSIS_PROFILES = ['ARBOVIROSIS'] as const;
+
+const GENERAL_OR_CITY_PROFILES = [
     'SURVEILANS_PUSKESMAS',
     'SURVEILANS_RS',
+    'DINKES',
+    'DINKES_LINSEK',
+    'SUPER_ADMIN',
 ] as const;
+
+const DKPPP_GHPR_EVENTS = new Set([
+    'GHPR_ASSIGNMENT',
+    'GHPR_OBS_14D_REMINDER',
+    'GHPR_OBS_14D',
+    'GHPR_LYSSA_KLB_ALERT',
+]);
 
 function profileArrayMatch(profiles: readonly string[]): SQL {
     const labels = profiles.map((p) => `'${p}'`).join(', ');
@@ -118,20 +150,238 @@ function profileArrayMatch(profiles: readonly string[]): SQL {
     )`;
 }
 
+function notPureZoonosisProfileSql(): SQL {
+    return sql`NOT (
+        ${profileArrayMatch(['ZOONOSIS', 'PAGHBTB'])}
+        AND NOT ${profileArrayMatch(['ARBOVIROSIS', ...GENERAL_OR_CITY_PROFILES])}
+    )`;
+}
+
+function notPureArbovirosisProfileSql(): SQL {
+    return sql`NOT (
+        ${profileArrayMatch(['ARBOVIROSIS'])}
+        AND NOT ${profileArrayMatch(['ZOONOSIS', 'PAGHBTB', ...GENERAL_OR_CITY_PROFILES])}
+    )`;
+}
+
+function notDkpppOnlySql(): SQL {
+    return sql`NOT (
+        (
+            COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['DKPPP']::text[]
+            OR ${users.roleProfile} = 'DKPPP'
+        )
+        AND NOT (
+            COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['DINKES', 'DINKES_LINSEK', 'SUPER_ADMIN']::text[]
+            OR ${users.roleProfile} IN ('DINKES', 'DINKES_LINSEK', 'SUPER_ADMIN')
+            OR ${users.role} = 'ADMIN'
+        )
+    )`;
+}
+
 export function notificationProgramScopeSql(
     program: NotificationProgram | null | undefined,
 ): SQL | null {
     if (!program) return null;
     if (program === 'DBD') {
-        // Drop pure zoonosis accounts from DBD blasts.
-        return sql`NOT (
-            ${users.programScope} = 'ZOONOSIS'
-            AND NOT ${profileArrayMatch(ARBOVIROSIS_PROFILES)}
-        )`;
+        // Drop pure zoonosis accounts (by scope OR profile) and DKPPP-only accounts from DBD blasts.
+        return andAll(
+            sql`NOT (
+                ${users.programScope} = 'ZOONOSIS'
+                AND NOT ${profileArrayMatch(ARBOVIROSIS_PROFILES)}
+            )`,
+            notPureZoonosisProfileSql(),
+            notDkpppOnlySql(),
+        );
     }
-    // Zoonosis programs (GHPR / PAGHBTB / LEPTO).
-    return sql`NOT (
-        ${users.programScope} = 'ARBOVIROSIS'
-        AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
-    )`;
+    if (program === 'GHPR') {
+        // Drop pure arbovirosis accounts (by scope OR profile) from GHPR blasts (DKPPP stays eligible).
+        return andAll(
+            sql`NOT (
+                ${users.programScope} = 'ARBOVIROSIS'
+                AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
+            )`,
+            notPureArbovirosisProfileSql(),
+        );
+    }
+    // PAGHBTB / LEPTO: drop pure arbovirosis accounts AND DKPPP-only accounts.
+    return andAll(
+        sql`NOT (
+            ${users.programScope} = 'ARBOVIROSIS'
+            AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
+        )`,
+        notPureArbovirosisProfileSql(),
+        notDkpppOnlySql(),
+    );
+}
+
+export type NotificationRecipientCandidate = {
+    role: string;
+    roleProfile?: string | null;
+    roleProfiles?: readonly string[] | null;
+    programScope?: string | null;
+    customPermissions?: readonly string[] | null;
+};
+
+export type NotificationEligibilityOptions = {
+    channel?: 'IN_APP' | 'WA';
+    eventKind?: string | null;
+    templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>;
+};
+
+/**
+ * Permission- and task-aware final filter for in-app and WhatsApp notification
+ * fan-out. Ensures accounts never receive alerts for modules or actions that
+ * are not part of their job (e.g., DKPPP outside GHPR animal monitoring,
+ * read-only DINKES_LINSEK on routine WA alerts, Arbovirosis-only on Zoonosis,
+ * Zoonosis-only on DBD, or accounts whose Role Matrix / custom permissions
+ * revoked module access).
+ */
+export function isUserEligibleForProgramNotification(
+    user: NotificationRecipientCandidate,
+    program: NotificationProgram | null | undefined,
+    targetRole?: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
+    opts?: NotificationEligibilityOptions,
+): boolean {
+    if (!program) return true;
+
+    const role = user.role as Role;
+    const profiles = inferRoleProfiles(
+        role,
+        user.roleProfiles,
+        user.roleProfile,
+    );
+    const sanitizedProfiles = sanitizeRoleProfiles(profiles);
+    const customPermissions = Array.isArray(user.customPermissions)
+        ? sanitizePermissions(user.customPermissions)
+        : null;
+    const programScope = (user.programScope ?? 'ALL') as ProgramScope;
+
+    const permissions = resolveEffectivePermissions({
+        role,
+        roleProfile: user.roleProfile,
+        roleProfiles: user.roleProfiles,
+        programScope,
+        customPermissions,
+        templateByProfile: opts?.templateByProfile,
+    });
+
+    const dkpppOnly = isDkpppOnlyActor({
+        roleProfiles: sanitizedProfiles,
+        permissions,
+    });
+
+    // DKPPP only handles GHPR animal monitoring (never DBD, PAGHBTB, or LEPTO).
+    if (dkpppOnly && program !== 'GHPR') {
+        return false;
+    }
+    if (
+        dkpppOnly &&
+        program === 'GHPR' &&
+        opts?.eventKind &&
+        !DKPPP_GHPR_EVENTS.has(opts.eventKind)
+    ) {
+        return false;
+    }
+
+    // City-level DINKES fan-out excludes pure facility program profiles
+    // mistakenly holding role DINKES.
+    if (targetRole === 'DINKES') {
+        const hasCityProfile =
+            role === 'ADMIN' ||
+            sanitizedProfiles.some(
+                (p) =>
+                    p === 'SUPER_ADMIN' ||
+                    p === 'DINKES' ||
+                    p === 'DINKES_LINSEK' ||
+                    (program === 'GHPR' && p === 'DKPPP'),
+            );
+        if (!hasCityProfile) {
+            return false;
+        }
+    }
+
+    // On WhatsApp, non-urgent operational alerts only go to accounts that hold
+    // write permission for that program (so read-only DINKES_LINSEK / view-only
+    // accounts do not receive routine action blasts). Emergency KLB / cluster
+    // alerts still reach DINKES_LINSEK leadership.
+    const isUrgent = Boolean(
+        opts?.eventKind && URGENT_ALERT_EVENTS.has(opts.eventKind),
+    );
+    if (opts?.channel === 'WA' && !isUrgent && opts?.eventKind !== 'TEST') {
+        const hasOperationalResponsibility = (() => {
+            switch (program) {
+                case 'DBD':
+                    return permissions.some(
+                        (p) =>
+                            p === 'dbd:update' ||
+                            p === 'dbd:create' ||
+                            p === 'pe:update' ||
+                            p === 'fogging_aset:update' ||
+                            p === 'abj:update',
+                    );
+                case 'GHPR':
+                    return (
+                        permissions.some(
+                            (p) => p === 'ghpr:update' || p === 'ghpr:create',
+                        ) ||
+                        (dkpppOnly && permissions.includes('ghpr_hewan:update'))
+                    );
+                case 'PAGHBTB':
+                    return permissions.some(
+                        (p) => p === 'paghbtb:update' || p === 'paghbtb:create',
+                    );
+                case 'LEPTO':
+                    return permissions.some(
+                        (p) => p === 'lepto:update' || p === 'lepto:create',
+                    );
+            }
+        })();
+        if (!hasOperationalResponsibility) {
+            return false;
+        }
+    }
+
+    switch (program) {
+        case 'DBD':
+            return canAccessDbd(role, programScope, permissions);
+        case 'GHPR':
+            return canAccessGhpr(role, programScope, permissions);
+        case 'PAGHBTB':
+            return canAccessPaghbtb(role, programScope, permissions);
+        case 'LEPTO':
+            return canAccessLepto(role, programScope, permissions);
+    }
+}
+
+/**
+ * Inside a Puskesmas, prefer dedicated program officers (ARBOVIROSIS for DBD,
+ * ZOONOSIS/PAGHBTB for GHPR/PAGHBTB/LEPTO) over general SURVEILANS_PUSKESMAS
+ * accounts when at least one dedicated officer is eligible for WhatsApp.
+ */
+export function prioritizePuskesmasWaRecipients<
+    T extends NotificationRecipientCandidate,
+>(
+    recipients: readonly T[],
+    program: NotificationProgram | null | undefined,
+): T[] {
+    if (!program || recipients.length <= 1) {
+        return [...recipients];
+    }
+
+    const dedicated = recipients.filter((r) => {
+        const profiles = inferRoleProfiles(
+            r.role as Role,
+            r.roleProfiles,
+            r.roleProfile,
+        );
+        if (program === 'DBD') {
+            return (
+                profiles.includes('ARBOVIROSIS') ||
+                r.programScope === 'ARBOVIROSIS'
+            );
+        }
+        return profiles.includes('ZOONOSIS') || r.programScope === 'ZOONOSIS';
+    });
+
+    return dedicated.length > 0 ? dedicated : [...recipients];
 }

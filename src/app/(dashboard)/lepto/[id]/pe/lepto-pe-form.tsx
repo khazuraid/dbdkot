@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -53,6 +53,19 @@ const SIMILAR_NOTE_OPTIONS: Array<{ value: string; label: string }> = [
 
 const SYMPTOM_KEYS = LEPTO_SYMPTOM_ORDER.slice(0, 12);
 const LAB_KEYS = LEPTO_SYMPTOM_ORDER.slice(12);
+
+/** Section V fields — outbreak (KLB) investigation, only relevant to a cluster. */
+const KLB_FIELDS = [
+    'klbPopulationAtRisk',
+    'klbRodentContacts',
+    'klbFloodMonitored',
+    'klbFloodFever',
+    'klbFloodBloodRoutine',
+    'klbFloodLeukocytosis',
+    'klbFloodSerumTaken',
+    'klbFloodRdtPositive',
+    'klbFloodRdtNegative',
+] as const;
 
 export type LeptoPeInitial = {
     peDate: string;
@@ -144,6 +157,8 @@ export type LeptoPeReportRef = {
     patientAge: number;
     patientAgeMonths: number | null;
     patientGender: 'L' | 'P';
+    /** Case already flagged as an outbreak (KLB) — section V opens by default. */
+    isKlbAlert: boolean;
     parentOrKKName: string | null;
     phone: string;
     patientAddress: string;
@@ -355,6 +370,17 @@ export function LeptoPeForm({
     const [form, setForm] = useState<LeptoPeInitial>(() =>
         defaultForm(initialPe, report),
     );
+    // Section V only applies to an outbreak investigation. It opens on its own
+    // when the case is flagged KLB or already carries KLB figures, and stays
+    // available behind a toggle otherwise — the field officer may realise mid-PE
+    // that a cluster exists.
+    const [klbOpen, setKlbOpen] = useState(() => {
+        if (report.isKlbAlert) return true;
+        return KLB_FIELDS.some((key) => {
+            const value = initialPe?.[key];
+            return value !== undefined && value !== null && value !== '';
+        });
+    });
     const symptomMap = useMemo(() => {
         const map: Record<string, string> = {};
         for (const item of form.symptomValues) map[item.key] = item.value ?? '';
@@ -548,7 +574,10 @@ export function LeptoPeForm({
     return (
         <div className="space-y-4">
             {error && (
-                <div className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-4 py-3 text-[13px] text-[var(--pill-negative-ink)]">
+                <div
+                    role="alert"
+                    className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-4 py-3 text-[13px] text-[var(--pill-negative-ink)]"
+                >
                     {error}
                 </div>
             )}
@@ -625,7 +654,7 @@ export function LeptoPeForm({
                 </dl>
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
-                        <Label>
+                        <Label htmlFor="peDate">
                             Tanggal PE{' '}
                             <span className="text-destructive">*</span>
                         </Label>
@@ -638,7 +667,7 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Tanggal Penyelidikan</Label>
+                        <Label htmlFor="investigationDate">Tanggal Penyelidikan</Label>
                         <DateField
                             id="investigationDate"
                             className="mt-1"
@@ -647,8 +676,9 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>No. Epidemiologi</Label>
+                        <Label htmlFor="noEpid">No. Epidemiologi</Label>
                         <Input
+                            id="noEpid"
                             className="mt-1"
                             value={form.noEpid}
                             onChange={(e) => set('noEpid', e.target.value)}
@@ -656,8 +686,9 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Nama Petugas PE *</Label>
+                        <Label htmlFor="officerName">Nama Petugas PE *</Label>
                         <Input
+                            id="officerName"
                             className="mt-1"
                             value={form.officerName}
                             onChange={(e) => set('officerName', e.target.value)}
@@ -665,16 +696,18 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>NIP Petugas</Label>
+                        <Label htmlFor="officerNip">NIP Petugas</Label>
                         <Input
+                            id="officerNip"
                             className="mt-1"
                             value={form.officerNip}
                             onChange={(e) => set('officerNip', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Nama Penyelidik Lainnya</Label>
+                        <Label htmlFor="investigatorName">Nama Penyelidik Lainnya</Label>
                         <Input
+                            id="investigatorName"
                             className="mt-1"
                             value={form.investigatorName}
                             onChange={(e) =>
@@ -683,16 +716,18 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Nama Koresponden / KK</Label>
+                        <Label htmlFor="repName">Nama Koresponden / KK</Label>
                         <Input
+                            id="repName"
                             className="mt-1"
                             value={form.repName}
                             onChange={(e) => set('repName', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Jabatan Koresponden</Label>
+                        <Label htmlFor="repOfficeJabatan">Jabatan Koresponden</Label>
                         <Input
+                            id="repOfficeJabatan"
                             className="mt-1"
                             value={form.repOfficeJabatan}
                             onChange={(e) =>
@@ -701,56 +736,63 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Kab/Kota Koresponden</Label>
+                        <Label htmlFor="repKabKota">Kab/Kota Koresponden</Label>
                         <Input
+                            id="repKabKota"
                             className="mt-1"
                             value={form.repKabKota}
                             onChange={(e) => set('repKabKota', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Provinsi Koresponden</Label>
+                        <Label htmlFor="repProvinsi">Provinsi Koresponden</Label>
                         <Input
+                            id="repProvinsi"
                             className="mt-1"
                             value={form.repProvinsi}
                             onChange={(e) => set('repProvinsi', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Kelurahan Lokasi PE</Label>
+                        <Label htmlFor="peKelurahan">Kelurahan Lokasi PE</Label>
                         <Input
+                            id="peKelurahan"
                             className="mt-1"
                             value={form.peKelurahan}
                             onChange={(e) => set('peKelurahan', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Kecamatan Lokasi PE</Label>
+                        <Label htmlFor="peKecamatan">Kecamatan Lokasi PE</Label>
                         <Input
+                            id="peKecamatan"
                             className="mt-1"
                             value={form.peKecamatan}
                             onChange={(e) => set('peKecamatan', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Kab/Kota Lokasi PE</Label>
+                        <Label htmlFor="peKabKota">Kab/Kota Lokasi PE</Label>
                         <Input
+                            id="peKabKota"
                             className="mt-1"
                             value={form.peKabKota}
                             onChange={(e) => set('peKabKota', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>Provinsi Lokasi PE</Label>
+                        <Label htmlFor="peProvinsi">Provinsi Lokasi PE</Label>
                         <Input
+                            id="peProvinsi"
                             className="mt-1"
                             value={form.peProvinsi}
                             onChange={(e) => set('peProvinsi', e.target.value)}
                         />
                     </div>
                     <div>
-                        <Label>No. Telepon Koresponden</Label>
+                        <Label htmlFor="pePhone">No. Telepon Koresponden</Label>
                         <Input
+                            id="pePhone"
                             className="mt-1"
                             value={form.pePhone}
                             onChange={(e) => set('pePhone', e.target.value)}
@@ -792,8 +834,9 @@ export function LeptoPeForm({
                     ))}
                 </div>
                 <div>
-                    <Label>Riwayat Perjalanan Penyakit</Label>
+                    <Label htmlFor="diseaseTimeline">Riwayat Perjalanan Penyakit</Label>
                     <Textarea
+                            id="diseaseTimeline"
                         className="mt-1"
                         rows={3}
                         value={form.diseaseTimeline}
@@ -811,7 +854,7 @@ export function LeptoPeForm({
                         }))}
                     />
                     <div>
-                        <Label>Tanggal Keadaan</Label>
+                        <Label htmlFor="peOutcomeDate">Tanggal Keadaan</Label>
                         <DateField
                             id="peOutcomeDate"
                             className="mt-1"
@@ -820,7 +863,7 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Tanggal Pengobatan</Label>
+                        <Label htmlFor="peMedicationDate">Tanggal Pengobatan</Label>
                         <DateField
                             id="peMedicationDate"
                             className="mt-1"
@@ -1497,37 +1540,85 @@ export function LeptoPeForm({
                 </div>
             </section>
 
-            {/* V. KLB */}
+            {/* V. KLB — only an outbreak investigation needs these figures. */}
             <section className={SECTION_CLS}>
                 <h2 className={SECTION_TITLE_CLS}>
-                    V. Penyelidikan KLB Leptospirosis
+                    <button
+                        type="button"
+                        onClick={() => setKlbOpen((v) => !v)}
+                        aria-expanded={klbOpen}
+                        aria-controls="pe-klb-body"
+                        className="flex w-full items-center gap-2 text-left"
+                    >
+                        {klbOpen ? (
+                            <ChevronDown className="size-4" aria-hidden />
+                        ) : (
+                            <ChevronRight className="size-4" aria-hidden />
+                        )}
+                        <span>V. Penyelidikan KLB Leptospirosis</span>
+                        {report.isKlbAlert && (
+                            <span className="rounded-[var(--radius-pill)] bg-[var(--pill-warning-bg)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--pill-warning-ink)]">
+                                Kasus KLB
+                            </span>
+                        )}
+                        {!klbOpen && (
+                            <span className="ml-auto text-[11.5px] font-normal text-muted-foreground">
+                                Buka bagian KLB
+                            </span>
+                        )}
+                    </button>
                 </h2>
-                <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                    {(
-                        [
-                            ['klbPopulationAtRisk', 'Jumlah penduduk berisiko'],
-                            ['klbRodentContacts', 'Kontak tikus positif'],
-                            ['klbFloodMonitored', 'Terpantau pasca banjir'],
-                            ['klbFloodFever', 'Demam / gejala'],
-                            ['klbFloodBloodRoutine', 'Darah rutin'],
-                            ['klbFloodLeukocytosis', 'Leukositosis'],
-                            ['klbFloodSerumTaken', 'Diambil serum'],
-                            ['klbFloodRdtPositive', 'RDT Leptospira (+)'],
-                            ['klbFloodRdtNegative', 'RDT Leptospira (−)'],
-                        ] as const
-                    ).map(([field, label]) => (
-                        <div key={field}>
-                            <Label className="text-[12.5px]">{label}</Label>
-                            <Input
-                                className="mt-1"
-                                type="number"
-                                min={0}
-                                value={form[field]}
-                                onChange={(e) => set(field, e.target.value)}
-                            />
-                        </div>
-                    ))}
-                </div>
+                {klbOpen ? (
+                    <div
+                        id="pe-klb-body"
+                        className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5"
+                    >
+                        {(
+                            [
+                                [
+                                    'klbPopulationAtRisk',
+                                    'Jumlah penduduk berisiko',
+                                ],
+                                ['klbRodentContacts', 'Kontak tikus positif'],
+                                [
+                                    'klbFloodMonitored',
+                                    'Terpantau pasca banjir',
+                                ],
+                                ['klbFloodFever', 'Demam / gejala'],
+                                ['klbFloodBloodRoutine', 'Darah rutin'],
+                                ['klbFloodLeukocytosis', 'Leukositosis'],
+                                ['klbFloodSerumTaken', 'Diambil serum'],
+                                ['klbFloodRdtPositive', 'RDT Leptospira (+)'],
+                                ['klbFloodRdtNegative', 'RDT Leptospira (−)'],
+                            ] as const
+                        ).map(([field, label]) => (
+                            <div key={field}>
+                                <Label
+                                    htmlFor={`pe-${field}`}
+                                    className="text-[12.5px]"
+                                >
+                                    {label}
+                                </Label>
+                                <Input
+                                    id={`pe-${field}`}
+                                    className="mt-1"
+                                    type="number"
+                                    min={0}
+                                    value={form[field]}
+                                    onChange={(e) =>
+                                        set(field, e.target.value)
+                                    }
+                                />
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="text-[12.5px] text-muted-foreground">
+                        Bagian ini hanya diisi bila kasus merupakan bagian dari
+                        kejadian luar biasa (KLB). Buka bila ditemukan klaster
+                        di lapangan.
+                    </p>
+                )}
             </section>
 
             {/* VI. Kesimpulan */}
@@ -1537,8 +1628,9 @@ export function LeptoPeForm({
                 </h2>
                 <div className="grid gap-3 md:grid-cols-2">
                     <div>
-                        <Label>Kesimpulan</Label>
+                        <Label htmlFor="conclusion">Kesimpulan</Label>
                         <Textarea
+                            id="conclusion"
                             className="mt-1"
                             rows={4}
                             value={form.conclusion}
@@ -1546,8 +1638,9 @@ export function LeptoPeForm({
                         />
                     </div>
                     <div>
-                        <Label>Rekomendasi</Label>
+                        <Label htmlFor="recommendation">Rekomendasi</Label>
                         <Textarea
+                            id="recommendation"
                             className="mt-1"
                             rows={4}
                             value={form.recommendation}

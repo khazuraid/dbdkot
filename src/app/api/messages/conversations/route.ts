@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { createConversation, listConversations } from '@/lib/domain/actions';
 import { consumeRateLimit } from '@/lib/rate-limit';
-import { requireActor, type Actor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
     let actor: Actor;
@@ -10,6 +10,12 @@ export async function GET(request: NextRequest) {
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:view')) {
+        return NextResponse.json(
+            { error: 'Tidak memiliki izin mengakses pesan.' },
+            { status: 403 },
+        );
     }
 
     await ensureDatabaseSchema();
@@ -36,6 +42,12 @@ export async function POST(request: NextRequest) {
         actor = await requireActor();
     } catch {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!actorHasPermission(actor, 'pesan:create')) {
+        return NextResponse.json(
+            { ok: false, error: 'Tidak memiliki izin membuat percakapan.' },
+            { status: 403 },
+        );
     }
 
     await ensureDatabaseSchema();

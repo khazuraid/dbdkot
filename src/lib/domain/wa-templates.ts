@@ -1030,7 +1030,7 @@ const LEPTO_EVENT_HEADERS: Record<
     LEPTO_PE_COMPLETED: {
         title: '[VEKTORIS · LEPTO] Hasil PE Leptospirosis Selesai',
         salutation: 'Yth. Tim Surveilans Zoonosis Dinas Kesehatan,',
-        intro: 'Dengan hormat, hasil Penyelidikan Epidemiologi (PE) Lampiran 4B kasus Leptospirosis berikut telah disubmit Puskesmas:',
+        intro: 'Dengan hormat, hasil Penyelidikan Epidemiologi (PE) Leptospirosis berikut telah disubmit Puskesmas:',
         defaultStatus: 'Menunggu verifikasi Dinas Kesehatan',
     },
     LEPTO_PE_VERIFIED: {

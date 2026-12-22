@@ -258,4 +258,54 @@ describe('GHPR Rekap classification, compliance & period helpers', () => {
             }),
         ).toEqual({ tabel1: true, tabel2: false, tabel3: true });
     });
+
+    it('keeps a case out of Tabel 2 when it was only referred, not yet given follow-up care', () => {
+        // Referral destination recorded, but the patient has only received dose 1
+        // at the finding facility: no dose beyond H0, observation still running.
+        // This used to land in "Tatalaksana Lanjutan" purely because the rabies
+        // center field was filled.
+        expect(
+            classifyGhprOfficialTableMembership({
+                actorRole: 'DINKES',
+                actorInstitutionId: null,
+                sourceInstitutionId: 'rs-1',
+                institutionId: 'rs-1',
+                assignedPuskesmasId: 'pkm-a',
+                rabiesCenterInstitutionId: 'rc-b',
+                hasFollowUpCompleted: false,
+                stoppedHealthy: false,
+                followUpInstitutionIds: [],
+            }),
+        ).toEqual({ tabel1: true, tabel2: false, tabel3: true });
+
+        // Same case once a dose beyond day 0 is administered, now it belongs there.
+        expect(
+            classifyGhprOfficialTableMembership({
+                actorRole: 'DINKES',
+                actorInstitutionId: null,
+                sourceInstitutionId: 'rs-1',
+                institutionId: 'rs-1',
+                assignedPuskesmasId: 'pkm-a',
+                rabiesCenterInstitutionId: 'rc-b',
+                hasFollowUpCompleted: true,
+                stoppedHealthy: false,
+                followUpInstitutionIds: ['rc-b'],
+            }),
+        ).toEqual({ tabel1: true, tabel2: true, tabel3: true });
+
+        // Stopped observation also counts as follow-up care.
+        expect(
+            classifyGhprOfficialTableMembership({
+                actorRole: 'DINKES',
+                actorInstitutionId: null,
+                sourceInstitutionId: 'rs-1',
+                institutionId: 'rs-1',
+                assignedPuskesmasId: 'pkm-a',
+                rabiesCenterInstitutionId: null,
+                hasFollowUpCompleted: false,
+                stoppedHealthy: true,
+                followUpInstitutionIds: [],
+            }),
+        ).toEqual({ tabel1: true, tabel2: true, tabel3: true });
+    });
 });

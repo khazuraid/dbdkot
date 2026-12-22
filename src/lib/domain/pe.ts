@@ -977,7 +977,7 @@ export async function createPe(
                 ? 'Positif Penularan · Rekomendasi Fogging'
                 : 'Negatif Penularan';
         await insertNotifications(
-            { kind: 'ROLE', role: 'DINKES' },
+            { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
             {
                 title: 'Hasil PE selesai dilaporkan',
                 message: `PE ${report.reportNumber} (Kel. ${report.kelurahan ?? '-'}) telah disubmit (${riskLabel}) dan menunggu verifikasi Dinkes.`,
@@ -1452,7 +1452,7 @@ export async function updatePe(
     if (isResubmittingRejectedPe) {
         try {
             await insertNotifications(
-                { kind: 'ROLE', role: 'DINKES' },
+                { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
                     title: 'Revisi PE dikirim ulang',
                     message: `Berkas PE ${row.reportNumber} (Kel. ${row.kelurahan ?? '-'}) telah diperbaiki oleh Puskesmas dan menunggu verifikasi ulang Dinkes.`,

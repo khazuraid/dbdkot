@@ -17,6 +17,7 @@ import {
     canEditOrDeleteLeptoReport,
     canManageLeptoPe,
     LEPTO_CASE_CLASS_LABEL,
+    leptoOccupationLabel,
     LEPTO_OUTCOME_LABEL,
     LEPTO_STATUS_LABEL,
     LEPTO_STATUS_TONE,
@@ -43,21 +44,40 @@ export default async function LeptoDetailPage({
 
     const canUpdate = actorHasPermission(actor, 'lepto:update');
     const canDelete = actorHasPermission(actor, 'lepto:delete');
+    const canExport =
+        actorHasPermission(actor, 'lepto:export') ||
+        actorHasPermission(actor, 'rekap:export');
     const canVerify =
         actor.role === 'ADMIN' || actor.role === 'DINKES' ? canUpdate : false;
-    const canEditCase = canEditOrDeleteLeptoReport({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        reportInstitutionId: detail.institutionId,
-        reportSourceInstitutionId: detail.sourceInstitutionId,
-        status: detail.status,
-    });
-    const canPe = canManageLeptoPe({
-        actorRole: actor.role,
-        actorInstitutionId: actor.institutionId,
-        assignedPuskesmasId: detail.assignedPuskesmasId,
-        reportInstitutionId: detail.institutionId,
-    });
+    const canEditCase =
+        canUpdate &&
+        canEditOrDeleteLeptoReport({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: detail.institutionId,
+            reportSourceInstitutionId: detail.sourceInstitutionId,
+            status: detail.status,
+        });
+    const canPe =
+        canUpdate &&
+        canManageLeptoPe({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            assignedPuskesmasId: detail.assignedPuskesmasId,
+            reportInstitutionId: detail.institutionId,
+        });
+    const canAccept =
+        canUpdate &&
+        (actor.role === 'ADMIN' ||
+            actor.role === 'DINKES' ||
+            (actor.role === 'PUSKESMAS' &&
+                actor.institutionId === detail.assignedPuskesmasId));
+    const canReject =
+        canUpdate &&
+        (actor.role === 'ADMIN' ||
+            (actor.role === 'PUSKESMAS' &&
+                actor.institutionId === detail.assignedPuskesmasId));
+    const canSubmitDraft = canEditCase && detail.status === 'DRAFT';
     // Family contact details are the most sensitive fields on the case. The
     // reporting facility and the Puskesmas that owns follow-up already hold
     // them in their own registers, so they keep access; any other facility that
@@ -142,18 +162,26 @@ export default async function LeptoDetailPage({
                                 </Link>
                             </Button>
                         )}
-                        <Button asChild variant="outline" size="sm">
-                            <a href={`/api/pdf/lepto/${detail.id}?kind=surat`}>
-                                <FileDown className="size-3.5" aria-hidden />
-                                Surat Notifikasi
-                            </a>
-                        </Button>
-                        <Button asChild variant="outline" size="sm">
-                            <a href={`/api/pdf/lepto/${detail.id}?kind=pe`}>
-                                <FileDown className="size-3.5" aria-hidden />
-                                Cetak PE
-                            </a>
-                        </Button>
+                        {canExport && (
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/pdf/lepto/${detail.id}?kind=surat`}
+                                >
+                                    <FileDown className="size-3.5" aria-hidden />
+                                    Surat Notifikasi
+                                </a>
+                            </Button>
+                        )}
+                        {canExport && Boolean(detail.pe) && (
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={`/api/pdf/lepto/${detail.id}?kind=pe`}
+                                >
+                                    <FileDown className="size-3.5" aria-hidden />
+                                    Cetak PE
+                                </a>
+                            </Button>
+                        )}
                     </div>
                 }
             />
@@ -164,7 +192,9 @@ export default async function LeptoDetailPage({
                     reportId={detail.id}
                     status={detail.status}
                     assignedPuskesmasId={detail.assignedPuskesmasId}
-                    canUpdate={canUpdate}
+                    canAccept={canAccept}
+                    canReject={canReject}
+                    canSubmitDraft={canSubmitDraft}
                     canDelete={canDelete}
                     canVerify={canVerify}
                     canEditCase={canEditCase}
@@ -216,10 +246,13 @@ export default async function LeptoDetailPage({
                                     </dt>
                                     <dd>
                                         {detail.occupation
-                                            ? detail.occupation === 'LAINNYA'
-                                                ? (detail.occupationOther ??
-                                                  'Lainnya')
-                                                : detail.occupation
+                                            ? leptoOccupationLabel(
+                                                  detail.occupation ===
+                                                      'LAINNYA' &&
+                                                      detail.occupationOther
+                                                      ? detail.occupationOther
+                                                      : detail.occupation,
+                                              )
                                             : '—'}
                                     </dd>
                                 </div>
@@ -272,7 +305,7 @@ export default async function LeptoDetailPage({
                         )}
 
                         <Panel title="Riwayat Sakit & Gejala">
-                            <div className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
+                            <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
                                 <div>
                                     <dt className="text-muted-foreground">
                                         Mulai Sakit (Demam)
@@ -313,7 +346,7 @@ export default async function LeptoDetailPage({
                                             : '—'}
                                     </dd>
                                 </div>
-                            </div>
+                            </dl>
                             <div className="mt-3 flex flex-wrap gap-1.5">
                                 {symptomEntries
                                     .filter((s) => s?.value)
@@ -327,7 +360,7 @@ export default async function LeptoDetailPage({
                                         </Badge>
                                     ))}
                             </div>
-                            <div className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-[var(--rule)] pt-3 text-[13px] sm:grid-cols-3">
+                            <dl className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-[var(--rule)] pt-3 text-[13px] sm:grid-cols-3">
                                 {labEntries.map(([label, value]) => (
                                     <div key={label}>
                                         <dt className="text-[12px] text-muted-foreground">
@@ -338,7 +371,7 @@ export default async function LeptoDetailPage({
                                         </dd>
                                     </div>
                                 ))}
-                            </div>
+                            </dl>
                             {detail.clinicalNotes && (
                                 <p className="mt-3 border-t border-[var(--rule)] pt-3 text-[13px] text-muted-foreground">
                                     {detail.clinicalNotes}
@@ -347,7 +380,7 @@ export default async function LeptoDetailPage({
                         </Panel>
 
                         <Panel
-                            title="Penyelidikan Epidemiologi (Lampiran 4B)"
+                            title="Penyelidikan Epidemiologi (PE)"
                             aside={
                                 detail.pe ? (
                                     <StatusText tone="good">
@@ -516,7 +549,7 @@ function LeptoPeSummary({
     if (!pe) return null;
     return (
         <div className="space-y-3 text-[13px]">
-            <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 <div>
                     <dt className="text-muted-foreground">Tanggal PE</dt>
                     <dd>{formatDate(pe.peDate)}</dd>
@@ -564,7 +597,7 @@ function LeptoPeSummary({
                             : '—'}
                     </dd>
                 </div>
-            </div>
+            </dl>
             {pe.conclusion && (
                 <p className="border-t border-[var(--rule)] pt-2 text-muted-foreground">
                     Kesimpulan: {pe.conclusion}

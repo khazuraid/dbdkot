@@ -166,7 +166,7 @@ export default async function LeptoPePage({
         <PageBody>
             <PageHeader
                 title={`Form PE Leptospirosis — ${detail.reportNumber}`}
-                context="Lampiran 4B — Penyelidikan Epidemiologi Kejadian Luar Biasa Leptospirosis (bagian I–VII)."
+                context="Penyelidikan Epidemiologi Leptospirosis — bagian I–VI. Menggabungkan isian PE di fasyankes dan PE KLB."
                 aside={
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/lepto/${id}`}>
@@ -186,6 +186,7 @@ export default async function LeptoPePage({
                         patientAge: detail.patientAge,
                         patientAgeMonths: detail.patientAgeMonths,
                         patientGender: detail.patientGender,
+                        isKlbAlert: detail.isKlbAlert,
                         parentOrKKName: detail.parentOrKKName,
                         phone: detail.phone,
                         patientAddress: detail.patientAddress,

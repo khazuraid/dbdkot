@@ -176,7 +176,7 @@ export const PERMISSION_MENUS = [
     {
         id: 'lepto',
         label: 'Surveilans Leptospirosis',
-        subtitle: 'Kasus lepto, PE Lampiran 4B & laporan mingguan',
+        subtitle: 'Kasus lepto, PE di fasyankes & laporan mingguan',
         actions: ['view', 'create', 'export', 'update', 'delete'] as const,
     },
     {

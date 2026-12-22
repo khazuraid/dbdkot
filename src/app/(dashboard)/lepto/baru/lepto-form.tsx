@@ -55,6 +55,7 @@ export type LeptoFormInitial = {
     sourceType: 'RS' | 'PUSKESMAS' | 'MANUAL';
     sourceInstitutionId: string;
     sourceFacilityName: string;
+    medicalRecordNumber?: string;
     patientName: string;
     patientNik: string;
     patientAge: string;
@@ -63,6 +64,8 @@ export type LeptoFormInitial = {
     parentOrKKName: string;
     phone: string;
     patientAddress: string;
+    rt?: string;
+    rw?: string;
     occupation: string;
     occupationOther: string;
     workAddress: string;
@@ -154,6 +157,11 @@ export function LeptoForm({
         initial?.sourceFacilityName ?? '',
     );
 
+    const [medicalRecordNumber, setMedicalRecordNumber] = useState(
+        initial?.medicalRecordNumber ?? '',
+    );
+    const [rt, setRt] = useState(initial?.rt ?? '');
+    const [rw, setRw] = useState(initial?.rw ?? '');
     const [patientName, setPatientName] = useState(initial?.patientName ?? '');
     const [patientNik, setPatientNik] = useState(initial?.patientNik ?? '');
     const [patientAge, setPatientAge] = useState(initial?.patientAge ?? '');
@@ -267,9 +275,13 @@ export function LeptoForm({
         setError(null);
         setFieldErrors({});
 
+        const normalizedSourceInstId =
+            sourceInstitutionId && sourceInstitutionId !== 'none'
+                ? sourceInstitutionId
+                : undefined;
         const payload = {
             submitMode: mode,
-            medicalRecordNumber: undefined,
+            medicalRecordNumber: medicalRecordNumber.trim() || undefined,
             patientName,
             patientNik: patientNik || undefined,
             patientAge: patientAge === '' ? undefined : Number(patientAge),
@@ -279,6 +291,8 @@ export function LeptoForm({
             parentOrKKName: parentOrKKName || undefined,
             phone: phone || undefined,
             patientAddress,
+            rt: rt.trim() || undefined,
+            rw: rw.trim() || undefined,
             occupation: occupation || undefined,
             occupationOther: occupationOther || undefined,
             workAddress: workAddress || undefined,
@@ -320,14 +334,9 @@ export function LeptoForm({
             isKlbAlert,
             clinicalNotes: clinicalNotes || undefined,
             sourceType,
-            sourceInstitutionId:
-                sourceType === 'RS' && sourceInstitutionId
-                    ? sourceInstitutionId
-                    : undefined,
+            sourceInstitutionId: normalizedSourceInstId,
             sourceFacilityName:
-                sourceType === 'RS' && sourceFacilityName
-                    ? sourceFacilityName
-                    : undefined,
+                sourceFacilityName.trim() || undefined,
         };
 
         const parsed = createLeptoReportSchema.safeParse(payload);
@@ -371,7 +380,10 @@ export function LeptoForm({
     return (
         <div className="space-y-4">
             {error && (
-                <div className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-4 py-3 text-[13px] text-[var(--pill-negative-ink)]">
+                <div
+                    role="alert"
+                    className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-4 py-3 text-[13px] text-[var(--pill-negative-ink)]"
+                >
                     {error}
                 </div>
             )}
@@ -493,10 +505,18 @@ export function LeptoForm({
                             className="mt-1"
                             value={patientName}
                             onChange={(e) => setPatientName(e.target.value)}
+                            aria-describedby={
+                                fieldErrors.patientName
+                                    ? 'patientNameError'
+                                    : undefined
+                            }
                             aria-invalid={Boolean(fieldErrors.patientName)}
                         />
                         {fieldErrors.patientName && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            <p
+                                id="patientNameError"
+                                className="mt-1 text-[12px] text-[var(--negative)]"
+                            >
                                 {fieldErrors.patientName}
                             </p>
                         )}
@@ -512,10 +532,18 @@ export function LeptoForm({
                             onChange={(e) =>
                                 setPatientNik(e.target.value.replace(/\D/g, ''))
                             }
+                            aria-describedby={
+                                fieldErrors.patientNik
+                                    ? 'patientNikError'
+                                    : undefined
+                            }
                             aria-invalid={Boolean(fieldErrors.patientNik)}
                         />
                         {fieldErrors.patientNik && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            <p
+                                id="patientNikError"
+                                className="mt-1 text-[12px] text-[var(--negative)]"
+                            >
                                 {fieldErrors.patientNik}
                             </p>
                         )}
@@ -530,10 +558,18 @@ export function LeptoForm({
                             onChange={(e) =>
                                 setPatientAge(e.target.value.replace(/\D/g, ''))
                             }
+                            aria-describedby={
+                                fieldErrors.patientAge
+                                    ? 'patientAgeError'
+                                    : undefined
+                            }
                             aria-invalid={Boolean(fieldErrors.patientAge)}
                         />
                         {fieldErrors.patientAge && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            <p
+                                id="patientAgeError"
+                                className="mt-1 text-[12px] text-[var(--negative)]"
+                            >
                                 {fieldErrors.patientAge}
                             </p>
                         )}
@@ -569,7 +605,10 @@ export function LeptoForm({
                             </SelectContent>
                         </Select>
                         {fieldErrors.patientGender && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            <p
+                                id="patientGenderError"
+                                className="mt-1 text-[12px] text-[var(--negative)]"
+                            >
                                 {fieldErrors.patientGender}
                             </p>
                         )}
@@ -638,22 +677,74 @@ export function LeptoForm({
                             onChange={(e) => setWorkAddress(e.target.value)}
                         />
                     </div>
-                    <div className="md:col-span-3">
-                        <Label htmlFor="patientAddress">
-                            Alamat (Jalan, RT/RW, Blok, Pemukiman) *
+                    <div>
+                        <Label htmlFor="medicalRecordNumber">
+                            No. Rekam Medis (RM)
                         </Label>
-                        <Textarea
-                            id="patientAddress"
-                            className="mt-1 min-h-[64px]"
-                            value={patientAddress}
-                            onChange={(e) => setPatientAddress(e.target.value)}
-                            aria-invalid={Boolean(fieldErrors.patientAddress)}
+                        <Input
+                            id="medicalRecordNumber"
+                            className="mt-1"
+                            value={medicalRecordNumber}
+                            onChange={(e) =>
+                                setMedicalRecordNumber(e.target.value)
+                            }
+                            placeholder="Opsional"
                         />
-                        {fieldErrors.patientAddress && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
-                                {fieldErrors.patientAddress}
-                            </p>
-                        )}
+                    </div>
+                    <div className="md:col-span-3 grid gap-3 sm:grid-cols-[1fr_110px_110px]">
+                        <div>
+                            <Label htmlFor="patientAddress">
+                                Alamat (Jalan, Blok, Pemukiman) *
+                            </Label>
+                            <Textarea
+                                id="patientAddress"
+                                className="mt-1 min-h-[64px]"
+                                value={patientAddress}
+                                onChange={(e) =>
+                                    setPatientAddress(e.target.value)
+                                }
+                                aria-describedby={
+                                    fieldErrors.patientAddress
+                                        ? 'patientAddressError'
+                                        : undefined
+                                }
+                                aria-invalid={Boolean(
+                                    fieldErrors.patientAddress,
+                                )}
+                            />
+                            {fieldErrors.patientAddress && (
+                                <p
+                                    id="patientAddressError"
+                                    className="mt-1 text-[12px] text-[var(--negative)]"
+                                >
+                                    {fieldErrors.patientAddress}
+                                </p>
+                            )}
+                        </div>
+                        <div>
+                            <Label htmlFor="rt">RT</Label>
+                            <Input
+                                id="rt"
+                                className="mt-1"
+                                inputMode="numeric"
+                                maxLength={8}
+                                placeholder="001"
+                                value={rt}
+                                onChange={(e) => setRt(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="rw">RW</Label>
+                            <Input
+                                id="rw"
+                                className="mt-1"
+                                inputMode="numeric"
+                                maxLength={8}
+                                placeholder="002"
+                                value={rw}
+                                onChange={(e) => setRw(e.target.value)}
+                            />
+                        </div>
                     </div>
                     <div className="md:col-span-3">
                         <Label>Wilayah Domisili (Provinsi → Kelurahan) *</Label>
@@ -725,7 +816,10 @@ export function LeptoForm({
                             }
                         />
                         {fieldErrors.onsetDate && (
-                            <p className="mt-1 text-[12px] text-[var(--negative)]">
+                            <p
+                                id="onsetDateError"
+                                className="mt-1 text-[12px] text-[var(--negative)]"
+                            >
                                 {fieldErrors.onsetDate}
                             </p>
                         )}
@@ -976,31 +1070,61 @@ export function LeptoForm({
             </section>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pb-4">
-                <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => submit('DRAFT')}
-                >
-                    {pending ? (
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                        <Save className="size-4" aria-hidden />
-                    )}
-                    Simpan Draf
-                </Button>
-                <Button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => submit('SUBMIT')}
-                >
-                    {pending ? (
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                        <Send className="size-4" aria-hidden />
-                    )}
-                    Kirim Laporan
-                </Button>
+                {reportId ? (
+                    <Button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                            submit(
+                                initial?.sourceType ? 'SUBMIT' : 'DRAFT',
+                            )
+                        }
+                    >
+                        {pending ? (
+                            <Loader2
+                                className="size-4 animate-spin"
+                                aria-hidden
+                            />
+                        ) : (
+                            <Save className="size-4" aria-hidden />
+                        )}
+                        Simpan Perubahan
+                    </Button>
+                ) : (
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() => submit('DRAFT')}
+                        >
+                            {pending ? (
+                                <Loader2
+                                    className="size-4 animate-spin"
+                                    aria-hidden
+                                />
+                            ) : (
+                                <Save className="size-4" aria-hidden />
+                            )}
+                            Simpan Draf
+                        </Button>
+                        <Button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => submit('SUBMIT')}
+                        >
+                            {pending ? (
+                                <Loader2
+                                    className="size-4 animate-spin"
+                                    aria-hidden
+                                />
+                            ) : (
+                                <Send className="size-4" aria-hidden />
+                            )}
+                            Kirim Laporan
+                        </Button>
+                    </>
+                )}
             </div>
         </div>
     );

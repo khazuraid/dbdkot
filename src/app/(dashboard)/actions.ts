@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor } from '@/lib/session';
 import {
     deleteConversation,
     deleteNotification,
@@ -260,6 +260,9 @@ export async function startConversationAction(input: {
     if (denied) return denied;
 
     const actor = await requireActor();
+    if (!actorHasPermission(actor, 'pesan:create')) {
+        return fail('Tidak memiliki izin mengirim pesan.');
+    }
     const result = await createConversation(actor, input.peerId, input.body);
     if (!result.ok) return fail(result.message);
 
@@ -275,6 +278,9 @@ export async function sendMessageAction(input: {
     if (denied) return denied;
 
     const actor = await requireActor();
+    if (!actorHasPermission(actor, 'pesan:create')) {
+        return fail('Tidak memiliki izin mengirim pesan.');
+    }
     const result = await sendMessage(
         actor,
         input.conversationId,
@@ -294,6 +300,9 @@ export async function deleteConversationAction(
     if (denied) return denied;
 
     const actor = await requireActor();
+    if (!actorHasPermission(actor, 'pesan:delete')) {
+        return fail('Tidak memiliki izin menghapus percakapan.');
+    }
     const result = await deleteConversation(actor, id);
     if (!result.ok) return fail(result.message);
 
@@ -336,6 +345,9 @@ export async function retryWaDispatchAction(
         const result = await retryWaDispatch(actor, dispatchId);
         if (result.ok && reportId) {
             revalidatePath(`/laporan/${reportId}`);
+            revalidatePath(`/ghpr/${reportId}`);
+            revalidatePath(`/paghbtb/${reportId}`);
+            revalidatePath(`/lepto/${reportId}`);
         }
         return result;
     } catch {

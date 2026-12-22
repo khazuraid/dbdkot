@@ -783,6 +783,7 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
         );
         expect(navHrefs).toContain('/lepto');
         expect(navHrefs).toContain('/lepto/baru');
+        expect(navHrefs).toContain('/lepto/pe');
         expect(navHrefs).toContain('/lepto/pemantauan');
         expect(navHrefs).toContain('/lepto/rekap');
     });
@@ -815,7 +816,8 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
         expect(rsNav).toContain('/lepto');
         expect(rsNav).toContain('/lepto/baru');
         expect(rsNav).toContain('/lepto/rekap');
-        // RS does not have the weekly monitoring menu entry
+        // RS does not have the weekly monitoring or PE menu entry
+        expect(rsNav).not.toContain('/lepto/pe');
         expect(rsNav).not.toContain('/lepto/pemantauan');
 
         const pkmNav = getNavForActor(
@@ -823,7 +825,29 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
             'ALL',
             DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
         ).flatMap((g) => g.items.map((i) => i.href));
+        expect(pkmNav).toContain('/lepto/pe');
         expect(pkmNav).toContain('/lepto/pemantauan');
+
+        const dinkesNav = getNavForActor(
+            'DINKES',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.DINKES,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(dinkesNav).toContain('/lepto/pe');
+
+        const adminNav = getNavForActor(
+            'ADMIN',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(adminNav).toContain('/lepto/pe');
+
+        const arboNav = getNavForActor(
+            'PUSKESMAS',
+            'ARBOVIROSIS',
+            DEFAULT_ROLE_PERMISSIONS.ARBOVIROSIS,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(arboNav).not.toContain('/lepto/pe');
     });
 
     it('DINKES_LINSEK is read-only for Lepto (view + export only) and never sees input menus', () => {
