@@ -310,7 +310,7 @@ describe('notification program filter (cross-program fan-out regression)', () =>
             ),
         ).toEqual(['arbo']);
 
-        for (const program of ['GHPR', 'PAGHBTB', 'LEPTO'] as const) {
+        for (const program of ['GHPR', 'LEPTO'] as const) {
             expect(
                 prioritizePuskesmasWaRecipients([general, zoo], program).map(
                     (r) => r.id,
@@ -404,5 +404,158 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         ]) {
             expect(profileQuery.params).toContain(profile);
         }
+
+        // PAGHBTB has its own officer lookup: matches PAGHBTB scope/profile and
+        // excludes pure ARBOVIROSIS and ZOONOSIS profiles.
+        const paghbtbQuery = dialect.sqlToQuery(
+            puskesmasProgramOfficerSql('PAGHBTB'),
+        );
+        expect(paghbtbQuery.params).toContain('PUSKESMAS');
+        expect(paghbtbQuery.params).toContain('ALL');
+        expect(paghbtbQuery.params).toContain('PAGHBTB');
+        expect(paghbtbQuery.sql).toContain(`ARRAY['PAGHBTB']`);
+        expect(paghbtbQuery.sql).toContain(`ARRAY['ARBOVIROSIS', 'ZOONOSIS']`);
+    });
+
+    it('prioritizes PAGHBTB officers for PAGHBTB and ZOONOSIS officers for GHPR/LEPTO', () => {
+        const general = {
+            role: 'PUSKESMAS',
+            roleProfile: 'SURVEILANS_PUSKESMAS',
+            roleProfiles: ['SURVEILANS_PUSKESMAS'],
+            programScope: 'ALL',
+        };
+        const zoonosis = {
+            role: 'PUSKESMAS',
+            roleProfile: 'ZOONOSIS',
+            roleProfiles: ['ZOONOSIS'],
+            programScope: 'ZOONOSIS',
+        };
+        const paghbtb = {
+            role: 'PUSKESMAS',
+            roleProfile: 'PAGHBTB',
+            roleProfiles: ['PAGHBTB'],
+            programScope: 'PAGHBTB',
+        };
+
+        expect(
+            prioritizePuskesmasWaRecipients(
+                [general, zoonosis, paghbtb],
+                'PAGHBTB',
+            ),
+        ).toEqual([paghbtb]);
+        expect(
+            prioritizePuskesmasWaRecipients([general, zoonosis], 'PAGHBTB'),
+        ).toEqual([general, zoonosis]);
+        expect(
+            prioritizePuskesmasWaRecipients(
+                [general, paghbtb, zoonosis],
+                'GHPR',
+            ),
+        ).toEqual([zoonosis]);
+        expect(
+            prioritizePuskesmasWaRecipients(
+                [general, paghbtb, zoonosis],
+                'LEPTO',
+            ),
+        ).toEqual([zoonosis]);
+    });
+
+    it('enforces wa:view for automatic WA and notif:view for in-app notifications', () => {
+        const dinkes = {
+            role: 'DINKES',
+            roleProfile: 'DINKES',
+            roleProfiles: ['DINKES'],
+            programScope: 'ALL',
+        };
+
+        // Revoking wa:view via Role Matrix blocks routine, urgent, and program-less WA.
+        const noWaTemplate = {
+            DINKES: [
+                'dbd:view',
+                'dbd:update',
+                'ghpr:view',
+                'ghpr:update',
+                'paghbtb:view',
+                'paghbtb:update',
+                'notif:view',
+            ] as const,
+        };
+        for (const [program, eventKind] of [
+            ['DBD', 'ASSIGNMENT'],
+            ['DBD', 'CLUSTER_ALERT'],
+            ['GHPR', 'GHPR_ASSIGNMENT'],
+            ['GHPR', 'GHPR_LYSSA_KLB_ALERT'],
+            ['PAGHBTB', 'PAGHBTB_ASSIGNED'],
+            [undefined, 'MANUAL_ALERT'],
+        ] as const) {
+            expect(
+                isUserEligibleForProgramNotification(dinkes, program, 'DINKES', {
+                    channel: 'WA',
+                    eventKind,
+                    templateByProfile: noWaTemplate,
+                }),
+            ).toBe(false);
+        }
+
+        // TEST dispatches stay allowed even without wa:view.
+        expect(
+            isUserEligibleForProgramNotification(dinkes, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'TEST',
+                templateByProfile: noWaTemplate,
+            }),
+        ).toBe(true);
+
+        // Revoking wa:view via customPermissions blocks automatic WA.
+        expect(
+            isUserEligibleForProgramNotification(
+                { ...dinkes, customPermissions: ['dbd:view', 'dbd:update', 'notif:view'] },
+                'DBD',
+                'DINKES',
+                { channel: 'WA', eventKind: 'ASSIGNMENT' },
+            ),
+        ).toBe(false);
+
+        // Revoking notif:view via Role Matrix or customPermissions blocks IN_APP
+        // even when program is undefined.
+        const noNotifTemplate = {
+            DINKES: ['dbd:view', 'dbd:update', 'wa:view'] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(dinkes, 'DBD', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: noNotifTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(dinkes, undefined, undefined, {
+                channel: 'IN_APP',
+                eventKind: 'ANNOUNCEMENT',
+                templateByProfile: noNotifTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(
+                { ...dinkes, customPermissions: ['dbd:view', 'wa:view'] },
+                undefined,
+                undefined,
+                { channel: 'IN_APP', eventKind: 'ANNOUNCEMENT' },
+            ),
+        ).toBe(false);
+
+        // Default DINKES profile retains both wa:view and notif:view.
+        expect(
+            isUserEligibleForProgramNotification(dinkes, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(dinkes, undefined, undefined, {
+                channel: 'IN_APP',
+                eventKind: 'ANNOUNCEMENT',
+            }),
+        ).toBe(true);
     });
 });

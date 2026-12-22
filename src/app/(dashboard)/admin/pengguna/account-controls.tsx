@@ -26,6 +26,7 @@ import {
     accountNeedsInstitutionSelection,
     countActiveMenus,
     deriveBaseRoleFromProfiles,
+    deriveProgramScopeFromProfiles,
     formatRoleProfilesLabel,
     inferRoleProfiles,
     resolveUnionTemplatePermissions,
@@ -368,6 +369,11 @@ export function ApprovalRow({
                             value={selectedProfiles}
                             onChange={(nextProfiles) => {
                                 setSelectedProfiles(nextProfiles);
+                                setSelectedProgramScope(
+                                    deriveProgramScopeFromProfiles(
+                                        nextProfiles,
+                                    ),
+                                );
                                 if (!useCustomPermissions) {
                                     setCustomPermissions(
                                         resolveUnionTemplatePermissions(
@@ -1106,6 +1112,11 @@ function EditAccountDialogBody({
                                                 nextProfiles,
                                             );
                                         setRoleProfiles(nextProfiles);
+                                        setProgramScope(
+                                            deriveProgramScopeFromProfiles(
+                                                nextProfiles,
+                                            ),
+                                        );
                                         if (nextFilter === null) {
                                             setInstitutionId('');
                                         } else {

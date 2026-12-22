@@ -207,6 +207,18 @@ export const PERMISSION_MENUS = [
         actions: ['view', 'create', 'delete'] as const,
     },
     {
+        id: 'notif',
+        label: 'Notifikasi',
+        subtitle: 'Terima notifikasi dalam aplikasi, lonceng & halaman notifikasi',
+        actions: ['view'] as const,
+    },
+    {
+        id: 'wa',
+        label: 'WhatsApp Petugas',
+        subtitle: 'Terima notifikasi WhatsApp otomatis & tombol kirim WA manual',
+        actions: ['view'] as const,
+    },
+    {
         id: 'master',
         label: 'Master Wilayah & Faskes',
         subtitle: 'Institusi, Rabies Center & kelurahan',
@@ -297,6 +309,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'rekap:view',
         'rekap:export',
         'pengumuman:view',
+        // Channel gates are view-only by design: they control whether the bell
+        // and the manual WhatsApp button are available, not what a role may do.
+        'notif:view',
+        'wa:view',
     ],
     DKPPP: [
         'ghpr:view',
@@ -304,6 +320,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr_hewan:view',
         'ghpr_hewan:update',
         'pengumuman:view',
+        'notif:view',
+        'wa:view',
     ],
     SURVEILANS_RS: [
         'dasbor:view',
@@ -332,6 +350,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pengumuman:view',
         'pesan:view',
         'pesan:create',
+        'notif:view',
+        'wa:view',
     ],
     SURVEILANS_PUSKESMAS: [
         'dasbor:view',
@@ -373,6 +393,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pengumuman:view',
         'pesan:view',
         'pesan:create',
+        'notif:view',
+        'wa:view',
     ],
     ARBOVIROSIS: [
         'dasbor:view',
@@ -405,6 +427,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'master:view',
         'master:create',
         'master:update',
+        'notif:view',
+        'wa:view',
     ],
     ZOONOSIS: [
         'dasbor:view',
@@ -440,6 +464,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'master:view',
         'master:create',
         'master:update',
+        'notif:view',
+        'wa:view',
     ],
     PAGHBTB: [
         'dasbor:view',
@@ -461,6 +487,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'pengumuman:delete',
         'pesan:view',
         'pesan:create',
+        'notif:view',
+        'wa:view',
     ],
 };
 
@@ -993,7 +1021,11 @@ export function resolveEffectivePermissions(opts: {
                     k.startsWith('rekap:') ||
                     k.startsWith('dasbor:') ||
                     k.startsWith('pengumuman:') ||
-                    k.startsWith('pesan:'),
+                    k.startsWith('pesan:') ||
+                    // Channel gates are not desk-specific: an officer may be
+                    // notified and may send WhatsApp from their own module.
+                    k === 'notif:view' ||
+                    k === 'wa:view',
             );
         }
     }

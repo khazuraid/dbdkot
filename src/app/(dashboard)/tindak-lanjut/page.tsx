@@ -128,6 +128,7 @@ export default async function TindakLanjutPage() {
                                 key={item.reportId}
                                 item={item}
                                 canExecute={canExecute}
+                                canSendWa={actorHasPermission(actor, 'wa:view')}
                                 actorRole={actor.role}
                                 actorInstitutionId={actor.institutionId}
                                 foggingShortPath={foggingShortPath}

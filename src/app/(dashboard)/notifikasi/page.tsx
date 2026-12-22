@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { requireActor } from '@/lib/session';
+import { redirect } from 'next/navigation';
+import { defaultHomeForPermissions } from '@/lib/permissions';
+import { actorHasPermission, requireActor } from '@/lib/session';
 import { listNotifications } from '@/lib/domain/queries';
 import {
     PageBody,
@@ -29,6 +31,18 @@ export default async function NotifikasiPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
+    // The bell and this screen are gated by `notif:view`; without it the role
+    // matrix turned the channel off, so send the account to its home instead of
+    // showing an empty inbox.
+    if (!actorHasPermission(actor, 'notif:view')) {
+        redirect(
+            defaultHomeForPermissions(
+                actor.role,
+                actor.programScope,
+                actor.permissions,
+            ),
+        );
+    }
     const tab: Tab = sp.tab === 'unread' ? 'unread' : 'all';
     const page = readPage(sp.page);
 

@@ -287,7 +287,7 @@ export function isUserEligibleForProgramNotification(
     targetRole?: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
     opts?: NotificationEligibilityOptions,
 ): boolean {
-    if (!program) return true;
+    if (!program && !opts?.channel) return true;
 
     const role = user.role as Role;
     const profiles = inferRoleProfiles(
@@ -309,6 +309,22 @@ export function isUserEligibleForProgramNotification(
         customPermissions,
         templateByProfile: opts?.templateByProfile,
     });
+
+    // Enforce channel-level gates from the Role Matrix / custom permissions
+    // regardless of program (so revoking `notif:view` stops in-app alerts and
+    // revoking `wa:view` stops automatic WhatsApp blasts, including urgent ones).
+    if (opts?.channel === 'IN_APP' && !permissions.includes('notif:view')) {
+        return false;
+    }
+    if (
+        opts?.channel === 'WA' &&
+        opts?.eventKind !== 'TEST' &&
+        !permissions.includes('wa:view')
+    ) {
+        return false;
+    }
+
+    if (!program) return true;
 
     const dkpppOnly = isDkpppOnlyActor({
         roleProfiles: sanitizedProfiles,
@@ -400,8 +416,9 @@ export function isUserEligibleForProgramNotification(
 
 /**
  * Inside a Puskesmas, prefer dedicated program officers (ARBOVIROSIS for DBD,
- * ZOONOSIS/PAGHBTB for GHPR/PAGHBTB/LEPTO) over general SURVEILANS_PUSKESMAS
- * accounts when at least one dedicated officer is eligible for WhatsApp.
+ * PAGHBTB for PAGHBTB, ZOONOSIS for GHPR/LEPTO) over general
+ * SURVEILANS_PUSKESMAS accounts when at least one dedicated officer is eligible
+ * for WhatsApp.
  */
 export function prioritizePuskesmasWaRecipients<
     T extends NotificationRecipientCandidate,
@@ -423,6 +440,11 @@ export function prioritizePuskesmasWaRecipients<
             return (
                 profiles.includes('ARBOVIROSIS') ||
                 r.programScope === 'ARBOVIROSIS'
+            );
+        }
+        if (program === 'PAGHBTB') {
+            return (
+                profiles.includes('PAGHBTB') || r.programScope === 'PAGHBTB'
             );
         }
         return profiles.includes('ZOONOSIS') || r.programScope === 'ZOONOSIS';

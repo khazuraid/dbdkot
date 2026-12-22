@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import {
     countActiveMenus,
     deriveBaseRoleFromProfiles,
+    deriveProgramScopeFromProfiles,
     resolveUnionTemplatePermissions,
     roleProfilesAutoDinkesInstitution,
     roleProfilesInstitutionFilter,
@@ -123,6 +124,7 @@ function useCreateAccountForm(
             const nextRole = deriveBaseRoleFromProfiles(next);
             const nextFilter = roleProfilesInstitutionFilter(next);
             setRoleProfiles(next);
+            setProgramScope(deriveProgramScopeFromProfiles(next));
             if (nextFilter === null) {
                 setInstitutionId('');
             } else {

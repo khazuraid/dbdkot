@@ -41,7 +41,6 @@ export function StepNavigator({
                     key={s.id}
                     type="button"
                     onClick={() => scrollToSection(s.id)}
-                    aria-current={s.done ? undefined : undefined}
                     className={cn(
                         'flex items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors',
                         s.done
@@ -128,6 +127,7 @@ export function FormSummaryPanel({
     title = 'Ringkasan & Kelengkapan',
     subtitle = 'Pratinjau cepat sebelum dikirim',
     headline,
+    emptyHeadline = 'Nama pasien belum diisi',
     subheadline,
     badge,
     badgeTone = 'info',
@@ -137,14 +137,23 @@ export function FormSummaryPanel({
     title?: string;
     subtitle?: string;
     headline?: string | null;
+    emptyHeadline?: string;
     subheadline?: string | null;
     badge?: React.ReactNode;
     badgeTone?: 'info' | 'warn' | 'bad' | 'positive';
-    checklist: readonly { key: string; label: string; done: boolean; sectionId: string }[];
+    checklist: readonly {
+        key: string;
+        label: string;
+        done: boolean;
+        sectionId: string;
+        optional?: boolean;
+    }[];
     extra?: React.ReactNode;
 }) {
-    const completed = checklist.filter((i) => i.done).length;
-    const total = checklist.length;
+    const requiredItems = checklist.filter((i) => !i.optional);
+    const progressItems = requiredItems.length > 0 ? requiredItems : checklist;
+    const completed = progressItems.filter((i) => i.done).length;
+    const total = progressItems.length;
     const pct = total === 0 ? 100 : Math.round((completed / total) * 100);
 
     const badgeClass =
@@ -186,7 +195,7 @@ export function FormSummaryPanel({
                                 )}
                             </div>
                             <p className="truncate text-[13.5px] font-semibold text-foreground">
-                                {headline?.trim() || 'Nama pasien belum diisi'}
+                                {headline?.trim() || emptyHeadline}
                             </p>
                         </div>
                     )}
@@ -244,7 +253,14 @@ export function FormSummaryPanel({
                                             aria-hidden
                                         />
                                     )}
-                                    <span className="truncate">{item.label}</span>
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {item.label}
+                                    </span>
+                                    {item.optional && (
+                                        <span className="shrink-0 text-[10.5px] font-normal text-muted-foreground">
+                                            Opsional
+                                        </span>
+                                    )}
                                 </button>
                             </li>
                         ))}

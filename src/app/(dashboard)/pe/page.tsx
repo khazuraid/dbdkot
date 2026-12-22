@@ -542,6 +542,10 @@ export default async function PePage({
                                             actorInstitutionId={
                                                 actor.institutionId
                                             }
+                                            canSendWa={actorHasPermission(
+                                                actor,
+                                                'wa:view',
+                                            )}
                                             peSummary={{
                                                 peId: r.peId,
                                                 officerName: r.officerName,

@@ -357,7 +357,10 @@ export function LeptoWeeklyClient({
             label: canSelectInstitution
                 ? 'Puskesmas & periode minggu'
                 : 'Periode minggu',
-            done: Boolean(year) && Boolean(weekNumber),
+            done:
+                (!canSelectInstitution || Boolean(institutionId)) &&
+                Boolean(year) &&
+                Boolean(weekNumber),
             sectionId: 'sec-periode',
         },
         {
@@ -371,6 +374,7 @@ export function LeptoWeeklyClient({
             label: 'Catatan risiko mingguan',
             done: riskNote.trim().length > 0,
             sectionId: 'sec-catatan',
+            optional: true,
         },
     ];
 
@@ -800,6 +804,7 @@ export function LeptoWeeklyClient({
                                   )?.name ?? null)
                                 : 'Puskesmas Anda'
                         }
+                        emptyHeadline="Puskesmas belum dipilih"
                         subheadline={`Minggu M${weekNumber || '–'} · ${year || '–'}`}
                         badge={isNil ? 'NIHIL' : `${filledEntries} kasus`}
                         badgeTone={isNil ? 'positive' : 'info'}

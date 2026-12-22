@@ -55,6 +55,7 @@ export function VerifyControl({
     puskesmasOfficers = [],
     actorRole = 'DINKES',
     actorInstitutionId = null,
+    canSendWa = true,
     peSummary,
 }: {
     reportId: string;
@@ -68,6 +69,7 @@ export function VerifyControl({
     puskesmasOfficers?: PuskesmasOfficerOption[];
     actorRole?: Role;
     actorInstitutionId?: string | null;
+    canSendWa?: boolean;
     peSummary?: VerificationPeSummary;
 }) {
     const router = useRouter();
@@ -121,19 +123,21 @@ export function VerifyControl({
     return (
         <>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
-                <ManualNotifyButton
-                    reportId={reportId}
-                    reportNumber={reportNumber}
-                    admissionDate={admissionDate}
-                    shortPath={shortPath}
-                    kelurahan={kelurahan ?? null}
-                    context="PE"
-                    targets={notifyTargets}
-                    puskesmasName={puskesmasName}
-                    puskesmasOfficers={puskesmasOfficers}
-                    label="Notif PE"
-                    size="xs"
-                />
+                {canSendWa && (
+                    <ManualNotifyButton
+                        reportId={reportId}
+                        reportNumber={reportNumber}
+                        admissionDate={admissionDate}
+                        shortPath={shortPath}
+                        kelurahan={kelurahan ?? null}
+                        context="PE"
+                        targets={notifyTargets}
+                        puskesmasName={puskesmasName}
+                        puskesmasOfficers={puskesmasOfficers}
+                        label="Notif PE"
+                        size="xs"
+                    />
+                )}
                 {peSummary?.peId ? (
                     <Button
                         size="xs"

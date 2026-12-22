@@ -1600,7 +1600,7 @@ export async function getPaghbtbReportDetail(
                   .where(
                       and(
                           eq(users.institutionId, r.assignedPuskesmasId),
-                          puskesmasProgramOfficerSql('GHPR'),
+                          puskesmasProgramOfficerSql('PAGHBTB'),
                           ...(notificationProgramScopeSql('PAGHBTB')
                               ? [notificationProgramScopeSql('PAGHBTB')!]
                               : []),

@@ -13,7 +13,10 @@ import {
 
 export { dispatchNotificationsUpdated, formatUnreadBadge, NOTIFY_COUNT_EVENT };
 
-export function useUnreadNotificationCount(initialCount: number): number {
+export function useUnreadNotificationCount(
+    initialCount: number,
+    enabled = true,
+): number {
     const pathname = usePathname();
     const [override, setOverride] = useState<{
         baseInitial: number;
@@ -26,6 +29,7 @@ export function useUnreadNotificationCount(initialCount: number): number {
             : initialCount;
 
     useEffect(() => {
+        if (!enabled) return;
         let active = true;
 
         async function refresh() {
@@ -73,9 +77,9 @@ export function useUnreadNotificationCount(initialCount: number): number {
             window.removeEventListener('focus', onFocus);
             window.clearInterval(interval);
         };
-    }, [initialCount, pathname]);
+    }, [enabled, initialCount, pathname]);
 
-    return unread;
+    return enabled ? unread : 0;
 }
 
 export function NotificationBellButton({

@@ -57,6 +57,8 @@ export function CommandPalette({
     const router = useRouter();
     const allowDbd = canAccessDbd(role, programScope, permissions);
     const allowGhpr = canAccessGhpr(role, programScope, permissions);
+    const canViewNotifications =
+        !permissions || hasPermission(permissions, 'notif:view');
     const canCreatePe = permissions
         ? hasPermission(permissions, 'pe:create')
         : allowDbd && role !== 'RUMAH_SAKIT';
@@ -236,16 +238,18 @@ export function CommandPalette({
 
                 <CommandSeparator />
                 <CommandGroup heading="Utilitas Cepat">
-                    <CommandItem
-                        value="Notifikasi /notifikasi"
-                        onSelect={() => go('/notifikasi')}
-                    >
-                        {(() => {
-                            const Icon = NAV_ICON['/notifikasi'] ?? Search;
-                            return <Icon aria-hidden />;
-                        })()}
-                        <span>Notifikasi</span>
-                    </CommandItem>
+                    {canViewNotifications && (
+                        <CommandItem
+                            value="Notifikasi /notifikasi"
+                            onSelect={() => go('/notifikasi')}
+                        >
+                            {(() => {
+                                const Icon = NAV_ICON['/notifikasi'] ?? Search;
+                                return <Icon aria-hidden />;
+                            })()}
+                            <span>Notifikasi</span>
+                        </CommandItem>
+                    )}
                     <CommandItem
                         value="Pengaturan /pengaturan"
                         onSelect={() => go('/pengaturan')}

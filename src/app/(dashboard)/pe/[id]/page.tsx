@@ -158,6 +158,7 @@ export default async function PeDetailPage({
             peInstitutionId: pe.institutionId,
             assignedPuskesmasId: detail.assignedPuskesmasId,
         });
+    const canSendWa = actorHasPermission(actor, 'wa:view');
     const peNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,
@@ -295,18 +296,20 @@ export default async function PeDetailPage({
                                 redirectTo="/pe"
                             />
                         )}
-                        <ManualNotifyButton
-                            reportId={detail.reportRSId}
-                            reportNumber={detail.reportNumber}
-                            admissionDate={detail.admissionDate}
-                            shortPath={reportShortPath}
-                            kelurahan={detail.kelurahan}
-                            context="PE"
-                            targets={peNotifyTargets}
-                            puskesmasName={resolvedPuskesmasName}
-                            puskesmasOfficers={puskesmasOfficers}
-                            label="Kirim Notif PE"
-                        />
+                        {canSendWa && (
+                            <ManualNotifyButton
+                                reportId={detail.reportRSId}
+                                reportNumber={detail.reportNumber}
+                                admissionDate={detail.admissionDate}
+                                shortPath={reportShortPath}
+                                kelurahan={detail.kelurahan}
+                                context="PE"
+                                targets={peNotifyTargets}
+                                puskesmasName={resolvedPuskesmasName}
+                                puskesmasOfficers={puskesmasOfficers}
+                                label="Kirim Notif PE"
+                            />
+                        )}
                     </div>
                 }
             />

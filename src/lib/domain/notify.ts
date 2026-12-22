@@ -239,14 +239,36 @@ export async function insertNotifications(
     const db = getDb();
 
     const recipients = await (async () => {
+        const templateByProfile = await getRolePermissionsMap();
+
         if (target.kind === 'USER') {
-            return [{ id: target.userId }];
+            const rows = await db
+                .select({
+                    id: users.id,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
+                })
+                .from(users)
+                .where(eq(users.id, target.userId))
+                .limit(1);
+            return rows.filter((u) =>
+                isUserEligibleForProgramNotification(
+                    u,
+                    target.program,
+                    undefined,
+                    {
+                        channel: 'IN_APP',
+                        eventKind: payload.type,
+                        templateByProfile,
+                    },
+                ),
+            );
         }
 
         const programScope = notificationProgramScopeSql(target.program);
-        const templateByProfile = target.program
-            ? await getRolePermissionsMap()
-            : undefined;
 
         if (target.kind === 'INSTITUTION') {
             const rows = await db
@@ -380,8 +402,6 @@ export async function resolveWaRecipients(params: {
         if (targetRole === 'DINKES') {
             await ensureDatabaseSchema();
         }
-        const isPuskesmasDbd =
-            targetRole === 'PUSKESMAS' && params.program === 'DBD';
         const puskesmasOfficerProgram =
             targetRole === 'PUSKESMAS' && params.program
                 ? params.program === 'DBD'
@@ -392,10 +412,8 @@ export async function resolveWaRecipients(params: {
                         ? ('GHPR' as const)
                         : null
                 : null;
-        const isPuskesmasZoonosis = puskesmasOfficerProgram !== null;
         const scopeFilter =
-            !isPuskesmasDbd &&
-            !isPuskesmasZoonosis &&
+            !puskesmasOfficerProgram &&
             params.program &&
             (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
                 ? inArray(users.programScope, [
@@ -409,9 +427,7 @@ export async function resolveWaRecipients(params: {
                 : undefined;
 
         const programScope = notificationProgramScopeSql(params.program);
-        const templateByProfile = params.program
-            ? await getRolePermissionsMap()
-            : undefined;
+        const templateByProfile = await getRolePermissionsMap();
 
         const recipients = await getDb()
             .select({
@@ -425,11 +441,9 @@ export async function resolveWaRecipients(params: {
             .from(users)
             .where(
                 and(
-                    isPuskesmasDbd
-                        ? puskesmasProgramOfficerSql('DBD')
-                        : isPuskesmasZoonosis
-                          ? puskesmasProgramOfficerSql('GHPR')
-                          : roleRecipientCondition(targetRole),
+                    puskesmasOfficerProgram
+                        ? puskesmasProgramOfficerSql(puskesmasOfficerProgram)
+                        : roleRecipientCondition(targetRole),
                     ...(params.institutionId
                         ? [eq(users.institutionId, params.institutionId)]
                         : []),
@@ -954,7 +968,7 @@ function roleForInstitutionType(
 
 export async function listPuskesmasWaOfficers(
     puskesmasIds: string[],
-    program?: 'DBD' | 'GHPR',
+    program?: 'DBD' | 'GHPR' | 'PAGHBTB',
 ): Promise<Record<string, PuskesmasOfficerOption[]>> {
     const uniqueIds = Array.from(new Set(puskesmasIds.filter(isValidUuid)));
     if (uniqueIds.length === 0) return {};
@@ -962,17 +976,18 @@ export async function listPuskesmasWaOfficers(
     const officerRoleFilter =
         program === 'DBD'
             ? puskesmasProgramOfficerSql('DBD')
-            : program === 'GHPR'
-              ? puskesmasProgramOfficerSql('GHPR')
-              : or(
-                    eq(users.role, 'PUSKESMAS'),
-                    programOfficerProfileSql('DBD'),
-                    programOfficerProfileSql('GHPR'),
-                );
+            : program === 'PAGHBTB'
+              ? puskesmasProgramOfficerSql('PAGHBTB')
+              : program === 'GHPR'
+                ? puskesmasProgramOfficerSql('GHPR')
+                : or(
+                      eq(users.role, 'PUSKESMAS'),
+                      programOfficerProfileSql('DBD'),
+                      programOfficerProfileSql('GHPR'),
+                      programOfficerProfileSql('PAGHBTB'),
+                  );
 
-    const templateByProfile = program
-        ? await getRolePermissionsMap()
-        : undefined;
+    const templateByProfile = await getRolePermissionsMap();
 
     const rows = await getDb()
         .select({
@@ -1003,7 +1018,6 @@ export async function listPuskesmasWaOfficers(
     for (const r of rows) {
         if (!r.institutionId || !r.phone) continue;
         if (
-            program &&
             !isUserEligibleForProgramNotification(r, program, 'PUSKESMAS', {
                 channel: 'WA',
                 templateByProfile,
@@ -1050,6 +1064,12 @@ export async function sendManualNotification(
         return {
             ok: false,
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
+        };
+    }
+    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
         };
     }
 
@@ -1395,6 +1415,12 @@ export async function sendGhprManualNotification(
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
         };
     }
+    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
+        };
+    }
 
     const db = getDb();
     const [row] = await db
@@ -1570,7 +1596,7 @@ export async function sendGhprManualNotification(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        puskesmasProgramOfficerSql('GHPR'),
+                        puskesmasProgramOfficerSql('PAGHBTB'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
@@ -1812,6 +1838,12 @@ export async function sendPaghbtbManualNotification(
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
         };
     }
+    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
+        };
+    }
 
     const db = getDb();
     const [row] = await db
@@ -1981,7 +2013,7 @@ export async function sendPaghbtbManualNotification(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        puskesmasProgramOfficerSql('GHPR'),
+                        puskesmasProgramOfficerSql('PAGHBTB'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),

@@ -116,31 +116,33 @@ export default async function PaghbtbDetailPage({
                                 Cetak PDF Kemenkes
                             </a>
                         </Button>
-                        <PaghbtbManualNotifyButton
-                            reportId={detail.id}
-                            reportNumber={detail.reportNumber}
-                            patientName={detail.patientName}
-                            patientPhonePrimary={detail.phonePrimary}
-                            patientPhoneSecondary={detail.phoneSecondary}
-                            kelurahan={detail.kelurahan}
-                            kecamatan={detail.kecamatan}
-                            kota={detail.kota}
-                            agentInfo={agentInfo}
-                            envenomationLabel={
-                                PAGHBTB_ENVENOMATION_LABEL[
-                                    detail.envenomationGrade
-                                ]
-                            }
-                            antivenomSummary={antivenomSummary}
-                            treatmentDate={detail.treatmentDate}
-                            incidentAt={detail.incidentAt}
-                            shortPath={paghbtbShortPath}
-                            sourceFacilityName={detail.sourceFacilityName}
-                            puskesmasName={detail.assignedPuskesmasName}
-                            puskesmasOfficers={detail.puskesmasOfficers}
-                            targets={manualTargets}
-                            gatewayEnabled={gwSummary.enabled}
-                        />
+                        {actorHasPermission(actor, 'wa:view') && (
+                            <PaghbtbManualNotifyButton
+                                reportId={detail.id}
+                                reportNumber={detail.reportNumber}
+                                patientName={detail.patientName}
+                                patientPhonePrimary={detail.phonePrimary}
+                                patientPhoneSecondary={detail.phoneSecondary}
+                                kelurahan={detail.kelurahan}
+                                kecamatan={detail.kecamatan}
+                                kota={detail.kota}
+                                agentInfo={agentInfo}
+                                envenomationLabel={
+                                    PAGHBTB_ENVENOMATION_LABEL[
+                                        detail.envenomationGrade
+                                    ]
+                                }
+                                antivenomSummary={antivenomSummary}
+                                treatmentDate={detail.treatmentDate}
+                                incidentAt={detail.incidentAt}
+                                shortPath={paghbtbShortPath}
+                                sourceFacilityName={detail.sourceFacilityName}
+                                puskesmasName={detail.assignedPuskesmasName}
+                                puskesmasOfficers={detail.puskesmasOfficers}
+                                targets={manualTargets}
+                                gatewayEnabled={gwSummary.enabled}
+                            />
+                        )}
                         <PaghbtbCrudToolbar
                             reportId={detail.id}
                             reportNumber={detail.reportNumber}

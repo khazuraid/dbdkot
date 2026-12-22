@@ -206,6 +206,7 @@ export default async function LaporanDetailPage({
         : [];
     const locationUnconfirmed =
         report.latitude === null || report.longitude === null;
+    const canSendWa = actorHasPermission(actor, 'wa:view');
     const manualNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,
@@ -276,32 +277,34 @@ export default async function LaporanDetailPage({
                 }
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
-                        <ManualNotifyButton
-                            reportId={id}
-                            reportNumber={report.reportNumber}
-                            patientNik={report.patient.nik}
-                            patientName={report.patient.name}
-                            patientAddress={report.patient.address}
-                            patientPhone={report.patient.phone}
-                            caseType={report.caseType}
-                            admissionDate={report.admissionDate}
-                            shortPath={reportShortPath}
-                            kelurahan={report.kelurahan}
-                            kecamatan={report.kecamatan}
-                            kota={report.kota}
-                            rt={report.rt}
-                            rw={report.rw}
-                            sourceFacilityName={primarySourceFacility}
-                            context="REPORT"
-                            targets={manualNotifyTargets}
-                            puskesmasName={resolvedPuskesmasName}
-                            puskesmasOfficers={puskesmasOfficers}
-                            locationUnconfirmed={locationUnconfirmed}
-                            includeReplyInstructions={
-                                report.status === 'ASSIGNED'
-                            }
-                            gatewayEnabled={waGateway.enabled}
-                        />
+                        {canSendWa && (
+                            <ManualNotifyButton
+                                reportId={id}
+                                reportNumber={report.reportNumber}
+                                patientNik={report.patient.nik}
+                                patientName={report.patient.name}
+                                patientAddress={report.patient.address}
+                                patientPhone={report.patient.phone}
+                                caseType={report.caseType}
+                                admissionDate={report.admissionDate}
+                                shortPath={reportShortPath}
+                                kelurahan={report.kelurahan}
+                                kecamatan={report.kecamatan}
+                                kota={report.kota}
+                                rt={report.rt}
+                                rw={report.rw}
+                                sourceFacilityName={primarySourceFacility}
+                                context="REPORT"
+                                targets={manualNotifyTargets}
+                                puskesmasName={resolvedPuskesmasName}
+                                puskesmasOfficers={puskesmasOfficers}
+                                locationUnconfirmed={locationUnconfirmed}
+                                includeReplyInstructions={
+                                    report.status === 'ASSIGNED'
+                                }
+                                gatewayEnabled={waGateway.enabled}
+                            />
+                        )}
                         {canManageReport && (
                             <DraftActionToolbar
                                 reportId={id}
@@ -956,35 +959,39 @@ export default async function LaporanDetailPage({
                                     atau Puskesmas wilayah untuk verifikasi
                                     lapangan.
                                 </p>
-                                <ManualNotifyButton
-                                    reportId={id}
-                                    reportNumber={report.reportNumber}
-                                    patientNik={report.patient.nik}
-                                    patientName={report.patient.name}
-                                    patientAddress={report.patient.address}
-                                    patientPhone={report.patient.phone}
-                                    caseType={report.caseType}
-                                    admissionDate={report.admissionDate}
-                                    shortPath={reportShortPath}
-                                    kelurahan={report.kelurahan}
-                                    kecamatan={report.kecamatan}
-                                    kota={report.kota}
-                                    rt={report.rt}
-                                    rw={report.rw}
-                                    sourceFacilityName={primarySourceFacility}
-                                    context="REPORT"
-                                    targets={manualNotifyTargets}
-                                    puskesmasName={resolvedPuskesmasName}
-                                    puskesmasOfficers={puskesmasOfficers}
-                                    locationUnconfirmed={true}
-                                    includeReplyInstructions={
-                                        report.status === 'ASSIGNED'
-                                    }
-                                    gatewayEnabled={waGateway.enabled}
-                                    label="Kirim WA & Notif"
-                                    size="xs"
-                                    className="shrink-0"
-                                />
+                                {canSendWa && (
+                                    <ManualNotifyButton
+                                        reportId={id}
+                                        reportNumber={report.reportNumber}
+                                        patientNik={report.patient.nik}
+                                        patientName={report.patient.name}
+                                        patientAddress={report.patient.address}
+                                        patientPhone={report.patient.phone}
+                                        caseType={report.caseType}
+                                        admissionDate={report.admissionDate}
+                                        shortPath={reportShortPath}
+                                        kelurahan={report.kelurahan}
+                                        kecamatan={report.kecamatan}
+                                        kota={report.kota}
+                                        rt={report.rt}
+                                        rw={report.rw}
+                                        sourceFacilityName={
+                                            primarySourceFacility
+                                        }
+                                        context="REPORT"
+                                        targets={manualNotifyTargets}
+                                        puskesmasName={resolvedPuskesmasName}
+                                        puskesmasOfficers={puskesmasOfficers}
+                                        locationUnconfirmed={true}
+                                        includeReplyInstructions={
+                                            report.status === 'ASSIGNED'
+                                        }
+                                        gatewayEnabled={waGateway.enabled}
+                                        label="Kirim WA & Notif"
+                                        size="xs"
+                                        className="shrink-0"
+                                    />
+                                )}
                             </div>
                         )}
 
@@ -1164,30 +1171,34 @@ export default async function LaporanDetailPage({
                                         }
                                     />
                                 )}
-                                <ManualNotifyButton
-                                    reportId={id}
-                                    reportNumber={report.reportNumber}
-                                    patientNik={report.patient.nik}
-                                    patientName={report.patient.name}
-                                    patientAddress={report.patient.address}
-                                    patientPhone={report.patient.phone}
-                                    caseType={report.caseType}
-                                    admissionDate={report.admissionDate}
-                                    shortPath={reportShortPath}
-                                    kelurahan={report.kelurahan}
-                                    kecamatan={report.kecamatan}
-                                    kota={report.kota}
-                                    rt={report.rt}
-                                    rw={report.rw}
-                                    sourceFacilityName={primarySourceFacility}
-                                    context="PE"
-                                    targets={manualNotifyTargets}
-                                    puskesmasName={resolvedPuskesmasName}
-                                    puskesmasOfficers={puskesmasOfficers}
-                                    gatewayEnabled={waGateway.enabled}
-                                    label="Kirim Notif PE"
-                                    size="xs"
-                                />
+                                {canSendWa && (
+                                    <ManualNotifyButton
+                                        reportId={id}
+                                        reportNumber={report.reportNumber}
+                                        patientNik={report.patient.nik}
+                                        patientName={report.patient.name}
+                                        patientAddress={report.patient.address}
+                                        patientPhone={report.patient.phone}
+                                        caseType={report.caseType}
+                                        admissionDate={report.admissionDate}
+                                        shortPath={reportShortPath}
+                                        kelurahan={report.kelurahan}
+                                        kecamatan={report.kecamatan}
+                                        kota={report.kota}
+                                        rt={report.rt}
+                                        rw={report.rw}
+                                        sourceFacilityName={
+                                            primarySourceFacility
+                                        }
+                                        context="PE"
+                                        targets={manualNotifyTargets}
+                                        puskesmasName={resolvedPuskesmasName}
+                                        puskesmasOfficers={puskesmasOfficers}
+                                        gatewayEnabled={waGateway.enabled}
+                                        label="Kirim Notif PE"
+                                        size="xs"
+                                    />
+                                )}
                             </div>
                         }
                     >
@@ -1408,30 +1419,34 @@ export default async function LaporanDetailPage({
                         }
                         aside={
                             <div className="flex flex-wrap items-center gap-2">
-                                <ManualNotifyButton
-                                    reportId={id}
-                                    reportNumber={report.reportNumber}
-                                    patientNik={report.patient.nik}
-                                    patientName={report.patient.name}
-                                    patientAddress={report.patient.address}
-                                    patientPhone={report.patient.phone}
-                                    caseType={report.caseType}
-                                    admissionDate={report.admissionDate}
-                                    shortPath={foggingShortPath}
-                                    kelurahan={report.kelurahan}
-                                    kecamatan={report.kecamatan}
-                                    kota={report.kota}
-                                    rt={report.rt}
-                                    rw={report.rw}
-                                    sourceFacilityName={primarySourceFacility}
-                                    context="FOGGING"
-                                    targets={manualNotifyTargets}
-                                    puskesmasName={resolvedPuskesmasName}
-                                    puskesmasOfficers={puskesmasOfficers}
-                                    gatewayEnabled={waGateway.enabled}
-                                    label="Kirim Notif Fogging"
-                                    size="xs"
-                                />
+                                {canSendWa && (
+                                    <ManualNotifyButton
+                                        reportId={id}
+                                        reportNumber={report.reportNumber}
+                                        patientNik={report.patient.nik}
+                                        patientName={report.patient.name}
+                                        patientAddress={report.patient.address}
+                                        patientPhone={report.patient.phone}
+                                        caseType={report.caseType}
+                                        admissionDate={report.admissionDate}
+                                        shortPath={foggingShortPath}
+                                        kelurahan={report.kelurahan}
+                                        kecamatan={report.kecamatan}
+                                        kota={report.kota}
+                                        rt={report.rt}
+                                        rw={report.rw}
+                                        sourceFacilityName={
+                                            primarySourceFacility
+                                        }
+                                        context="FOGGING"
+                                        targets={manualNotifyTargets}
+                                        puskesmasName={resolvedPuskesmasName}
+                                        puskesmasOfficers={puskesmasOfficers}
+                                        gatewayEnabled={waGateway.enabled}
+                                        label="Kirim Notif Fogging"
+                                        size="xs"
+                                    />
+                                )}
                                 <Link
                                     href="/tindak-lanjut"
                                     className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
@@ -1498,33 +1513,35 @@ export default async function LaporanDetailPage({
                         }
                         subtitle="Pemberitahuan otomatis sesuai wilayah & pengiriman manual ke petugas"
                         aside={
-                            <ManualNotifyButton
-                                reportId={id}
-                                reportNumber={report.reportNumber}
-                                patientNik={report.patient.nik}
-                                patientName={report.patient.name}
-                                patientAddress={report.patient.address}
-                                patientPhone={report.patient.phone}
-                                caseType={report.caseType}
-                                admissionDate={report.admissionDate}
-                                shortPath={reportShortPath}
-                                kelurahan={report.kelurahan}
-                                kecamatan={report.kecamatan}
-                                kota={report.kota}
-                                rt={report.rt}
-                                rw={report.rw}
-                                sourceFacilityName={primarySourceFacility}
-                                context="REPORT"
-                                targets={manualNotifyTargets}
-                                puskesmasName={resolvedPuskesmasName}
-                                puskesmasOfficers={puskesmasOfficers}
-                                locationUnconfirmed={locationUnconfirmed}
-                                includeReplyInstructions={
-                                    report.status === 'ASSIGNED'
-                                }
-                                gatewayEnabled={waGateway.enabled}
-                                size="xs"
-                            />
+                            canSendWa ? (
+                                <ManualNotifyButton
+                                    reportId={id}
+                                    reportNumber={report.reportNumber}
+                                    patientNik={report.patient.nik}
+                                    patientName={report.patient.name}
+                                    patientAddress={report.patient.address}
+                                    patientPhone={report.patient.phone}
+                                    caseType={report.caseType}
+                                    admissionDate={report.admissionDate}
+                                    shortPath={reportShortPath}
+                                    kelurahan={report.kelurahan}
+                                    kecamatan={report.kecamatan}
+                                    kota={report.kota}
+                                    rt={report.rt}
+                                    rw={report.rw}
+                                    sourceFacilityName={primarySourceFacility}
+                                    context="REPORT"
+                                    targets={manualNotifyTargets}
+                                    puskesmasName={resolvedPuskesmasName}
+                                    puskesmasOfficers={puskesmasOfficers}
+                                    locationUnconfirmed={locationUnconfirmed}
+                                    includeReplyInstructions={
+                                        report.status === 'ASSIGNED'
+                                    }
+                                    gatewayEnabled={waGateway.enabled}
+                                    size="xs"
+                                />
+                            ) : undefined
                         }
                     >
                         <WaDispatchLog

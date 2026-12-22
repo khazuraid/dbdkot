@@ -116,7 +116,12 @@ export function MobileNav({
         () => true,
     );
     const closeRef = useRef<HTMLButtonElement>(null);
-    const liveUnread = useUnreadNotificationCount(unreadNotifications);
+    const canViewNotifications =
+        !permissions || permissions.includes('notif:view');
+    const liveUnread = useUnreadNotificationCount(
+        unreadNotifications,
+        canViewNotifications,
+    );
     const unreadBadge = formatUnreadBadge(liveUnread);
     const groups = useMemo(
         () => getNavForActor(role, effScope, permissions),
@@ -216,9 +221,11 @@ export function MobileNav({
                             {online ? 'Online' : 'Offline'}
                         </span>
                     </span>
-                    <NotificationBellButton
-                        initialCount={unreadNotifications}
-                    />
+                    {canViewNotifications && (
+                        <NotificationBellButton
+                            initialCount={unreadNotifications}
+                        />
+                    )}
                     <Button
                         type="button"
                         variant="ghost"
@@ -385,32 +392,37 @@ export function MobileNav({
                                         Akun &amp; Utilitas
                                     </p>
                                     <ul className="space-y-1">
-                                        <li>
-                                            <Link
-                                                href="/notifikasi"
-                                                onClick={() => setOpen(false)}
-                                                className={cn(
-                                                    'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
-                                                    pathname === '/notifikasi'
-                                                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                                        : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
-                                                )}
-                                            >
-                                                <Bell
-                                                    className="size-4 shrink-0"
-                                                    aria-hidden
-                                                />
-                                                <span>Notifikasi</span>
-                                                {unreadBadge ? (
-                                                    <span
-                                                        data-numeric
-                                                        className="ml-auto rounded-full bg-[var(--negative)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold text-white tabular-nums"
-                                                    >
-                                                        {unreadBadge}
-                                                    </span>
-                                                ) : null}
-                                            </Link>
-                                        </li>
+                                        {canViewNotifications && (
+                                            <li>
+                                                <Link
+                                                    href="/notifikasi"
+                                                    onClick={() =>
+                                                        setOpen(false)
+                                                    }
+                                                    className={cn(
+                                                        'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                        pathname ===
+                                                            '/notifikasi'
+                                                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                            : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                                    )}
+                                                >
+                                                    <Bell
+                                                        className="size-4 shrink-0"
+                                                        aria-hidden
+                                                    />
+                                                    <span>Notifikasi</span>
+                                                    {unreadBadge ? (
+                                                        <span
+                                                            data-numeric
+                                                            className="ml-auto rounded-full bg-[var(--negative)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold text-white tabular-nums"
+                                                        >
+                                                            {unreadBadge}
+                                                        </span>
+                                                    ) : null}
+                                                </Link>
+                                            </li>
+                                        )}
                                         <li>
                                             <Link
                                                 href="/pengaturan"

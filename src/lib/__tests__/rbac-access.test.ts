@@ -454,7 +454,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
     it('supports all 9 role profiles (Super Admin + Dinkes split + DKPPP) and multi-role union', () => {
         expect(ROLE_PROFILES).toHaveLength(9);
-        expect(PERMISSION_MENUS).toHaveLength(15);
+        expect(PERMISSION_MENUS).toHaveLength(17);
 
         // Legacy DINKES_ADMIN normalizes cleanly to SUPER_ADMIN
         expect(normalizeRoleProfile('DINKES_ADMIN')).toBe('SUPER_ADMIN');
@@ -519,6 +519,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(arboPerms, 'pe:update')).toBe(true);
         expect(hasPermission(arboPerms, 'abj:update')).toBe(true);
         expect(hasPermission(arboPerms, 'stok:view')).toBe(false);
+        expect(hasPermission(arboPerms, 'notif:view')).toBe(true);
+        expect(hasPermission(arboPerms, 'wa:view')).toBe(true);
         const arboNavHrefs = getNavForActor(
             'PUSKESMAS',
             'ARBOVIROSIS',
@@ -538,6 +540,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', zooPerms)).toBe(true);
         expect(hasPermission(zooPerms, 'stok:view')).toBe(true);
         expect(hasPermission(zooPerms, 'dbd:create')).toBe(false);
+        expect(hasPermission(zooPerms, 'notif:view')).toBe(true);
+        expect(hasPermission(zooPerms, 'wa:view')).toBe(true);
 
         // 6. PAGHBTB is its own desk: SABU/venomous-animal work only
         const pagPerms = resolveEffectivePermissions({
@@ -552,6 +556,15 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(pagPerms, 'stok:view')).toBe(true);
         expect(hasPermission(pagPerms, 'ghpr:view')).toBe(false);
         expect(hasPermission(pagPerms, 'lepto:view')).toBe(false);
+        expect(hasPermission(pagPerms, 'notif:view')).toBe(true);
+        expect(hasPermission(pagPerms, 'wa:view')).toBe(true);
+        const pagLegacyNavHrefs = getNavForActor('PUSKESMAS', 'PAGHBTB').flatMap(
+            (g) => g.items.map((i) => i.href),
+        );
+        expect(pagLegacyNavHrefs).toContain('/paghbtb');
+        expect(pagLegacyNavHrefs).not.toContain('/ghpr');
+        expect(pagLegacyNavHrefs).not.toContain('/lepto');
+        expect(pagLegacyNavHrefs).not.toContain('/laporan');
 
         // 7. Multi-role union combines permissions across selected profiles
         const arboZooPerms = resolveEffectivePermissions({

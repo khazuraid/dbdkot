@@ -141,6 +141,7 @@ export default async function DashboardLayout({
         customPermissions,
         templateByProfile: roleTemplates,
     });
+    const canViewNotifications = permissions.includes('notif:view');
 
     const name = user.name ?? 'Pengguna';
     const email = user.email ?? '';
@@ -167,7 +168,7 @@ export default async function DashboardLayout({
                 email={email}
                 institution={institution}
                 branding={shellBranding}
-                unreadNotifications={unreadCount}
+                unreadNotifications={canViewNotifications ? unreadCount : 0}
             />
 
             <aside className="hidden shrink-0 md:flex md:h-full md:flex-col md:overflow-hidden">
@@ -197,7 +198,10 @@ export default async function DashboardLayout({
                     email={email}
                     institution={institution}
                     brandTitle={branding.title}
-                    unreadNotifications={unreadCount}
+                    unreadNotifications={
+                        canViewNotifications ? unreadCount : 0
+                    }
+                    canViewNotifications={canViewNotifications}
                 />
                 <main
                     id="main-content"

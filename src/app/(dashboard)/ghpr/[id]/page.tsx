@@ -231,6 +231,7 @@ export default async function GhprDetailPage({
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
                         {canUpdateGhpr &&
+                            actorHasPermission(actor, 'wa:view') &&
                             detail.status !== 'DRAFT' &&
                             notifyTargets.length > 0 && (
                                 <GhprManualNotifyButton

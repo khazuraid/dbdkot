@@ -31,6 +31,7 @@ const formatIdr = (n: number) =>
 export function FoggingCard({
     item,
     canExecute,
+    canSendWa = true,
     actorRole = 'DINKES',
     actorInstitutionId = null,
     foggingShortPath,
@@ -38,6 +39,7 @@ export function FoggingCard({
 }: {
     item: FoggingQueueItem;
     canExecute: boolean;
+    canSendWa?: boolean;
     actorRole?: Role;
     actorInstitutionId?: string | null;
     foggingShortPath?: string | null;
@@ -143,19 +145,21 @@ export function FoggingCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <ManualNotifyButton
-                        reportId={item.reportId}
-                        reportNumber={item.reportNumber}
-                        admissionDate={item.admissionDate}
-                        shortPath={foggingShortPath}
-                        kelurahan={item.kelurahan}
-                        context="FOGGING"
-                        targets={notifyTargets}
-                        puskesmasName={item.puskesmasName}
-                        puskesmasOfficers={puskesmasOfficers}
-                        label="Kirim Notif Fogging"
-                        size="xs"
-                    />
+                    {canSendWa && (
+                        <ManualNotifyButton
+                            reportId={item.reportId}
+                            reportNumber={item.reportNumber}
+                            admissionDate={item.admissionDate}
+                            shortPath={foggingShortPath}
+                            kelurahan={item.kelurahan}
+                            context="FOGGING"
+                            targets={notifyTargets}
+                            puskesmasName={item.puskesmasName}
+                            puskesmasOfficers={puskesmasOfficers}
+                            label="Kirim Notif Fogging"
+                            size="xs"
+                        />
+                    )}
                     <div className="rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--raised)]/60 px-3 py-1.5 text-right">
                         <p className="text-[10.5px] text-muted-foreground">
                             Proyeksi Budget 2 Siklus

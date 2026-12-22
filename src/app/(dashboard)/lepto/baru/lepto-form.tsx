@@ -1758,6 +1758,7 @@ export function LeptoForm({
                     label: s.label,
                     done: s.done,
                     sectionId: s.id,
+                    optional: s.id === 'sec-lampiran',
                 }))}
                 extra={
                     <div

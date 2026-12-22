@@ -75,6 +75,7 @@ export function TopBar({
     institution,
     brandTitle,
     unreadNotifications = 0,
+    canViewNotifications = true,
 }: {
     role: Role;
     roleProfile?: RoleProfile;
@@ -86,6 +87,7 @@ export function TopBar({
     institution: string | null;
     brandTitle?: string;
     unreadNotifications?: number;
+    canViewNotifications?: boolean;
 }) {
     const effScope = effectiveProgramScope(role, programScope);
     const activeProfiles =
@@ -176,7 +178,11 @@ export function TopBar({
                 </button>
 
                 {/* Notification Bell */}
-                <NotificationBellButton initialCount={unreadNotifications} />
+                {canViewNotifications && (
+                    <NotificationBellButton
+                        initialCount={unreadNotifications}
+                    />
+                )}
 
                 <div className="h-4 w-px bg-[var(--border)]" aria-hidden />
 

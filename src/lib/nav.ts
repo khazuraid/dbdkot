@@ -2,6 +2,7 @@ import { hasPermission, type PermissionKey } from './permissions';
 import {
     canAccessDbd,
     canAccessGhpr,
+    canAccessPaghbtb,
     type ProgramScope,
     type Role,
 } from './roles';
@@ -296,9 +297,10 @@ const DBD_GROUP_LABELS = new Set([
 
 const GHPR_GROUP_LABELS = new Set([
     'Surveilans Rabies (GHPR)',
-    'Surveilans PAGHBTB',
     'Surveilans Leptospirosis',
 ]);
+
+const PAGHBTB_GROUP_LABELS = new Set(['Surveilans PAGHBTB']);
 
 function isNavItemPermitted(
     href: string,
@@ -491,10 +493,12 @@ export function getNavForActor(
     const groups = NAV[role] ?? [];
     const allowDbd = canAccessDbd(role, programScope);
     const allowGhpr = canAccessGhpr(role, programScope);
+    const allowPaghbtb = canAccessPaghbtb(role, programScope);
 
     return groups.filter((group) => {
         if (DBD_GROUP_LABELS.has(group.label)) return allowDbd;
         if (GHPR_GROUP_LABELS.has(group.label)) return allowGhpr;
+        if (PAGHBTB_GROUP_LABELS.has(group.label)) return allowPaghbtb;
         return true;
     });
 }
