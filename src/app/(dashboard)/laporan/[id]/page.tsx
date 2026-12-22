@@ -40,7 +40,10 @@ import {
     canEditPeDocumentMeta,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
-import { institutionChoices } from '@/lib/domain/master';
+import {
+    listActivePuskesmasWithCoverageOptions,
+    listKelurahanOptions,
+} from '@/lib/domain/master';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
@@ -141,11 +144,22 @@ export default async function LaporanDetailPage({
             report.status === 'CROSS_BORDER_PENDING' ||
             (report.status === 'ASSIGNED' && !report.assignedPuskesmasId));
 
-    const puskesmasOptions = canReassign
-        ? (await institutionChoices())
-              .filter((i) => i.type === 'PUSKESMAS')
-              .map((i) => ({ id: i.id, name: i.name }))
-        : [];
+    const [puskesmasOptions, kelurahanOptions] =
+        canReassign || canReview
+            ? await Promise.all([
+                  listActivePuskesmasWithCoverageOptions(),
+                  listKelurahanOptions(),
+              ])
+            : [[], []];
+    const currentDomicile = {
+        patientAddress: report.patient.address,
+        kelurahan: report.kelurahan,
+        kecamatan: report.kecamatan,
+        kota: report.kota,
+        provinsi: report.provinsi,
+        rt: report.rt,
+        rw: report.rw,
+    };
 
     const isDraft = report.status === 'DRAFT';
     const canManageReport =
@@ -538,6 +552,9 @@ export default async function LaporanDetailPage({
                                             id={id}
                                             transition="REJECT"
                                             label="Tolak Tugas"
+                                            currentDomicile={currentDomicile}
+                                            kelurahanOptions={kelurahanOptions}
+                                            puskesmasOptions={puskesmasOptions}
                                         />
                                     </>
                                 )}
@@ -595,7 +612,11 @@ export default async function LaporanDetailPage({
                                     <ReassignControl
                                         reportId={id}
                                         reportNumber={report.reportNumber}
+                                        status={report.status}
                                         kelurahan={report.kelurahan}
+                                        kota={report.kota}
+                                        currentDomicile={currentDomicile}
+                                        kelurahanOptions={kelurahanOptions}
                                         options={puskesmasOptions}
                                     />
                                 )}

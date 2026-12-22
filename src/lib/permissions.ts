@@ -337,10 +337,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     RoleProfile,
     readonly PermissionKey[]
 > = {
-    SUPER_ADMIN: ALL_PERMISSION_KEYS.filter((k) => k !== 'ghpr_hewan:update'),
-    DINKES: ALL_PERMISSION_KEYS.filter(
-        (k) => !k.startsWith('admin:') && k !== 'ghpr_hewan:update',
-    ),
+    SUPER_ADMIN: ALL_PERMISSION_KEYS,
+    DINKES: ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:')),
     DINKES_LINSEK: [
         'dasbor:view',
         'dasbor:export',
@@ -370,6 +368,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'wa_lepto:view',
     ],
     DKPPP: [
+        'dasbor:view',
         'ghpr:view',
         'ghpr:export',
         'ghpr_hewan:view',
@@ -514,6 +513,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
         'ghpr:update',
         'ghpr:delete',
         'ghpr_hewan:view',
+        'ghpr_hewan:update',
         'paghbtb:view',
         'paghbtb:create',
         'paghbtb:export',
@@ -578,9 +578,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
  * full multi-program Dinkes access (without `admin:*`).
  */
 const LEGACY_DINKES_PERMISSIONS: readonly PermissionKey[] =
-    ALL_PERMISSION_KEYS.filter(
-        (k) => !k.startsWith('admin:') && k !== 'ghpr_hewan:update',
-    );
+    ALL_PERMISSION_KEYS.filter((k) => !k.startsWith('admin:'));
 
 export function inferRoleProfile(
     role: Role,
@@ -850,10 +848,8 @@ export function canInputGhprAnimalMonitoring(input: {
     roleProfiles?: readonly RoleProfile[];
     permissions?: readonly PermissionKey[];
 }): boolean {
-    return (
-        Boolean(input.roleProfiles?.includes('DKPPP')) &&
-        hasPermission(input.permissions, 'ghpr_hewan:update')
-    );
+    if (input.role !== 'ADMIN' && input.role !== 'DINKES') return false;
+    return hasPermission(input.permissions, 'ghpr_hewan:update');
 }
 
 export function allowedInstitutionTypesForOnboarding(input: {
@@ -1177,20 +1173,14 @@ export function countActiveMenus(
 }
 
 export function defaultHomeForPermissions(
-    role: Role,
-    programScope: ProgramScope,
+    _role: Role,
+    _programScope: ProgramScope,
     permissions?: readonly PermissionKey[],
 ): string {
     if (!permissions) {
-        if (role === 'PUSKESMAS' || role === 'RUMAH_SAKIT') {
-            return programScope === 'ZOONOSIS'
-                ? '/ghpr'
-                : programScope === 'PAGHBTB'
-                  ? '/paghbtb'
-                  : '/dasbor';
-        }
         return '/dasbor';
     }
+    if (permissions.includes('dasbor:view')) return '/dasbor';
     if (permissions.includes('dbd:view')) return '/dasbor';
     if (
         !permissions.includes('ghpr:create') &&
@@ -1202,7 +1192,6 @@ export function defaultHomeForPermissions(
     if (permissions.includes('ghpr:view')) return '/ghpr';
     if (permissions.includes('lepto:view')) return '/lepto';
     if (permissions.includes('paghbtb:view')) return '/paghbtb';
-    if (permissions.includes('dasbor:view')) return '/dasbor';
     if (permissions.includes('pe:view')) return '/pe';
     if (permissions.includes('abj:view')) return '/abj';
     if (permissions.includes('stok:view')) return '/ghpr/stok';

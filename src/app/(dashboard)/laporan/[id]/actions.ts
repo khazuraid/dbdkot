@@ -11,6 +11,12 @@ import {
     type Transition,
 } from '@/lib/domain/report-detail';
 import { updateReportSchema } from '@/lib/domain/form-contracts';
+import {
+    REJECTION_CATEGORIES,
+    type RejectionCategory,
+    type RevisedDomicileInput,
+    revisedDomicileSchema,
+} from '@/lib/domain/revised-domicile-contracts';
 
 const inputSchema = z.object({
     id: z.uuid(),
@@ -24,16 +30,32 @@ const inputSchema = z.object({
         'MARK_CLOSED',
     ]),
     note: z.string().trim().max(1000).optional(),
+    rejectionCategory: z.enum(REJECTION_CATEGORIES).optional(),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export async function reportAction(
     id: string,
     transition: Transition,
     note?: string,
+    options?: {
+        rejectionCategory?: RejectionCategory;
+        revisedDomicile?: RevisedDomicileInput;
+    },
 ) {
-    const parsed = inputSchema.safeParse({ id, transition, note });
+    const parsed = inputSchema.safeParse({
+        id,
+        transition,
+        note,
+        rejectionCategory: options?.rejectionCategory,
+        revisedDomicile: options?.revisedDomicile,
+    });
     if (!parsed.success) {
-        return { ok: false as const, error: 'Permintaan tidak valid.' };
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ?? 'Permintaan tidak valid.',
+        };
     }
 
     const actor = await requirePermission('dbd:update');
@@ -42,12 +64,17 @@ export async function reportAction(
         parsed.data.id,
         parsed.data.transition,
         parsed.data.note,
+        {
+            rejectionCategory: parsed.data.rejectionCategory,
+            revisedDomicile: parsed.data.revisedDomicile,
+        },
     );
 
     if (result.ok) {
         revalidatePath(`/laporan/${parsed.data.id}`);
         revalidatePath('/laporan');
         revalidatePath('/laporan/rekap');
+        revalidatePath('/admin/koreksi-wilayah');
         revalidatePath('/dasbor');
         revalidatePath('/pe');
     }

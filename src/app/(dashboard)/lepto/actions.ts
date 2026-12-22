@@ -140,6 +140,7 @@ export async function rejectLeptoAction(raw: unknown) {
         parsed.data.id,
         parsed.data.reason,
         parsed.data.category,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateLepto(parsed.data.id);
     return res;
@@ -161,6 +162,7 @@ export async function reassignLeptoAction(raw: unknown) {
         gate.actor,
         parsed.data.id,
         parsed.data.puskesmasId,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateLepto(parsed.data.id);
     return res;
@@ -183,6 +185,7 @@ export async function disposeCrossBorderLeptoAction(raw: unknown) {
         parsed.data.id,
         parsed.data.notes,
         parsed.data.targetCity,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateLepto(parsed.data.id);
     return res;

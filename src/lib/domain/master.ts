@@ -1678,3 +1678,28 @@ export async function listActivePuskesmasOptions(): Promise<
         )
         .orderBy(asc(institutions.name));
 }
+
+export async function listActivePuskesmasWithCoverageOptions(): Promise<
+    Array<{
+        id: string;
+        name: string;
+        city: string | null;
+        kelurahanList: string[] | null;
+    }>
+> {
+    return getDb()
+        .select({
+            id: institutions.id,
+            name: institutions.name,
+            city: institutions.city,
+            kelurahanList: institutions.kelurahanList,
+        })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.type, 'PUSKESMAS'),
+                eq(institutions.isActive, true),
+            ),
+        )
+        .orderBy(asc(institutions.name));
+}

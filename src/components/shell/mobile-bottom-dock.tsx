@@ -2,7 +2,6 @@
 
 import {
     Activity,
-    CalendarCheck,
     Droplets,
     FilePlus2,
     FileText,
@@ -23,6 +22,7 @@ import {
     type Role,
 } from '@/lib/roles';
 import { cn } from '@/lib/utils';
+import { isNavActive } from './sidebar';
 
 type DockItem = {
     href: string;
@@ -32,10 +32,11 @@ type DockItem = {
 };
 
 const GHPR_DOCK: DockItem[] = [
-    { href: '/ghpr', label: 'Kasus GHPR', icon: ShieldAlert },
+    { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
+    { href: '/ghpr', label: 'GHPR', icon: ShieldAlert },
     {
         href: '/ghpr/baru',
-        label: 'Lapor GHPR',
+        label: 'Lapor',
         icon: FilePlus2,
         primary: true,
     },
@@ -44,6 +45,7 @@ const GHPR_DOCK: DockItem[] = [
 ];
 
 const PAGHBTB_DOCK: DockItem[] = [
+    { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
     { href: '/paghbtb', label: 'PAGHBTB', icon: ShieldAlert },
     {
         href: '/paghbtb/baru',
@@ -56,6 +58,7 @@ const PAGHBTB_DOCK: DockItem[] = [
 ];
 
 const LEPTO_DOCK: DockItem[] = [
+    { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
     { href: '/lepto', label: 'Lepto', icon: Droplets },
     {
         href: '/lepto/baru',
@@ -64,8 +67,19 @@ const LEPTO_DOCK: DockItem[] = [
         primary: true,
     },
     { href: '/lepto/pe', label: 'PE Lepto', icon: Search },
-    { href: '/lepto/pemantauan', label: 'Mingguan', icon: CalendarCheck },
     { href: '/lepto/rekap', label: 'Rekap', icon: ScrollText },
+];
+
+const DKPPP_DOCK: DockItem[] = [
+    { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
+    {
+        href: '/ghpr/pemantauan',
+        label: 'Pantau HPR',
+        icon: ShieldAlert,
+        primary: true,
+    },
+    { href: '/pengumuman', label: 'Pengumuman', icon: ScrollText },
+    { href: '/pesan', label: 'Pesan', icon: MessageSquare },
 ];
 
 const LINSEK_DOCK: DockItem[] = [
@@ -144,6 +158,16 @@ export function MobileBottomDock({
                 hasPermission(permissions, 'ghpr:create') ||
                 hasPermission(permissions, 'paghbtb:create') ||
                 hasPermission(permissions, 'lepto:create');
+            if (
+                !hasDbd &&
+                !hasPaghbtb &&
+                !hasLepto &&
+                !hasPermission(permissions, 'ghpr:create') &&
+                !hasPermission(permissions, 'rekap:view') &&
+                hasPermission(permissions, 'ghpr_hewan:view')
+            ) {
+                return DKPPP_DOCK;
+            }
             if (!hasDbd && hasGhpr) {
                 return GHPR_DOCK.filter(
                     (i) =>
@@ -187,7 +211,9 @@ export function MobileBottomDock({
         }
         return effScope === 'ZOONOSIS'
             ? GHPR_DOCK
-            : (DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS);
+            : effScope === 'PAGHBTB'
+              ? PAGHBTB_DOCK
+              : (DOCK_BY_ROLE[role] ?? DOCK_BY_ROLE.PUSKESMAS);
     })();
     const items = baseItems;
 
@@ -204,10 +230,11 @@ export function MobileBottomDock({
             >
                 {items.map((item) => {
                     const Icon = item.icon;
-                    const active =
-                        pathname === item.href ||
-                        (item.href !== '/dasbor' &&
-                            pathname.startsWith(`${item.href}/`));
+                    const active = isNavActive(
+                        pathname,
+                        item.href,
+                        items.map((i) => i.href),
+                    );
                     return (
                         <li key={item.href}>
                             <Link

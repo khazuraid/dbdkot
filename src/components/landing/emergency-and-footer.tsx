@@ -159,10 +159,11 @@ export function EmergencyAndFooter({
                             </p>
                         </div>
                         <p className="max-w-[64ch] text-[12px] leading-relaxed text-muted-foreground">
-                            Koordinat publik dianonimkan ke tingkat kelurahan.
-                            Seluruh identitas pasien DBD, GHPR, maupun PAGHBTB
-                            terenkripsi dan hanya dapat diakses petugas faskes
-                            serta Dinas Kesehatan berwenang.
+                            Koordinat publik dianonimkan (~330 m / tingkat
+                            kelurahan). Seluruh identitas pasien DBD, GHPR,
+                            PAGHBTB, maupun Leptospirosis terenkripsi dan hanya
+                            dapat diakses petugas faskes serta Dinas Kesehatan
+                            berwenang.
                         </p>
                     </div>
 

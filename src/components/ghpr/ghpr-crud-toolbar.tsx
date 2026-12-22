@@ -88,7 +88,7 @@ export function GhprCrudToolbar({
                     <AlertDialogTrigger asChild>
                         <Button
                             size="sm"
-                            className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
+                            className="active:scale-[0.97]"
                         >
                             <Send className="size-3.5" aria-hidden />
                             Kirim Laporan
@@ -116,7 +116,7 @@ export function GhprCrudToolbar({
                                     handleSubmitNow();
                                 }}
                                 disabled={isSubmitting}
-                                className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
+                                className="bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent)]/90"
                             >
                                 {isSubmitting && (
                                     <Loader2
@@ -143,7 +143,7 @@ export function GhprCrudToolbar({
                     <Button
                         size="sm"
                         variant="outline"
-                        className="border-rose-500/35 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                        className="border-[var(--pill-negative-border)] text-[var(--negative)] hover:bg-[var(--pill-negative-bg)] active:scale-[0.97]"
                     >
                         <Trash2 className="size-3.5" aria-hidden />
                         Hapus
@@ -170,7 +170,7 @@ export function GhprCrudToolbar({
                                 handleDelete();
                             }}
                             disabled={isDeleting}
-                            className="bg-rose-600 text-white hover:bg-rose-700"
+                            className="bg-[var(--negative)] text-white hover:bg-[var(--negative)]/90"
                         >
                             {isDeleting && (
                                 <Loader2

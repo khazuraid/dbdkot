@@ -36,3 +36,26 @@ deploy
 compose.yaml
 compose.coolify.yaml
 compose.lb.yaml
+
+# Exclude test suites & local dev configs from production Docker build
+src/lib/__tests__
+**/*.test.ts
+**/*.test.tsx
+vitest.config.*
+eslint.config.*
+.prettierrc*
+.prettierignore
+
+# Drizzle snapshot JSONs (~1.35 MB) are only needed by `drizzle-kit generate`, never at runtime
+drizzle/meta/*_snapshot.json
+
+# Exclude non-runtime docs/spreadsheets/temp artifacts (keep public PDFs)
+*.docx
+*.xlsx
+*.pdf
+!public/**/*.pdf
+tmp
+.turbo
+.cache
+playwright-report
+test-results

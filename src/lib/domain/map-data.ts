@@ -20,14 +20,15 @@ import {
     ghprReports,
     institutions,
     kelurahan,
+    leptospirosisReports,
     paghbtbReports,
     reportsRS,
 } from '@/db/schema';
-import {
-    type BoundaryGeoJson,
-    computeBoundaryBounds,
-} from '@/lib/geo/boundary-schema';
+import { type BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { type Actor, scopeToInstitution } from '@/lib/session';
+import { ghprTenantScopeSql } from './ghpr';
+import { leptoTenantScopeSql } from './lepto-shared';
+import { paghbtbTenantScopeSql } from './paghbtb';
 import type { ReportStatus } from './report-labels';
 import { resolvePeriod, todayJakartaParts } from './report-period';
 import { reportTenantScopeSql } from './reports';
@@ -303,6 +304,12 @@ export type KelurahanZone = {
     puskesmasNames: string[];
     reportCount: number;
     byCaseType: Record<string, number>;
+    byProgram?: {
+        dbd: number;
+        ghpr: number;
+        paghbtb: number;
+        lepto: number;
+    };
 };
 
 /**
@@ -515,6 +522,8 @@ export async function getMapFilterOptions(
     };
 }
 
+export type CaseProgram = 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO';
+
 export type CaseGeoPoint = {
     id: string;
     reportNumber: string;
@@ -529,6 +538,9 @@ export type CaseGeoPoint = {
     sourceType?: string | null;
     institutionName?: string | null;
     institutionType?: string | null;
+    program?: CaseProgram;
+    detailHref?: string;
+    subtitle?: string | null;
 };
 
 /**
@@ -593,75 +605,90 @@ export type PublicKelurahanZone = {
     reportCount: number;
     ghprCount: number;
     paghbtbCount: number;
+    leptoCount: number;
 };
 
 /**
- * Zero-PII kelurahan choropleth boundaries with aggregate DBD, GHPR & PAGHBTB
- * counts for the public landing page map.
+ * Zero-PII kelurahan choropleth boundaries with aggregate DBD, GHPR, PAGHBTB
+ * & Leptospirosis counts for the public landing page map.
  */
 export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
     const db = getDb();
     try {
-        const [kelRows, countRows, ghprCountRows, paghbtbCountRows] =
-            await Promise.all([
-                db
-                    .select({
-                        id: kelurahan.id,
-                        name: kelurahan.name,
-                        kecamatan: kelurahan.kecamatan,
-                        kota: kelurahan.kota,
-                        boundaryGeojson: kelurahan.boundaryGeojson,
-                    })
-                    .from(kelurahan)
-                    .where(isNotNull(kelurahan.boundaryGeojson))
-                    .orderBy(
-                        kelurahan.kota,
-                        kelurahan.kecamatan,
-                        kelurahan.name,
+        const [
+            kelRows,
+            countRows,
+            ghprCountRows,
+            paghbtbCountRows,
+            leptoCountRows,
+        ] = await Promise.all([
+            db
+                .select({
+                    id: kelurahan.id,
+                    name: kelurahan.name,
+                    kecamatan: kelurahan.kecamatan,
+                    kota: kelurahan.kota,
+                    boundaryGeojson: kelurahan.boundaryGeojson,
+                })
+                .from(kelurahan)
+                .where(isNotNull(kelurahan.boundaryGeojson))
+                .orderBy(kelurahan.kota, kelurahan.kecamatan, kelurahan.name),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(${reportsRS.kelurahan}))`,
+                    n: count(),
+                })
+                .from(reportsRS)
+                .where(
+                    and(
+                        notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
+                        ne(reportsRS.status, 'REJECTED'),
+                        sql`${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> ''`,
                     ),
-                db
-                    .select({
-                        key: sql<string>`lower(btrim(${reportsRS.kelurahan}))`,
-                        n: count(),
-                    })
-                    .from(reportsRS)
-                    .where(
-                        and(
-                            notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
-                            ne(reportsRS.status, 'REJECTED'),
-                            sql`${reportsRS.kelurahan} is not null and btrim(${reportsRS.kelurahan}) <> ''`,
-                        ),
-                    )
-                    .groupBy(sql`lower(btrim(${reportsRS.kelurahan}))`),
-                db
-                    .select({
-                        key: sql<string>`lower(btrim(${ghprReports.kelurahan}))`,
-                        n: count(),
-                    })
-                    .from(ghprReports)
-                    .where(
-                        and(
-                            sql`${ghprReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
-                            sql`${ghprReports.kelurahan} is not null and btrim(${ghprReports.kelurahan}) <> ''`,
-                        ),
-                    )
-                    .groupBy(sql`lower(btrim(${ghprReports.kelurahan}))`),
-                db
-                    .select({
-                        key: sql<string>`lower(btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})))`,
-                        n: count(),
-                    })
-                    .from(paghbtbReports)
-                    .where(
-                        and(
-                            sql`${paghbtbReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
-                            sql`coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan}) is not null and btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})) <> ''`,
-                        ),
-                    )
-                    .groupBy(
-                        sql`lower(btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})))`,
+                )
+                .groupBy(sql`lower(btrim(${reportsRS.kelurahan}))`),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(${ghprReports.kelurahan}))`,
+                    n: count(),
+                })
+                .from(ghprReports)
+                .where(
+                    and(
+                        sql`${ghprReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                        sql`${ghprReports.kelurahan} is not null and btrim(${ghprReports.kelurahan}) <> ''`,
                     ),
-            ]);
+                )
+                .groupBy(sql`lower(btrim(${ghprReports.kelurahan}))`),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})))`,
+                    n: count(),
+                })
+                .from(paghbtbReports)
+                .where(
+                    and(
+                        sql`${paghbtbReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                        sql`coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan}) is not null and btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})) <> ''`,
+                    ),
+                )
+                .groupBy(
+                    sql`lower(btrim(coalesce(${paghbtbReports.incidentKelurahan}, ${paghbtbReports.kelurahan})))`,
+                ),
+            db
+                .select({
+                    key: sql<string>`lower(btrim(${leptospirosisReports.kelurahan}))`,
+                    n: count(),
+                })
+                .from(leptospirosisReports)
+                .where(
+                    and(
+                        sql`${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                        sql`${leptospirosisReports.kelurahan} is not null and btrim(${leptospirosisReports.kelurahan}) <> ''`,
+                    ),
+                )
+                .groupBy(sql`lower(btrim(${leptospirosisReports.kelurahan}))`),
+        ]);
 
         const countMap = new Map<string, number>();
         for (const r of countRows) {
@@ -674,6 +701,10 @@ export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
         const paghbtbCountMap = new Map<string, number>();
         for (const r of paghbtbCountRows) {
             if (r.key) paghbtbCountMap.set(r.key, Number(r.n));
+        }
+        const leptoCountMap = new Map<string, number>();
+        for (const r of leptoCountRows) {
+            if (r.key) leptoCountMap.set(r.key, Number(r.n));
         }
 
         return kelRows
@@ -689,6 +720,7 @@ export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
                     reportCount: countMap.get(key) ?? 0,
                     ghprCount: ghprCountMap.get(key) ?? 0,
                     paghbtbCount: paghbtbCountMap.get(key) ?? 0,
+                    leptoCount: leptoCountMap.get(key) ?? 0,
                 };
             });
     } catch {
@@ -711,27 +743,17 @@ export type PublicPaghbtbGeoPoint = {
 
 /**
  * Public-safe PAGHBTB (Hewan Berbisa & Tumbuhan Beracun) distribution
- * without patient identifiers. Uses kelurahan polygon centroid coarsened to
- * ~330 m + deterministic opaque jitter.
+ * without patient identifiers. Only plots cases WITH valid recorded GPS
+ * coordinates (coarsened to ~330 m + deterministic opaque jitter). Cases
+ * without GPS are counted into kelurahan choropleth zones only.
  */
-export async function publicPaghbtbPoints(
-    zones: PublicKelurahanZone[] = [],
-): Promise<PublicPaghbtbGeoPoint[]> {
+export async function publicPaghbtbPoints(): Promise<PublicPaghbtbGeoPoint[]> {
     try {
-        const kelCentroidMap = new Map<string, [number, number]>();
-        for (const z of zones) {
-            const b = computeBoundaryBounds(z.boundaryGeojson);
-            if (b) {
-                kelCentroidMap.set(z.name.trim().toLowerCase(), [
-                    (b[0][0] + b[1][0]) / 2,
-                    (b[0][1] + b[1][1]) / 2,
-                ]);
-            }
-        }
-
         const rows = await getDb()
             .select({
                 id: paghbtbReports.id,
+                lat: paghbtbReports.latitude,
+                lng: paghbtbReports.longitude,
                 agentCategory: paghbtbReports.agentCategory,
                 agentType: paghbtbReports.agentType,
                 envenomationGrade: paghbtbReports.envenomationGrade,
@@ -744,7 +766,11 @@ export async function publicPaghbtbPoints(
             })
             .from(paghbtbReports)
             .where(
-                sql`${paghbtbReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                and(
+                    isNotNull(paghbtbReports.latitude),
+                    isNotNull(paghbtbReports.longitude),
+                    sql`${paghbtbReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                ),
             )
             .orderBy(desc(paghbtbReports.incidentAt))
             .limit(300);
@@ -753,15 +779,11 @@ export async function publicPaghbtbPoints(
         const points: PublicPaghbtbGeoPoint[] = [];
 
         for (const r of rows) {
-            const kelName = r.incidentKelurahan ?? r.kelurahan;
-            const kelKey = kelName?.trim().toLowerCase();
-            const centroid = kelKey ? kelCentroidMap.get(kelKey) : undefined;
-            if (!centroid) continue;
+            if (!isFiniteCoord(r.lat, r.lng)) continue;
 
-            const [baseLat, baseLng] = centroid;
-            if (!Number.isFinite(baseLat) || !Number.isFinite(baseLng)) {
-                continue;
-            }
+            const baseLat = Number(r.lat);
+            const baseLng = Number(r.lng);
+            const kelName = r.incidentKelurahan ?? r.kelurahan;
 
             const digest = createHash('sha256')
                 .update(`public-paghbtb-map:${r.id}`)
@@ -798,6 +820,88 @@ export async function publicPaghbtbPoints(
     }
 }
 
+export type PublicLeptoGeoPoint = {
+    id: string;
+    lat: number;
+    lng: number;
+    caseClass: string;
+    isKlbAlert: boolean;
+    kelurahan: string | null;
+    kecamatan: string | null;
+    createdAt: Date;
+};
+
+/**
+ * Public-safe Leptospirosis distribution without patient identifiers. Only
+ * plots cases WITH valid recorded GPS coordinates (coarsened to ~330 m +
+ * deterministic opaque jitter). Cases without GPS are counted into kelurahan
+ * choropleth zones only.
+ */
+export async function publicLeptoPoints(): Promise<PublicLeptoGeoPoint[]> {
+    try {
+        const rows = await getDb()
+            .select({
+                id: leptospirosisReports.id,
+                lat: leptospirosisReports.latitude,
+                lng: leptospirosisReports.longitude,
+                caseClass: leptospirosisReports.caseClass,
+                isKlbAlert: leptospirosisReports.isKlbAlert,
+                kelurahan: leptospirosisReports.kelurahan,
+                kecamatan: leptospirosisReports.kecamatan,
+                onsetDate: leptospirosisReports.onsetDate,
+            })
+            .from(leptospirosisReports)
+            .where(
+                and(
+                    isNotNull(leptospirosisReports.latitude),
+                    isNotNull(leptospirosisReports.longitude),
+                    sql`${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                ),
+            )
+            .orderBy(desc(leptospirosisReports.onsetDate))
+            .limit(300);
+
+        const GRID = 0.003;
+        const points: PublicLeptoGeoPoint[] = [];
+
+        for (const r of rows) {
+            if (!isFiniteCoord(r.lat, r.lng)) continue;
+
+            const baseLat = Number(r.lat);
+            const baseLng = Number(r.lng);
+            const digest = createHash('sha256')
+                .update(`public-lepto-map:${r.id}`)
+                .digest();
+            const jLat = (digest.readUInt16BE(0) / 0xffff - 0.5) * 0.002;
+            const jLng = (digest.readUInt16BE(2) / 0xffff - 0.5) * 0.002;
+            const coarsenedLat = Math.round(baseLat / GRID) * GRID + jLat;
+            const coarsenedLng = Math.round(baseLng / GRID) * GRID + jLng;
+            const dayOnly = new Date(
+                Date.UTC(
+                    r.onsetDate.getUTCFullYear(),
+                    r.onsetDate.getUTCMonth(),
+                    r.onsetDate.getUTCDate(),
+                ),
+            );
+
+            points.push({
+                id: `pub-lepto-${digest.subarray(4, 12).toString('hex')}`,
+                lat: Number(coarsenedLat.toFixed(4)),
+                lng: Number(coarsenedLng.toFixed(4)),
+                caseClass: r.caseClass,
+                isKlbAlert: r.isKlbAlert,
+                kelurahan: r.kelurahan,
+                kecamatan: r.kecamatan,
+                createdAt: dayOnly,
+            });
+        }
+
+        return points;
+    } catch {
+        return [];
+    }
+}
+
 export type PublicGhprGeoPoint = {
     id: string;
     lat: number;
@@ -821,24 +925,12 @@ export type PublicRabiesCenterPin = {
 
 /**
  * Public-safe GHPR (Rabies) case distribution without patient identifiers,
- * NIK, or exact home coordinates. Uses recorded coordinates or falls back to
- * the patient's kelurahan polygon centroid, coarsened to ~330 m + opaque jitter.
+ * NIK, or exact home coordinates. Only plots cases WITH valid recorded GPS
+ * coordinates (domicile or incident), coarsened to ~330 m + opaque jitter.
+ * Cases without GPS are counted into kelurahan choropleth zones only.
  */
-export async function publicGhprPoints(
-    zones: PublicKelurahanZone[] = [],
-): Promise<PublicGhprGeoPoint[]> {
+export async function publicGhprPoints(): Promise<PublicGhprGeoPoint[]> {
     try {
-        const kelCentroidMap = new Map<string, [number, number]>();
-        for (const z of zones) {
-            const b = computeBoundaryBounds(z.boundaryGeojson);
-            if (b) {
-                kelCentroidMap.set(z.name.trim().toLowerCase(), [
-                    (b[0][0] + b[1][0]) / 2,
-                    (b[0][1] + b[1][1]) / 2,
-                ]);
-            }
-        }
-
         const rows = await getDb()
             .select({
                 id: ghprReports.id,
@@ -863,38 +955,12 @@ export async function publicGhprPoints(
         const points: PublicGhprGeoPoint[] = [];
 
         for (const r of rows) {
-            let baseLat =
-                r.lat !== null && r.lng !== null
-                    ? Number(r.lat)
-                    : r.incLat !== null && r.incLng !== null
-                      ? Number(r.incLat)
-                      : null;
-            let baseLng =
-                r.lat !== null && r.lng !== null
-                    ? Number(r.lng)
-                    : r.incLat !== null && r.incLng !== null
-                      ? Number(r.incLng)
-                      : null;
+            const hasDomicile = isFiniteCoord(r.lat, r.lng);
+            const hasIncident = isFiniteCoord(r.incLat, r.incLng);
+            if (!hasDomicile && !hasIncident) continue;
 
-            if (baseLat === null || baseLng === null) {
-                const kelKey = r.kelurahan?.trim().toLowerCase();
-                const centroid = kelKey
-                    ? kelCentroidMap.get(kelKey)
-                    : undefined;
-                if (centroid) {
-                    baseLat = centroid[0];
-                    baseLng = centroid[1];
-                }
-            }
-
-            if (
-                baseLat === null ||
-                baseLng === null ||
-                !Number.isFinite(baseLat) ||
-                !Number.isFinite(baseLng)
-            ) {
-                continue;
-            }
+            const baseLat = Number(hasDomicile ? r.lat : r.incLat);
+            const baseLng = Number(hasDomicile ? r.lng : r.incLng);
 
             const digest = createHash('sha256')
                 .update(`public-ghpr-map:${r.id}`)
@@ -1040,4 +1106,462 @@ export async function publicCasePoints(): Promise<PublicCaseGeoPoint[]> {
             createdAt: dayOnly,
         };
     });
+}
+
+export type DashboardMultiProgramMapData = {
+    points: FacilityPoint[];
+    zones: KelurahanZone[];
+    cases: CaseGeoPoint[];
+    stats: {
+        totalCases: number;
+        gpsCases: number;
+        zoneOnlyCases: number;
+        byProgram: {
+            dbd: number;
+            ghpr: number;
+            paghbtb: number;
+            lepto: number;
+        };
+    };
+};
+
+function isFiniteCoord(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+): lat is number {
+    return (
+        lat !== null &&
+        lat !== undefined &&
+        lng !== null &&
+        lng !== undefined &&
+        Number.isFinite(Number(lat)) &&
+        Number.isFinite(Number(lng)) &&
+        !(Number(lat) === 0 && Number(lng) === 0)
+    );
+}
+
+/**
+ * Multi-program dashboard map loader.
+ * - Cases WITH valid GPS coordinates are plotted as exact map pins (with
+ *   program color coding and direct links to their module detail page).
+ * - Cases WITHOUT GPS coordinates are NOT plotted as guessed pins; instead
+ *   they are counted into their kelurahan choropleth zone only.
+ * - Strictly respects per-module RBAC & tenant scoping.
+ */
+export async function dashboardMultiProgramMapData(
+    actor: Actor,
+    opts: {
+        dbd: boolean;
+        ghpr: boolean;
+        paghbtb: boolean;
+        lepto: boolean;
+        dkpppOnly?: boolean;
+    },
+): Promise<DashboardMultiProgramMapData> {
+    const db = getDb();
+    const institutionId = scopeToInstitution(actor);
+
+    const dbdPromise = opts.dbd
+        ? (() => {
+              const conds: SQL[] = [
+                  notInArray(reportsRS.status, EXCLUDED_MAP_STATUSES),
+                  ne(reportsRS.status, 'REJECTED'),
+              ];
+              const scope = reportTenantScopeSql(actor);
+              if (scope) conds.push(scope);
+              return db
+                  .select({
+                      id: reportsRS.id,
+                      reportNumber: reportsRS.reportNumber,
+                      lat: reportsRS.latitude,
+                      lng: reportsRS.longitude,
+                      status: reportsRS.status,
+                      caseType: reportsRS.caseType,
+                      admissionDate: reportsRS.admissionDate,
+                      kelurahan: reportsRS.kelurahan,
+                      kecamatan: reportsRS.kecamatan,
+                      clusterId: reportsRS.clusterId,
+                      sourceType: reportsRS.sourceType,
+                      institutionName: institutions.name,
+                      institutionType: institutions.type,
+                  })
+                  .from(reportsRS)
+                  .leftJoin(
+                      institutions,
+                      eq(institutions.id, reportsRS.institutionId),
+                  )
+                  .where(and(...conds))
+                  .orderBy(desc(reportsRS.admissionDate))
+                  .limit(500);
+          })()
+        : Promise.resolve([]);
+
+    const ghprPromise =
+        opts.ghpr || opts.dkpppOnly
+            ? (() => {
+                  const conds: SQL[] = [
+                      sql`${ghprReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+                  ];
+                  const scope = ghprTenantScopeSql(actor);
+                  if (scope) conds.push(scope);
+                  return db
+                      .select({
+                          id: ghprReports.id,
+                          reportNumber: ghprReports.reportNumber,
+                          lat: ghprReports.latitude,
+                          lng: ghprReports.longitude,
+                          incLat: ghprReports.incidentLatitude,
+                          incLng: ghprReports.incidentLongitude,
+                          status: ghprReports.status,
+                          exposureCategory: ghprReports.exposureCategory,
+                          animalType: ghprReports.animalType,
+                          incidentAt: ghprReports.incidentAt,
+                          kelurahan: ghprReports.kelurahan,
+                          kecamatan: ghprReports.kecamatan,
+                          sourceType: ghprReports.sourceType,
+                          institutionName: institutions.name,
+                          institutionType: institutions.type,
+                      })
+                      .from(ghprReports)
+                      .leftJoin(
+                          institutions,
+                          eq(institutions.id, ghprReports.institutionId),
+                      )
+                      .where(and(...conds))
+                      .orderBy(desc(ghprReports.incidentAt))
+                      .limit(500);
+              })()
+            : Promise.resolve([]);
+
+    const paghbtbPromise = opts.paghbtb
+        ? (() => {
+              const conds: SQL[] = [
+                  sql`${paghbtbReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+              ];
+              const scope = paghbtbTenantScopeSql(actor);
+              if (scope) conds.push(scope);
+              return db
+                  .select({
+                      id: paghbtbReports.id,
+                      reportNumber: paghbtbReports.reportNumber,
+                      lat: paghbtbReports.latitude,
+                      lng: paghbtbReports.longitude,
+                      status: paghbtbReports.status,
+                      agentType: paghbtbReports.agentType,
+                      envenomationGrade: paghbtbReports.envenomationGrade,
+                      incidentAt: paghbtbReports.incidentAt,
+                      kelurahan: paghbtbReports.kelurahan,
+                      incidentKelurahan: paghbtbReports.incidentKelurahan,
+                      kecamatan: paghbtbReports.kecamatan,
+                      incidentKecamatan: paghbtbReports.incidentKecamatan,
+                      sourceType: paghbtbReports.sourceType,
+                      institutionName: institutions.name,
+                      institutionType: institutions.type,
+                  })
+                  .from(paghbtbReports)
+                  .leftJoin(
+                      institutions,
+                      eq(institutions.id, paghbtbReports.institutionId),
+                  )
+                  .where(and(...conds))
+                  .orderBy(desc(paghbtbReports.incidentAt))
+                  .limit(500);
+          })()
+        : Promise.resolve([]);
+
+    const leptoPromise = opts.lepto
+        ? (() => {
+              const conds: SQL[] = [
+                  sql`${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER')`,
+              ];
+              const scope = leptoTenantScopeSql(actor);
+              if (scope) conds.push(scope);
+              return db
+                  .select({
+                      id: leptospirosisReports.id,
+                      reportNumber: leptospirosisReports.reportNumber,
+                      lat: leptospirosisReports.latitude,
+                      lng: leptospirosisReports.longitude,
+                      status: leptospirosisReports.status,
+                      caseClass: leptospirosisReports.caseClass,
+                      onsetDate: leptospirosisReports.onsetDate,
+                      kelurahan: leptospirosisReports.kelurahan,
+                      kecamatan: leptospirosisReports.kecamatan,
+                      sourceType: leptospirosisReports.sourceType,
+                      institutionName: institutions.name,
+                      institutionType: institutions.type,
+                  })
+                  .from(leptospirosisReports)
+                  .leftJoin(
+                      institutions,
+                      eq(institutions.id, leptospirosisReports.institutionId),
+                  )
+                  .where(and(...conds))
+                  .orderBy(desc(leptospirosisReports.onsetDate))
+                  .limit(500);
+          })()
+        : Promise.resolve([]);
+
+    const [
+        points,
+        kelRows,
+        pkmRows,
+        dbdRows,
+        ghprRows,
+        paghbtbRows,
+        leptoRows,
+    ] = await Promise.all([
+        facilityPoints(actor),
+        db
+            .select({
+                id: kelurahan.id,
+                name: kelurahan.name,
+                kecamatan: kelurahan.kecamatan,
+                kota: kelurahan.kota,
+                boundaryGeojson: kelurahan.boundaryGeojson,
+            })
+            .from(kelurahan)
+            .where(isNotNull(kelurahan.boundaryGeojson))
+            .orderBy(kelurahan.kota, kelurahan.kecamatan, kelurahan.name),
+        db
+            .select({
+                name: institutions.name,
+                kelurahanList: institutions.kelurahanList,
+            })
+            .from(institutions)
+            .where(
+                and(
+                    eq(institutions.type, 'PUSKESMAS'),
+                    eq(institutions.isActive, true),
+                ),
+            ),
+        dbdPromise,
+        ghprPromise,
+        paghbtbPromise,
+        leptoPromise,
+    ]);
+
+    const cases: CaseGeoPoint[] = [];
+    let zoneOnlyCases = 0;
+    const byProgramTotal = { dbd: 0, ghpr: 0, paghbtb: 0, lepto: 0 };
+
+    const zoneProgMap = new Map<
+        string,
+        { dbd: number; ghpr: number; paghbtb: number; lepto: number }
+    >();
+    const zoneCaseTypeMap = new Map<string, Record<string, number>>();
+    const touchedKelKeys = new Set<string>();
+
+    const bumpZone = (
+        kelName: string | null | undefined,
+        prog: 'dbd' | 'ghpr' | 'paghbtb' | 'lepto',
+        caseTypeKey?: string,
+    ) => {
+        const k = kelName?.trim().toLowerCase();
+        if (!k) return;
+        touchedKelKeys.add(k);
+        const cur = zoneProgMap.get(k) ?? {
+            dbd: 0,
+            ghpr: 0,
+            paghbtb: 0,
+            lepto: 0,
+        };
+        cur[prog] += 1;
+        zoneProgMap.set(k, cur);
+        if (caseTypeKey) {
+            const types = zoneCaseTypeMap.get(k) ?? {};
+            types[caseTypeKey] = (types[caseTypeKey] ?? 0) + 1;
+            zoneCaseTypeMap.set(k, types);
+        }
+    };
+
+    for (const r of dbdRows) {
+        byProgramTotal.dbd += 1;
+        bumpZone(r.kelurahan, 'dbd', r.caseType);
+        if (isFiniteCoord(r.lat, r.lng)) {
+            cases.push({
+                id: r.id,
+                reportNumber: r.reportNumber,
+                lat: Number(r.lat),
+                lng: Number(r.lng),
+                status: r.status,
+                caseType: r.caseType,
+                admissionDate: r.admissionDate,
+                kelurahan: r.kelurahan,
+                kecamatan: r.kecamatan,
+                clusterId: r.clusterId,
+                sourceType: r.sourceType,
+                institutionName: r.institutionName,
+                institutionType: r.institutionType,
+                program: 'DBD',
+                detailHref: `/laporan/${r.id}`,
+                subtitle: r.caseType,
+            });
+        } else {
+            zoneOnlyCases += 1;
+        }
+    }
+
+    for (const r of ghprRows) {
+        byProgramTotal.ghpr += 1;
+        bumpZone(r.kelurahan, 'ghpr');
+        const hasDomicile = isFiniteCoord(r.lat, r.lng);
+        const hasIncident = isFiniteCoord(r.incLat, r.incLng);
+        if (hasDomicile || hasIncident) {
+            cases.push({
+                id: r.id,
+                reportNumber: r.reportNumber,
+                lat: Number(hasDomicile ? r.lat : r.incLat),
+                lng: Number(hasDomicile ? r.lng : r.incLng),
+                status: r.status,
+                caseType: r.exposureCategory,
+                admissionDate: r.incidentAt,
+                kelurahan: r.kelurahan,
+                kecamatan: r.kecamatan,
+                clusterId: null,
+                sourceType: r.sourceType,
+                institutionName: r.institutionName,
+                institutionType: r.institutionType,
+                program: 'GHPR',
+                detailHref: opts.dkpppOnly
+                    ? `/ghpr/pemantauan/${r.id}`
+                    : `/ghpr/${r.id}`,
+                subtitle: `${r.animalType} · ${r.exposureCategory}`,
+            });
+        } else {
+            zoneOnlyCases += 1;
+        }
+    }
+
+    for (const r of paghbtbRows) {
+        byProgramTotal.paghbtb += 1;
+        const kelName = r.incidentKelurahan ?? r.kelurahan;
+        bumpZone(kelName, 'paghbtb');
+        if (isFiniteCoord(r.lat, r.lng)) {
+            cases.push({
+                id: r.id,
+                reportNumber: r.reportNumber,
+                lat: Number(r.lat),
+                lng: Number(r.lng),
+                status: r.status,
+                caseType: r.envenomationGrade,
+                admissionDate: r.incidentAt,
+                kelurahan: kelName,
+                kecamatan: r.incidentKecamatan ?? r.kecamatan,
+                clusterId: null,
+                sourceType: r.sourceType,
+                institutionName: r.institutionName,
+                institutionType: r.institutionType,
+                program: 'PAGHBTB',
+                detailHref: `/paghbtb/${r.id}`,
+                subtitle: `${r.agentType} · ${r.envenomationGrade}`,
+            });
+        } else {
+            zoneOnlyCases += 1;
+        }
+    }
+
+    for (const r of leptoRows) {
+        byProgramTotal.lepto += 1;
+        bumpZone(r.kelurahan, 'lepto');
+        if (isFiniteCoord(r.lat, r.lng)) {
+            cases.push({
+                id: r.id,
+                reportNumber: r.reportNumber,
+                lat: Number(r.lat),
+                lng: Number(r.lng),
+                status: r.status,
+                caseType: r.caseClass,
+                admissionDate: r.onsetDate,
+                kelurahan: r.kelurahan,
+                kecamatan: r.kecamatan,
+                clusterId: null,
+                sourceType: r.sourceType,
+                institutionName: r.institutionName,
+                institutionType: r.institutionType,
+                program: 'LEPTO',
+                detailHref: `/lepto/${r.id}`,
+                subtitle: r.caseClass,
+            });
+        } else {
+            zoneOnlyCases += 1;
+        }
+    }
+
+    // Build puskesmas coverage map for tooltips + tenant filtering
+    const kelToPkm = new Map<string, string[]>();
+    const pkmCoverage = new Set<string>();
+    for (const p of pkmRows) {
+        for (const rawKel of p.kelurahanList ?? []) {
+            const k = rawKel.trim().toLowerCase();
+            if (!k) continue;
+            const list = kelToPkm.get(k) ?? [];
+            list.push(p.name);
+            kelToPkm.set(k, list);
+        }
+    }
+    if (actor.role === 'PUSKESMAS' && institutionId) {
+        const [selfInst] = await db
+            .select({ kelurahanList: institutions.kelurahanList })
+            .from(institutions)
+            .where(eq(institutions.id, institutionId))
+            .limit(1);
+        for (const rawKel of selfInst?.kelurahanList ?? []) {
+            const k = rawKel.trim().toLowerCase();
+            if (k) pkmCoverage.add(k);
+        }
+    }
+
+    const zones: KelurahanZone[] = kelRows
+        .filter((k) => {
+            if (!k.boundaryGeojson) return false;
+            const key = k.name.trim().toLowerCase();
+            if (actor.role === 'PUSKESMAS') {
+                return pkmCoverage.has(key) || touchedKelKeys.has(key);
+            }
+            if (actor.role === 'RUMAH_SAKIT') {
+                return touchedKelKeys.has(key);
+            }
+            return true;
+        })
+        .map((k) => {
+            const key = k.name.trim().toLowerCase();
+            const prog = zoneProgMap.get(key) ?? {
+                dbd: 0,
+                ghpr: 0,
+                paghbtb: 0,
+                lepto: 0,
+            };
+            const reportCount =
+                prog.dbd + prog.ghpr + prog.paghbtb + prog.lepto;
+            return {
+                id: k.id,
+                name: k.name,
+                kecamatan: k.kecamatan,
+                kota: k.kota,
+                boundaryGeojson: k.boundaryGeojson as BoundaryGeoJson,
+                puskesmasNames: kelToPkm.get(key) ?? [],
+                reportCount,
+                byCaseType: zoneCaseTypeMap.get(key) ?? {},
+                byProgram: prog,
+            };
+        });
+
+    const totalCases =
+        byProgramTotal.dbd +
+        byProgramTotal.ghpr +
+        byProgramTotal.paghbtb +
+        byProgramTotal.lepto;
+
+    return {
+        points,
+        zones,
+        cases,
+        stats: {
+            totalCases,
+            gpsCases: cases.length,
+            zoneOnlyCases,
+            byProgram: byProgramTotal,
+        },
+    };
 }

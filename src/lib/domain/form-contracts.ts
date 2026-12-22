@@ -251,10 +251,14 @@ const createReportObjectSchema = z.object({
         .optional(),
     plateletCount: optionalInt(0, 2_000_000, 'Trombosit'),
     hematocrit: z.preprocess(
-        (v) =>
-            v === '' || v === null || v === undefined || Number.isNaN(v)
-                ? undefined
-                : Number(v),
+        (v) => {
+            if (v === '' || v === null || v === undefined || Number.isNaN(v)) {
+                return undefined;
+            }
+            const normalized =
+                typeof v === 'string' ? v.trim().replace(',', '.') : v;
+            return Number(normalized);
+        },
         z
             .number({ error: 'Hematokrit harus berupa angka' })
             .min(0, 'Hematokrit minimal 0%')
@@ -265,13 +269,21 @@ const createReportObjectSchema = z.object({
     igmResult: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     iggResult: z.enum(['POSITIF', 'NEGATIF', 'TIDAK_DIPERIKSA']).optional(),
     latitude: z.preprocess(
-        (v) =>
-            v === '' || v === null || v === undefined ? undefined : Number(v),
+        (v) => {
+            if (v === '' || v === null || v === undefined) return undefined;
+            const normalized =
+                typeof v === 'string' ? v.trim().replace(',', '.') : v;
+            return normalized === '' ? undefined : Number(normalized);
+        },
         z.number().min(-90).max(90).optional(),
     ),
     longitude: z.preprocess(
-        (v) =>
-            v === '' || v === null || v === undefined ? undefined : Number(v),
+        (v) => {
+            if (v === '' || v === null || v === undefined) return undefined;
+            const normalized =
+                typeof v === 'string' ? v.trim().replace(',', '.') : v;
+            return normalized === '' ? undefined : Number(normalized);
+        },
         z.number().min(-180).max(180).optional(),
     ),
     sourceType: z.enum(['RS', 'PUSKESMAS_POLI']).optional(),

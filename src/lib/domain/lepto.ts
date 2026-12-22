@@ -30,6 +30,11 @@ import {
     normalizeRtRw,
     parseWibDateOnly,
 } from './form-contracts';
+import { resolveRevisedDomicileMutation } from './revised-domicile';
+import {
+    appendReasonWithRevision,
+    type RevisedDomicileInput,
+} from './revised-domicile-contracts';
 import type { CreateLeptoReportInput } from './lepto-contracts';
 import {
     canEditOrDeleteLeptoReport,
@@ -1224,6 +1229,7 @@ export async function rejectLeptoReport(
     reportId: string,
     reason: string,
     category: 'OUT_OF_AREA' | 'WRONG_DATA' | 'OTHER' = 'OUT_OF_AREA',
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<LeptoMutationResult> {
     if (!isValidUuid(reportId)) return { ok: false, error: 'ID tidak valid.' };
     await ensureDatabaseSchema();
@@ -1239,16 +1245,57 @@ export async function rejectLeptoReport(
         return { ok: false, error: 'Status laporan tidak dapat ditolak lagi.' };
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptOrDash(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        revisedResolution = res;
+    }
+
+    const isCrossBorderRevision = revisedResolution?.scope === 'LUAR_WILAYAH';
+    const nextStatus: LeptoReportStatus = isCrossBorderRevision
+        ? 'CROSS_BORDER_PENDING'
+        : 'PUSKESMAS_REJECTED';
+    const effectiveReason = revisedResolution
+        ? appendReasonWithRevision(
+              reason.trim(),
+              revisedResolution.summaryNote,
+              500,
+          )
+        : reason.trim();
+
     const rejected = await getDb().transaction(async (tx) => {
         const updated = await tx
             .update(leptospirosisReports)
             .set({
-                status: 'PUSKESMAS_REJECTED',
+                status: nextStatus,
                 puskesmasReviewedAt: new Date(),
-                rejectionReason: reason.trim(),
+                rejectionReason: effectiveReason,
                 rejectionCategory: category,
                 rejectedBy: actor.userId,
                 updatedById: actor.userId,
+                ...(revisedResolution
+                    ? {
+                          ...revisedResolution.domicileColumns,
+                          ...(isCrossBorderRevision
+                              ? {
+                                    assignedPuskesmasId: null,
+                                    assignedToId: null,
+                                }
+                              : {}),
+                      }
+                    : {}),
             })
             .where(
                 and(
@@ -1266,11 +1313,13 @@ export async function rejectLeptoReport(
         await tx.insert(entityHistory).values({
             entityType: 'LEPTO_REPORT',
             entityId: reportId,
-            eventType: 'STATUS_CHANGE',
-            description: `Kasus Leptospirosis dikembalikan Puskesmas: ${reason.trim()}`,
+            eventType: revisedResolution ? 'CORRECTION' : 'STATUS_CHANGE',
+            description: revisedResolution
+                ? `${revisedResolution.summaryNote} · Alasan: ${reason.trim()}`
+                : `Kasus Leptospirosis dikembalikan Puskesmas: ${reason.trim()}`,
             performedById: actor.userId,
             previousValue: row.status,
-            newValue: 'PUSKESMAS_REJECTED',
+            newValue: nextStatus,
             category: 'STATUS',
         });
 
@@ -1284,11 +1333,40 @@ export async function rejectLeptoReport(
         };
     }
 
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'LEPTO_REPORT',
+        entityId: reportId,
+        changes: {
+            status: { from: row.status, to: nextStatus },
+            rejectionCategory: { from: row.rejectionCategory, to: category },
+            rejectionReason: {
+                from: row.rejectionReason,
+                to: effectiveReason,
+            },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
+        },
+    });
+
+    const updatedRow = revisedResolution
+        ? {
+              ...row,
+              kelurahan: revisedResolution.nextDomicile.kelurahan,
+              kecamatan: revisedResolution.nextDomicile.kecamatan,
+              kota: revisedResolution.nextDomicile.kota,
+              rt: revisedResolution.nextDomicile.rt,
+              rw: revisedResolution.nextDomicile.rw,
+          }
+        : row;
+
     await insertNotifications(
         { kind: 'ROLE', role: 'DINKES', program: 'LEPTO' },
         {
-            title: 'Kasus Leptospirosis Dikembalikan Puskesmas',
-            message: `${row.reportNumber} dikembalikan: ${reason.trim()}`,
+            title: isCrossBorderRevision
+                ? 'Kasus Leptospirosis Dialihkan ke Lintas Wilayah'
+                : 'Kasus Leptospirosis Dikembalikan Puskesmas',
+            message: `${row.reportNumber} dikembalikan: ${effectiveReason}`,
             type: 'LEPTO_REJECTED',
             entityType: 'LEPTO_REPORT',
             entityId: reportId,
@@ -1301,8 +1379,8 @@ export async function rejectLeptoReport(
         eventKind: 'LEPTO_REJECTED',
         message: buildWaLeptoMessage({
             eventKind: 'LEPTO_REJECTED',
-            ...leptoWaIdentity(row),
-            note: reason.trim(),
+            ...leptoWaIdentity(updatedRow),
+            note: effectiveReason,
         }),
     });
 
@@ -1313,6 +1391,7 @@ export async function reassignLeptoReport(
     actor: Actor,
     reportId: string,
     puskesmasId: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<LeptoMutationResult> {
     if (!canVerifyLeptoReport(actor.role)) {
         return { ok: false, error: 'Hanya Dinkes atau Admin yang berwenang.' };
@@ -1346,10 +1425,35 @@ export async function reassignLeptoReport(
         };
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptOrDash(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        if (res.scope !== 'DALAM_KOTA') {
+            return {
+                ok: false,
+                error: 'Alamat revisian untuk disposisi Puskesmas harus bertipe Dalam Kota.',
+            };
+        }
+        revisedResolution = res;
+    }
+
     await db.transaction(async (tx) => {
         await tx
             .update(leptospirosisReports)
             .set({
+                ...(revisedResolution ? revisedResolution.domicileColumns : {}),
                 assignedPuskesmasId: pkm.id,
                 status: 'ASSIGNED',
                 assignedAt: new Date(),
@@ -1363,14 +1467,39 @@ export async function reassignLeptoReport(
         await tx.insert(entityHistory).values({
             entityType: 'LEPTO_REPORT',
             entityId: reportId,
-            eventType: 'ASSIGNMENT',
-            description: `Didisposisikan ulang ke ${pkm.name}.`,
+            eventType: revisedResolution ? 'CORRECTION' : 'ASSIGNMENT',
+            description: revisedResolution
+                ? `${revisedResolution.summaryNote} · Didisposisikan ulang ke ${pkm.name}.`
+                : `Didisposisikan ulang ke ${pkm.name}.`,
             performedById: actor.userId,
             previousValue: row.status,
             newValue: 'ASSIGNED',
             category: 'ADMINISTRATION',
         });
     });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'LEPTO_REPORT',
+        entityId: reportId,
+        changes: {
+            assignedPuskesmasId: { from: row.assignedPuskesmasId, to: pkm.id },
+            status: { from: row.status, to: 'ASSIGNED' },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
+        },
+    });
+
+    const updatedRow = revisedResolution
+        ? {
+              ...row,
+              kelurahan: revisedResolution.nextDomicile.kelurahan,
+              kecamatan: revisedResolution.nextDomicile.kecamatan,
+              kota: revisedResolution.nextDomicile.kota,
+              rt: revisedResolution.nextDomicile.rt,
+              rw: revisedResolution.nextDomicile.rw,
+          }
+        : row;
 
     await insertNotifications(
         { kind: 'INSTITUTION', institutionId: pkm.id, program: 'LEPTO' },
@@ -1390,7 +1519,7 @@ export async function reassignLeptoReport(
         eventKind: 'LEPTO_ASSIGNMENT',
         message: buildWaLeptoMessage({
             eventKind: 'LEPTO_ASSIGNMENT',
-            ...leptoWaIdentity(row),
+            ...leptoWaIdentity(updatedRow),
             sourceFacilityName: row.sourceFacilityName,
         }),
     });
@@ -1398,11 +1527,18 @@ export async function reassignLeptoReport(
     return { ok: true, id: reportId, reportNumber: row.reportNumber };
 }
 
+const LEPTO_CROSS_BORDER_DISPOSABLE_STATUSES: LeptoReportStatus[] = [
+    'CROSS_BORDER_PENDING',
+    'PUSKESMAS_REJECTED',
+    'SUBMITTED',
+];
+
 export async function disposeCrossBorderLepto(
     actor: Actor,
     reportId: string,
     notes: string,
     targetCity?: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<LeptoMutationResult> {
     if (!canVerifyLeptoReport(actor.role)) {
         return { ok: false, error: 'Hanya Dinkes atau Admin yang berwenang.' };
@@ -1411,27 +1547,69 @@ export async function disposeCrossBorderLepto(
     await ensureDatabaseSchema();
     const row = await loadLeptoRow(reportId);
     if (!row) return { ok: false, error: 'Laporan tidak ditemukan.' };
-    if (row.status !== 'CROSS_BORDER_PENDING') {
+    if (!LEPTO_CROSS_BORDER_DISPOSABLE_STATUSES.includes(row.status)) {
         return {
             ok: false,
-            error: 'Laporan tidak menunggu disposisi lintas wilayah.',
+            error: 'Laporan tidak dapat diteruskan sebagai lintas wilayah pada status ini.',
         };
     }
+
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptOrDash(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        if (res.scope !== 'LUAR_WILAYAH') {
+            return {
+                ok: false,
+                error: 'Alamat revisian disposisi lintas wilayah harus bertipe Luar Wilayah.',
+            };
+        }
+        revisedResolution = res;
+    }
+
+    const effectiveCity =
+        revisedResolution?.nextDomicile.kota ||
+        targetCity?.trim() ||
+        row.crossBorderTargetCity ||
+        row.kota;
+    const effectiveNotes = revisedResolution
+        ? appendReasonWithRevision(
+              notes.trim(),
+              revisedResolution.summaryNote,
+              500,
+          )
+        : notes.trim();
 
     const disposed = await getDb().transaction(async (tx) => {
         const updated = await tx
             .update(leptospirosisReports)
             .set({
                 status: 'ARCHIVED_CROSS_BORDER',
-                crossBorderNotes: notes.trim(),
-                crossBorderTargetCity:
-                    targetCity?.trim() || row.crossBorderTargetCity,
+                assignedPuskesmasId: null,
+                assignedToId: null,
+                ...(revisedResolution ? revisedResolution.domicileColumns : {}),
+                crossBorderNotes: effectiveNotes,
+                crossBorderTargetCity: effectiveCity,
                 updatedById: actor.userId,
             })
             .where(
                 and(
                     eq(leptospirosisReports.id, reportId),
-                    eq(leptospirosisReports.status, 'CROSS_BORDER_PENDING'),
+                    inArray(
+                        leptospirosisReports.status,
+                        LEPTO_CROSS_BORDER_DISPOSABLE_STATUSES,
+                    ),
                 ),
             )
             .returning({ id: leptospirosisReports.id });
@@ -1441,8 +1619,10 @@ export async function disposeCrossBorderLepto(
         await tx.insert(entityHistory).values({
             entityType: 'LEPTO_REPORT',
             entityId: reportId,
-            eventType: 'STATUS_CHANGE',
-            description: `Diteruskan resmi ke Dinkes daerah (${targetCity?.trim() || row.crossBorderTargetCity || row.kota || '-'}). Catatan: ${notes.trim()}`,
+            eventType: revisedResolution ? 'CORRECTION' : 'STATUS_CHANGE',
+            description: revisedResolution
+                ? `${revisedResolution.summaryNote} · Diteruskan resmi ke Dinkes daerah (${effectiveCity || '-'}). Catatan: ${notes.trim()}`
+                : `Diteruskan resmi ke Dinkes daerah (${effectiveCity || '-'}). Catatan: ${notes.trim()}`,
             performedById: actor.userId,
             previousValue: row.status,
             newValue: 'ARCHIVED_CROSS_BORDER',
@@ -1458,6 +1638,21 @@ export async function disposeCrossBorderLepto(
             error: 'Kasus ini baru saja didisposisi petugas lain. Muat ulang halaman.',
         };
     }
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'LEPTO_REPORT',
+        entityId: reportId,
+        changes: {
+            status: { from: row.status, to: 'ARCHIVED_CROSS_BORDER' },
+            crossBorderTargetCity: {
+                from: row.crossBorderTargetCity,
+                to: effectiveCity,
+            },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
+        },
+    });
 
     return { ok: true, id: reportId, reportNumber: row.reportNumber };
 }
@@ -1658,10 +1853,15 @@ export type LeptoRegisterRow = {
     caseClass: LeptoCaseClass;
     isKlbAlert: boolean;
     sourceType: string;
+    sourceInstitutionId?: string | null;
     sourceFacilityName: string | null;
+    assignedPuskesmasId?: string | null;
     assignedPuskesmasName: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     status: LeptoReportStatus;
     hasPe: boolean;
+    peCompletedAt?: Date | null;
     createdAt: Date;
 };
 
@@ -1736,6 +1936,7 @@ export async function listLeptoRegisterRows(
             r: leptospirosisReports,
             pkmName: assignedInst.name,
             hasPe: sql<boolean>`exists (select 1 from ${leptoPeInvestigations} pe where pe.report_id = ${leptospirosisReports.id})`,
+            peCompletedAt: sql<Date | null>`(select max(pe.created_at) from ${leptoPeInvestigations} pe where pe.report_id = ${leptospirosisReports.id})`,
         })
         .from(leptospirosisReports)
         .leftJoin(
@@ -1746,7 +1947,7 @@ export async function listLeptoRegisterRows(
         .orderBy(desc(leptospirosisReports.onsetDate))
         .limit(limit);
 
-    return rows.map(({ r, pkmName, hasPe }) => ({
+    return rows.map(({ r, pkmName, hasPe, peCompletedAt }) => ({
         id: r.id,
         reportNumber: r.reportNumber,
         medicalRecordNumber: r.medicalRecordNumber,
@@ -1783,10 +1984,78 @@ export async function listLeptoRegisterRows(
         caseClass: r.caseClass,
         isKlbAlert: r.isKlbAlert,
         sourceType: r.sourceType,
+        sourceInstitutionId: r.institutionId,
         sourceFacilityName: r.sourceFacilityName,
+        assignedPuskesmasId: r.assignedPuskesmasId,
         assignedPuskesmasName: pkmName ?? null,
+        latitude: r.latitude !== null ? Number(r.latitude) : null,
+        longitude: r.longitude !== null ? Number(r.longitude) : null,
         status: r.status,
         hasPe: Boolean(hasPe),
+        peCompletedAt: peCompletedAt ? new Date(peCompletedAt) : null,
         createdAt: r.createdAt,
     }));
+}
+
+export type PublicLeptoSummary = {
+    totalThisMonth: number;
+    suspekCount: number;
+    probableConfirmedCount: number;
+    peCompletedCount: number;
+    klbAlertCount: number;
+    topKecamatan: { kecamatan: string; count: number }[];
+};
+
+/**
+ * Zero-PII public Leptospirosis summary for `/`.
+ * Returns aggregate counts and top kecamatan only — never patient PII.
+ */
+export async function getPublicLeptoSummary(): Promise<PublicLeptoSummary> {
+    try {
+        await ensureDatabaseSchema();
+        const db = getDb();
+        const [totals] = await db
+            .select({
+                totalThisMonth: sql<number>`count(*) filter (where ${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and (${leptospirosisReports.onsetDate} at time zone 'Asia/Jakarta') >= date_trunc('month', now() at time zone 'Asia/Jakarta'))`,
+                suspekCount: sql<number>`count(*) filter (where ${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and ${leptospirosisReports.caseClass} = 'SUSPEK')`,
+                probableConfirmedCount: sql<number>`count(*) filter (where ${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and ${leptospirosisReports.caseClass} in ('PROBABLE', 'KONFIRMASI'))`,
+                peCompletedCount: sql<number>`count(*) filter (where ${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and exists (select 1 from ${leptoPeInvestigations} pe where pe.report_id = ${leptospirosisReports.id}))`,
+                klbAlertCount: sql<number>`count(*) filter (where ${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and ${leptospirosisReports.isKlbAlert} = true)`,
+            })
+            .from(leptospirosisReports);
+
+        const topKecamatan = await db
+            .select({
+                kecamatan: leptospirosisReports.kecamatan,
+                count: sql<number>`count(*)`,
+            })
+            .from(leptospirosisReports)
+            .where(
+                sql`${leptospirosisReports.status} not in ('DRAFT', 'REJECTED', 'ARCHIVED_CROSS_BORDER') and ${leptospirosisReports.kecamatan} is not null and btrim(${leptospirosisReports.kecamatan}) <> ''`,
+            )
+            .groupBy(leptospirosisReports.kecamatan)
+            .orderBy(sql`count(*) desc`)
+            .limit(5);
+
+        return {
+            totalThisMonth: Number(totals?.totalThisMonth ?? 0),
+            suspekCount: Number(totals?.suspekCount ?? 0),
+            probableConfirmedCount: Number(totals?.probableConfirmedCount ?? 0),
+            peCompletedCount: Number(totals?.peCompletedCount ?? 0),
+            klbAlertCount: Number(totals?.klbAlertCount ?? 0),
+            topKecamatan: topKecamatan.map((r) => ({
+                kecamatan: r.kecamatan ?? 'Lainnya',
+                count: Number(r.count),
+            })),
+        };
+    } catch {
+        return {
+            totalThisMonth: 0,
+            suspekCount: 0,
+            probableConfirmedCount: 0,
+            peCompletedCount: 0,
+            klbAlertCount: 0,
+            topKecamatan: [],
+        };
+    }
 }

@@ -17,7 +17,10 @@ import {
     resolveUploadRoot,
 } from '@/lib/attachments';
 import { audit } from '@/lib/audit';
-import { isDkpppOnlyActor } from '@/lib/permissions';
+import {
+    canViewGhprAnimalMonitoring,
+    isDkpppOnlyActor,
+} from '@/lib/permissions';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, scopeToInstitution, type Actor } from '@/lib/session';
 import { getGhprReportDetail } from './ghpr';
@@ -158,7 +161,12 @@ export async function listGhprAttachments(
     actor: Actor,
     ghprReportId: string,
 ): Promise<AttachmentRow[] | null> {
-    if (!actorHasPermission(actor, 'ghpr:view')) return null;
+    if (
+        !actorHasPermission(actor, 'ghpr:view') &&
+        !canViewGhprAnimalMonitoring(actor)
+    ) {
+        return null;
+    }
     const report = await getGhprReportDetail(actor, ghprReportId);
     if (!report) return null;
 

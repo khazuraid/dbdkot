@@ -130,6 +130,7 @@ export async function rejectPaghbtbAction(input: {
     id: string;
     reason: string;
     category?: 'OUT_OF_AREA' | 'WRONG_DATA' | 'OTHER';
+    revisedDomicile?: unknown;
 }) {
     try {
         const actor = await requirePaghbtbActor('paghbtb:update');
@@ -150,6 +151,7 @@ export async function rejectPaghbtbAction(input: {
 export async function reassignPaghbtbAction(input: {
     id: string;
     puskesmasId: string;
+    revisedDomicile?: unknown;
 }) {
     try {
         const actor = await requirePaghbtbActor('paghbtb:update');
@@ -171,6 +173,7 @@ export async function disposeCrossBorderPaghbtbAction(input: {
     id: string;
     notes: string;
     targetCity?: string;
+    revisedDomicile?: unknown;
 }) {
     try {
         const actor = await requirePaghbtbActor('paghbtb:update');

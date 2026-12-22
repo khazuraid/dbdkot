@@ -25,7 +25,10 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
-import { institutionChoices } from '@/lib/domain/master';
+import {
+    listActivePuskesmasWithCoverageOptions,
+    listKelurahanOptions,
+} from '@/lib/domain/master';
 import {
     getReassignQueueStats,
     listReassignQueue,
@@ -98,7 +101,7 @@ export default async function KoreksiWilayahPage({
         return qs ? `/admin/koreksi-wilayah?${qs}` : '/admin/koreksi-wilayah';
     };
 
-    const [queue, stats, institutions] = await Promise.all([
+    const [queue, stats, puskesmas, kelurahanOptions] = await Promise.all([
         listReassignQueue(actor, {
             tab,
             search: q || undefined,
@@ -106,16 +109,13 @@ export default async function KoreksiWilayahPage({
             perPage: 25,
         }),
         getReassignQueueStats(),
-        institutionChoices(),
+        listActivePuskesmasWithCoverageOptions(),
+        listKelurahanOptions(),
     ]);
 
     if (queue.wasClamped && queue.total > 0) {
         redirect(buildHref({ page: queue.page }));
     }
-
-    const puskesmas = institutions
-        .filter((i) => i.type === 'PUSKESMAS')
-        .map((i) => ({ id: i.id, name: i.name }));
 
     const tabFilters: Array<{
         value: ReassignQueueTab;
@@ -459,6 +459,15 @@ export default async function KoreksiWilayahPage({
                                         status={r.status}
                                         kelurahan={r.kelurahan}
                                         kota={r.kota}
+                                        currentDomicile={{
+                                            kelurahan: r.kelurahan,
+                                            kecamatan: r.kecamatan,
+                                            kota: r.kota,
+                                            provinsi: r.provinsi,
+                                            rt: r.rt,
+                                            rw: r.rw,
+                                        }}
+                                        kelurahanOptions={kelurahanOptions}
                                         options={puskesmas}
                                     />
                                 ),

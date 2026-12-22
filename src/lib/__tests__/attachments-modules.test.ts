@@ -200,6 +200,30 @@ describe('multi-module attachments (GHPR, PAGHBTB, Leptospirosis)', () => {
         }
     });
 
+    it('allows DKPPP with ghpr_hewan:view to list GHPR attachments', async () => {
+        const dkppp = makeActor({
+            role: 'DINKES',
+            roleProfile: 'DKPPP',
+            roleProfiles: ['DKPPP'],
+            permissions: ['ghpr_hewan:view', 'ghpr_hewan:update'],
+        });
+        mocks.getGhprReportDetail.mockResolvedValueOnce({ id: REPORT_ID });
+        mocks.selectQueue.push([
+            {
+                id: ATT_ID,
+                fileName: 'obs-hewan.jpg',
+                fileType: 'image/jpeg',
+                fileSize: 1024,
+                filePath: `ghpr_${REPORT_ID}/obs-hewan.jpg`,
+                createdAt: new Date('2026-12-22T01:00:00Z'),
+                hasFileData: true,
+            },
+        ]);
+        const rows = await listGhprAttachments(dkppp, REPORT_ID);
+        expect(rows).toHaveLength(1);
+        expect(rows?.[0].fileName).toBe('obs-hewan.jpg');
+    });
+
     it('blocks DKPPP from deleting clinical GHPR attachments', async () => {
         const dkppp = makeActor({
             role: 'DINKES',

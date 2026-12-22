@@ -40,6 +40,11 @@ import {
     normalizeRtRw,
     parseWibDateOnly,
 } from './form-contracts';
+import { resolveRevisedDomicileMutation } from './revised-domicile';
+import {
+    appendReasonWithRevision,
+    type RevisedDomicileInput,
+} from './revised-domicile-contracts';
 import type {
     CompleteGhprAnimalMonitoringInput,
     CreateGhprReportInput,
@@ -226,6 +231,8 @@ export type GhprReportDetail = {
     kelurahan: string | null;
     rt: string | null;
     rw: string | null;
+    latitude: number | null;
+    longitude: number | null;
     incidentKelurahan: string | null;
     incidentKecamatan: string | null;
     incidentKota: string | null;
@@ -1405,6 +1412,8 @@ export async function updateGhprReport(
                     kota: input.kota ?? null,
                     kecamatan: input.kecamatan ?? null,
                     kelurahan: input.kelurahan ?? null,
+                    latitude: input.latitude ?? null,
+                    longitude: input.longitude ?? null,
                     incidentKelurahan: input.incidentSameAsDomicile
                         ? (input.kelurahan ?? null)
                         : (input.incidentKelurahan ?? null),
@@ -2457,6 +2466,8 @@ export async function getGhprReportDetail(
         kelurahan: r.kelurahan,
         rt: r.rt,
         rw: r.rw,
+        latitude: r.latitude,
+        longitude: r.longitude,
         incidentKelurahan: r.incidentKelurahan,
         incidentKecamatan: r.incidentKecamatan,
         incidentKota: r.incidentKota,
@@ -2640,6 +2651,7 @@ export async function rejectGhprReport(
     reportId: string,
     reason: string,
     category: 'OUT_OF_AREA' | 'WRONG_DATA' | 'OTHER' = 'OUT_OF_AREA',
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<GhprMutationResult> {
     if (!isValidUuid(reportId)) return { ok: false, error: 'ID tidak valid.' };
     await ensureDatabaseSchema();
@@ -2667,34 +2679,117 @@ export async function rejectGhprReport(
         return { ok: false, error: 'Status laporan tidak dapat ditolak lagi.' };
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        revisedResolution = res;
+    }
+
+    const isCrossBorderRevision = revisedResolution?.scope === 'LUAR_WILAYAH';
+    const nextStatus: GhprReportStatus = isCrossBorderRevision
+        ? 'CROSS_BORDER_PENDING'
+        : 'PUSKESMAS_REJECTED';
+    const effectiveReason = revisedResolution
+        ? appendReasonWithRevision(
+              reason.trim(),
+              revisedResolution.summaryNote,
+              500,
+          )
+        : reason.trim();
+    const clearRc =
+        isCrossBorderRevision &&
+        row.rabiesCenterInstitutionId &&
+        row.rabiesCenterInstitutionId === row.assignedPuskesmasId;
+
     await db
         .update(ghprReports)
         .set({
-            status: 'PUSKESMAS_REJECTED',
+            status: nextStatus,
             puskesmasReviewedAt: new Date(),
-            rejectionReason: reason.trim(),
+            rejectionReason: effectiveReason,
             rejectionCategory: category,
             rejectedBy: actor.userId,
             updatedById: actor.userId,
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(row.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                      ...(isCrossBorderRevision
+                          ? {
+                                assignedPuskesmasId: null,
+                                assignedToId: null,
+                                rabiesCenterInstitutionId: clearRc
+                                    ? null
+                                    : row.rabiesCenterInstitutionId,
+                            }
+                          : {}),
+                  }
+                : {}),
         })
         .where(eq(ghprReports.id, reportId));
 
     await db.insert(entityHistory).values({
         entityType: 'GHPR_REPORT',
         entityId: reportId,
-        eventType: 'STATUS_CHANGE',
-        description: `Kasus GHPR dikembalikan Puskesmas: ${reason.trim()}`,
+        eventType: revisedResolution ? 'CORRECTION' : 'STATUS_CHANGE',
+        description: revisedResolution
+            ? `${revisedResolution.summaryNote} · Alasan: ${reason.trim()}`
+            : `Kasus GHPR dikembalikan Puskesmas: ${reason.trim()}`,
         performedById: actor.userId,
         previousValue: row.status,
-        newValue: 'PUSKESMAS_REJECTED',
+        newValue: nextStatus,
         category: 'STATUS',
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'GHPR_REPORT',
+        entityId: reportId,
+        changes: {
+            status: { from: row.status, to: nextStatus },
+            rejectionCategory: { from: row.rejectionCategory, to: category },
+            rejectionReason: { from: row.rejectionReason, to: effectiveReason },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
+        },
     });
 
     await insertNotifications(
         { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
         {
-            title: 'Kasus GHPR Dikembalikan Puskesmas',
-            message: `${row.reportNumber} dikembalikan: ${reason.trim()}`,
+            title: isCrossBorderRevision
+                ? 'Kasus GHPR Dialihkan ke Lintas Wilayah'
+                : 'Kasus GHPR Dikembalikan Puskesmas',
+            message: `${row.reportNumber} dikembalikan: ${effectiveReason}`,
             type: 'GHPR_REJECTED',
             entityType: 'GHPR_REPORT',
             entityId: reportId,
@@ -2711,12 +2806,18 @@ export async function rejectGhprReport(
             ghprReportId: reportId,
             reportNumber: row.reportNumber,
             patientName: decryptPiiSafe(row.patientNameEncrypted),
-            kelurahan: row.kelurahan,
-            kecamatan: row.kecamatan,
-            kota: row.kota,
+            kelurahan: revisedResolution
+                ? revisedResolution.nextDomicile.kelurahan
+                : row.kelurahan,
+            kecamatan: revisedResolution
+                ? revisedResolution.nextDomicile.kecamatan
+                : row.kecamatan,
+            kota: revisedResolution
+                ? revisedResolution.nextDomicile.kota
+                : row.kota,
             treatmentDate: row.treatmentDate,
             incidentAt: row.incidentAt,
-            note: reason.trim(),
+            note: effectiveReason,
         }),
     });
 
@@ -2728,6 +2829,7 @@ export async function reassignGhprReport(
     reportId: string,
     puskesmasId: string,
     rabiesCenterInstitutionId?: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<GhprMutationResult> {
     if (!canVerifyGhprReport(actor.role)) {
         return { ok: false, error: 'Hanya Dinkes atau Admin yang berwenang.' };
@@ -2763,6 +2865,30 @@ export async function reassignGhprReport(
         };
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        if (res.scope !== 'DALAM_KOTA') {
+            return {
+                ok: false,
+                error: 'Alamat revisian untuk disposisi Puskesmas harus bertipe Dalam Kota.',
+            };
+        }
+        revisedResolution = res;
+    }
+
     const hasExplicitDistinctRc =
         Boolean(row.rabiesCenterInstitutionId) &&
         row.rabiesCenterInstitutionId !== row.assignedPuskesmasId;
@@ -2773,6 +2899,29 @@ export async function reassignGhprReport(
     await db
         .update(ghprReports)
         .set({
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(row.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                  }
+                : {}),
             assignedPuskesmasId: pkm.id,
             rabiesCenterInstitutionId: nextRcId,
             status: 'ASSIGNED',
@@ -2787,8 +2936,10 @@ export async function reassignGhprReport(
     await db.insert(entityHistory).values({
         entityType: 'GHPR_REPORT',
         entityId: reportId,
-        eventType: 'ASSIGNMENT',
-        description: `Didisposisikan ulang ke ${pkm.name}.`,
+        eventType: revisedResolution ? 'CORRECTION' : 'ASSIGNMENT',
+        description: revisedResolution
+            ? `${revisedResolution.summaryNote} · Didisposisikan ulang ke ${pkm.name}.`
+            : `Didisposisikan ulang ke ${pkm.name}.`,
         performedById: actor.userId,
         previousValue: row.status,
         newValue: 'ASSIGNED',
@@ -2817,10 +2968,18 @@ export async function reassignGhprReport(
             ghprReportId: reportId,
             reportNumber: row.reportNumber,
             patientName: decryptPiiSafe(row.patientNameEncrypted),
-            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
-            kelurahan: row.kelurahan,
-            kecamatan: row.kecamatan,
-            kota: row.kota,
+            patientAddress: revisedResolution
+                ? revisedResolution.nextDomicile.patientAddress
+                : decryptPiiSafe(row.patientAddressEncrypted),
+            kelurahan: revisedResolution
+                ? revisedResolution.nextDomicile.kelurahan
+                : row.kelurahan,
+            kecamatan: revisedResolution
+                ? revisedResolution.nextDomicile.kecamatan
+                : row.kecamatan,
+            kota: revisedResolution
+                ? revisedResolution.nextDomicile.kota
+                : row.kota,
             treatmentDate: row.treatmentDate,
             incidentAt: row.incidentAt,
             sourceFacilityName: row.sourceFacilityName,
@@ -3011,6 +3170,7 @@ export async function disposeCrossBorderGhpr(
     reportId: string,
     notes: string,
     targetCity?: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<GhprMutationResult> {
     if (!canVerifyGhprReport(actor.role)) {
         return { ok: false, error: 'Hanya Dinkes atau Admin yang berwenang.' };
@@ -3026,9 +3186,44 @@ export async function disposeCrossBorderGhpr(
         .limit(1);
     if (!row) return { ok: false, error: 'Laporan tidak ditemukan.' };
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptPiiSafe(row.patientAddressEncrypted),
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            provinsi: row.provinsi,
+            rt: row.rt,
+            rw: row.rw,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        if (res.scope !== 'LUAR_WILAYAH') {
+            return {
+                ok: false,
+                error: 'Alamat revisian disposisi lintas wilayah harus bertipe Luar Wilayah.',
+            };
+        }
+        revisedResolution = res;
+    }
+
     const clearRc =
         row.rabiesCenterInstitutionId &&
         row.rabiesCenterInstitutionId === row.assignedPuskesmasId;
+    const effectiveCity =
+        revisedResolution?.nextDomicile.kota ||
+        targetCity?.trim() ||
+        row.crossBorderTargetCity;
+    const effectiveNotes = revisedResolution
+        ? appendReasonWithRevision(
+              notes.trim(),
+              revisedResolution.summaryNote,
+              500,
+          )
+        : notes.trim();
 
     await db
         .update(ghprReports)
@@ -3039,9 +3234,31 @@ export async function disposeCrossBorderGhpr(
             rabiesCenterInstitutionId: clearRc
                 ? null
                 : row.rabiesCenterInstitutionId,
-            crossBorderNotes: notes.trim(),
-            crossBorderTargetCity:
-                targetCity?.trim() || row.crossBorderTargetCity,
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(row.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                  }
+                : {}),
+            crossBorderNotes: effectiveNotes,
+            crossBorderTargetCity: effectiveCity,
             updatedById: actor.userId,
         })
         .where(eq(ghprReports.id, reportId));
@@ -3049,8 +3266,10 @@ export async function disposeCrossBorderGhpr(
     await db.insert(entityHistory).values({
         entityType: 'GHPR_REPORT',
         entityId: reportId,
-        eventType: 'STATUS_CHANGE',
-        description: `Kasus lintas wilayah diteruskan ke Dinkes daerah tujuan: ${notes.trim()}`,
+        eventType: revisedResolution ? 'CORRECTION' : 'STATUS_CHANGE',
+        description: revisedResolution
+            ? `${revisedResolution.summaryNote} · Diteruskan ke Dinkes daerah tujuan: ${notes.trim()}`
+            : `Kasus lintas wilayah diteruskan ke Dinkes daerah tujuan: ${notes.trim()}`,
         performedById: actor.userId,
         previousValue: row.status,
         newValue: 'ARCHIVED_CROSS_BORDER',
@@ -3066,8 +3285,9 @@ export async function disposeCrossBorderGhpr(
             status: { from: row.status, to: 'ARCHIVED_CROSS_BORDER' },
             crossBorderTargetCity: {
                 from: row.crossBorderTargetCity,
-                to: targetCity?.trim() || row.crossBorderTargetCity,
+                to: effectiveCity,
             },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 
@@ -3698,7 +3918,7 @@ export async function completeGhprAnimalMonitoring(
     if (!canInputGhprAnimalMonitoring(actor)) {
         return {
             ok: false,
-            error: 'Pemantauan hewan hanya dapat diinput oleh petugas DKPPP.',
+            error: 'Pemantauan hewan hanya dapat diinput oleh Admin, Dinas Kesehatan, atau petugas DKPPP.',
         };
     }
 
@@ -3733,22 +3953,28 @@ export async function completeGhprAnimalMonitoring(
     const completedById = completed ? actor.userId : null;
     const isSpecimenPositive =
         input.labSpecimenTested && input.labSpecimenResult === 'POSITIVE';
+    const isRabiesAlert =
+        isSpecimenPositive || input.observationResult === 'RABIES_SYMPTOMS';
     const cleanNotes = input.observationNotes.trim();
     const nextLabResult = input.labSpecimenTested
         ? (input.labSpecimenResult ?? 'PENDING')
         : null;
+    const nextTargetEndDate =
+        report.observationTargetEndDate ??
+        new Date(report.incidentAt.getTime() + 14 * 24 * 60 * 60 * 1000);
 
     await db
         .update(ghprReports)
         .set({
             observationResult: input.observationResult,
             observationNotes: cleanNotes,
+            observationTargetEndDate: nextTargetEndDate,
             disnakOfficerName: resolvedOfficerName,
             labSpecimenTested: input.labSpecimenTested,
             labSpecimenResult: nextLabResult,
             animalMonitoringCompletedAt: completedAt,
             animalMonitoringCompletedById: completedById,
-            isKlbAlert: report.isKlbAlert || isSpecimenPositive,
+            isKlbAlert: report.isKlbAlert || isRabiesAlert,
             updatedById: actor.userId,
         })
         .where(eq(ghprReports.id, report.id));
@@ -3792,12 +4018,18 @@ export async function completeGhprAnimalMonitoring(
         },
     });
 
-    if (isSpecimenPositive && !report.isKlbAlert) {
+    if (isRabiesAlert && !report.isKlbAlert) {
+        const alertTitle = isSpecimenPositive
+            ? 'ALERT KLB 24 Jam: Spesimen HPR Positif Rabies'
+            : 'ALERT KLB 24 Jam: HPR Menunjukkan Gejala Rabies';
+        const alertMessage = isSpecimenPositive
+            ? `Kasus GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}) mencatat spesimen HPR positif rabies oleh ${resolvedOfficerName}.`
+            : `Kasus GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}) mencatat HPR menunjukkan gejala rabies oleh ${resolvedOfficerName}.`;
         await insertNotifications(
             { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
             {
-                title: 'ALERT KLB 24 Jam: Spesimen HPR Positif Rabies',
-                message: `Kasus GHPR ${report.reportNumber} (${report.kelurahan ?? '-'}) mencatat spesimen HPR positif rabies oleh ${resolvedOfficerName}.`,
+                title: alertTitle,
+                message: alertMessage,
                 type: 'GHPR_LYSSA_KLB_ALERT',
                 entityType: 'GHPR_REPORT',
                 entityId: report.id,

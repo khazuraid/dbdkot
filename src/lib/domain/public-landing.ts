@@ -1,10 +1,12 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { getPublicAbjSummary } from './abj';
 import { getPublicGhprSummary } from './ghpr';
+import { getPublicLeptoSummary } from './lepto';
 import {
     publicCasePoints,
     publicGhprPoints,
     publicKelurahanZones,
+    publicLeptoPoints,
     publicPaghbtbPoints,
     publicRabiesCenterPins,
 } from './map-data';
@@ -23,7 +25,9 @@ export async function getCachedPublicLandingData() {
         liveAbjSummary,
         liveGhprSummary,
         livePaghbtbSummary,
+        liveLeptoSummary,
         liveRabiesCenterPins,
+        liveLeptoCases,
     ] = await Promise.all([
         publicCasePoints(),
         publicKelurahanZones(),
@@ -31,23 +35,27 @@ export async function getCachedPublicLandingData() {
         getPublicAbjSummary(),
         getPublicGhprSummary(),
         getPublicPaghbtbSummary(),
+        getPublicLeptoSummary(),
         publicRabiesCenterPins(),
+        publicLeptoPoints(),
     ]);
 
     const [liveGhprCases, livePaghbtbCases] = await Promise.all([
-        publicGhprPoints(liveZones),
-        publicPaghbtbPoints(liveZones),
+        publicGhprPoints(),
+        publicPaghbtbPoints(),
     ]);
 
     return {
         liveCases,
         liveGhprCases,
         livePaghbtbCases,
+        liveLeptoCases,
         liveRabiesCenterPins,
         liveZones,
         liveSummary,
         liveAbjSummary,
         liveGhprSummary,
         livePaghbtbSummary,
+        liveLeptoSummary,
     };
 }

@@ -52,7 +52,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
         },
@@ -106,7 +105,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
                 {
                     href: '/lepto/pe',
                     label: 'Penyelidikan Epidemiologi (PE)',
@@ -171,7 +169,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
                 { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
@@ -250,7 +247,6 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
                 { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
                 { href: '/lepto/rekap', label: 'Rekap Lepto' },
@@ -289,7 +285,6 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 const DBD_GROUP_LABELS = new Set([
-    'Ringkasan',
     'Pelaporan DBD',
     'Surveilans DBD',
     'PE, ABJ & Vektor',
@@ -385,6 +380,31 @@ function isNavItemPermitted(
         default:
             return true;
     }
+}
+
+/**
+ * Determines whether a sidebar/mobile-nav link is active for `pathname`.
+ * Form PE Leptospirosis (`/lepto/[id]/pe`) maps to `/lepto/pe` rather than `/lepto`.
+ */
+export function isNavActive(
+    pathname: string,
+    href: string,
+    allHrefs: string[],
+): boolean {
+    if (
+        /^\/lepto\/[^/]+\/pe(\/|$)/.test(pathname) &&
+        allHrefs.includes('/lepto/pe')
+    ) {
+        return href === '/lepto/pe';
+    }
+    if (pathname === href) return true;
+    if (!pathname.startsWith(`${href}/`)) return false;
+    return !allHrefs.some(
+        (other) =>
+            other !== href &&
+            other.length > href.length &&
+            (pathname === other || pathname.startsWith(`${other}/`)),
+    );
 }
 
 /**

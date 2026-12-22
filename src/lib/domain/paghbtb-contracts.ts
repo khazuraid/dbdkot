@@ -8,6 +8,7 @@ import {
     PAGHBTB_EXPOSURE_MECHANISMS,
     PAGHBTB_OUTCOMES,
 } from './paghbtb-labels';
+import { revisedDomicileSchema } from './revised-domicile-contracts';
 
 const trimOptional = (max: number) =>
     z
@@ -87,6 +88,32 @@ export const createPaghbtbReportSchema = z
         kelurahan: trimOptional(120),
         rt: trimOptional(32),
         rw: trimOptional(32),
+        latitude: z.preprocess(
+            (v) => {
+                if (v === '' || v === undefined || v === null) return undefined;
+                const normalized =
+                    typeof v === 'string' ? v.trim().replace(',', '.') : v;
+                return normalized === '' ? undefined : Number(normalized);
+            },
+            z
+                .number({ error: 'Latitude harus berupa angka' })
+                .min(-90, 'Latitude harus di antara -90 dan 90')
+                .max(90, 'Latitude harus di antara -90 dan 90')
+                .optional(),
+        ),
+        longitude: z.preprocess(
+            (v) => {
+                if (v === '' || v === undefined || v === null) return undefined;
+                const normalized =
+                    typeof v === 'string' ? v.trim().replace(',', '.') : v;
+                return normalized === '' ? undefined : Number(normalized);
+            },
+            z
+                .number({ error: 'Longitude harus berupa angka' })
+                .min(-180, 'Longitude harus di antara -180 dan 180')
+                .max(180, 'Longitude harus di antara -180 dan 180')
+                .optional(),
+        ),
         treatmentDate: trimOptional(30),
         incidentAt: z
             .string()
@@ -472,11 +499,13 @@ export const rejectPaghbtbSchema = z.object({
     category: z
         .enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER'])
         .default('OUT_OF_AREA'),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const reassignPaghbtbSchema = z.object({
     id: z.uuid(),
     puskesmasId: z.uuid('Pilih Puskesmas tujuan'),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const disposeCrossBorderPaghbtbSchema = z.object({
@@ -490,6 +519,7 @@ export const disposeCrossBorderPaghbtbSchema = z.object({
         )
         .max(500),
     targetCity: trimOptional(100),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const verifyPaghbtbSchema = z.object({

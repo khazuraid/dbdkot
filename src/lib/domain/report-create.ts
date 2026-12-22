@@ -235,6 +235,31 @@ export async function createReport(
                 sourceInstitutionId = rsResolved.sourceInstitutionId;
                 sourceFacilityName = rsResolved.sourceFacilityName;
             }
+        } else if (
+            sourceType === 'PUSKESMAS_POLI' &&
+            input.sourceInstitutionId
+        ) {
+            const [pkm] = await db
+                .select({ id: institutions.id, name: institutions.name })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.id, input.sourceInstitutionId),
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                    ),
+                )
+                .limit(1);
+            if (pkm) {
+                sourceInstitutionId = pkm.id;
+                sourceFacilityName = pkm.name;
+            } else {
+                sourceInstitutionId = null;
+                sourceFacilityName = input.sourceFacilityName?.trim() || null;
+            }
+        } else if (sourceType === 'PUSKESMAS_POLI') {
+            sourceInstitutionId = null;
+            sourceFacilityName = input.sourceFacilityName?.trim() || null;
         }
     }
 

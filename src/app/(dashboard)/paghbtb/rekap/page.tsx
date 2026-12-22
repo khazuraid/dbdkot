@@ -2,7 +2,6 @@ import { and, asc, eq } from 'drizzle-orm';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PaghbtbRekapView } from '@/components/paghbtb/paghbtb-rekap-view';
 import { PageBody, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -213,13 +212,7 @@ export default async function PaghbtbRekapPage({
                         </Button>
                     ) : undefined
                 }
-            >
-                <PaghbtbModuleNav
-                    active="rekap"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                />
-            </PageHeader>
+            />
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <PaghbtbRekapView
                     activeTab={activeTab}

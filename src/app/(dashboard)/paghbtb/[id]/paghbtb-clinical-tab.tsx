@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertTriangle, Loader2, Save } from 'lucide-react';
+import { Activity, AlertTriangle, Loader2, Save } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { updatePaghbtbClinicalAction } from '@/app/(dashboard)/paghbtb/actions';
+import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -180,19 +181,31 @@ export function PaghbtbClinicalTab({
     const errorEntries = Object.entries(fieldErrors);
 
     return (
-        <form
-            onSubmit={handleSave}
-            className="space-y-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-5"
+        <Panel
+            padded
+            title={
+                <span className="flex items-center gap-2">
+                    <Activity
+                        className="size-4 text-muted-foreground"
+                        aria-hidden
+                    />
+                    <span>
+                        Tatalaksana DPJP, Pemberian SABU &amp; Kondisi Akhir
+                    </span>
+                </span>
+            }
+            subtitle={
+                detail.permissions.canManage
+                    ? 'Perbarui derajat envenomasi, rincian vial Anti Venom (SABU), serta outcome pasien.'
+                    : 'Mode baca-saja sesuai cakupan hak akses akun Anda.'
+            }
         >
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">
-                Pembaruan Tatalaksana DPJP, Pemberian SABU &amp; Kondisi Akhir
-            </h2>
-
-            {errorEntries.length > 0 && (
-                <div
-                    role="alert"
-                    className="rounded-[var(--radius-sm)] border border-[var(--negative)]/40 bg-[var(--pill-negative-bg)] px-3 py-2 text-[12px] text-[var(--pill-negative-ink)]"
-                >
+            <form onSubmit={handleSave} className="space-y-5">
+                {errorEntries.length > 0 && (
+                    <div
+                        role="alert"
+                        className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3.5 py-2.5 text-[12px] text-[var(--pill-negative-ink)]"
+                    >
                     <p className="flex items-center gap-1.5 font-semibold">
                         <AlertTriangle
                             className="size-3.5 shrink-0"
@@ -314,8 +327,8 @@ export function PaghbtbClinicalTab({
                 />
             </div>
 
-            <div className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--raised)]/50 p-4">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium">
+            <div className="space-y-3 border-t border-[var(--rule)] pt-4">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-foreground">
                     <input
                         type="checkbox"
                         checked={antivenomGiven}
@@ -521,11 +534,11 @@ export function PaghbtbClinicalTab({
             </div>
 
             {detail.permissions.canManage && (
-                <div className="flex justify-end pt-2">
+                <div className="flex justify-end border-t border-[var(--rule)] pt-4">
                     <Button
                         type="submit"
                         disabled={isPending}
-                        className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
+                        className="active:scale-[0.97]"
                     >
                         {isPending ? (
                             <Loader2
@@ -539,6 +552,7 @@ export function PaghbtbClinicalTab({
                     </Button>
                 </div>
             )}
-        </form>
+            </form>
+        </Panel>
     );
 }

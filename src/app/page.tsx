@@ -23,12 +23,14 @@ export default async function LandingPage({
             liveCases,
             liveGhprCases,
             livePaghbtbCases,
+            liveLeptoCases,
             liveRabiesCenterPins,
             liveZones,
             liveSummary,
             liveAbjSummary,
             liveGhprSummary,
             livePaghbtbSummary,
+            liveLeptoSummary,
         },
         liveBranding,
     ] = await Promise.all([getCachedPublicLandingData(), getPortalBranding()]);
@@ -49,12 +51,14 @@ export default async function LandingPage({
                   cases: liveCases,
                   ghprCases: liveGhprCases,
                   paghbtbCases: livePaghbtbCases,
+                  leptoCases: liveLeptoCases,
                   rabiesCenterPins: liveRabiesCenterPins,
                   summary: {
                       ...liveSummary,
                       abjSummary: liveAbjSummary,
                       ghprSummary: liveGhprSummary,
                       paghbtbSummary: livePaghbtbSummary,
+                      leptoSummary: liveLeptoSummary,
                   },
                   branding: baseBranding,
               };
@@ -65,6 +69,7 @@ export default async function LandingPage({
                 cases={resolved.cases}
                 ghprCases={resolved.ghprCases}
                 paghbtbCases={resolved.paghbtbCases}
+                leptoCases={resolved.leptoCases}
                 rabiesCenterPins={resolved.rabiesCenterPins}
                 zones={liveZones}
                 summary={resolved.summary}

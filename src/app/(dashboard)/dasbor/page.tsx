@@ -4,11 +4,9 @@ import { getDashboardAbjSummary } from '@/lib/domain/abj';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
-import { getLeptoStats } from '@/lib/domain/lepto';
+import { getLeptoStats, listLeptoReports } from '@/lib/domain/lepto';
 import {
-    caseGeoPoints,
-    facilityPoints,
-    kelurahanZones,
+    dashboardMultiProgramMapData,
     uncoveredKelurahan,
 } from '@/lib/domain/map-data';
 import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
@@ -21,7 +19,7 @@ import {
     type ReportListFilters,
     reportCounts,
 } from '@/lib/domain/reports';
-import { defaultHomeForPermissions } from '@/lib/permissions';
+import { ROLE_PROFILE_LABEL, type RoleProfile } from '@/lib/permissions';
 import {
     canAccessDbd,
     canAccessGhpr,
@@ -78,6 +76,28 @@ function filtersForQueue(
     return {};
 }
 
+function buildRoleSummaryLabel(actor: {
+    role: string;
+    roleProfiles?: readonly string[] | null;
+    roleProfile?: string | null;
+}): string {
+    const profiles =
+        actor.roleProfiles && actor.roleProfiles.length > 0
+            ? actor.roleProfiles
+            : actor.roleProfile
+              ? [actor.roleProfile]
+              : [];
+    if (profiles.length > 0) {
+        return profiles
+            .map((p) => ROLE_PROFILE_LABEL[p as RoleProfile] ?? p)
+            .join(' · ');
+    }
+    if (actor.role === 'ADMIN') return 'Super Admin';
+    if (actor.role === 'DINKES') return 'Dinas Kesehatan';
+    if (actor.role === 'RUMAH_SAKIT') return 'Surveilans RS';
+    return 'Surveilans Puskesmas';
+}
+
 export default async function DasborPage({
     searchParams,
 }: {
@@ -91,19 +111,12 @@ export default async function DasborPage({
 }) {
     const sp = await searchParams;
     const actor = await requireActor();
-    if (!canAccessDbd(actor.role, actor.programScope, actor.permissions)) {
-        redirect(
-            defaultHomeForPermissions(
-                actor.role,
-                actor.programScope,
-                actor.permissions,
-            ),
-        );
-    }
-    const page = readPage(sp.page);
-    const queue = parseQueue(sp.queue);
-    const searchQuery = (sp.q ?? '').trim();
 
+    const showDbd = canAccessDbd(
+        actor.role,
+        actor.programScope,
+        actor.permissions,
+    );
     const showGhpr = canAccessGhpr(
         actor.role,
         actor.programScope,
@@ -119,21 +132,72 @@ export default async function DasborPage({
         actor.programScope,
         actor.permissions,
     );
-    const canManageStock = actorHasPermission(actor, 'stok:view');
+    const canViewAnimal = actorHasPermission(actor, 'ghpr_hewan:view');
+    const isDkpppOnly =
+        !showDbd &&
+        !showPaghbtb &&
+        !showLepto &&
+        canViewAnimal &&
+        !actorHasPermission(actor, 'ghpr:create');
 
-    // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR & PAGHBTB tersedia bila akses aktif.
-    const view: DasborView =
-        showPaghbtb && sp.view === 'paghbtb'
-            ? 'paghbtb'
-            : showGhpr && sp.view === 'ghpr'
+    const hasAnyAccess =
+        actorHasPermission(actor, 'dasbor:view') ||
+        showDbd ||
+        showGhpr ||
+        showPaghbtb ||
+        showLepto ||
+        canViewAnimal;
+    if (!hasAnyAccess) {
+        redirect('/pengumuman');
+    }
+
+    const activeProgramCount =
+        (showDbd ? 1 : 0) +
+        (showGhpr && !isDkpppOnly ? 1 : 0) +
+        (showPaghbtb ? 1 : 0) +
+        (showLepto ? 1 : 0);
+    const hasOverview = activeProgramCount >= 2;
+
+    const defaultView: DasborView = hasOverview
+        ? 'overview'
+        : isDkpppOnly
+          ? 'dkppp'
+          : showDbd
+            ? 'dbd'
+            : showGhpr
               ? 'ghpr'
-              : actor.role !== 'RUMAH_SAKIT' && sp.view === 'map'
-                ? 'map'
-                : 'workspace';
+              : showPaghbtb
+                ? 'paghbtb'
+                : showLepto
+                  ? 'lepto'
+                  : 'map';
+
+    const requestedView = sp.view === 'workspace' ? (showDbd ? 'dbd' : defaultView) : sp.view;
+    const view: DasborView =
+        requestedView === 'overview' && hasOverview
+            ? 'overview'
+            : requestedView === 'dbd' && showDbd
+              ? 'dbd'
+              : requestedView === 'ghpr' && showGhpr && !isDkpppOnly
+                ? 'ghpr'
+                : requestedView === 'paghbtb' && showPaghbtb
+                  ? 'paghbtb'
+                  : requestedView === 'lepto' && showLepto
+                    ? 'lepto'
+                    : requestedView === 'dkppp' && isDkpppOnly
+                      ? 'dkppp'
+                      : requestedView === 'map'
+                        ? 'map'
+                        : defaultView;
+
+    const page = readPage(sp.page);
+    const queue = parseQueue(sp.queue);
+    const searchQuery = (sp.q ?? '').trim();
+    const canManageStock = actorHasPermission(actor, 'stok:view');
 
     // Audit READ_PII opt-in: hanya panggil getReport jika ?selected adalah UUID valid.
     const selectedId =
-        sp.selected && isValidUuid(sp.selected) ? sp.selected : null;
+        showDbd && sp.selected && isValidUuid(sp.selected) ? sp.selected : null;
 
     const listFilters: ReportListFilters = {
         ...filtersForQueue(queue, actor.role),
@@ -142,6 +206,9 @@ export default async function DasborPage({
         perPage: 20,
     };
 
+    const shouldLoadMap = view === 'map' || view === 'overview';
+    const shouldLoadDbdWorkspace = showDbd && view === 'dbd';
+
     const [
         counts,
         series,
@@ -149,7 +216,7 @@ export default async function DasborPage({
         reports,
         selectedDetail,
         gapData,
-        mapData,
+        multiMapData,
         abjSummary,
         ghprStats,
         ghprList,
@@ -157,30 +224,50 @@ export default async function DasborPage({
         paghbtbStats,
         paghbtbList,
         leptoStats,
+        leptoList,
         activeAnnouncements,
     ] = await Promise.all([
-        reportCounts(actor),
-        dailySeries(actor),
-        queueCounts(actor),
-        listReports(actor, listFilters),
+        showDbd
+            ? reportCounts(actor)
+            : Promise.resolve({
+                  total: 0,
+                  needAction: 0,
+                  verifiedThisMonth: 0,
+                  slaOverdue: 0,
+              }),
+        shouldLoadDbdWorkspace ? dailySeries(actor) : Promise.resolve([]),
+        showDbd
+            ? queueCounts(actor)
+            : Promise.resolve({
+                  submitted: 0,
+                  assigned: 0,
+                  peActive: 0,
+                  peCompleted: 0,
+                  crossBorderPending: 0,
+                  foggingRequired: 0,
+                  clusteredActive: 0,
+              }),
+        shouldLoadDbdWorkspace
+            ? listReports(actor, listFilters)
+            : Promise.resolve({ rows: [], total: 0, page: 1, perPage: 20 }),
         selectedId ? getReport(actor, selectedId) : Promise.resolve(null),
-        actor.role === 'DINKES' || actor.role === 'ADMIN'
+        showDbd && (actor.role === 'DINKES' || actor.role === 'ADMIN')
             ? uncoveredKelurahan(actor)
             : Promise.resolve({ rows: [], total: 0 }),
-        view === 'map'
-            ? Promise.all([
-                  facilityPoints(actor),
-                  kelurahanZones(actor),
-                  caseGeoPoints(actor),
-              ]).then(([points, zones, cases]) => ({
-                  points,
-                  zones,
-                  cases,
-              }))
+        shouldLoadMap
+            ? dashboardMultiProgramMapData(actor, {
+                  dbd: showDbd,
+                  ghpr: showGhpr,
+                  paghbtb: showPaghbtb,
+                  lepto: showLepto,
+                  dkpppOnly: isDkpppOnly,
+              })
             : Promise.resolve(null),
-        getDashboardAbjSummary(actor),
-        showGhpr ? getGhprStats(actor) : Promise.resolve(null),
-        showGhpr && view === 'ghpr'
+        showDbd && actor.role !== 'RUMAH_SAKIT'
+            ? getDashboardAbjSummary(actor)
+            : Promise.resolve(null),
+        showGhpr || isDkpppOnly ? getGhprStats(actor) : Promise.resolve(null),
+        (showGhpr || isDkpppOnly) && (view === 'ghpr' || view === 'dkppp')
             ? listGhprReports(actor, { page: 1, perPage: 30 })
             : Promise.resolve(null),
         (showGhpr || showPaghbtb) && canManageStock
@@ -192,8 +279,9 @@ export default async function DasborPage({
         showPaghbtb && view === 'paghbtb'
             ? listPaghbtbReports(actor, { page: 1, limit: 30 })
             : Promise.resolve(null),
-        showLepto
-            ? getLeptoStats(actor).catch(() => null)
+        showLepto ? getLeptoStats(actor).catch(() => null) : Promise.resolve(null),
+        showLepto && view === 'lepto'
+            ? listLeptoReports(actor, { page: 1, perPage: 30 }).catch(() => null)
             : Promise.resolve(null),
         listActiveAnnouncementsForActor(actor),
     ]);
@@ -205,7 +293,7 @@ export default async function DasborPage({
     }).format(new Date());
 
     const ghprDashboard =
-        showGhpr && ghprStats
+        (showGhpr || isDkpppOnly) && ghprStats
             ? {
                   stats: ghprStats,
                   recentRows: ghprList?.rows ?? [],
@@ -230,13 +318,26 @@ export default async function DasborPage({
             : null;
 
     const leptoDashboard =
-        showLepto && leptoStats ? { stats: leptoStats } : null;
+        showLepto && leptoStats
+            ? {
+                  stats: leptoStats,
+                  recentRows: leptoList?.rows ?? [],
+              }
+            : null;
 
     return (
         <DasborWorkspace
             role={actor.role}
+            roleSummaryLabel={buildRoleSummaryLabel(actor)}
             periodLabel={periodLabel}
             view={view}
+            defaultView={defaultView}
+            hasOverview={hasOverview}
+            showDbd={showDbd}
+            showGhpr={showGhpr && !isDkpppOnly}
+            showPaghbtb={showPaghbtb}
+            showLepto={showLepto}
+            isDkpppOnly={isDkpppOnly}
             queue={queue}
             searchQuery={searchQuery}
             counts={counts}
@@ -245,7 +346,7 @@ export default async function DasborPage({
             selectedDetail={selectedDetail}
             series={series}
             uncoveredCount={gapData.total}
-            mapData={mapData}
+            mapData={multiMapData}
             abjSummary={abjSummary}
             ghprDashboard={ghprDashboard}
             paghbtbDashboard={paghbtbDashboard}
@@ -256,6 +357,7 @@ export default async function DasborPage({
             canCreateDbd={actorHasPermission(actor, 'dbd:create')}
             canCreateGhpr={actorHasPermission(actor, 'ghpr:create')}
             canCreatePaghbtb={actorHasPermission(actor, 'paghbtb:create')}
+            canCreateLepto={actorHasPermission(actor, 'lepto:create')}
             canVerifyPe={actorHasPermission(actor, 'pe:update')}
             canManageAnnouncements={actorHasPermission(
                 actor,

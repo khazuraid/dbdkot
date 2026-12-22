@@ -1,13 +1,12 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { institutionChoices } from '@/lib/domain/master';
+import { listHospitalOptions, listKelurahanOptions } from '@/lib/domain/master';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { PaghbtbForm } from './paghbtb-form';
 
@@ -20,21 +19,40 @@ export default async function PaghbtbBaruPage() {
     }
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
 
-    const [facilityOptions, actorInst] = await Promise.all([
-        isCity ? institutionChoices() : Promise.resolve([]),
-        actor.institutionId
-            ? getDb()
-                  .select({
-                      id: institutions.id,
-                      name: institutions.name,
-                      city: institutions.city,
-                  })
-                  .from(institutions)
-                  .where(eq(institutions.id, actor.institutionId))
-                  .limit(1)
-                  .then((r) => r[0] ?? null)
-            : Promise.resolve(null),
-    ]);
+    const [kelurahanOptions, hospitalOptions, puskesmasOptions, actorInst] =
+        await Promise.all([
+            listKelurahanOptions(),
+            isCity || actor.role === 'PUSKESMAS'
+                ? listHospitalOptions()
+                : Promise.resolve([]),
+            getDb()
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    city: institutions.city,
+                    kelurahanList: institutions.kelurahanList,
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                    ),
+                )
+                .orderBy(asc(institutions.name)),
+            actor.institutionId
+                ? getDb()
+                      .select({
+                          id: institutions.id,
+                          name: institutions.name,
+                          city: institutions.city,
+                      })
+                      .from(institutions)
+                      .where(eq(institutions.id, actor.institutionId))
+                      .limit(1)
+                      .then((r) => r[0] ?? null)
+                : Promise.resolve(null),
+        ]);
 
     return (
         <PageBody>
@@ -49,24 +67,19 @@ export default async function PaghbtbBaruPage() {
                         </Link>
                     </Button>
                 }
-            >
-                <PaghbtbModuleNav
-                    active="kasus"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                />
-            </PageHeader>
+            />
 
             <PageContent>
                 <PaghbtbForm
                     mode="create"
                     actorRole={actor.role}
-                    actorInstitutionName={actorInst?.name}
+                    actorInstitutionId={actor.institutionId ?? null}
+                    actorInstitutionName={actorInst?.name ?? null}
+                    actorInstitutionCity={actorInst?.city ?? null}
                     defaultCity={actorInst?.city ?? 'Kota Cirebon'}
-                    facilityOptions={facilityOptions.map((f) => ({
-                        id: f.id,
-                        name: f.name,
-                    }))}
+                    kelurahanOptions={kelurahanOptions}
+                    hospitalOptions={hospitalOptions}
+                    puskesmasOptions={puskesmasOptions}
                 />
             </PageContent>
         </PageBody>

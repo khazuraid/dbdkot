@@ -19,9 +19,10 @@ import {
 } from './landing-content';
 
 const PROGRAM_TABS: readonly { id: ProgramTab; label: string }[] = [
-    { id: 'DBD', label: 'DBD · KDRS & 3M' },
-    { id: 'GHPR', label: 'GHPR · VAR & 14H' },
-    { id: 'PAGHBTB', label: 'PAGHBTB · Antivenom & Klinis' },
+    { id: 'DBD', label: 'DBD' },
+    { id: 'GHPR', label: 'GHPR · Rabies' },
+    { id: 'PAGHBTB', label: 'PAGHBTB' },
+    { id: 'LEPTO', label: 'Leptospirosis' },
 ];
 
 export function OperationsAndEducationSection({
@@ -71,7 +72,9 @@ export function OperationsAndEducationSection({
             ? 'Pencegahan DBD (PSN 3M Plus)'
             : activeTab === 'GHPR'
               ? 'Penanganan awal & pencegahan Rabies'
-              : 'Pertolongan pertama PAGHBTB';
+              : activeTab === 'LEPTO'
+                ? 'Pencegahan Leptospirosis & pascabanjir'
+                : 'Pertolongan pertama PAGHBTB';
 
     return (
         <section

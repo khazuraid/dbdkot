@@ -27,7 +27,10 @@ import { getLeptoReportDetail } from '@/lib/domain/lepto';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import { peDetail } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
-import { isDkpppOnlyActor } from '@/lib/permissions';
+import {
+    canInputGhprAnimalMonitoring,
+    canViewGhprAnimalMonitoring,
+} from '@/lib/permissions';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, requireActor, scopeToInstitution } from '@/lib/session';
@@ -90,7 +93,10 @@ async function serve(request: Request) {
             const report = await getReport(actor, row.reportRSId);
             if (report) authorized = true;
         } else if (row.ghprReportId) {
-            if (actorHasPermission(actor, 'ghpr:view')) {
+            if (
+                actorHasPermission(actor, 'ghpr:view') ||
+                canViewGhprAnimalMonitoring(actor)
+            ) {
                 const report = await getGhprReportDetail(
                     actor,
                     row.ghprReportId,
@@ -399,11 +405,11 @@ export async function POST(request: Request) {
 
     let targetReportRSId = reportRSId;
     if (ghprReportId) {
-        if (
-            isDkpppOnlyActor(actor) ||
-            (!actorHasPermission(actor, 'ghpr:update') &&
-                !actorHasPermission(actor, 'ghpr:create'))
-        ) {
+        const canUploadGhpr =
+            actorHasPermission(actor, 'ghpr:update') ||
+            actorHasPermission(actor, 'ghpr:create') ||
+            canInputGhprAnimalMonitoring(actor);
+        if (!canUploadGhpr) {
             return NextResponse.json(
                 {
                     error: 'Tidak memiliki izin mengunggah lampiran GHPR.',

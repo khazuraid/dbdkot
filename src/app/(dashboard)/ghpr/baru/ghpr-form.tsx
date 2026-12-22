@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
+import { DomicileGeotagPanel } from '@/components/geo/domicile-geotag-panel';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import {
@@ -258,6 +259,12 @@ export function GhprForm({
     );
     const [kelurahan, setKelurahan] = useState(
         initialData?.kelurahan ?? matchedInitialKel?.name ?? '',
+    );
+    const [latitude, setLatitude] = useState(
+        initialData?.latitude != null ? String(initialData.latitude) : '',
+    );
+    const [longitude, setLongitude] = useState(
+        initialData?.longitude != null ? String(initialData.longitude) : '',
     );
     const [incidentSameAsDomicile, setIncidentSameAsDomicile] = useState(
         initialData
@@ -648,6 +655,8 @@ export function GhprForm({
             kelurahan: overrides?.kelurahan ?? kelurahan,
             rt: undefined,
             rw: undefined,
+            latitude: latitude.trim() || undefined,
+            longitude: longitude.trim() || undefined,
             incidentSameAsDomicile: sameAsDom,
             incidentAddress: sameAsDom ? domAddr : incAddr,
             treatmentDate:
@@ -2087,6 +2096,31 @@ export function GhprForm({
                                     />
                                 </FormField>
                             </div>
+
+                            <DomicileGeotagPanel
+                                idPrefix="ghpr"
+                                latitude={latitude}
+                                longitude={longitude}
+                                onChange={(lat, lng) => {
+                                    setLatitude(lat);
+                                    setLongitude(lng);
+                                    if (fieldErrors.latitude || fieldErrors.longitude) {
+                                        setFieldErrors((prev) => {
+                                            const next = { ...prev };
+                                            delete next.latitude;
+                                            delete next.longitude;
+                                            return next;
+                                        });
+                                    }
+                                }}
+                                address={patientAddress}
+                                kelurahan={kelurahan}
+                                kecamatan={kecamatan}
+                                kota={kota}
+                                latitudeError={fieldErrors.latitude}
+                                longitudeError={fieldErrors.longitude}
+                                subtitle="Untuk pemetaan sebaran kasus GHPR & penentuan radius observasi wilayah."
+                            />
 
                             <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--raised)]/25 p-3">
                                 <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-foreground">

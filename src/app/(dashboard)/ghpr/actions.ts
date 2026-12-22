@@ -45,7 +45,10 @@ function revalidateGhpr(id?: string) {
     revalidatePath('/ghpr/rekap');
     revalidatePath('/ghpr/stok');
     revalidatePath('/dasbor');
-    if (id) revalidatePath(`/ghpr/${id}`);
+    if (id) {
+        revalidatePath(`/ghpr/${id}`);
+        revalidatePath(`/ghpr/pemantauan/${id}`);
+    }
 }
 
 async function requireGhprActor(requiredPermission?: PermissionKey) {
@@ -117,6 +120,7 @@ export async function rejectGhprAction(raw: unknown) {
         parsed.data.id,
         parsed.data.reason,
         parsed.data.category,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateGhpr(parsed.data.id);
     return res;
@@ -140,6 +144,7 @@ export async function reassignGhprAction(raw: unknown) {
         parsed.data.id,
         parsed.data.puskesmasId,
         parsed.data.rabiesCenterInstitutionId,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateGhpr(parsed.data.id);
     return res;
@@ -163,6 +168,7 @@ export async function disposeCrossBorderGhprAction(raw: unknown) {
         parsed.data.id,
         parsed.data.notes,
         parsed.data.targetCity,
+        parsed.data.revisedDomicile,
     );
     if (res.ok) revalidateGhpr(parsed.data.id);
     return res;
@@ -249,7 +255,7 @@ export async function completeAnimalMonitoringAction(raw: unknown) {
     if (!canInputGhprAnimalMonitoring(actor)) {
         return {
             ok: false as const,
-            error: 'Pemantauan hewan hanya dapat diinput oleh petugas DKPPP.',
+            error: 'Pemantauan hewan hanya dapat diinput oleh Admin, Dinas Kesehatan, atau petugas DKPPP.',
         };
     }
 

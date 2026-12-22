@@ -12,9 +12,14 @@ import {
     findNikConflict,
     getPatientDbdHistoryByNikHash,
 } from '@/lib/domain/report-nik';
+import {
+    geocodeDomicileAddress,
+    type GeocodeResult,
+} from '@/lib/actions/geocode';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
-import { safeFetch } from '@/lib/security-server';
+
+export type { GeocodeResult };
 
 export type FormState = {
     error?: string;
@@ -185,124 +190,12 @@ export async function checkDuplicateNikAction(
     };
 }
 
-export type GeocodeResult = {
-    ok: boolean;
-    lat?: number;
-    lng?: number;
-    displayName?: string;
-    isFallback?: boolean;
-    error?: string;
-};
-
 export async function geocodePatientAddress(params: {
     address?: string;
     kelurahan?: string;
     kecamatan?: string;
     kota?: string;
 }): Promise<GeocodeResult> {
-    const actor = await requireProgram('DBD');
-
-    const rate = await consumeRateLimit(`geocode:${actor.userId}`, 60, 20);
-    if (!rate.allowed) {
-        return {
-            ok: false,
-            error: 'Terlalu banyak permintaan pencarian lokasi. Coba sebentar lagi.',
-        };
-    }
-
-    const NOMINATIM_SEARCH =
-        process.env.NOMINATIM_URL ??
-        'https://nominatim.openstreetmap.org/search';
-
-    const clean = (s?: string) => (s ?? '').trim();
-    // Do not transmit full patient street address (PII) to third-party Nominatim;
-    // geocode only administrative area (kelurahan/kecamatan/kota) and let user refine pin locally.
-    const kel = clean(params.kelurahan);
-    const kec = clean(params.kecamatan);
-    const kota = clean(params.kota);
-
-    const queries: { q: string; isFallback: boolean }[] = [];
-
-    if (kel && (kec || kota)) {
-        queries.push({
-            q: [`Kelurahan ${kel}`, kec, kota, 'Indonesia']
-                .filter(Boolean)
-                .join(', '),
-            isFallback: false,
-        });
-        queries.push({
-            q: [kel, kec, kota, 'Indonesia'].filter(Boolean).join(', '),
-            isFallback: true,
-        });
-    }
-
-    if (kec && kota) {
-        queries.push({
-            q: [`Kecamatan ${kec}`, kota, 'Indonesia']
-                .filter(Boolean)
-                .join(', '),
-            isFallback: true,
-        });
-    } else if (kota) {
-        queries.push({
-            q: [kota, 'Indonesia'].filter(Boolean).join(', '),
-            isFallback: true,
-        });
-    }
-
-    if (queries.length === 0) {
-        return {
-            ok: false,
-            error: 'Mohon isi alamat domisili atau pilih kelurahan/kecamatan terlebih dahulu.',
-        };
-    }
-
-    for (const { q, isFallback } of queries) {
-        try {
-            const url = new URL(NOMINATIM_SEARCH);
-            url.searchParams.set('q', q);
-            url.searchParams.set('format', 'jsonv2');
-            url.searchParams.set('countrycodes', 'id');
-            url.searchParams.set('limit', '1');
-
-            const res = await safeFetch(url.toString(), {
-                headers: {
-                    Accept: 'application/json',
-                    'Accept-Language': 'id,en;q=0.8',
-                    'User-Agent': 'wali-epi-surveilans/1.0',
-                },
-                signal: AbortSignal.timeout(6000),
-            });
-
-            if (!res.ok) continue;
-
-            const items = (await res.json()) as {
-                lat?: string;
-                lon?: string;
-                display_name?: string;
-            }[];
-
-            if (Array.isArray(items) && items.length > 0) {
-                const first = items[0];
-                const lat = Number(first?.lat);
-                const lng = Number(first?.lon);
-                if (Number.isFinite(lat) && Number.isFinite(lng)) {
-                    return {
-                        ok: true,
-                        lat: Math.round(lat * 1_000_000) / 1_000_000,
-                        lng: Math.round(lng * 1_000_000) / 1_000_000,
-                        displayName: first?.display_name ?? q,
-                        isFallback,
-                    };
-                }
-            }
-        } catch {
-            // Coba query berikutnya
-        }
-    }
-
-    return {
-        ok: false,
-        error: 'Koordinat tidak ditemukan di peta untuk alamat tersebut. Silakan periksa kembali nama kelurahan/kecamatan.',
-    };
+    await requireProgram('DBD');
+    return geocodeDomicileAddress(params);
 }

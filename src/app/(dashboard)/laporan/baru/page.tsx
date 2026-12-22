@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
@@ -31,12 +31,18 @@ export default async function LaporanBaruPage() {
 
     const actorInstRows = actor.institutionId
         ? await getDb()
-              .select({ name: institutions.name, type: institutions.type })
+              .select({
+                  id: institutions.id,
+                  name: institutions.name,
+                  type: institutions.type,
+                  city: institutions.city,
+              })
               .from(institutions)
               .where(eq(institutions.id, actor.institutionId))
               .limit(1)
         : [];
     const actorInstitutionName = actorInstRows[0]?.name ?? null;
+    const actorInstitutionCity = actorInstRows[0]?.city ?? null;
     const isPuskesmasAccount =
         actor.role === 'PUSKESMAS' ||
         actorInstRows[0]?.type === 'PUSKESMAS';
@@ -52,12 +58,28 @@ export default async function LaporanBaruPage() {
         }
     }
 
-    const [kelurahanOptions, hospitalOptions] = await Promise.all([
-        listKelurahanOptions(),
-        isPuskesmasAccount || isDinkes
-            ? listHospitalOptions()
-            : Promise.resolve([]),
-    ]);
+    const [kelurahanOptions, hospitalOptions, puskesmasOptions] =
+        await Promise.all([
+            listKelurahanOptions(),
+            isPuskesmasAccount || isDinkes
+                ? listHospitalOptions()
+                : Promise.resolve([]),
+            getDb()
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    city: institutions.city,
+                    kelurahanList: institutions.kelurahanList,
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                    ),
+                )
+                .orderBy(asc(institutions.name)),
+        ]);
 
     const defaultAdmissionDate = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta',
@@ -100,7 +122,10 @@ export default async function LaporanBaruPage() {
                 <ReportForm
                     kelurahanOptions={kelurahanOptions}
                     hospitalOptions={hospitalOptions}
+                    puskesmasOptions={puskesmasOptions}
+                    actorInstitutionId={actor.institutionId ?? null}
                     actorInstitutionName={actorInstitutionName}
+                    actorInstitutionCity={actorInstitutionCity}
                     sourceType={isPuskesmasAccount ? 'PUSKESMAS_POLI' : 'RS'}
                     actorRole={isPuskesmasAccount ? 'PUSKESMAS' : actor.role}
                     defaultAdmissionDate={defaultAdmissionDate}

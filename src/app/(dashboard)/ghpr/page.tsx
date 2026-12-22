@@ -3,7 +3,6 @@ import {
     ClipboardList,
     Clock,
     Edit3,
-    Plus,
     Search,
     ShieldAlert,
     Syringe,
@@ -15,6 +14,7 @@ import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
 import {
+    Empty,
     PageBody,
     PageContent,
     PageHeader,
@@ -43,12 +43,12 @@ import {
     GHPR_ANIMAL_TYPES,
     GHPR_EXPOSURE_CATEGORIES,
     GHPR_EXPOSURE_LABEL,
-    GHPR_OBSERVATION_LABEL,
     GHPR_STATUS_LABEL,
     GHPR_STATUS_TONE,
     GHPR_STATUSES,
     type GhprAnimalType,
     type GhprExposureCategory,
+    type GhprObservationResult,
     type GhprReportStatus,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -66,7 +66,25 @@ type TabKey =
     | 'pemantauan_selesai';
 
 const SELECT_CLS =
-    'h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
+    'h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
+
+const SHORT_OBS_LABEL: Record<GhprObservationResult, string> = {
+    NOT_STARTED: 'Obs: Belum dimulai',
+    OBSERVING: 'Obs: Berjalan 14H',
+    HEALTHY_14D: 'HPR Sehat 14H',
+    RABIES_SYMPTOMS: 'Gejala Rabies',
+    DIED: 'HPR Mati',
+    ESCAPED_LOST: 'HPR Kabur/Hilang',
+};
+
+const SHORT_OBS_DOT: Record<GhprObservationResult, string> = {
+    NOT_STARTED: 'bg-[var(--muted-foreground)]',
+    OBSERVING: 'bg-[var(--warning)]',
+    HEALTHY_14D: 'bg-[var(--positive)]',
+    RABIES_SYMPTOMS: 'bg-[var(--negative)]',
+    DIED: 'bg-[var(--negative)]',
+    ESCAPED_LOST: 'bg-[var(--warning)]',
+};
 
 export default async function GhprWorkspacePage({
     searchParams,
@@ -191,15 +209,10 @@ export default async function GhprWorkspacePage({
             <PageHeader
                 title="Surveilans GHPR"
                 context="Pemantauan kasus gigitan hewan penular rabies, jadwal VAR, dan observasi 14 hari."
-                aside={
-                    canCreateGhpr ? (
-                        <Button asChild size="sm">
-                            <Link href="/ghpr/baru">
-                                <Plus className="size-3.5" aria-hidden />
-                                Lapor GHPR
-                            </Link>
-                        </Button>
-                    ) : undefined
+                action={
+                    canCreateGhpr
+                        ? { href: '/ghpr/baru', label: 'Lapor GHPR' }
+                        : undefined
                 }
             />
 
@@ -248,14 +261,12 @@ export default async function GhprWorkspacePage({
                 </StatRow>
 
                 <Panel>
-                    {/* Queue Tabs + Region Pill + Active Filter Bar */}
-                    <div className="space-y-3 border-b border-[var(--rule)] px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div
-                                    role="navigation"
+                    <div className="divide-y divide-[var(--rule)] border-b border-[var(--rule)]">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+                                <nav
                                     aria-label="Filter antrean kasus GHPR"
-                                    className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                                    className="flex flex-wrap items-center gap-1"
                                 >
                                     {tabs.map((t) => {
                                         const active = tab === t.key;
@@ -270,34 +281,41 @@ export default async function GhprWorkspacePage({
                                                     active ? 'page' : undefined
                                                 }
                                                 className={cn(
-                                                    'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
+                                                    'inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] font-medium transition-[border-color,color] duration-150 ease-[var(--ease-out)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:outline-none',
                                                     active
-                                                        ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                        : 'text-muted-foreground hover:text-foreground',
+                                                        ? 'border-[var(--accent)] text-foreground'
+                                                        : 'border-transparent text-muted-foreground hover:text-foreground',
                                                 )}
                                             >
                                                 <span>{t.label}</span>
                                                 {t.count !== undefined && (
-                                                    <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                    <span
+                                                        className={cn(
+                                                            'rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                                                            active
+                                                                ? 'bg-[var(--active)] text-[var(--accent)]'
+                                                                : 'bg-[var(--raised)] text-muted-foreground',
+                                                        )}
+                                                    >
                                                         {formatNumber(t.count)}
                                                     </span>
                                                 )}
                                             </Link>
                                         );
                                     })}
-                                </div>
+                                </nav>
 
                                 {isCity && wilayah && (
                                     <div
                                         role="navigation"
                                         aria-label="Filter wilayah kasus GHPR"
-                                        className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                                        className="mb-1.5 inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
                                     >
                                         {(
                                             [
                                                 {
                                                     key: 'dalam',
-                                                    label: 'Dalam Wilayah Kota',
+                                                    label: 'Dalam Kota',
                                                 },
                                                 {
                                                     key: 'semua',
@@ -323,9 +341,9 @@ export default async function GhprWorkspacePage({
                                                             : undefined
                                                     }
                                                     className={cn(
-                                                        'inline-flex h-8 items-center rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors',
+                                                        'inline-flex h-8 items-center rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-[background-color,color] duration-150 ease-[var(--ease-out)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:outline-none',
                                                         active
-                                                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-2xs'
+                                                            ? 'bg-[var(--active)] text-[var(--accent)]'
                                                             : 'text-muted-foreground hover:text-foreground',
                                                     )}
                                                 >
@@ -336,14 +354,14 @@ export default async function GhprWorkspacePage({
                                     </div>
                                 )}
                             </div>
-                            <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                            <span className="pb-1.5 font-mono text-[12px] text-muted-foreground tabular-nums">
                                 {formatNumber(list.total)} kasus
                             </span>
                         </div>
 
                         <AutoFilterForm
                             action="/ghpr"
-                            className="flex flex-wrap items-center gap-2"
+                            className="flex flex-wrap items-center gap-2 px-4 py-3"
                         >
                             {tab !== 'semua' && (
                                 <input type="hidden" name="tab" value={tab} />
@@ -355,7 +373,7 @@ export default async function GhprWorkspacePage({
                                     value={wilayah}
                                 />
                             )}
-                            <InputGroup className="h-8 w-full sm:w-[240px]">
+                            <InputGroup className="h-9 w-full sm:min-w-[280px] sm:max-w-[360px] sm:flex-1">
                                 <InputGroupAddon>
                                     <Search className="size-3.5" aria-hidden />
                                 </InputGroupAddon>
@@ -367,6 +385,19 @@ export default async function GhprWorkspacePage({
                                     aria-label="Cari kasus GHPR"
                                 />
                             </InputGroup>
+                            <select
+                                name="status"
+                                defaultValue={status ?? ''}
+                                aria-label="Filter status kasus"
+                                className={SELECT_CLS}
+                            >
+                                <option value="">Semua Status</option>
+                                {GHPR_STATUSES.map((s) => (
+                                    <option key={s} value={s}>
+                                        {GHPR_STATUS_LABEL[s]}
+                                    </option>
+                                ))}
+                            </select>
                             <select
                                 name="cat"
                                 defaultValue={exposureCategory ?? ''}
@@ -394,248 +425,402 @@ export default async function GhprWorkspacePage({
                                 ))}
                             </select>
                             {hasFilters && (
-                                <Button asChild variant="ghost" size="sm">
+                                <Button
+                                    asChild
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-9"
+                                >
                                     <Link
                                         href={buildHref({
                                             page: 1,
                                             resetFilters: true,
                                         })}
                                     >
-                                        Reset
+                                        Reset Filter
                                     </Link>
                                 </Button>
                             )}
                         </AutoFilterForm>
                     </div>
 
-                    <DataTable
-                        rows={list.rows}
-                        minWidth={840}
-                        empty="Belum ada laporan kasus GHPR yang sesuai filter saat ini."
-                        caption="Daftar kasus gigitan hewan penular rabies (GHPR)"
-                        columns={[
-                            {
-                                key: 'number',
-                                header: 'Pasien & No. Laporan',
-                                cell: (r) => (
-                                    <div className="space-y-0.5">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Link
-                                                href={`/ghpr/${r.id}`}
-                                                className="font-mono text-[12.5px] font-semibold text-[var(--accent)] underline-offset-4 hover:underline"
-                                            >
-                                                {r.reportNumber}
-                                            </Link>
-                                            {r.isKlbAlert && (
-                                                <Badge
-                                                    variant="destructive"
-                                                    className="text-[10px]"
-                                                >
-                                                    KLB LYSSA
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-[12.5px] font-medium text-foreground">
-                                            {r.patientName}{' '}
-                                            <span className="font-normal text-muted-foreground">
-                                                ({r.patientGender},{' '}
-                                                {r.patientAge} th)
-                                            </span>
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'incident',
-                                header: 'Kejadian & Domisili',
-                                cell: (r) => {
-                                    const outside =
-                                        !r.assignedPuskesmasName ||
-                                        Boolean(
-                                            r.crossBorderTargetCity?.trim(),
-                                        );
-                                    const locKel =
-                                        r.incidentKelurahan ?? r.kelurahan;
-                                    const locKec =
-                                        r.incidentKecamatan ?? r.kecamatan;
-                                    return (
-                                        <div className="space-y-0.5">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <p className="text-[12.5px] text-foreground">
-                                                    {formatDate(r.incidentAt)}
-                                                </p>
-                                                {outside && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="border-amber-500/40 bg-amber-50 text-[10px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                    {list.rows.length === 0 ? (
+                        <Empty
+                            action={
+                                hasFilters
+                                    ? {
+                                          href: buildHref({
+                                              page: 1,
+                                              resetFilters: true,
+                                          }),
+                                          label: 'Reset Filter',
+                                      }
+                                    : canCreateGhpr
+                                      ? {
+                                            href: '/ghpr/baru',
+                                            label: 'Lapor GHPR Pertama',
+                                        }
+                                      : undefined
+                            }
+                        >
+                            {hasFilters
+                                ? 'Tidak ada kasus GHPR yang sesuai dengan filter saat ini.'
+                                : 'Belum ada laporan kasus gigitan hewan penular rabies (GHPR) pada cakupan akun Anda.'}
+                        </Empty>
+                    ) : (
+                        <>
+                            <DataTable
+                                rows={list.rows}
+                                minWidth={980}
+                                empty={null}
+                                caption="Daftar kasus gigitan hewan penular rabies (GHPR)"
+                                columns={[
+                                    {
+                                        key: 'number',
+                                        header: 'Pasien & No. Laporan',
+                                        sortBy: (r) => r.patientName,
+                                        cell: (r) => (
+                                            <div className="min-w-0 space-y-0.5">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <Link
+                                                        href={`/ghpr/${r.id}`}
+                                                        className="block max-w-[230px] truncate text-[13px] font-semibold text-foreground underline-offset-4 hover:text-[var(--accent)] hover:underline"
+                                                        title={r.patientName}
                                                     >
-                                                        Luar Wilayah
-                                                    </Badge>
+                                                        {r.patientName}
+                                                    </Link>
+                                                    {r.isKlbAlert && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[10px] font-semibold text-[var(--pill-negative-ink)]"
+                                                        >
+                                                            KLB LYSSA
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <p className="truncate font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                                                    {r.reportNumber}{' '}
+                                                    <span className="font-sans">
+                                                        · {r.patientGender},{' '}
+                                                        {r.patientAge} th
+                                                    </span>
+                                                </p>
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'incident',
+                                        header: 'Kejadian & Wilayah',
+                                        sortBy: (r) => r.incidentAt,
+                                        cell: (r) => {
+                                            const outside =
+                                                !r.assignedPuskesmasName ||
+                                                Boolean(
+                                                    r.crossBorderTargetCity?.trim(),
+                                                );
+                                            const locKel =
+                                                r.incidentKelurahan ??
+                                                r.kelurahan;
+                                            const locKec =
+                                                r.incidentKecamatan ??
+                                                r.kecamatan;
+                                            const locLabel = [
+                                                locKel
+                                                    ? `Kel. ${locKel}`
+                                                    : null,
+                                                locKec
+                                                    ? `Kec. ${locKec}`
+                                                    : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ');
+                                            return (
+                                                <div className="min-w-0 space-y-0.5">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <p className="text-[12.5px] whitespace-nowrap text-foreground tabular-nums">
+                                                            {formatDate(
+                                                                r.incidentAt,
+                                                            )}
+                                                        </p>
+                                                        {outside && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[10px] font-medium whitespace-nowrap text-[var(--pill-warning-ink)]"
+                                                            >
+                                                                Luar Wilayah
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <p
+                                                        className="max-w-[190px] truncate text-[11.5px] text-muted-foreground"
+                                                        title={
+                                                            locLabel ||
+                                                            undefined
+                                                        }
+                                                    >
+                                                        {locLabel || <Dash />}
+                                                    </p>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                    {
+                                        key: 'animal',
+                                        header: 'Hewan & Pajanan',
+                                        sortBy: (r) => r.exposureCategory,
+                                        cell: (r) => (
+                                            <div className="space-y-1">
+                                                <p className="text-[12.5px] font-medium whitespace-nowrap text-foreground">
+                                                    {
+                                                        GHPR_ANIMAL_LABEL[
+                                                            r.animalType
+                                                        ]
+                                                    }{' '}
+                                                    ·{' '}
+                                                    <span className="font-normal text-muted-foreground">
+                                                        {r.animalOwnership ===
+                                                        'LIAR'
+                                                            ? 'Liar'
+                                                            : 'Peliharaan'}
+                                                    </span>
+                                                </p>
+                                                <Badge
+                                                    variant="outline"
+                                                    className={cn(
+                                                        'text-[11px] whitespace-nowrap',
+                                                        r.exposureCategory ===
+                                                            'KATEGORI_3'
+                                                            ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                                            : r.exposureCategory ===
+                                                                'KATEGORI_2'
+                                                              ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                                              : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
+                                                    )}
+                                                >
+                                                    {formatGhprExposureLabel(
+                                                        r.exposureCategory,
+                                                        r.isHighRiskWound,
+                                                    )}
+                                                </Badge>
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'var',
+                                        header: 'VAR / SAR & Obs 14H',
+                                        sortBy: (r) => r.dosesCompleted,
+                                        cell: (r) => {
+                                            const pct =
+                                                r.varGiven &&
+                                                r.dosesTotalActive > 0
+                                                    ? Math.min(
+                                                          100,
+                                                          Math.round(
+                                                              (r.dosesCompleted /
+                                                                  r.dosesTotalActive) *
+                                                                  100,
+                                                          ),
+                                                      )
+                                                    : 0;
+                                            return (
+                                                <div className="min-w-[144px] space-y-1 text-[12px]">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p
+                                                            className={cn(
+                                                                'whitespace-nowrap tabular-nums',
+                                                                r.varGiven
+                                                                    ? 'font-medium text-foreground'
+                                                                    : 'text-muted-foreground',
+                                                            )}
+                                                        >
+                                                            {r.varGiven
+                                                                ? `VAR ${r.dosesCompleted}/${r.dosesTotalActive}`
+                                                                : 'Tanpa VAR'}
+                                                            {r.sarGiven
+                                                                ? ' + SAR'
+                                                                : ''}
+                                                        </p>
+                                                        {r.varGiven &&
+                                                            r.dosesTotalActive >
+                                                                0 && (
+                                                                <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                                                                    {pct}%
+                                                                </span>
+                                                            )}
+                                                    </div>
+                                                    {r.varGiven &&
+                                                        r.dosesTotalActive >
+                                                            0 && (
+                                                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--raised)]">
+                                                                <div
+                                                                    className={cn(
+                                                                        'h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]',
+                                                                        pct ===
+                                                                            100
+                                                                            ? 'bg-[var(--positive)]'
+                                                                            : 'bg-[var(--accent)]',
+                                                                    )}
+                                                                    style={{
+                                                                        width: `${pct}%`,
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    <p className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap text-muted-foreground">
+                                                        <span
+                                                            aria-hidden
+                                                            className={cn(
+                                                                'size-1.5 shrink-0 rounded-full',
+                                                                SHORT_OBS_DOT[
+                                                                    r
+                                                                        .observationResult
+                                                                ],
+                                                            )}
+                                                        />
+                                                        {
+                                                            SHORT_OBS_LABEL[
+                                                                r
+                                                                    .observationResult
+                                                            ]
+                                                        }
+                                                    </p>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                    {
+                                        key: 'facility',
+                                        header: 'Puskesmas / RC',
+                                        sortBy: (r) =>
+                                            r.assignedPuskesmasName ?? '',
+                                        cell: (r) => (
+                                            <div className="min-w-0 space-y-0.5 text-[12px]">
+                                                <p
+                                                    className="max-w-[180px] truncate font-medium text-foreground"
+                                                    title={
+                                                        r.assignedPuskesmasName ??
+                                                        undefined
+                                                    }
+                                                >
+                                                    {r.assignedPuskesmasName ??
+                                                        'Belum dipetakan'}
+                                                </p>
+                                                {r.rabiesCenterName &&
+                                                r.rabiesCenterName !==
+                                                    r.assignedPuskesmasName ? (
+                                                    <p
+                                                        className="max-w-[180px] truncate text-[11px] text-[var(--accent)]"
+                                                        title={`RC: ${r.rabiesCenterName}`}
+                                                    >
+                                                        RC: {r.rabiesCenterName}
+                                                    </p>
+                                                ) : (
+                                                    <p
+                                                        className="max-w-[180px] truncate text-[11px] text-muted-foreground"
+                                                        title={
+                                                            r.sourceFacilityName ??
+                                                            undefined
+                                                        }
+                                                    >
+                                                        Pelapor:{' '}
+                                                        {r.sourceFacilityName ??
+                                                            '-'}
+                                                    </p>
                                                 )}
                                             </div>
-                                            <p className="text-[11.5px] text-muted-foreground">
-                                                {locKel ? (
-                                                    `Kel. ${locKel}`
-                                                ) : (
-                                                    <Dash />
-                                                )}
-                                                {locKec
-                                                    ? `, Kec. ${locKec}`
-                                                    : ''}
-                                            </p>
-                                        </div>
-                                    );
-                                },
-                            },
-                            {
-                                key: 'animal',
-                                header: 'Hewan & Pajanan',
-                                cell: (r) => (
-                                    <div className="space-y-1">
-                                        <p className="text-[12.5px] font-medium text-foreground">
-                                            {GHPR_ANIMAL_LABEL[r.animalType]} ·{' '}
-                                            <span className="font-normal text-muted-foreground">
-                                                {r.animalOwnership === 'LIAR'
-                                                    ? 'Liar'
-                                                    : 'Peliharaan'}
-                                            </span>
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Badge
-                                                variant="outline"
-                                                className={
-                                                    r.exposureCategory ===
-                                                    'KATEGORI_3'
-                                                        ? 'border-rose-500/40 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-                                                        : r.exposureCategory ===
-                                                            'KATEGORI_2'
-                                                          ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                                          : ''
-                                                }
-                                            >
-                                                {formatGhprExposureLabel(
-                                                    r.exposureCategory,
-                                                    r.isHighRiskWound,
-                                                )}
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'var',
-                                header: 'VAR / SAR & Obs 14H',
-                                cell: (r) => (
-                                    <div className="space-y-0.5 text-[12px]">
-                                        <p className="font-medium text-foreground">
-                                            {r.varGiven
-                                                ? `VAR ${r.dosesCompleted}/${r.dosesTotalActive}`
-                                                : 'Tanpa VAR'}
-                                            {r.sarGiven ? ' + SAR' : ''}
-                                        </p>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            {
-                                                GHPR_OBSERVATION_LABEL[
-                                                    r.observationResult
-                                                ]
-                                            }
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'facility',
-                                header: 'Puskesmas / RC',
-                                cell: (r) => (
-                                    <div className="space-y-0.5 text-[12px]">
-                                        <p className="font-medium text-foreground">
-                                            {r.assignedPuskesmasName ??
-                                                'Belum dipetakan'}
-                                        </p>
-                                        {r.rabiesCenterName &&
-                                        r.rabiesCenterName !==
-                                            r.assignedPuskesmasName ? (
-                                            <p className="text-[11px] text-[var(--accent)]">
-                                                RC: {r.rabiesCenterName}
-                                            </p>
-                                        ) : (
-                                            <p className="text-[11px] text-muted-foreground">
-                                                Pelapor:{' '}
-                                                {r.sourceFacilityName ?? '-'}
-                                            </p>
-                                        )}
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'status',
-                                header: 'Status',
-                                align: 'right',
-                                cell: (r) => {
-                                    const canEdit =
-                                        actorHasPermission(
-                                            actor,
-                                            'ghpr:update',
-                                        ) &&
-                                        canEditOrDeleteGhprReport({
-                                            actorRole: actor.role,
-                                            actorInstitutionId:
-                                                actor.institutionId,
-                                            reportInstitutionId:
-                                                r.institutionId,
-                                            status: r.status,
-                                        });
-                                    return (
-                                        <div className="flex flex-wrap items-center justify-end gap-2">
-                                            <StatusText
-                                                tone={
-                                                    GHPR_STATUS_TONE[r.status]
-                                                }
-                                            >
-                                                {GHPR_STATUS_LABEL[r.status]}
-                                            </StatusText>
-                                            {canEdit && (
-                                                <Button
-                                                    asChild
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    aria-label={`Ubah laporan ${r.reportNumber}`}
-                                                    title={`Ubah laporan ${r.reportNumber}`}
+                                        ),
+                                    },
+                                    {
+                                        key: 'status',
+                                        header: 'Status',
+                                        sortBy: (r) => r.status,
+                                        cell: (r) => (
+                                            <span className="inline-flex whitespace-nowrap">
+                                                <StatusText
+                                                    tone={
+                                                        GHPR_STATUS_TONE[
+                                                            r.status
+                                                        ]
+                                                    }
                                                 >
-                                                    <Link
-                                                        href={`/ghpr/${r.id}/edit`}
+                                                    {
+                                                        GHPR_STATUS_LABEL[
+                                                            r.status
+                                                        ]
+                                                    }
+                                                </StatusText>
+                                            </span>
+                                        ),
+                                    },
+                                    {
+                                        key: 'aksi',
+                                        header: 'Aksi',
+                                        align: 'right',
+                                        sortable: false,
+                                        cell: (r) => {
+                                            const canEdit =
+                                                actorHasPermission(
+                                                    actor,
+                                                    'ghpr:update',
+                                                ) &&
+                                                canEditOrDeleteGhprReport({
+                                                    actorRole: actor.role,
+                                                    actorInstitutionId:
+                                                        actor.institutionId,
+                                                    reportInstitutionId:
+                                                        r.institutionId,
+                                                    status: r.status,
+                                                });
+                                            return (
+                                                <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                                    {canEdit && (
+                                                        <Button
+                                                            asChild
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            aria-label={`Ubah laporan ${r.reportNumber}`}
+                                                            title={`Ubah laporan ${r.reportNumber}`}
+                                                            className="active:scale-[0.97]"
+                                                        >
+                                                            <Link
+                                                                href={`/ghpr/${r.id}/edit`}
+                                                            >
+                                                                <Edit3
+                                                                    className="size-3.5"
+                                                                    aria-hidden
+                                                                />
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="xs"
+                                                        className="active:scale-[0.97]"
                                                     >
-                                                        <Edit3
-                                                            className="size-3.5"
-                                                            aria-hidden
-                                                        />
-                                                    </Link>
-                                                </Button>
-                                            )}
-                                            <Button
-                                                asChild
-                                                variant="outline"
-                                                size="xs"
-                                            >
-                                                <Link href={`/ghpr/${r.id}`}>
-                                                    Buka
-                                                </Link>
-                                            </Button>
-                                        </div>
-                                    );
-                                },
-                            },
-                        ]}
-                    />
-                    <Pager
-                        info={{
-                            page: list.page,
-                            perPage: list.perPage,
-                            total: list.total,
-                        }}
-                        label="kasus GHPR"
-                        buildHref={(p) => buildHref({ page: p })}
-                    />
+                                                        <Link
+                                                            href={`/ghpr/${r.id}`}
+                                                        >
+                                                            Buka
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                ]}
+                            />
+                            <Pager
+                                info={{
+                                    page: list.page,
+                                    perPage: list.perPage,
+                                    total: list.total,
+                                }}
+                                label="kasus GHPR"
+                                buildHref={(p) => buildHref({ page: p })}
+                            />
+                        </>
+                    )}
                 </Panel>
             </PageContent>
         </PageBody>

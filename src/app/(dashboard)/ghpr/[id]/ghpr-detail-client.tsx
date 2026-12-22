@@ -3,9 +3,7 @@
 import {
     AlertTriangle,
     ClipboardList,
-    MapPin,
-    PawPrint,
-    ShieldAlert,
+    MessageSquare,
     Stethoscope,
     Syringe,
 } from 'lucide-react';
@@ -13,6 +11,10 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import {
+    WaDispatchLog,
+    type WaDispatchLogEntry,
+} from '@/components/reports/wa-dispatch-log';
 import { Panel } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Badge } from '@/components/ui/badge';
@@ -24,9 +26,10 @@ import {
     GHPR_OBSERVATION_LABEL,
     GHPR_OBSERVATION_TONE,
     GHPR_VAR_REGIMEN_LABEL,
-    isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
 import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
+import type { KelurahanOptionWithRtRw } from '@/lib/domain/master';
+import type { PuskesmasWithCoverageOption } from '@/lib/domain/revised-domicile-contracts';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { GhprObservationTab } from './ghpr-observation-tab';
@@ -34,7 +37,7 @@ import { GhprSummaryTab } from './ghpr-summary-tab';
 import { GhprVarTab } from './ghpr-var-tab';
 import { GhprWorkflowSidebar } from './ghpr-workflow-sidebar';
 
-type DetailTab = 'summary' | 'var' | 'observation';
+type DetailTab = 'summary' | 'var' | 'observation' | 'wa';
 
 export function GhprDetailClient({
     detail,
@@ -42,14 +45,16 @@ export function GhprDetailClient({
     actorInstitutionId,
     actorInstitutionName,
     puskesmasOptions,
+    kelurahanOptions = [],
     rabiesCenters,
     varStockSources = [],
+    waRows = [],
+    gatewayEnabled = false,
     canAcceptOrReject,
     canRecordDose,
     canReferRabiesCenter,
     canManageObservation,
     canViewAnimalMonitoring = false,
-    canManageAnimalMonitoring,
     canUploadAttachments = false,
     isDkpppMode = false,
     canVerify,
@@ -58,15 +63,17 @@ export function GhprDetailClient({
     actorName: string;
     actorInstitutionId?: string | null;
     actorInstitutionName: string | null;
-    puskesmasOptions: Array<{ id: string; name: string }>;
+    puskesmasOptions: PuskesmasWithCoverageOption[];
+    kelurahanOptions?: KelurahanOptionWithRtRw[];
     rabiesCenters: Array<{ id: string; name: string; isRabiesCenter: boolean }>;
     varStockSources?: VarStockInstitutionSummary[];
+    waRows?: WaDispatchLogEntry[];
+    gatewayEnabled?: boolean;
     canAcceptOrReject: boolean;
     canRecordDose: boolean;
     canReferRabiesCenter: boolean;
     canManageObservation: boolean;
     canViewAnimalMonitoring?: boolean;
-    canManageAnimalMonitoring: boolean;
     canUploadAttachments?: boolean;
     isDkpppMode?: boolean;
     canVerify: boolean;
@@ -92,6 +99,9 @@ export function GhprDetailClient({
         });
     }
 
+    const activeScheduleDoses = detail.doses.filter(
+        (d) => d.status !== 'NOT_REQUIRED',
+    );
     const completedDoses = detail.doses.filter(
         (d) => d.status === 'COMPLETED',
     ).length;
@@ -101,20 +111,6 @@ export function GhprDetailClient({
     ).length;
     const dosePct =
         activeDoses > 0 ? Math.round((completedDoses / activeDoses) * 100) : 0;
-
-    const animalCompleted = isGhprAnimalMonitoringCompleted(
-        detail.observationResult,
-    );
-    const isAnimalAlert =
-        detail.observationResult === 'RABIES_SYMPTOMS' ||
-        detail.observationResult === 'DIED' ||
-        detail.labSpecimenResult === 'POSITIVE';
-
-    const obsDotClass = isAnimalAlert
-        ? 'bg-rose-500'
-        : animalCompleted
-          ? 'bg-emerald-500'
-          : 'bg-amber-500';
 
     const woundSummary = detail.woundAreaSpecific
         ? detail.woundAreaSpecific
@@ -170,260 +166,301 @@ export function GhprDetailClient({
         },
         {
             id: 'observation',
-            label: canViewAnimalMonitoring
-                ? 'Pemantauan Hewan 14H & Riwayat'
-                : 'Status Pasien & Riwayat',
-            badge: canViewAnimalMonitoring
-                ? GHPR_OBSERVATION_LABEL[detail.observationResult]
-                : undefined,
-            statusDot: canViewAnimalMonitoring ? obsDotClass : undefined,
+            label: 'Status Pasien & Riwayat',
             icon: Stethoscope,
         },
+        {
+            id: 'wa',
+            label: 'Log WhatsApp',
+            badge: String(waRows.length),
+            icon: MessageSquare,
+        },
     ];
+
+    function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+        const idx = tabs.findIndex((t) => t.id === activeTab);
+        if (idx === -1) return;
+        if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setActiveTab(tabs[(idx + 1) % tabs.length].id);
+        } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+        } else if (e.key === 'Home') {
+            e.preventDefault();
+            setActiveTab(tabs[0].id);
+        } else if (e.key === 'End') {
+            e.preventDefault();
+            setActiveTab(tabs[tabs.length - 1].id);
+        }
+    }
 
     return (
         <div className="space-y-5">
             {detail.isKlbAlert && (
                 <div
                     role="alert"
-                    className="flex items-start gap-3 rounded-[var(--radius-card)] border border-rose-500 bg-rose-50 p-4 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+                    className="flex items-start gap-3 rounded-[var(--radius-card)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] p-4 text-[var(--pill-negative-ink)]"
                 >
                     <AlertTriangle
-                        className="mt-0.5 size-5 shrink-0 text-rose-600"
+                        className="mt-0.5 size-4 shrink-0"
                         aria-hidden
                     />
                     <div>
-                        <p className="font-semibold">
+                        <p className="text-[13.5px] font-semibold">
                             ALERT KLB 24 JAM (W1/SKDR) — Suspek Lyssa / Spesimen
                             Positif Rabies
                         </p>
-                        <p className="mt-0.5 text-[12.5px]">
+                        <p className="mt-0.5 text-[12.5px] opacity-90">
                             Kasus ini ditandai sebagai prioritas darurat Dinas
-                            Kesehatan dan koordinasi lintas sektor Dinas
-                            Peternakan.
+                            Kesehatan dan koordinasi lintas sektor DKPPP.
                         </p>
                     </div>
                 </div>
             )}
 
-            {/* 4-Card Case Snapshot Vitals Strip */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {/* Card 1: Pajanan & Risiko */}
-                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
-                    <div className="flex items-start gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                            <ShieldAlert className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Pajanan & Risiko
-                            </p>
-                            <Badge
-                                variant="outline"
-                                className={cn(
-                                    'max-w-full truncate text-[11px]',
-                                    detail.exposureCategory === 'KATEGORI_3' ||
-                                        detail.isHighRiskWound
-                                        ? 'border-rose-500/40 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-                                        : detail.exposureCategory ===
-                                            'KATEGORI_2'
-                                          ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                          : '',
-                                )}
-                            >
-                                {formatGhprExposureLabel(
-                                    detail.exposureCategory,
-                                    detail.isHighRiskWound,
-                                )}
-                            </Badge>
-                            <p className="truncate text-[11.5px] text-muted-foreground">
-                                {woundSummary} · {washSummary}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Card 2: Hewan & Observasi 14H */}
-                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
-                    <div className="flex items-start gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                            <PawPrint className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                {canViewAnimalMonitoring
-                                    ? 'Hewan & Observasi 14H'
-                                    : 'Hewan Penular (HPR)'}
-                            </p>
-                            <p className="truncate text-[13px] font-semibold text-foreground">
-                                {GHPR_ANIMAL_LABEL[detail.animalType]} ·{' '}
-                                <span className="font-normal text-muted-foreground">
-                                    {
-                                        GHPR_ANIMAL_OWNERSHIP_LABEL[
-                                            detail.animalOwnership
-                                        ]
-                                    }
-                                </span>
-                            </p>
-                            {canViewAnimalMonitoring ? (
-                                <>
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        <StatusText
-                                            tone={
-                                                GHPR_OBSERVATION_TONE[
-                                                    detail.observationResult
-                                                ]
-                                            }
-                                        >
-                                            {
-                                                GHPR_OBSERVATION_LABEL[
-                                                    detail.observationResult
-                                                ]
-                                            }
-                                        </StatusText>
-                                    </div>
-                                    <p className="truncate text-[11px] text-muted-foreground">
-                                        {detail.animalMonitoringCompletedAt
-                                            ? `Selesai ${formatDate(detail.animalMonitoringCompletedAt)}`
-                                            : detail.observationTargetEndDate
-                                              ? `Target H-14: ${formatDate(detail.observationTargetEndDate)}`
-                                              : `Kejadian ${formatDate(detail.incidentAt)}`}
-                                    </p>
-                                </>
-                            ) : (
-                                <p className="truncate text-[11.5px] text-muted-foreground">
-                                    Vaksin 1 th:{' '}
-                                    {detail.animalVaccinatedLastYear === 'YA'
-                                        ? 'Ya'
-                                        : detail.animalVaccinatedLastYear ===
-                                            'TIDAK'
-                                          ? 'Tidak'
-                                          : 'Tidak Tahu'}
-                                </p>
+            {/* Unified 4-Column Clinical Vitals Ledger */}
+            <dl className="surface grid grid-cols-1 divide-y divide-[var(--rule)] overflow-hidden sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x sm:[&>*:nth-child(n+3)]:border-t lg:[&>*:nth-child(n+3)]:border-t-0">
+                {/* Cell 1: Pajanan & Risiko */}
+                <div className="min-w-0 space-y-2 p-4 sm:border-r sm:border-[var(--rule)] lg:border-r-0">
+                    <dt className="text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+                        Pajanan &amp; Risiko
+                    </dt>
+                    <dd className="space-y-1.5">
+                        <Badge
+                            variant="outline"
+                            className={cn(
+                                'max-w-full truncate text-[11px] font-semibold',
+                                detail.exposureCategory === 'KATEGORI_3' ||
+                                    detail.isHighRiskWound
+                                    ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                    : detail.exposureCategory === 'KATEGORI_2'
+                                      ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                      : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
                             )}
-                        </div>
-                    </div>
+                        >
+                            {formatGhprExposureLabel(
+                                detail.exposureCategory,
+                                detail.isHighRiskWound,
+                            )}
+                        </Badge>
+                        <p
+                            className="truncate text-[12px] text-muted-foreground"
+                            title={`${woundSummary} · ${washSummary}`}
+                        >
+                            {woundSummary} · {washSummary}
+                        </p>
+                    </dd>
                 </div>
 
-                {/* Card 3: Progres VAR & SAR */}
-                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
-                    <div className="flex items-start gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                            <Syringe className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                    Progres VAR & SAR
-                                </p>
-                                {detail.sarGiven && (
-                                    <Badge
-                                        variant="outline"
-                                        className="border-[var(--accent)]/40 bg-[var(--accent-soft)] px-1.5 py-0 text-[10px] text-[var(--accent)]"
-                                    >
-                                        + SAR
-                                    </Badge>
-                                )}
-                            </div>
-                            <p className="text-[13px] font-semibold text-foreground">
+                {/* Cell 2: Progres VAR & SAR (GHPR Signature Element) */}
+                <div className="min-w-0 space-y-2 p-4">
+                    <dt className="flex items-center justify-between gap-2 text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+                        <span>Progres VAR &amp; SAR</span>
+                        {detail.sarGiven && (
+                            <span className="rounded-full border border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pill-info-ink)]">
+                                + SAR
+                            </span>
+                        )}
+                    </dt>
+                    <dd className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[14px] font-semibold text-foreground tabular-nums">
                                 {detail.varGiven && activeDoses > 0
                                     ? `VAR ${completedDoses}/${activeDoses} dosis`
                                     : detail.varGiven
                                       ? 'VAR diberikan'
                                       : 'Tanpa VAR'}
-                            </p>
-                            {activeDoses > 0 ? (
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--raised)]">
-                                    <div
-                                        className={cn(
-                                            'h-full rounded-full transition-all',
-                                            dosePct === 100
-                                                ? 'bg-emerald-500'
-                                                : 'bg-[var(--accent)]',
-                                        )}
-                                        style={{ width: `${dosePct}%` }}
-                                    />
-                                </div>
-                            ) : null}
-                            <p className="truncate text-[11px] text-muted-foreground">
+                            </span>
+                            {activeDoses > 0 && (
+                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                    {dosePct}%
+                                </span>
+                            )}
+                        </div>
+                        {activeScheduleDoses.length > 0 ? (
+                            <div
+                                className="flex flex-wrap items-center gap-1"
+                                aria-label="Tahapan dosis VAR"
+                            >
+                                {activeScheduleDoses.map((dose) => {
+                                    const shortLabel = dose.dayLabel.replace(
+                                        'DAY_',
+                                        'H',
+                                    );
+                                    return (
+                                        <span
+                                            key={dose.id}
+                                            className={cn(
+                                                'inline-flex items-center rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums',
+                                                dose.status === 'COMPLETED'
+                                                    ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                    : dose.status ===
+                                                        'SCHEDULED'
+                                                      ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                                      : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
+                                            )}
+                                        >
+                                            {shortLabel}
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <p className="truncate text-[12px] text-muted-foreground">
                                 {detail.varGiven
                                     ? GHPR_VAR_REGIMEN_LABEL[detail.varRegimen]
                                     : 'Observasi / protokol non-VAR'}
                             </p>
-                        </div>
-                    </div>
+                        )}
+                    </dd>
                 </div>
 
-                {/* Card 4: Lokasi & Penanggung Jawab */}
-                <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xs">
-                    <div className="flex items-start gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                            <MapPin className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Lokasi & Penanggung Jawab
+                {/* Cell 3: Hewan & Observasi 14H */}
+                <div className="min-w-0 space-y-2 p-4 sm:border-r sm:border-[var(--rule)] lg:border-r-0">
+                    <dt className="text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+                        {canViewAnimalMonitoring
+                            ? 'Hewan & Observasi 14H'
+                            : 'Hewan Penular (HPR)'}
+                    </dt>
+                    <dd className="space-y-1">
+                        <p className="truncate text-[14px] font-semibold text-foreground">
+                            {GHPR_ANIMAL_LABEL[detail.animalType]}{' '}
+                            <span className="font-normal text-muted-foreground">
+                                ·{' '}
+                                {
+                                    GHPR_ANIMAL_OWNERSHIP_LABEL[
+                                        detail.animalOwnership
+                                    ]
+                                }
+                            </span>
+                        </p>
+                        {canViewAnimalMonitoring ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <StatusText
+                                    tone={
+                                        GHPR_OBSERVATION_TONE[
+                                            detail.observationResult
+                                        ]
+                                    }
+                                >
+                                    {
+                                        GHPR_OBSERVATION_LABEL[
+                                            detail.observationResult
+                                        ]
+                                    }
+                                </StatusText>
+                                <span className="text-[11.5px] text-muted-foreground tabular-nums">
+                                    {detail.animalMonitoringCompletedAt
+                                        ? formatDate(
+                                              detail.animalMonitoringCompletedAt,
+                                          )
+                                        : detail.observationTargetEndDate
+                                          ? `H14 ${formatDate(detail.observationTargetEndDate)}`
+                                          : formatDate(detail.incidentAt)}
+                                </span>
+                            </div>
+                        ) : (
+                            <p className="text-[12px] text-muted-foreground">
+                                Vaksin 1 th:{' '}
+                                {detail.animalVaccinatedLastYear === 'YA'
+                                    ? 'Ya'
+                                    : detail.animalVaccinatedLastYear ===
+                                        'TIDAK'
+                                      ? 'Tidak'
+                                      : 'Tidak Tahu'}
                             </p>
-                            <p className="truncate text-[13px] font-semibold text-foreground">
-                                {locPrimary}
-                            </p>
-                            <p className="truncate text-[11.5px] text-muted-foreground">
-                                PKM:{' '}
-                                {detail.assignedPuskesmasName ??
-                                    'Belum dipetakan'}
-                            </p>
-                            <p className="truncate text-[11px] text-[var(--accent)]">
-                                RC: {rcDisplay}
-                            </p>
-                        </div>
-                    </div>
+                        )}
+                    </dd>
                 </div>
+
+                {/* Cell 4: Domisili & Penanggung Jawab */}
+                <div className="min-w-0 space-y-2 p-4">
+                    <dt className="text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+                        Wilayah &amp; Rujukan
+                    </dt>
+                    <dd className="space-y-0.5">
+                        <p
+                            className="truncate text-[14px] font-semibold text-foreground"
+                            title={locPrimary}
+                        >
+                            {locPrimary}
+                        </p>
+                        <p
+                            className="truncate text-[12px] text-muted-foreground"
+                            title={
+                                detail.assignedPuskesmasName ??
+                                'Belum dipetakan'
+                            }
+                        >
+                            PKM:{' '}
+                            {detail.assignedPuskesmasName ?? 'Belum dipetakan'}
+                        </p>
+                        <p
+                            className="truncate text-[11.5px] font-medium text-[var(--accent)]"
+                            title={rcDisplay}
+                        >
+                            RC: {rcDisplay}
+                        </p>
+                    </dd>
+                </div>
+            </dl>
+
+            {/* Clinical Underline Tabs (aligned above both columns) */}
+            <div
+                role="tablist"
+                aria-label="Bagian detail kasus GHPR"
+                onKeyDown={handleTabKeyDown}
+                className="flex items-center gap-1 overflow-x-auto border-b border-[var(--border)]"
+            >
+                {tabs.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            role="tab"
+                            type="button"
+                            aria-selected={active}
+                            tabIndex={active ? 0 : -1}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={cn(
+                                'inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-medium whitespace-nowrap transition-[border-color,color] duration-150 ease-[var(--ease-out)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:outline-none',
+                                active
+                                    ? 'border-[var(--accent)] font-semibold text-foreground'
+                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            <Icon className="size-3.5" aria-hidden />
+                            <span>{tab.label}</span>
+                            {tab.badge && (
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums',
+                                        active
+                                            ? 'bg-[var(--active)] text-[var(--accent)]'
+                                            : 'bg-[var(--raised)] text-muted-foreground',
+                                    )}
+                                >
+                                    {tab.statusDot && (
+                                        <span
+                                            className={cn(
+                                                'size-1.5 rounded-full',
+                                                tab.statusDot,
+                                            )}
+                                            aria-hidden
+                                        />
+                                    )}
+                                    {tab.badge}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-4">
-                    <div
-                        role="tablist"
-                        aria-label="Bagian detail kasus GHPR"
-                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-1.5"
-                    >
-                        {tabs.map((tab) => {
-                            const Icon = tab.icon;
-                            const active = activeTab === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    role="tab"
-                                    type="button"
-                                    aria-selected={active}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={cn(
-                                        'inline-flex cursor-pointer items-center gap-1.5 rounded-[calc(var(--radius-card)-4px)] px-3 py-1.5 text-[12.5px] font-medium transition-all',
-                                        active
-                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs ring-1 ring-[var(--border)]'
-                                            : 'text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
-                                    )}
-                                >
-                                    <Icon className="size-3.5" aria-hidden />
-                                    <span>{tab.label}</span>
-                                    {tab.badge && (
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--raised)] px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                                            {tab.statusDot && (
-                                                <span
-                                                    className={cn(
-                                                        'size-1.5 rounded-full',
-                                                        tab.statusDot,
-                                                    )}
-                                                    aria-hidden
-                                                />
-                                            )}
-                                            {tab.badge}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
 
                     {activeTab === 'summary' && (
                         <div className="space-y-4">
@@ -459,14 +496,17 @@ export function GhprDetailClient({
                     {activeTab === 'observation' && (
                         <GhprObservationTab
                             detail={detail}
-                            actorName={actorName}
                             canManageObservation={canManageObservation}
                             canViewAnimalMonitoring={canViewAnimalMonitoring}
-                            canManageAnimalMonitoring={
-                                canManageAnimalMonitoring
-                            }
                             pending={pending}
                             runAction={runAction}
+                        />
+                    )}
+                    {activeTab === 'wa' && (
+                        <WaDispatchLog
+                            reportId={detail.id}
+                            entries={waRows}
+                            gatewayEnabled={gatewayEnabled}
                         />
                     )}
                 </div>
@@ -474,6 +514,7 @@ export function GhprDetailClient({
                 <GhprWorkflowSidebar
                     detail={detail}
                     puskesmasOptions={puskesmasOptions}
+                    kelurahanOptions={kelurahanOptions}
                     rabiesCenters={rabiesCenters}
                     canAcceptOrReject={canAcceptOrReject}
                     canReferRabiesCenter={canReferRabiesCenter}

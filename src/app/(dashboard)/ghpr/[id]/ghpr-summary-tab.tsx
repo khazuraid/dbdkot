@@ -2,6 +2,7 @@
 
 import {
     CheckCircle2,
+    ExternalLink,
     MapPin,
     PawPrint,
     Phone,
@@ -9,6 +10,7 @@ import {
     User,
     XCircle,
 } from 'lucide-react';
+import { PatientMapPanel } from '@/components/reports/patient-map-panel';
 import { Panel } from '@/components/shell/page';
 import { Badge } from '@/components/ui/badge';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
@@ -33,11 +35,13 @@ function DetailField({
     fullWidth?: boolean;
 }) {
     return (
-        <div className={fullWidth ? 'sm:col-span-2' : undefined}>
-            <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        <div className={cn('min-w-0', fullWidth && 'sm:col-span-2')}>
+            <dt className="text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
                 {label}
             </dt>
-            <dd className="mt-1 text-[13px] text-foreground">{children}</dd>
+            <dd className="mt-1 text-[13px] leading-relaxed text-foreground">
+                {children}
+            </dd>
         </div>
     );
 }
@@ -81,63 +85,90 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
         detail.animalVaccinatedLastYear === 'YA'
             ? {
                   label: 'Vaksin 1 th: Ya',
-                  cls: 'border-emerald-500/40 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+                  cls: 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]',
               }
             : detail.animalVaccinatedLastYear === 'TIDAK'
               ? {
                     label: 'Vaksin 1 th: Tidak',
-                    cls: 'border-rose-500/40 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
+                    cls: 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]',
                 }
               : {
                     label: 'Vaksin 1 th: Tidak Tahu',
-                    cls: 'border-[var(--border)] bg-[var(--raised)] text-muted-foreground',
+                    cls: 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
                 };
+
+    const rtRwText =
+        detail.rt || detail.rw
+            ? `RT ${detail.rt ?? '-'}/RW ${detail.rw ?? '-'}`
+            : null;
+    const addressHasRtRw = Boolean(
+        detail.patientAddress && /\bRT\b/i.test(detail.patientAddress),
+    );
+    const fullDomicileText = [
+        detail.patientAddress,
+        addressHasRtRw ? null : rtRwText,
+        detail.kelurahan ? `Kel. ${detail.kelurahan}` : null,
+        detail.kecamatan ? `Kec. ${detail.kecamatan}` : null,
+        detail.kota,
+        detail.provinsi,
+    ]
+        .filter(Boolean)
+        .join(', ');
+
+    const hasCoordinates =
+        typeof detail.latitude === 'number' &&
+        typeof detail.longitude === 'number' &&
+        Number.isFinite(detail.latitude) &&
+        Number.isFinite(detail.longitude);
 
     return (
         <div className="space-y-4">
-            {/* Card 1: Identitas & Kontak */}
+            {/* Panel 1: Identitas & Kontak */}
             <Panel
                 padded
                 title={
-                    <span className="flex items-center gap-2.5">
-                        <span className="grid size-7 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                            <User className="size-4" aria-hidden />
-                        </span>
-                        <span>Identitas & Kontak Pasien</span>
+                    <span className="flex items-center gap-2">
+                        <User
+                            className="size-4 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <span>Identitas &amp; Kontak Pasien</span>
                     </span>
                 }
             >
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--ground)]/65 p-3">
-                    <div className="flex items-center gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[13px] font-bold text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule)] pb-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full border border-[var(--accent)]/25 bg-[var(--active)] text-[13px] font-semibold text-[var(--accent)]">
                             {getInitials(detail.patientName)}
                         </span>
-                        <div>
-                            <p className="text-[14px] font-semibold text-foreground">
+                        <div className="min-w-0">
+                            <p
+                                className="truncate text-[15px] font-semibold text-foreground"
+                                title={detail.patientName}
+                            >
                                 {detail.patientName}
                             </p>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                                <Badge
-                                    variant="outline"
-                                    className="text-[10.5px]"
-                                >
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground tabular-nums">
+                                <span>
                                     {detail.patientGender === 'L'
                                         ? 'Laki-laki'
                                         : 'Perempuan'}
-                                </Badge>
-                                <Badge
-                                    variant="outline"
-                                    className="text-[10.5px]"
-                                >
-                                    {detail.patientAge} tahun ·{' '}
+                                </span>
+                                <span aria-hidden>·</span>
+                                <span>
+                                    {detail.patientAge} tahun (
                                     {detail.patientAge < 15
                                         ? '<15 Th'
                                         : '≥15 Th'}
-                                </Badge>
+                                    )
+                                </span>
                                 {detail.patientOccupation && (
-                                    <span>· {detail.patientOccupation}</span>
+                                    <>
+                                        <span aria-hidden>·</span>
+                                        <span>{detail.patientOccupation}</span>
+                                    </>
                                 )}
-                            </div>
+                            </p>
                         </div>
                     </div>
 
@@ -145,10 +176,10 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                         {detail.phonePrimary && (
                             <a
                                 href={`tel:${detail.phonePrimary}`}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-mono text-[12px] font-medium text-foreground transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[12px] font-medium text-foreground tabular-nums transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:scale-[0.97]"
                             >
                                 <Phone
-                                    className="size-3 text-[var(--accent)]"
+                                    className="size-3.5 text-[var(--accent)]"
                                     aria-hidden
                                 />
                                 {detail.phonePrimary}
@@ -157,140 +188,178 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                         {detail.phoneSecondary && (
                             <a
                                 href={`tel:${detail.phoneSecondary}`}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-mono text-[12px] text-muted-foreground transition-colors hover:border-[var(--accent)] hover:text-foreground"
+                                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[12px] text-muted-foreground tabular-nums transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:border-[var(--accent)] hover:text-foreground active:scale-[0.97]"
                             >
-                                <Phone className="size-3" aria-hidden />
+                                <Phone className="size-3.5" aria-hidden />
                                 {detail.phoneSecondary}
                             </a>
                         )}
                     </div>
                 </div>
 
-                <dl className="grid grid-cols-1 gap-x-6 gap-y-3.5 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-4 pt-4 sm:grid-cols-3">
                     <DetailField label="NIK">
-                        <span className="rounded bg-[var(--raised)] px-2 py-0.5 font-mono text-[12.5px]">
+                        <span className="font-mono text-[13px] tabular-nums">
                             {detail.patientNik || '—'}
                         </span>
                     </DetailField>
-                    <DetailField label="Tempat & Tanggal Lahir">
+                    <DetailField label="Tempat &amp; Tanggal Lahir">
                         {detail.patientBirthPlace
                             ? `${detail.patientBirthPlace}, `
                             : ''}
-                        <span className="font-mono">{birthStr}</span>
+                        <span className="font-mono tabular-nums">
+                            {birthStr}
+                        </span>
                     </DetailField>
-                    {detail.medicalRecordNumber && (
-                        <DetailField label="Nomor RM (Arsip)">
-                            <span className="font-mono">
-                                {detail.medicalRecordNumber}
-                            </span>
-                        </DetailField>
-                    )}
+                    <DetailField label="Nomor RM (Arsip)">
+                        <span className="font-mono tabular-nums">
+                            {detail.medicalRecordNumber || '—'}
+                        </span>
+                    </DetailField>
                 </dl>
             </Panel>
 
-            {/* Card 2: Kejadian & Domisili */}
+            {/* Panel 2: Kejadian, Domisili & Geospasial */}
             <Panel
                 padded
                 title={
-                    <span className="flex items-center gap-2.5">
-                        <span className="grid size-7 place-items-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                            <MapPin className="size-4" aria-hidden />
-                        </span>
-                        <span>Kejadian & Domisili</span>
+                    <span className="flex items-center gap-2">
+                        <MapPin
+                            className="size-4 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <span>Kejadian, Domisili &amp; Geospasial</span>
                     </span>
                 }
+                aside={
+                    Boolean(detail.crossBorderTargetCity?.trim()) ? (
+                        <Badge
+                            variant="outline"
+                            className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[11px] font-medium text-[var(--pill-warning-ink)]"
+                        >
+                            Luar Wilayah · {detail.crossBorderTargetCity}
+                        </Badge>
+                    ) : undefined
+                }
             >
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-3">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Tanggal Berobat
-                            </p>
-                            <p className="mt-1 text-[13px] font-semibold text-foreground">
+                <div className="divide-y divide-[var(--rule)]">
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 pb-4 sm:grid-cols-2">
+                        <DetailField label="Tanggal Berobat">
+                            <span className="font-medium tabular-nums">
                                 {(
                                     detail.treatmentDate ?? detail.incidentAt
                                 ).toLocaleDateString('id-ID', {
                                     timeZone: 'Asia/Jakarta',
                                     dateStyle: 'medium',
                                 })}
-                                {!detail.treatmentDate && (
-                                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                                        (dari tgl kejadian)
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-                        <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-3">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Waktu Kejadian
-                            </p>
-                            <p className="mt-1 text-[13px] font-semibold text-foreground">
+                            </span>
+                            {!detail.treatmentDate && (
+                                <span className="ml-1.5 text-[11.5px] text-muted-foreground">
+                                    (dari tanggal kejadian)
+                                </span>
+                            )}
+                        </DetailField>
+                        <DetailField label="Waktu Kejadian">
+                            <span className="font-medium tabular-nums">
                                 {detail.incidentAt.toLocaleString('id-ID', {
                                     timeZone: 'Asia/Jakarta',
                                     dateStyle: 'medium',
                                     timeStyle: 'short',
                                 })}{' '}
                                 WIB
-                            </p>
-                        </div>
-                    </div>
+                            </span>
+                        </DetailField>
+                    </dl>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Alamat Domisili
-                            </p>
-                            <p className="mt-1 text-[13px] leading-relaxed text-foreground">
-                                {detail.patientAddress}
-                                {detail.kelurahan
-                                    ? `, Kel. ${detail.kelurahan}`
-                                    : ''}
-                                {detail.kecamatan
-                                    ? `, Kec. ${detail.kecamatan}`
-                                    : ''}
-                                {detail.kota ? `, ${detail.kota}` : ''}
-                            </p>
-                        </div>
-                        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Lokasi Kejadian
-                            </p>
-                            <p className="mt-1 text-[13px] leading-relaxed text-foreground">
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 py-4 sm:grid-cols-2">
+                        <DetailField label="Alamat Domisili">
+                            <span className="[overflow-wrap:anywhere]">
+                                {fullDomicileText || '—'}
+                            </span>
+                        </DetailField>
+                        <DetailField label="Lokasi Kejadian">
+                            <span className="[overflow-wrap:anywhere]">
                                 {detail.incidentSameAsDomicile
                                     ? 'Sama dengan alamat domisili pasien'
                                     : detail.incidentAddress || '—'}
-                            </p>
-                        </div>
-                    </div>
+                            </span>
+                        </DetailField>
+                    </dl>
 
-                    <div className="rounded-lg border border-[var(--border)] bg-[var(--raised)]/35 p-3">
-                        <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                            Kronologi Kejadian
-                        </p>
-                        <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-muted-foreground">
-                            {detail.chronology ||
-                                'Tidak ada catatan kronologi.'}
-                        </p>
+                    <dl className="py-4">
+                        <DetailField label="Kronologi Kejadian" fullWidth>
+                            <p className="max-w-[72ch] whitespace-pre-line text-muted-foreground">
+                                {detail.chronology ||
+                                    'Tidak ada catatan kronologi.'}
+                            </p>
+                        </DetailField>
+                    </dl>
+
+                    <div className="space-y-3 pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+                                Koordinat Geospasial Domisili
+                            </p>
+                            {hasCoordinates ? (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <span className="font-mono text-[12px] text-foreground tabular-nums">
+                                        {detail.latitude!.toFixed(6)},{' '}
+                                        {detail.longitude!.toFixed(6)}
+                                    </span>
+                                    <a
+                                        href={`https://www.google.com/maps?q=${detail.latitude},${detail.longitude}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                    >
+                                        <span>Buka Maps</span>
+                                        <ExternalLink
+                                            className="size-3"
+                                            aria-hidden
+                                        />
+                                    </a>
+                                </div>
+                            ) : (
+                                <span className="text-[12px] text-muted-foreground">
+                                    Koordinat domisili belum ditandai
+                                </span>
+                            )}
+                        </div>
+                        {hasCoordinates && (
+                            <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)]">
+                                <PatientMapPanel
+                                    lat={detail.latitude}
+                                    lng={detail.longitude}
+                                    interactive={false}
+                                    height="220px"
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
             </Panel>
 
-            {/* Card 3: Hewan, Pajanan & Tatalaksana Awal */}
+            {/* Panel 3: Hewan, Pajanan & Tatalaksana Awal */}
             <Panel
                 padded
                 title={
-                    <span className="flex items-center gap-2.5">
-                        <span className="grid size-7 place-items-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                            <PawPrint className="size-4" aria-hidden />
+                    <span className="flex items-center gap-2">
+                        <PawPrint
+                            className="size-4 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <span>
+                            Hewan Penular, Pajanan &amp; Tatalaksana Awal
                         </span>
-                        <span>Hewan Penular, Pajanan & Tatalaksana Awal</span>
                     </span>
                 }
             >
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ground)]/60 p-3">
-                        <Badge variant="outline" className="font-semibold">
-                            <PawPrint className="mr-1 size-3" aria-hidden />
+                <div className="divide-y divide-[var(--rule)]">
+                    <div className="flex flex-wrap items-center gap-2 pb-4">
+                        <Badge
+                            variant="outline"
+                            className="border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] font-semibold text-[var(--pill-neutral-ink)]"
+                        >
                             {GHPR_ANIMAL_LABEL[detail.animalType]}
                             {detail.animalType === 'LAINNYA' &&
                             detail.animalTypeOther
@@ -318,40 +387,39 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                         {detail.hasProvocation && (
                             <Badge
                                 variant="outline"
-                                className="border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]"
                             >
                                 Ada Provokasi
                             </Badge>
                         )}
                     </div>
 
-                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                        <DetailField label="Kategori Pajanan & Risiko">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge
-                                    variant={
-                                        detail.exposureCategory === 'KATEGORI_3'
-                                            ? 'destructive'
-                                            : 'outline'
-                                    }
-                                    className={cn(
-                                        detail.exposureCategory ===
-                                            'KATEGORI_2' &&
-                                            'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
-                                    )}
-                                >
-                                    <ShieldAlert
-                                        className="mr-1 size-3"
-                                        aria-hidden
-                                    />
-                                    {formatGhprExposureLabel(
-                                        detail.exposureCategory,
-                                        detail.isHighRiskWound,
-                                    )}
-                                </Badge>
-                            </div>
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 py-4 sm:grid-cols-2">
+                        <DetailField label="Kategori Pajanan &amp; Risiko">
+                            <Badge
+                                variant="outline"
+                                className={cn(
+                                    'text-[11.5px] font-semibold',
+                                    detail.exposureCategory === 'KATEGORI_3' ||
+                                        detail.isHighRiskWound
+                                        ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                        : detail.exposureCategory ===
+                                            'KATEGORI_2'
+                                          ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                          : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
+                                )}
+                            >
+                                <ShieldAlert
+                                    className="mr-1 size-3"
+                                    aria-hidden
+                                />
+                                {formatGhprExposureLabel(
+                                    detail.exposureCategory,
+                                    detail.isHighRiskWound,
+                                )}
+                            </Badge>
                         </DetailField>
-                        <DetailField label="Area Tubuh & Jenis Luka">
+                        <DetailField label="Area Tubuh &amp; Jenis Luka">
                             <span>{detail.woundAreaSpecific || '—'}</span>
                             {detail.woundType ? (
                                 <span className="text-muted-foreground">
@@ -368,10 +436,10 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 </Badge>
                                 <span
                                     className={cn(
-                                        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
+                                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium',
                                         detail.woundWashWithSoap15m
-                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-[var(--raised)] text-muted-foreground',
+                                            ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                            : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
                                     )}
                                 >
                                     {detail.woundWashWithSoap15m ? (
@@ -389,10 +457,10 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 </span>
                                 <span
                                     className={cn(
-                                        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
+                                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium',
                                         detail.woundAntisepticGiven
-                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-[var(--raised)] text-muted-foreground',
+                                            ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                            : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
                                     )}
                                 >
                                     {detail.woundAntisepticGiven ? (
@@ -410,62 +478,60 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 </span>
                             </div>
                         </DetailField>
+                    </dl>
 
-                        <DetailField label="Pemberian VAR & SAR Awal">
-                            <div className="space-y-1 rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-2.5 text-[12.5px]">
-                                <div>
-                                    VAR:{' '}
-                                    <strong>
-                                        {detail.varGiven ? 'Ya' : 'Tidak'}
-                                    </strong>
-                                    {detail.varGiven
-                                        ? ` · ${detail.varActionType ?? 'VAR'} · Hari ke-${detail.varInitialDay ?? 0} · ${GHPR_VAR_REGIMEN_LABEL[detail.varRegimen]}`
-                                        : ''}
-                                </div>
-                                <div className="text-[12px] text-muted-foreground">
-                                    SAR:{' '}
-                                    <strong className="text-foreground">
-                                        {detail.sarGiven
-                                            ? 'Diberikan'
-                                            : 'Tidak'}
-                                    </strong>
-                                    {detail.sarGiven
-                                        ? ` · ${detail.sarType ?? ''} ${detail.sarDose ?? ''} (Skin test: ${detail.sarSkinTestResult ?? '-'})`
-                                        : ''}
-                                </div>
-                            </div>
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 pt-4 sm:grid-cols-2">
+                        <DetailField label="Pemberian VAR &amp; SAR Awal">
+                            <p>
+                                VAR:{' '}
+                                <strong className="font-semibold">
+                                    {detail.varGiven ? 'Ya' : 'Tidak'}
+                                </strong>
+                                {detail.varGiven
+                                    ? ` · ${detail.varActionType ?? 'VAR'} · Hari ke-${detail.varInitialDay ?? 0} · ${GHPR_VAR_REGIMEN_LABEL[detail.varRegimen]}`
+                                    : ''}
+                            </p>
+                            <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                SAR:{' '}
+                                <strong className="font-medium text-foreground">
+                                    {detail.sarGiven ? 'Diberikan' : 'Tidak'}
+                                </strong>
+                                {detail.sarGiven
+                                    ? ` · ${detail.sarType ?? ''} ${detail.sarDose ?? ''} (Skin test: ${detail.sarSkinTestResult ?? '-'})`
+                                    : ''}
+                            </p>
                         </DetailField>
 
-                        <DetailField label="Riwayat PrEP / PEP & Penundaan">
-                            <div className="space-y-1 rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-2.5 text-[12.5px]">
-                                <div>
-                                    PrEP:{' '}
-                                    <strong>
-                                        {detail.prepStatus === 'PERNAH'
-                                            ? 'Pernah'
-                                            : 'Belum pernah'}
-                                    </strong>
-                                    {' · PEP: '}
-                                    <strong>{pepLabel}</strong>
-                                    {detail.previousExposureInterval
-                                        ? ` (${intervalDisplay})`
-                                        : ''}
-                                </div>
-                                <div className="text-[12px] text-muted-foreground">
-                                    Sehat & berpemilik:{' '}
-                                    <strong className="text-foreground">
-                                        {detail.deferralAnimalHealthyOwned
-                                            ? 'Ya'
-                                            : 'Tidak'}
-                                    </strong>
-                                    {' · Obs. Disnak 14H: '}
-                                    <strong className="text-foreground">
-                                        {detail.deferralObservable14d
-                                            ? 'Ya'
-                                            : 'Tidak'}
-                                    </strong>
-                                </div>
-                            </div>
+                        <DetailField label="Riwayat PrEP / PEP &amp; Penundaan">
+                            <p>
+                                PrEP:{' '}
+                                <strong className="font-semibold">
+                                    {detail.prepStatus === 'PERNAH'
+                                        ? 'Pernah'
+                                        : 'Belum pernah'}
+                                </strong>
+                                {' · PEP: '}
+                                <strong className="font-semibold">
+                                    {pepLabel}
+                                </strong>
+                                {detail.previousExposureInterval
+                                    ? ` (${intervalDisplay})`
+                                    : ''}
+                            </p>
+                            <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                Sehat &amp; berpemilik:{' '}
+                                <strong className="font-medium text-foreground">
+                                    {detail.deferralAnimalHealthyOwned
+                                        ? 'Ya'
+                                        : 'Tidak'}
+                                </strong>
+                                {' · Obs. DKPPP 14H: '}
+                                <strong className="font-medium text-foreground">
+                                    {detail.deferralObservable14d
+                                        ? 'Ya'
+                                        : 'Tidak'}
+                                </strong>
+                            </p>
                         </DetailField>
                     </dl>
                 </div>

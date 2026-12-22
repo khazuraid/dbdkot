@@ -47,6 +47,12 @@ import {
     isCityCrossBorder,
     resolveActiveHospitalSource,
 } from './report-create';
+import { resolveRevisedDomicileMutation } from './revised-domicile';
+import {
+    appendReasonWithRevision,
+    type RejectionCategory,
+    type RevisedDomicileInput,
+} from './revised-domicile-contracts';
 import {
     EXCLUDED_DUPLICATE_NIK_STATUSES,
     findActiveReportByNikHash,
@@ -470,14 +476,26 @@ export type TransitionResult =
     | { ok: true; status: ReportStatus }
     | {
           ok: false;
-          reason: 'FORBIDDEN' | 'NOT_FOUND' | 'ILLEGAL_STATE' | 'NOTE_REQUIRED';
+          reason:
+              | 'FORBIDDEN'
+              | 'NOT_FOUND'
+              | 'ILLEGAL_STATE'
+              | 'NOTE_REQUIRED'
+              | 'INVALID_REVISED_DOMICILE';
+          error?: string;
       };
+
+export type TransitionOptions = {
+    rejectionCategory?: RejectionCategory;
+    revisedDomicile?: RevisedDomicileInput;
+};
 
 export async function transitionReport(
     actor: Actor,
     id: string,
     transition: Transition,
     note?: string,
+    options?: TransitionOptions,
 ): Promise<TransitionResult> {
     const rule = ALLOWED_TRANSITIONS[transition];
     const isPuskesmasArbo =
@@ -522,6 +540,45 @@ export async function transitionReport(
         targetStatus = 'FOGGING_REQUIRED';
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (transition === 'REJECT' && options?.revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(
+            options.revisedDomicile,
+            {
+                patientAddress: current.patient.address,
+                kelurahan: current.kelurahan,
+                kecamatan: current.kecamatan,
+                kota: current.kota,
+                provinsi: current.provinsi,
+                rt: current.rt,
+                rw: current.rw,
+            },
+        );
+        if (!res.ok) {
+            return {
+                ok: false,
+                reason: 'INVALID_REVISED_DOMICILE',
+                error: res.error,
+            };
+        }
+        revisedResolution = res;
+        if (res.scope === 'LUAR_WILAYAH') {
+            targetStatus = 'CROSS_BORDER_PENDING';
+        }
+    }
+
+    const effectiveRejectionReason =
+        transition === 'REJECT' && revisedResolution && noteCheck.note
+            ? appendReasonWithRevision(
+                  noteCheck.note,
+                  revisedResolution.summaryNote,
+                  1000,
+              )
+            : noteCheck.note;
+
     const updated = await db
         .update(reportsRS)
         .set({
@@ -547,9 +604,20 @@ export async function transitionReport(
                 : {}),
             ...(transition === 'REJECT' || transition === 'REJECT_BY_DINKES'
                 ? {
-                      rejectionReason: noteCheck.note,
+                      rejectionReason: effectiveRejectionReason,
                       rejectedBy: actor.userId,
                       puskesmasReviewedAt: now,
+                  }
+                : {}),
+            ...(transition === 'REJECT' && revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(revisedResolution.scope === 'LUAR_WILAYAH'
+                          ? {
+                                assignedPuskesmasId: null,
+                                assignedToId: null,
+                            }
+                          : {}),
                   }
                 : {}),
         })
@@ -659,23 +727,45 @@ export async function transitionReport(
         reportNumber: current.reportNumber,
         patientNik: current.patient.nik,
         patientName: current.patient.name,
-        patientAddress: current.patient.address,
+        patientAddress: revisedResolution
+            ? revisedResolution.nextDomicile.patientAddress
+            : current.patient.address,
         patientPhone: current.patient.phone,
         caseType: current.caseType,
         admissionDate: current.admissionDate,
-        kelurahan: current.kelurahan,
-        kecamatan: current.kecamatan,
-        rt: current.rt,
-        rw: current.rw,
-        kota: current.kota,
+        kelurahan: revisedResolution
+            ? revisedResolution.nextDomicile.kelurahan
+            : current.kelurahan,
+        kecamatan: revisedResolution
+            ? revisedResolution.nextDomicile.kecamatan
+            : current.kecamatan,
+        rt: revisedResolution ? revisedResolution.nextDomicile.rt : current.rt,
+        rw: revisedResolution ? revisedResolution.nextDomicile.rw : current.rw,
+        kota: revisedResolution
+            ? revisedResolution.nextDomicile.kota
+            : current.kota,
         sourceFacilityName:
             current.sourceFacilityName ?? current.institutionName,
     };
 
     if (transition === 'REJECT') {
-        const rejectReasonText = noteCheck.note
-            ? ` Alasan: ${noteCheck.note}`
+        const isCrossBorderRevision =
+            revisedResolution?.scope === 'LUAR_WILAYAH';
+        const rejectReasonText = effectiveRejectionReason
+            ? ` Alasan: ${effectiveRejectionReason}`
             : '';
+        if (revisedResolution) {
+            await db.insert(entityHistory).values({
+                entityType: 'REPORT_RS',
+                entityId: id,
+                eventType: 'CORRECTION',
+                description: `${revisedResolution.summaryNote}${noteCheck.note ? ` · Alasan: ${noteCheck.note}` : ''}`,
+                performedById: actor.userId,
+                previousValue: current.status,
+                newValue: targetStatus,
+                category: 'ADMINISTRATION',
+            });
+        }
         const reporterRole =
             current.institutionType === 'PUSKESMAS'
                 ? 'PUSKESMAS'
@@ -695,7 +785,9 @@ export async function transitionReport(
                               program: 'DBD',
                           },
                           {
-                              title: 'Laporan ditolak puskesmas',
+                              title: isCrossBorderRevision
+                                  ? 'Laporan ditolak & dialihkan ke Lintas Wilayah'
+                                  : 'Laporan ditolak puskesmas',
                               message: `Laporan ${current.reportNumber} ditolak.${rejectReasonText}`,
                               type: 'REJECTED',
                               entityType: 'REPORT_RS',
@@ -711,9 +803,10 @@ export async function transitionReport(
                           message: buildWaReportMessage({
                               ...waCommon,
                               eventKind: 'REPORT_REJECTED',
-                              statusOrSla:
-                                  'Laporan ditolak Puskesmas — mohon periksa kembali data wilayah/laporan',
-                              note: noteCheck.note,
+                              statusOrSla: isCrossBorderRevision
+                                  ? 'Laporan ditolak Puskesmas (revisi domisili Luar Wilayah) — masuk antrean Lintas Wilayah Dinkes'
+                                  : 'Laporan ditolak Puskesmas — mohon periksa kembali data wilayah/laporan',
+                              note: effectiveRejectionReason,
                           }),
                       }),
                   ]
@@ -721,7 +814,9 @@ export async function transitionReport(
             insertNotifications(
                 { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
                 {
-                    title: 'Kasus ditolak Puskesmas — perlu disposisi ulang',
+                    title: isCrossBorderRevision
+                        ? 'Kasus ditolak & dialihkan ke Lintas Wilayah'
+                        : 'Kasus ditolak Puskesmas — perlu disposisi ulang',
                     message: `Laporan ${current.reportNumber} dikembalikan oleh Puskesmas.${rejectReasonText}`,
                     type: 'REJECTED',
                     entityType: 'REPORT_RS',
@@ -736,9 +831,10 @@ export async function transitionReport(
                 message: buildWaReportMessage({
                     ...waCommon,
                     eventKind: 'REPORT_REJECTED',
-                    statusOrSla:
-                        'Laporan ditolak Puskesmas — perlu disposisi ulang di Koreksi Wilayah',
-                    note: noteCheck.note,
+                    statusOrSla: isCrossBorderRevision
+                        ? `Revisi domisili Luar Wilayah (${revisedResolution?.nextDomicile.kota ?? '-'}) — perlu disposisi Dinkes Daerah di Koreksi Wilayah`
+                        : 'Laporan ditolak Puskesmas — perlu disposisi ulang di Koreksi Wilayah',
+                    note: effectiveRejectionReason,
                     pathOverride: '/admin/koreksi-wilayah',
                 }),
             }),
@@ -882,9 +978,18 @@ export async function transitionReport(
         entityId: id,
         changes: {
             status: { from: current.status, to: targetStatus },
-            ...(noteCheck.note
-                ? { note: { from: null, to: noteCheck.note } }
+            ...(effectiveRejectionReason
+                ? { note: { from: null, to: effectiveRejectionReason } }
                 : {}),
+            ...(transition === 'REJECT' && options?.rejectionCategory
+                ? {
+                      rejectionCategory: {
+                          from: null,
+                          to: options.rejectionCategory,
+                      },
+                  }
+                : {}),
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 
@@ -903,6 +1008,7 @@ export async function disposeCrossBorder(
     id: string,
     notes: string,
     targetCity?: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<TransitionResult> {
     if (actor.role !== 'DINKES' && actor.role !== 'ADMIN') {
         return { ok: false, reason: 'FORBIDDEN' };
@@ -919,7 +1025,13 @@ export async function disposeCrossBorder(
     const [existing] = await db
         .select({
             status: reportsRS.status,
+            provinsi: reportsRS.provinsi,
             kota: reportsRS.kota,
+            kecamatan: reportsRS.kecamatan,
+            kelurahan: reportsRS.kelurahan,
+            rt: reportsRS.rt,
+            rw: reportsRS.rw,
+            patientAddressEncrypted: reportsRS.patientAddressEncrypted,
             crossBorderTargetCity: reportsRS.crossBorderTargetCity,
         })
         .from(reportsRS)
@@ -933,19 +1045,62 @@ export async function disposeCrossBorder(
         return { ok: false, reason: 'ILLEGAL_STATE' };
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptOrHide(existing.patientAddressEncrypted),
+            kelurahan: existing.kelurahan,
+            kecamatan: existing.kecamatan,
+            kota: existing.kota,
+            provinsi: existing.provinsi,
+            rt: existing.rt,
+            rw: existing.rw,
+        });
+        if (!res.ok) {
+            return {
+                ok: false,
+                reason: 'INVALID_REVISED_DOMICILE',
+                error: res.error,
+            };
+        }
+        if (res.scope !== 'LUAR_WILAYAH') {
+            return {
+                ok: false,
+                reason: 'INVALID_REVISED_DOMICILE',
+                error: 'Alamat revisian disposisi lintas wilayah harus bertipe Luar Wilayah.',
+            };
+        }
+        revisedResolution = res;
+    }
+
     const cleanTargetCity =
+        revisedResolution?.nextDomicile.kota ||
         targetCity?.trim() ||
         existing.crossBorderTargetCity?.trim() ||
         existing.kota?.trim() ||
         null;
+
+    const finalNotes = revisedResolution
+        ? appendReasonWithRevision(
+              cleanNotes,
+              revisedResolution.summaryNote,
+              1000,
+          )
+        : cleanNotes;
 
     const now = new Date();
     const [updated] = await db
         .update(reportsRS)
         .set({
             status: 'ARCHIVED_CROSS_BORDER',
+            assignedPuskesmasId: null,
+            assignedToId: null,
+            ...(revisedResolution ? revisedResolution.domicileColumns : {}),
             crossBorderTargetCity: cleanTargetCity,
-            crossBorderNotes: cleanNotes,
+            crossBorderNotes: finalNotes,
             updatedById: actor.userId,
             updatedAt: now,
         })
@@ -959,6 +1114,19 @@ export async function disposeCrossBorder(
 
     if (!updated) {
         return { ok: false, reason: 'ILLEGAL_STATE' };
+    }
+
+    if (revisedResolution) {
+        await db.insert(entityHistory).values({
+            entityType: 'REPORT_RS',
+            entityId: id,
+            eventType: 'CORRECTION',
+            description: `${revisedResolution.summaryNote} · Catatan: ${cleanNotes}`,
+            performedById: actor.userId,
+            previousValue: existing.status,
+            newValue: 'ARCHIVED_CROSS_BORDER',
+            category: 'ADMINISTRATION',
+        });
     }
 
     await audit({
@@ -975,7 +1143,8 @@ export async function disposeCrossBorder(
                 from: existing.crossBorderTargetCity,
                 to: cleanTargetCity,
             },
-            crossBorderNotes: { from: null, to: cleanNotes },
+            crossBorderNotes: { from: null, to: finalNotes },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 

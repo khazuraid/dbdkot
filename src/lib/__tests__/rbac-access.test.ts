@@ -14,7 +14,7 @@ import {
     needActionStatusesFor,
     type Transition,
 } from '../domain/report-labels';
-import { getNavForActor, NAV } from '../nav';
+import { getNavForActor, isNavActive, NAV } from '../nav';
 import {
     canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
@@ -407,10 +407,10 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             'ARBOVIROSIS',
         );
 
-        // Access checks & default home
+        // Access checks & default home: all roles land on /dasbor
         expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS')).toBe(false);
         expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS')).toBe(true);
-        expect(defaultHomeFor('PUSKESMAS', 'ZOONOSIS')).toBe('/ghpr');
+        expect(defaultHomeFor('PUSKESMAS', 'ZOONOSIS')).toBe('/dasbor');
 
         expect(canAccessDbd('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe(true);
         expect(canAccessGhpr('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe(false);
@@ -420,15 +420,15 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(canAccessGhpr('DINKES', 'ARBOVIROSIS')).toBe(true);
         expect(defaultHomeFor('DINKES', 'ZOONOSIS')).toBe('/dasbor');
 
-        // Nav isolation for GHPR officer (keeps /pesan & /panduan, hides /dasbor & DBD)
+        // Nav isolation for GHPR officer (keeps /dasbor, /pesan & /panduan; hides DBD)
         const pkmGhprHrefs = getNavForActor('PUSKESMAS', 'ZOONOSIS').flatMap(
             (g) => g.items.map((i) => i.href),
         );
+        expect(pkmGhprHrefs).toContain('/dasbor');
         expect(pkmGhprHrefs).toContain('/ghpr');
         expect(pkmGhprHrefs).toContain('/ghpr/rekap');
         expect(pkmGhprHrefs).toContain('/pesan');
         expect(pkmGhprHrefs).toContain('/panduan');
-        expect(pkmGhprHrefs).not.toContain('/dasbor');
         expect(pkmGhprHrefs).not.toContain('/laporan');
         expect(pkmGhprHrefs).not.toContain('/pe');
         expect(pkmGhprHrefs).not.toContain('/abj');
@@ -436,9 +436,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         const rsGhprHrefs = getNavForActor('RUMAH_SAKIT', 'ZOONOSIS').flatMap(
             (g) => g.items.map((i) => i.href),
         );
+        expect(rsGhprHrefs).toContain('/dasbor');
         expect(rsGhprHrefs).toContain('/ghpr');
         expect(rsGhprHrefs).toContain('/pesan');
-        expect(rsGhprHrefs).not.toContain('/dasbor');
         expect(rsGhprHrefs).not.toContain('/laporan/baru');
 
         // Nav isolation for DBD officer (hides GHPR)
@@ -710,7 +710,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(dkpppPerms, 'rekap:view')).toBe(false);
         expect(hasPermission(dkpppPerms, 'admin:view')).toBe(false);
 
-        // Animal monitoring access: view for DKPPP, Dinkes, Zoonosis, Admin; input ONLY for DKPPP
+        // Animal monitoring access: view for DKPPP, Dinkes, Dinkes Linsek, Zoonosis Dinkes, Admin; input for Admin, Dinkes, Zoonosis Dinkes, DKPPP
         expect(
             canViewGhprAnimalMonitoring({
                 role: 'DINKES',
@@ -738,7 +738,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
                 roleProfiles: ['SUPER_ADMIN'],
                 permissions: superAdminPerms,
             }),
-        ).toBe(false);
+        ).toBe(true);
         expect(
             canViewGhprAnimalMonitoring({
                 role: 'DINKES',
@@ -752,6 +752,20 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
                 roleProfiles: ['DINKES'],
                 permissions: dinkesPerms,
             }),
+        ).toBe(true);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DINKES_LINSEK'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK,
+            }),
+        ).toBe(true);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'DINKES',
+                roleProfiles: ['DINKES_LINSEK'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK,
+            }),
         ).toBe(false);
         expect(
             canViewGhprAnimalMonitoring({
@@ -769,6 +783,27 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         ).toBe(false);
         expect(
             canViewGhprAnimalMonitoring({
+                role: 'PUSKESMAS',
+                roleProfiles: ['ZOONOSIS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.ZOONOSIS,
+            }),
+        ).toBe(false);
+        expect(
+            canInputGhprAnimalMonitoring({
+                role: 'PUSKESMAS',
+                roleProfiles: ['ZOONOSIS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.ZOONOSIS,
+            }),
+        ).toBe(false);
+        expect(
+            canViewGhprAnimalMonitoring({
+                role: 'RUMAH_SAKIT',
+                roleProfiles: ['SURVEILANS_RS'],
+                permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
+            }),
+        ).toBe(false);
+        expect(
+            canInputGhprAnimalMonitoring({
                 role: 'RUMAH_SAKIT',
                 roleProfiles: ['SURVEILANS_RS'],
                 permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
@@ -800,7 +835,7 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
             (g) => g.items.map((i) => i.href),
         );
         expect(navHrefs).toContain('/lepto');
-        expect(navHrefs).toContain('/lepto/baru');
+        expect(navHrefs).not.toContain('/lepto/baru');
         expect(navHrefs).toContain('/lepto/pe');
         expect(navHrefs).toContain('/lepto/pemantauan');
         expect(navHrefs).toContain('/lepto/rekap');
@@ -832,7 +867,7 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
             DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
         ).flatMap((g) => g.items.map((i) => i.href));
         expect(rsNav).toContain('/lepto');
-        expect(rsNav).toContain('/lepto/baru');
+        expect(rsNav).not.toContain('/lepto/baru');
         expect(rsNav).toContain('/lepto/rekap');
         // RS does not have the weekly monitoring or PE menu entry
         expect(rsNav).not.toContain('/lepto/pe');
@@ -921,8 +956,34 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
             'lepto:view',
             'lepto:create',
         ]).flatMap((g) => g.items.map((i) => i.href));
-        expect(createOnly).toContain('/lepto/baru');
+        expect(createOnly).not.toContain('/lepto/baru');
         expect(createOnly).not.toContain('/lepto/rekap');
+    });
+
+    it('highlights /lepto/pe (not /lepto) when editing a case PE form', () => {
+        const allHrefs = [
+            '/lepto',
+            '/lepto/pe',
+            '/lepto/pemantauan',
+            '/lepto/rekap',
+        ];
+        const pePath = '/lepto/df3cfec4-8afe-43c4-8258-41214bb81562/pe';
+        expect(isNavActive(pePath, '/lepto/pe', allHrefs)).toBe(true);
+        expect(isNavActive(pePath, '/lepto', allHrefs)).toBe(false);
+        expect(
+            isNavActive(
+                '/lepto/df3cfec4-8afe-43c4-8258-41214bb81562',
+                '/lepto',
+                allHrefs,
+            ),
+        ).toBe(true);
+        expect(
+            isNavActive(
+                '/lepto/df3cfec4-8afe-43c4-8258-41214bb81562',
+                '/lepto/pe',
+                allHrefs,
+            ),
+        ).toBe(false);
     });
 
     it('defaultHomeFor falls back to /lepto for lepto-only users', () => {
@@ -987,10 +1048,13 @@ describe('Leptospirosis RBAC, permissions and navigation gating', () => {
         expect(hasPermission(pagPerms, 'notif_ghpr:view')).toBe(false);
 
         expect(defaultHomeForPermissions('PUSKESMAS', 'PAGHBTB')).toBe(
-            '/paghbtb',
+            '/dasbor',
         );
         expect(
             defaultHomeForPermissions('DINKES', 'ALL', ['lepto:view']),
         ).toBe('/lepto');
+        expect(
+            defaultHomeForPermissions('DINKES', 'ALL', ['dasbor:view']),
+        ).toBe('/dasbor');
     });
 });

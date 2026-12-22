@@ -9,7 +9,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useSyncExternalStore } from 'react';
-import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
+import { getNavForActor, isNavActive, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
     formatRoleProfilesLabel,
@@ -45,20 +45,7 @@ type Props = {
     branding?: ShellBranding;
 };
 
-export function isNavActive(
-    pathname: string,
-    href: string,
-    allHrefs: string[],
-) {
-    if (pathname === href) return true;
-    if (!pathname.startsWith(`${href}/`)) return false;
-    return !allHrefs.some(
-        (other) =>
-            other !== href &&
-            other.length > href.length &&
-            (pathname === other || pathname.startsWith(`${other}/`)),
-    );
-}
+export { isNavActive };
 
 const COLLAPSE_KEY = 'wali-epi:sidebar-collapsed';
 const COLLAPSE_EVENT = 'wali-epi:sidebar-collapsed-change';

@@ -64,6 +64,16 @@ const TYPE_META: Record<string, { label: string; color: string; hex: string }> =
         },
     };
 
+const PROGRAM_META: Record<
+    'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO',
+    { label: string; hex: string }
+> = {
+    DBD: { label: 'DBD', hex: '#0284c7' },
+    GHPR: { label: 'GHPR', hex: '#d97706' },
+    PAGHBTB: { label: 'PAGHBTB', hex: '#e11d48' },
+    LEPTO: { label: 'Lepto', hex: '#0d9488' },
+};
+
 const DEFAULT_CENTER: [number, number] = [-6.72, 108.55];
 const DEFAULT_ZOOM = 12;
 
@@ -103,6 +113,9 @@ export default function FacilityMap({
         isNar ? zones.length === 0 : true,
     );
     const [onlyClusters, setOnlyClusters] = useState(false);
+    const [programFilter, setProgramFilter] = useState<
+        'ALL' | 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO'
+    >('ALL');
     const [showZones, setShowZones] = useState(zones.length > 0);
     const [selectedZoneId, setSelectedZoneId] = useState('');
     const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -142,11 +155,24 @@ export default function FacilityMap({
         [zones],
     );
 
-    const visibleCases = useMemo(
-        () =>
-            onlyClusters ? cases.filter((c) => Boolean(c.clusterId)) : cases,
-        [cases, onlyClusters],
-    );
+    const availablePrograms = useMemo(() => {
+        const set = new Set<'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO'>();
+        for (const c of cases) {
+            if (c.program) set.add(c.program);
+        }
+        return Array.from(set);
+    }, [cases]);
+
+    const visibleCases = useMemo(() => {
+        let base = cases;
+        if (programFilter !== 'ALL') {
+            base = base.filter((c) => (c.program ?? 'DBD') === programFilter);
+        }
+        if (onlyClusters) {
+            base = base.filter((c) => Boolean(c.clusterId));
+        }
+        return base;
+    }, [cases, onlyClusters, programFilter]);
 
     const clusteredCasesCount = useMemo(
         () => cases.filter((c) => Boolean(c.clusterId)).length,
@@ -307,16 +333,32 @@ export default function FacilityMap({
                     fillOpacity: isSelected ? 0.86 : 0.3,
                 };
 
-                const breakdownLines = Object.entries(z.byCaseType ?? {})
-                    .filter(([, n]) => n > 0)
-                    .sort((a, b) => b[1] - a[1])
-                    .map(([k, n]) => {
-                        const label =
-                            CASE_TYPE_LABEL[k as keyof typeof CASE_TYPE_LABEL] ??
-                            k;
-                        return `${escapeHtml(label)}: <strong>${escapeHtml(formatNumber(n))}</strong>`;
-                    })
-                    .join(' · ');
+                const breakdownLines = z.byProgram
+                    ? (
+                          [
+                              ['DBD', z.byProgram.dbd],
+                              ['GHPR', z.byProgram.ghpr],
+                              ['PAGHBTB', z.byProgram.paghbtb],
+                              ['Lepto', z.byProgram.lepto],
+                          ] as const
+                      )
+                          .filter(([, n]) => n > 0)
+                          .map(
+                              ([label, n]) =>
+                                  `${label}: <strong>${escapeHtml(formatNumber(n))}</strong>`,
+                          )
+                          .join(' · ')
+                    : Object.entries(z.byCaseType ?? {})
+                          .filter(([, n]) => n > 0)
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([k, n]) => {
+                              const label =
+                                  CASE_TYPE_LABEL[
+                                      k as keyof typeof CASE_TYPE_LABEL
+                                  ] ?? k;
+                              return `${escapeHtml(label)}: <strong>${escapeHtml(formatNumber(n))}</strong>`;
+                          })
+                          .join(' · ');
 
                 try {
                     const geo = L.geoJSON(
@@ -436,7 +478,9 @@ export default function FacilityMap({
 
             for (const c of visibleCases) {
                 const isClustered = Boolean(c.clusterId);
-                const color = isClustered ? '#e11d48' : '#0284c7';
+                const prog = c.program ?? 'DBD';
+                const progMeta = PROGRAM_META[prog];
+                const color = isClustered ? '#e11d48' : progMeta.hex;
                 const marker = L.circleMarker([c.lat, c.lng], {
                     radius: 7,
                     color: '#ffffff',
@@ -451,12 +495,16 @@ export default function FacilityMap({
                       ? 'Puskesmas'
                       : 'Rumah Sakit';
 
-                const caseLabel = c.caseType
-                    ? (CASE_TYPE_LABEL[c.caseType] ?? c.caseType)
-                    : 'Kasus';
+                const caseLabel =
+                    c.subtitle ??
+                    (c.caseType
+                        ? (CASE_TYPE_LABEL[c.caseType] ?? c.caseType)
+                        : progMeta.label);
                 marker.bindTooltip(
                     `<div style="font-size:11.5px;line-height:1.35;padding:1px 3px;">
-                        <strong style="font-family:monospace;">${escapeHtml(c.reportNumber)}</strong> (${escapeHtml(caseLabel)})<br/>
+                        <span style="display:inline-block;margin-right:4px;padding:1px 5px;border-radius:4px;background:${color};color:#fff;font-size:10px;font-weight:700;">${escapeHtml(progMeta.label)}</span>
+                        <strong style="font-family:monospace;">${escapeHtml(c.reportNumber)}</strong><br/>
+                        <span style="color:#475569;">${escapeHtml(caseLabel)}</span><br/>
                         <span style="color:#64748b;">Sumber: ${escapeHtml(sourceLabel)}</span><br/>
                         <span style="color:#64748b;">Kel. ${escapeHtml(c.kelurahan ?? '-')}</span>
                         ${isClustered ? '<br/><span style="color:#e11d48;font-weight:600;">Klaster 100m</span>' : ''}
@@ -580,6 +628,56 @@ export default function FacilityMap({
             style={{ height }}
         >
             <div ref={containerRef} className="z-0 h-full w-full" />
+
+            {/* Multi-program filter pills */}
+            {availablePrograms.length > 1 && (
+                <div
+                    role="group"
+                    aria-label="Filter program pada peta"
+                    className="absolute top-2.5 left-2.5 z-[400] flex flex-wrap items-center gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--surface)]/95 p-1 shadow-sm backdrop-blur-sm"
+                >
+                    <button
+                        type="button"
+                        onClick={() => setProgramFilter('ALL')}
+                        aria-pressed={programFilter === 'ALL'}
+                        className={cn(
+                            'cursor-pointer rounded-[6px] px-2 py-1 text-[11px] font-medium transition-colors',
+                            programFilter === 'ALL'
+                                ? 'bg-[var(--active)] text-[var(--accent)]'
+                                : 'text-muted-foreground hover:text-foreground',
+                        )}
+                    >
+                        Semua ({cases.length})
+                    </button>
+                    {availablePrograms.map((p) => {
+                        const meta = PROGRAM_META[p];
+                        const count = cases.filter(
+                            (c) => (c.program ?? 'DBD') === p,
+                        ).length;
+                        return (
+                            <button
+                                key={p}
+                                type="button"
+                                onClick={() => setProgramFilter(p)}
+                                aria-pressed={programFilter === p}
+                                className={cn(
+                                    'inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-1 text-[11px] font-medium transition-colors',
+                                    programFilter === p
+                                        ? 'bg-[var(--active)] text-foreground'
+                                        : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                <span
+                                    aria-hidden
+                                    className="size-2 rounded-full"
+                                    style={{ backgroundColor: meta.hex }}
+                                />
+                                {meta.label} ({count})
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
 
             {/* Geolocate button */}
             <button
@@ -707,10 +805,13 @@ export default function FacilityMap({
                                     {activeCase.reportNumber}
                                 </p>
                                 <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                                    {activeCase.caseType
-                                        ? (CASE_TYPE_LABEL[activeCase.caseType] ??
-                                          activeCase.caseType)
-                                        : 'DBD'}
+                                    {activeCase.program
+                                        ? PROGRAM_META[activeCase.program].label
+                                        : activeCase.caseType
+                                          ? (CASE_TYPE_LABEL[
+                                                activeCase.caseType
+                                            ] ?? activeCase.caseType)
+                                          : 'DBD'}
                                 </span>
                             </div>
                             <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -774,7 +875,10 @@ export default function FacilityMap({
                                 </div>
                             )}
                             <Link
-                                href={`/laporan/${activeCase.id}`}
+                                href={
+                                    activeCase.detailHref ??
+                                    `/laporan/${activeCase.id}`
+                                }
                                 className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent)] hover:underline"
                             >
                                 Buka detail kasus →

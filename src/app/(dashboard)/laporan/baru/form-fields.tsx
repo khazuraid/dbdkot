@@ -4,10 +4,11 @@ import {
     CheckCircle2,
     Circle,
     Clock,
+    Lock,
     Paperclip,
     ShieldCheck,
 } from 'lucide-react';
-import type { ReactElement } from 'react';
+import type { HTMLAttributes, ReactElement, ReactNode } from 'react';
 import {
     type Control,
     Controller,
@@ -36,6 +37,43 @@ export type HospitalOption = {
     name: string;
     city: string | null;
 };
+
+export type PuskesmasOption = {
+    id: string;
+    name: string;
+    city?: string | null;
+    kelurahanList?: string[] | null;
+};
+
+export const NATIVE_SELECT_CLS =
+    'h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-base text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 disabled:cursor-not-allowed disabled:bg-[var(--raised)]/60 disabled:text-muted-foreground sm:text-[13.5px]';
+
+export const READONLY_INPUT_CLS =
+    'cursor-default bg-[var(--raised)]/70 text-muted-foreground focus-visible:border-[var(--control)] focus-visible:ring-[var(--control)]/30';
+
+export function SubBlockHeader({
+    title,
+    aside,
+    className,
+}: {
+    title: string;
+    aside?: ReactNode;
+    className?: string;
+}) {
+    return (
+        <div
+            className={cn(
+                'flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule)] pt-5',
+                className,
+            )}
+        >
+            <h3 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                {title}
+            </h3>
+            {aside}
+        </div>
+    );
+}
 
 export const CASE_TYPES: {
     value: FormValues['caseType'];
@@ -82,8 +120,10 @@ export type ChecklistItem = {
 
 export function StepNavigator({
     steps,
+    className,
 }: {
     steps: { id: string; num: number; label: string; done: boolean }[];
+    className?: string;
 }) {
     const scrollTo = (id: string) => {
         const el = document.getElementById(id);
@@ -93,7 +133,10 @@ export function StepNavigator({
     return (
         <nav
             aria-label="Navigasi bagian formulir"
-            className="grid grid-cols-2 gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-2xs sm:grid-cols-4"
+            className={cn(
+                'grid grid-cols-2 gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-2xs sm:grid-cols-3 xl:grid-cols-5',
+                className,
+            )}
         >
             {steps.map((s) => (
                 <button
@@ -312,7 +355,12 @@ export function Field({
     reg,
     required = false,
     readOnly = false,
+    locked = false,
     type = 'text',
+    inputMode,
+    autoComplete,
+    spellCheck,
+    badge,
     min,
     max,
     step,
@@ -326,7 +374,12 @@ export function Field({
     reg: UseFormRegisterReturn;
     required?: boolean;
     readOnly?: boolean;
+    locked?: boolean;
     type?: string;
+    inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
+    autoComplete?: string;
+    spellCheck?: boolean;
+    badge?: ReactNode;
     min?: number;
     max?: number;
     step?: string;
@@ -335,36 +388,65 @@ export function Field({
 }) {
     const invalid = Boolean(error);
     const id = `f-${reg.name}`;
+    const hintId = hint ? `${id}-hint` : undefined;
+    const errId = invalid ? `${id}-err` : undefined;
+    const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined;
 
     return (
-        <div className={className}>
-            <Label htmlFor={id}>
-                {label}
-                {required && (
-                    <span className="text-[var(--negative)]" aria-hidden>
-                        {' '}
-                        *
+        <div className={cn('min-w-0 space-y-1.5', className)}>
+            <div className="flex min-h-5 items-center justify-between gap-2">
+                <Label
+                    htmlFor={id}
+                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-foreground"
+                >
+                    <span>
+                        {label}
+                        {required && (
+                            <span
+                                className="ml-0.5 text-[var(--negative)]"
+                                aria-hidden="true"
+                            >
+                                *
+                            </span>
+                        )}
                     </span>
-                )}
-            </Label>
-            <div className="relative mt-1.5">
+                    {locked && (
+                        <Lock
+                            className="size-3 shrink-0 text-muted-foreground"
+                            aria-hidden
+                        />
+                    )}
+                </Label>
+                {badge}
+            </div>
+            {hint && (
+                <p
+                    id={hintId}
+                    className="text-[11.5px] leading-snug text-muted-foreground"
+                >
+                    {hint}
+                </p>
+            )}
+            <div className="relative">
                 <Input
                     id={id}
                     type={type}
+                    inputMode={inputMode}
+                    autoComplete={autoComplete}
+                    spellCheck={spellCheck}
                     min={min}
                     max={max}
                     step={step}
                     placeholder={placeholder}
+                    required={required}
                     readOnly={readOnly}
-                    tabIndex={readOnly ? -1 : undefined}
                     aria-readonly={readOnly || undefined}
                     aria-invalid={invalid ? true : undefined}
-                    aria-describedby={invalid ? `${id}-err` : undefined}
+                    aria-describedby={describedBy}
                     {...reg}
                     className={cn(
                         suffix && 'pr-14',
-                        readOnly &&
-                            'pointer-events-none cursor-not-allowed bg-[var(--raised)] text-muted-foreground opacity-75',
+                        readOnly && READONLY_INPUT_CLS,
                         invalid &&
                             'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
                     )}
@@ -375,19 +457,15 @@ export function Field({
                     </span>
                 )}
             </div>
-            {error ? (
+            {error && (
                 <p
-                    id={`${id}-err`}
+                    id={errId}
                     role="alert"
-                    className="mt-1 text-[12px] text-[var(--negative)]"
+                    className="text-[12px] leading-snug font-medium text-[var(--negative)]"
                 >
                     {error}
                 </p>
-            ) : hint ? (
-                <p className="mt-1 text-[11.5px] text-muted-foreground">
-                    {hint}
-                </p>
-            ) : null}
+            )}
         </div>
     );
 }
@@ -396,6 +474,7 @@ export function ControllerField({
     name,
     label,
     required = false,
+    hint,
     error,
     control,
     render,
@@ -404,6 +483,7 @@ export function ControllerField({
     name: keyof FormValues;
     label?: string;
     required?: boolean;
+    hint?: string;
     error?: string;
     control: Control<FormValues>;
     render: (props: {
@@ -411,24 +491,43 @@ export function ControllerField({
         value: unknown;
         onChange: (value: unknown) => void;
         invalid: boolean;
+        describedBy?: string;
     }) => ReactElement;
     className?: string;
 }) {
     const invalid = Boolean(error);
     const id = `f-${String(name)}`;
+    const hintId = hint ? `${id}-hint` : undefined;
+    const errId = invalid ? `${id}-err` : undefined;
+    const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined;
 
     return (
-        <div className={className}>
+        <div className={cn('min-w-0 space-y-1.5', className)}>
             {label && (
-                <Label htmlFor={id}>
-                    {label}
-                    {required && (
-                        <span className="text-[var(--negative)]" aria-hidden>
-                            {' '}
-                            *
-                        </span>
-                    )}
-                </Label>
+                <div className="flex min-h-5 items-center justify-between gap-2">
+                    <Label
+                        htmlFor={id}
+                        className="text-[12.5px] font-medium text-foreground"
+                    >
+                        {label}
+                        {required && (
+                            <span
+                                className="ml-0.5 text-[var(--negative)]"
+                                aria-hidden="true"
+                            >
+                                *
+                            </span>
+                        )}
+                    </Label>
+                </div>
+            )}
+            {hint && (
+                <p
+                    id={hintId}
+                    className="text-[11.5px] leading-snug text-muted-foreground"
+                >
+                    {hint}
+                </p>
             )}
             <Controller
                 name={name}
@@ -439,13 +538,15 @@ export function ControllerField({
                         value: field.value,
                         onChange: field.onChange,
                         invalid,
+                        describedBy,
                     })
                 }
             />
             {error && (
                 <p
+                    id={errId}
                     role="alert"
-                    className="mt-1 text-[12px] text-[var(--negative)]"
+                    className="text-[12px] leading-snug font-medium text-[var(--negative)]"
                 >
                     {error}
                 </p>

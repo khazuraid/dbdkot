@@ -7,6 +7,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicLeptoGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
@@ -91,10 +92,10 @@ const PublicCaseMapInner = dynamic(() => import('./public-case-map-inner'), {
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-3">
                 <div>
                     <p className="text-[13px] font-medium text-foreground">
-                        Peta sebaran DBD, GHPR &amp; PAGHBTB
+                        Peta sebaran DBD, GHPR, PAGHBTB &amp; Leptospirosis
                     </p>
                     <p className="text-[12px] text-muted-foreground">
-                        Koordinat wilayah anonim
+                        Titik GPS anonim (~330 m) · Tanpa GPS tampil di zona
                     </p>
                 </div>
             </div>
@@ -116,6 +117,7 @@ export function PublicCaseMap({
     cases,
     ghprCases = [],
     paghbtbCases = [],
+    leptoCases = [],
     rabiesCenterPins = [],
     zones = [],
     height = 440,
@@ -125,10 +127,12 @@ export function PublicCaseMap({
     onResetFocus,
     programLayer,
     onProgramLayerChange,
+    hideLayerToggle = false,
 }: {
     cases: PublicCaseGeoPoint[];
     ghprCases?: PublicGhprGeoPoint[];
     paghbtbCases?: PublicPaghbtbGeoPoint[];
+    leptoCases?: PublicLeptoGeoPoint[];
     rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     height?: number;
@@ -138,6 +142,7 @@ export function PublicCaseMap({
     onResetFocus?: () => void;
     programLayer?: PublicMapProgramLayer;
     onProgramLayerChange?: (layer: PublicMapProgramLayer) => void;
+    hideLayerToggle?: boolean;
 }) {
     return (
         <div
@@ -153,6 +158,7 @@ export function PublicCaseMap({
                     cases={cases}
                     ghprCases={ghprCases}
                     paghbtbCases={paghbtbCases}
+                    leptoCases={leptoCases}
                     rabiesCenterPins={rabiesCenterPins}
                     zones={zones}
                     height={height}
@@ -162,6 +168,7 @@ export function PublicCaseMap({
                     onResetFocus={onResetFocus}
                     programLayer={programLayer}
                     onProgramLayerChange={onProgramLayerChange}
+                    hideLayerToggle={hideLayerToggle}
                 />
             </PublicMapErrorBoundary>
         </div>

@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { AlertCircle, ArrowLeft, FileDown } from 'lucide-react';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { notFound, redirect } from 'next/navigation';
+import { AlertCircle, ArrowLeft, FileDown, PawPrint } from 'lucide-react';
+import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users, waDispatches } from '@/db/schema';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
@@ -18,7 +18,11 @@ import {
     GHPR_STATUS_LABEL,
     GHPR_STATUS_TONE,
 } from '@/lib/domain/ghpr-labels';
-import { listActiveRabiesCenters } from '@/lib/domain/master';
+import {
+    listActivePuskesmasWithCoverageOptions,
+    listActiveRabiesCenters,
+    listKelurahanOptions,
+} from '@/lib/domain/master';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { maskPhone } from '@/lib/security';
 import { getOrCreateShortPath } from '@/lib/short-links';
@@ -30,19 +34,13 @@ import {
 import { GhprCrudToolbar } from '@/components/ghpr/ghpr-crud-toolbar';
 import { GhprManualNotifyButton } from '@/components/ghpr/ghpr-manual-notify-button';
 import {
-    canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
     isDkpppOnlyActor,
     isPuskesmasZoonosisProfile,
 } from '@/lib/permissions';
-import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
-import {
-    PageBody,
-    PageContent,
-    PageHeader,
-    Panel,
-} from '@/components/shell/page';
+import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { GhprDetailClient } from './ghpr-detail-client';
 import { formatDate } from '@/lib/format';
@@ -56,6 +54,9 @@ export default async function GhprDetailPage({
 }) {
     const actor = await requireProgram('GHPR');
     const { id } = await params;
+    if (isDkpppOnlyActor(actor)) {
+        redirect(`/ghpr/pemantauan/${id}`);
+    }
     const canUpdateGhpr = actorHasPermission(actor, 'ghpr:update');
     const canDeleteGhpr = actorHasPermission(actor, 'ghpr:delete');
     const canVerifyGhpr =
@@ -66,6 +67,7 @@ export default async function GhprDetailPage({
         actorRows,
         actorInstRows,
         puskesmasOptions,
+        kelurahanOptions,
         rabiesCenters,
         varStockSources,
     ] = await Promise.all([
@@ -82,17 +84,11 @@ export default async function GhprDetailPage({
                   .where(eq(institutions.id, actor.institutionId))
                   .limit(1)
             : Promise.resolve([]),
-        canVerifyGhpr
-            ? getDb()
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(
-                      and(
-                          eq(institutions.type, 'PUSKESMAS'),
-                          eq(institutions.isActive, true),
-                      ),
-                  )
-                  .orderBy(asc(institutions.name))
+        canVerifyGhpr || canUpdateGhpr
+            ? listActivePuskesmasWithCoverageOptions()
+            : Promise.resolve([]),
+        canVerifyGhpr || canUpdateGhpr
+            ? listKelurahanOptions()
             : Promise.resolve([]),
         listActiveRabiesCenters(),
         listVarStockSummaryByInstitution(),
@@ -146,8 +142,6 @@ export default async function GhprDetailPage({
                         detail.rabiesCenterInstitutionId)));
 
     const canViewAnimalMonitoring = canViewGhprAnimalMonitoring(actor);
-    const canManageAnimalMonitoring =
-        detail.status !== 'DRAFT' && canInputGhprAnimalMonitoring(actor);
 
     const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
         getWhatsAppGatewaySummary(),
@@ -223,13 +217,97 @@ export default async function GhprDetailPage({
     return (
         <PageBody>
             <PageHeader
-                title={`${detail.patientName} · ${detail.reportNumber}`}
-                context={`No. ${detail.reportNumber} · Pelapor: ${detail.sourceFacilityName ?? detail.institutionName ?? '-'} · Puskesmas: ${detail.assignedPuskesmasName ?? 'Belum dipetakan'} · Kejadian: ${formatDate(detail.incidentAt)}`}
+                sticky={false}
+                title={detail.patientName}
                 aside={
                     <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-[12px] font-medium text-muted-foreground tabular-nums">
+                            {detail.reportNumber}
+                        </span>
                         <StatusText tone={GHPR_STATUS_TONE[detail.status]}>
                             {GHPR_STATUS_LABEL[detail.status]}
                         </StatusText>
+                        {Boolean(detail.crossBorderTargetCity?.trim()) && (
+                            <Badge
+                                variant="outline"
+                                className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[11px] font-medium text-[var(--pill-warning-ink)]"
+                            >
+                                Luar Wilayah
+                            </Badge>
+                        )}
+                    </div>
+                }
+                context={
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>
+                            Pelapor:{' '}
+                            <strong className="font-medium text-foreground">
+                                {detail.sourceFacilityName ??
+                                    detail.institutionName ??
+                                    '-'}
+                            </strong>
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span>
+                            Puskesmas:{' '}
+                            <strong className="font-medium text-foreground">
+                                {detail.assignedPuskesmasName ??
+                                    'Belum dipetakan'}
+                            </strong>
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span className="tabular-nums">
+                            Kejadian: {formatDate(detail.incidentAt)}
+                        </span>
+                    </span>
+                }
+            />
+
+            <PageContent className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="active:scale-[0.97]"
+                    >
+                        <Link href={isDkpppMode ? '/ghpr/pemantauan' : '/ghpr'}>
+                            <ArrowLeft className="size-3.5" aria-hidden />
+                            Daftar
+                        </Link>
+                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {canViewAnimalMonitoring && !isDkpppMode && (
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="active:scale-[0.97]"
+                            >
+                                <Link href={`/ghpr/pemantauan/${detail.id}`}>
+                                    <PawPrint
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
+                                    Pemantauan Hewan
+                                </Link>
+                            </Button>
+                        )}
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="active:scale-[0.97]"
+                        >
+                            <a
+                                href={`/api/pdf/ghpr/${detail.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <FileDown className="size-3.5" aria-hidden />
+                                Cetak PDF
+                            </a>
+                        </Button>
                         {canUpdateGhpr &&
                             actorHasPermission(actor, 'wa:view') &&
                             detail.status !== 'DRAFT' &&
@@ -239,7 +317,9 @@ export default async function GhprDetailPage({
                                     reportNumber={detail.reportNumber}
                                     patientName={detail.patientName}
                                     patientPhonePrimary={detail.phonePrimary}
-                                    patientPhoneSecondary={detail.phoneSecondary}
+                                    patientPhoneSecondary={
+                                        detail.phoneSecondary
+                                    }
                                     kelurahan={detail.kelurahan}
                                     kecamatan={detail.kecamatan}
                                     kota={detail.kota}
@@ -267,31 +347,12 @@ export default async function GhprDetailPage({
                             canManage={canEditOrDelete}
                             isDraft={detail.status === 'DRAFT'}
                         />
-                        <Button asChild variant="outline" size="sm">
-                            <a
-                                href={`/api/pdf/ghpr/${detail.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                <FileDown className="size-3.5" aria-hidden />
-                                Cetak PDF
-                            </a>
-                        </Button>
-                        <Button asChild variant="ghost" size="sm">
-                            <Link href={isDkpppMode ? '/ghpr/pemantauan' : '/ghpr'}>
-                                <ArrowLeft className="size-3.5" aria-hidden />
-                                Kembali
-                            </Link>
-                        </Button>
                     </div>
-                }
-            />
-
-            <PageContent className="space-y-5">
+                </div>
                 {detail.status === 'DRAFT' && (
                     <div
                         role="status"
-                        className="flex items-start gap-2.5 rounded-[var(--radius-card)] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200"
+                        className="flex items-start gap-2.5 rounded-[var(--radius-card)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-4 py-3 text-[13px] text-[var(--pill-warning-ink)]"
                     >
                         <AlertCircle
                             className="mt-0.5 size-4 shrink-0"
@@ -318,30 +379,20 @@ export default async function GhprDetailPage({
                     actorInstitutionId={actor.institutionId}
                     actorInstitutionName={actorInstitutionName}
                     puskesmasOptions={puskesmasOptions}
+                    kelurahanOptions={kelurahanOptions}
                     rabiesCenters={rabiesCenters}
                     varStockSources={varStockSources}
+                    waRows={waRows}
+                    gatewayEnabled={waGateway.enabled}
                     canAcceptOrReject={canAcceptOrReject}
                     canRecordDose={canRecordDose}
                     canReferRabiesCenter={canReferRabiesCenter}
                     canManageObservation={canManageObservation}
                     canViewAnimalMonitoring={canViewAnimalMonitoring}
-                    canManageAnimalMonitoring={canManageAnimalMonitoring}
                     canUploadAttachments={canUpdateGhpr && !isDkpppMode}
                     isDkpppMode={isDkpppMode}
                     canVerify={canVerifyGhpr}
                 />
-
-                <Panel
-                    title="Riwayat Pengiriman WhatsApp"
-                    subtitle="Log notifikasi otomatis dan push manual ke petugas, pasien, atau nomor WA tujuan."
-                    padded
-                >
-                    <WaDispatchLog
-                        reportId={detail.id}
-                        entries={waRows}
-                        gatewayEnabled={waGateway.enabled}
-                    />
-                </Panel>
             </PageContent>
         </PageBody>
     );

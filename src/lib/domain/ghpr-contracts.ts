@@ -8,6 +8,7 @@ import {
     GHPR_PATIENT_OUTCOMES,
     GHPR_VAR_REGIMENS,
 } from './ghpr-labels';
+import { revisedDomicileSchema } from './revised-domicile-contracts';
 
 const trimOptional = (max: number) =>
     z
@@ -73,17 +74,21 @@ export const createGhprReportSchema = z
         rt: trimOptional(32),
         rw: trimOptional(32),
         latitude: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
+            (v) => {
+                if (v === '' || v === undefined || v === null) return undefined;
+                const normalized =
+                    typeof v === 'string' ? v.trim().replace(',', '.') : v;
+                return normalized === '' ? undefined : Number(normalized);
+            },
             z.number().min(-90).max(90).optional(),
         ),
         longitude: z.preprocess(
-            (v) =>
-                v === '' || v === undefined || v === null
-                    ? undefined
-                    : Number(v),
+            (v) => {
+                if (v === '' || v === undefined || v === null) return undefined;
+                const normalized =
+                    typeof v === 'string' ? v.trim().replace(',', '.') : v;
+                return normalized === '' ? undefined : Number(normalized);
+            },
             z.number().min(-180).max(180).optional(),
         ),
         incidentSameAsDomicile: z.boolean().default(false),
@@ -316,12 +321,14 @@ export const rejectGhprSchema = z.object({
     category: z
         .enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER'])
         .default('OUT_OF_AREA'),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const reassignGhprSchema = z.object({
     id: z.uuid(),
     puskesmasId: z.uuid('Pilih Puskesmas tujuan'),
     rabiesCenterInstitutionId: z.uuid().optional(),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const disposeCrossBorderGhprSchema = z.object({
@@ -335,6 +342,7 @@ export const disposeCrossBorderGhprSchema = z.object({
         )
         .max(500),
     targetCity: trimOptional(100),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const initiateGhprVarScheduleSchema = z.object({

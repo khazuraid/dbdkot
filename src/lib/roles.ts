@@ -104,11 +104,12 @@ export function canAccessLepto(
 }
 
 export function defaultHomeFor(
-    role: Role,
-    scope?: ProgramScope | string | null,
+    _role: Role,
+    _scope?: ProgramScope | string | null,
     permissions?: readonly PermissionKey[],
 ): string {
     if (permissions) {
+        if (permissions.includes('dasbor:view')) return '/dasbor';
         if (permissions.includes('dbd:view')) return '/dasbor';
         if (
             !permissions.includes('ghpr:create') &&
@@ -120,12 +121,7 @@ export function defaultHomeFor(
         if (permissions.includes('ghpr:view')) return '/ghpr';
         if (permissions.includes('lepto:view')) return '/lepto';
         if (permissions.includes('paghbtb:view')) return '/paghbtb';
-        if (permissions.includes('dasbor:view')) return '/dasbor';
         return '/pengumuman';
     }
-    return effectiveProgramScope(role, scope) === 'ZOONOSIS'
-        ? '/ghpr'
-        : effectiveProgramScope(role, scope) === 'PAGHBTB'
-          ? '/paghbtb'
-          : '/dasbor';
+    return '/dasbor';
 }

@@ -31,18 +31,21 @@ export default async function LeptoBaruPage() {
             isCity || actor.role === 'PUSKESMAS'
                 ? listHospitalOptions()
                 : Promise.resolve([]),
-            isCity
-                ? getDb()
-                      .select({ id: institutions.id, name: institutions.name })
-                      .from(institutions)
-                      .where(
-                          and(
-                              eq(institutions.type, 'PUSKESMAS'),
-                              eq(institutions.isActive, true),
-                          ),
-                      )
-                      .orderBy(asc(institutions.name))
-                : Promise.resolve([]),
+            getDb()
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    city: institutions.city,
+                    kelurahanList: institutions.kelurahanList,
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                    ),
+                )
+                .orderBy(asc(institutions.name)),
             actor.institutionId
                 ? getDb()
                       .select({
@@ -78,6 +81,7 @@ export default async function LeptoBaruPage() {
                     hospitalOptions={hospitalOptions}
                     puskesmasOptions={puskesmasOptions}
                     actorRole={actor.role}
+                    actorInstitutionId={actor.institutionId ?? null}
                     actorInstitutionName={actorInst?.name ?? null}
                     actorInstitutionCity={actorInst?.city ?? null}
                 />

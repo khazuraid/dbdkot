@@ -5,6 +5,7 @@ import type {
 import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
+    PublicLeptoGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
@@ -112,6 +113,25 @@ function makeSyntheticPaghbtbCases(count: number): PublicPaghbtbGeoPoint[] {
     });
 }
 
+function makeSyntheticLeptoCases(count: number): PublicLeptoGeoPoint[] {
+    const kelurahans = ['Pegambiran', 'Kejaksan', 'Kesambi', 'Harjamukti'];
+    const classes = ['SUSPEK', 'PROBABLE', 'KONFIRMASI'];
+    return Array.from({ length: count }, (_, i) => {
+        const angle = (i % 12) * ((Math.PI * 2) / 12);
+        const radius = 0.005 + Math.floor(i / 12) * 0.003;
+        return {
+            id: `break-lepto-${i}`,
+            lat: -6.718 + Math.sin(angle) * radius,
+            lng: 108.552 + Math.cos(angle) * radius,
+            caseClass: classes[i % classes.length] ?? 'SUSPEK',
+            isKlbAlert: i % 7 === 0,
+            kelurahan: kelurahans[i % kelurahans.length] ?? null,
+            kecamatan: 'Lemahwungkuk',
+            createdAt: new Date(Date.now() - i * 14_400_000),
+        };
+    });
+}
+
 export function getLandingBreakFixture(
     mode: Exclude<LandingBreakMode, 'live'>,
     baseBranding: PublicPortalBranding,
@@ -119,6 +139,7 @@ export function getLandingBreakFixture(
     cases: PublicCaseGeoPoint[];
     ghprCases: PublicGhprGeoPoint[];
     paghbtbCases: PublicPaghbtbGeoPoint[];
+    leptoCases: PublicLeptoGeoPoint[];
     rabiesCenterPins: PublicRabiesCenterPin[];
     summary: PublicSurveillanceSummary;
     branding: PublicPortalBranding;
@@ -128,6 +149,7 @@ export function getLandingBreakFixture(
             cases: [],
             ghprCases: [],
             paghbtbCases: [],
+            leptoCases: [],
             rabiesCenterPins: [],
             summary: {
                 totalThisMonth: 0,
@@ -160,6 +182,14 @@ export function getLandingBreakFixture(
                     severeCount: 0,
                     topKecamatan: [],
                 },
+                leptoSummary: {
+                    totalThisMonth: 0,
+                    suspekCount: 0,
+                    probableConfirmedCount: 0,
+                    peCompletedCount: 0,
+                    klbAlertCount: 0,
+                    topKecamatan: [],
+                },
             },
             branding: baseBranding,
         };
@@ -170,6 +200,7 @@ export function getLandingBreakFixture(
             cases: makeSyntheticCases(1),
             ghprCases: makeSyntheticGhprCases(1),
             paghbtbCases: makeSyntheticPaghbtbCases(1),
+            leptoCases: makeSyntheticLeptoCases(1),
             rabiesCenterPins: [
                 {
                     id: 'rc-1',
@@ -221,6 +252,14 @@ export function getLandingBreakFixture(
                     severeCount: 0,
                     topKecamatan: [{ kecamatan: 'Harjamukti', count: 1 }],
                 },
+                leptoSummary: {
+                    totalThisMonth: 1,
+                    suspekCount: 1,
+                    probableConfirmedCount: 0,
+                    peCompletedCount: 1,
+                    klbAlertCount: 0,
+                    topKecamatan: [{ kecamatan: 'Lemahwungkuk', count: 1 }],
+                },
             },
             branding: baseBranding,
         };
@@ -231,6 +270,7 @@ export function getLandingBreakFixture(
             cases: makeSyntheticCases(300),
             ghprCases: makeSyntheticGhprCases(60),
             paghbtbCases: makeSyntheticPaghbtbCases(45),
+            leptoCases: makeSyntheticLeptoCases(32),
             rabiesCenterPins: [
                 {
                     id: 'rc-1',
@@ -302,6 +342,18 @@ export function getLandingBreakFixture(
                         { kecamatan: 'Lemahwungkuk', count: 31 },
                     ],
                 },
+                leptoSummary: {
+                    totalThisMonth: 94,
+                    suspekCount: 62,
+                    probableConfirmedCount: 32,
+                    peCompletedCount: 71,
+                    klbAlertCount: 3,
+                    topKecamatan: [
+                        { kecamatan: 'Lemahwungkuk', count: 36 },
+                        { kecamatan: 'Harjamukti', count: 29 },
+                        { kecamatan: 'Kejaksan', count: 18 },
+                    ],
+                },
             },
             branding: baseBranding,
         };
@@ -312,6 +364,7 @@ export function getLandingBreakFixture(
         cases: makeSyntheticCases(300),
         ghprCases: makeSyntheticGhprCases(40),
         paghbtbCases: makeSyntheticPaghbtbCases(35),
+        leptoCases: makeSyntheticLeptoCases(28),
         rabiesCenterPins: [
             {
                 id: 'rc-worst-1',
@@ -395,6 +448,24 @@ export function getLandingBreakFixture(
                     {
                         kecamatan: 'Lemahwungkuk Pesisir Pelabuhan Utara',
                         count: 4980,
+                    },
+                ],
+            },
+            leptoSummary: {
+                totalThisMonth: 9840,
+                suspekCount: 6210,
+                probableConfirmedCount: 3630,
+                peCompletedCount: 7410,
+                klbAlertCount: 142,
+                topKecamatan: [
+                    {
+                        kecamatan: 'Lemahwungkuk Pesisir Pelabuhan Utara',
+                        count: 4120,
+                    },
+                    {
+                        kecamatan:
+                            'Harjamukti Selatan Perbatasan Wilayah Timur',
+                        count: 3290,
                     },
                 ],
             },

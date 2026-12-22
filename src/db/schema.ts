@@ -1644,6 +1644,8 @@ export const paghbtbReports = pgTable(
         kelurahan: text('kelurahan'),
         rt: text('rt'),
         rw: text('rw'),
+        latitude: doublePrecision('latitude'),
+        longitude: doublePrecision('longitude'),
         treatmentDate: timestamp('treatment_date', { withTimezone: true }),
         incidentAt: timestamp('incident_at', { withTimezone: true }).notNull(),
         incidentSameAsDomicile: boolean('incident_same_as_domicile')

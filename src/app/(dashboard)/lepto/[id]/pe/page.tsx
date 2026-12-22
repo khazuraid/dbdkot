@@ -165,8 +165,9 @@ export default async function LeptoPePage({
     return (
         <PageBody>
             <PageHeader
-                title={`Form PE Leptospirosis — ${detail.reportNumber}`}
-                context="Penyelidikan Epidemiologi Leptospirosis — bagian I–VI. Menggabungkan isian PE di fasyankes dan PE KLB."
+                sticky={false}
+                title={`Form PE Leptospirosis — ${detail.patientName}`}
+                context={`${detail.reportNumber} · Kel. ${detail.kelurahan ?? '—'} · Onset ${dateInput(detail.onsetDate) ?? '—'}`}
                 aside={
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/lepto/${id}`}>

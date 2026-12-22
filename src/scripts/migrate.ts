@@ -44,5 +44,8 @@ main().catch((error) => {
         '[migrate] Migrasi database gagal:',
         error instanceof Error ? error.message : error,
     );
+    if (error instanceof Error && 'cause' in error && error.cause) {
+        console.error('[migrate] Cause:', error.cause);
+    }
     process.exit(1);
 });

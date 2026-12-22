@@ -88,10 +88,7 @@ export function PaghbtbCrudToolbar({
             {isDraft && (
                 <AlertDialog open={submitOpen} onOpenChange={setSubmitOpen}>
                     <AlertDialogTrigger asChild>
-                        <Button
-                            size="sm"
-                            className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
-                        >
+                        <Button size="sm" variant="default">
                             <Send className="size-3.5" aria-hidden />
                             Kirim Laporan
                         </Button>
@@ -118,7 +115,6 @@ export function PaghbtbCrudToolbar({
                                     handleSubmitNow();
                                 }}
                                 disabled={isSubmitting}
-                                className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
                             >
                                 {isSubmitting ? (
                                     <>
@@ -152,7 +148,7 @@ export function PaghbtbCrudToolbar({
                     <Button
                         size="sm"
                         variant="outline"
-                        className="border-[var(--bad)]/40 text-[var(--bad)] hover:bg-[var(--bad)]/10"
+                        className="border-[var(--pill-negative-border)] text-[var(--pill-negative-ink)] hover:bg-[var(--pill-negative-bg)]"
                     >
                         <Trash2 className="size-3.5" aria-hidden />
                         Hapus
@@ -179,7 +175,7 @@ export function PaghbtbCrudToolbar({
                                 handleDelete();
                             }}
                             disabled={isDeleting}
-                            className="bg-[var(--bad)] text-white hover:bg-[var(--bad)]/90"
+                            className="border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)] hover:brightness-95"
                         >
                             {isDeleting ? (
                                 <>

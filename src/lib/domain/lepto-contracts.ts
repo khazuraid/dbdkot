@@ -11,6 +11,7 @@ import {
     LEPTO_SPECIMEN_TYPES,
     LEPTO_WOUND_CARE,
 } from './lepto-labels';
+import { revisedDomicileSchema } from './revised-domicile-contracts';
 
 const trimOptional = (max: number) =>
     z
@@ -233,13 +234,21 @@ const leptoReportBaseSchema = z.object({
         .optional()
         .transform((v) => normalizeRtRw(v)),
     latitude: z.preprocess(
-        (v) =>
-            v === '' || v === undefined || v === null ? undefined : Number(v),
+        (v) => {
+            if (v === '' || v === undefined || v === null) return undefined;
+            const normalized =
+                typeof v === 'string' ? v.trim().replace(',', '.') : v;
+            return normalized === '' ? undefined : Number(normalized);
+        },
         z.number().min(-90).max(90).optional(),
     ),
     longitude: z.preprocess(
-        (v) =>
-            v === '' || v === undefined || v === null ? undefined : Number(v),
+        (v) => {
+            if (v === '' || v === undefined || v === null) return undefined;
+            const normalized =
+                typeof v === 'string' ? v.trim().replace(',', '.') : v;
+            return normalized === '' ? undefined : Number(normalized);
+        },
         z.number().min(-180).max(180).optional(),
     ),
     onsetDate: pastOrTodayRequiredDate('Tanggal mulai sakit (demam)'),
@@ -410,16 +419,18 @@ export const rejectLeptoSchema = z.object({
     reason: z
         .string()
         .trim()
-        .min(3, 'Alasan penolakan minimal 3 karakter')
+        .min(5, 'Alasan penolakan minimal 5 karakter')
         .max(500),
     category: z
         .enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER'])
         .default('OUT_OF_AREA'),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const reassignLeptoSchema = z.object({
     id: z.string().trim().min(1),
     puskesmasId: z.string().trim().min(1, 'Pilih Puskesmas tujuan'),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const disposeCrossBorderLeptoSchema = z.object({
@@ -430,6 +441,7 @@ export const disposeCrossBorderLeptoSchema = z.object({
         .min(3, 'Catatan disposisi minimal 3 karakter')
         .max(500),
     targetCity: trimOptional(100),
+    revisedDomicile: revisedDomicileSchema.optional(),
 });
 
 export const verifyLeptoSchema = z.object({

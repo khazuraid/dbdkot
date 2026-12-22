@@ -3,6 +3,7 @@
 import {
     Activity,
     ArrowRight,
+    Droplets,
     PhoneCall,
     ShieldAlert,
     Syringe,
@@ -17,6 +18,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicLeptoGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
@@ -33,6 +35,7 @@ export function CommandHero({
     cases,
     ghprCases,
     paghbtbCases,
+    leptoCases,
     rabiesCenterPins,
     zones,
     summary,
@@ -45,6 +48,7 @@ export function CommandHero({
     cases: PublicCaseGeoPoint[];
     ghprCases: PublicGhprGeoPoint[];
     paghbtbCases: PublicPaghbtbGeoPoint[];
+    leptoCases: PublicLeptoGeoPoint[];
     rabiesCenterPins: PublicRabiesCenterPin[];
     zones: PublicKelurahanZone[];
     summary: PublicSurveillanceSummary;
@@ -133,14 +137,70 @@ export function CommandHero({
         topKecamatan: [],
     };
 
+    const lepto = summary.leptoSummary ?? {
+        totalThisMonth: 0,
+        suspekCount: 0,
+        probableConfirmedCount: 0,
+        peCompletedCount: 0,
+        klbAlertCount: 0,
+        topKecamatan: [],
+    };
+
     const programOptions: readonly {
         id: PublicMapProgramLayer;
         label: string;
+        dotCls?: string;
     }[] = [
         { id: 'all', label: 'Semua' },
-        { id: 'dbd', label: 'DBD' },
-        { id: 'ghpr', label: 'GHPR' },
-        { id: 'paghbtb', label: 'PAGHBTB' },
+        { id: 'dbd', label: 'DBD', dotCls: 'bg-[#29618a]' },
+        { id: 'ghpr', label: 'GHPR', dotCls: 'bg-[#d97706]' },
+        {
+            id: 'paghbtb',
+            label: 'PAGHBTB',
+            dotCls: 'bg-[#7c3aed] dark:bg-[#a78bfa]',
+        },
+        {
+            id: 'lepto',
+            label: 'Lepto',
+            dotCls: 'bg-[#059669] dark:bg-[#34d399]',
+        },
+    ];
+
+    const overviewCards: readonly {
+        id: Exclude<PublicMapProgramLayer, 'all'>;
+        label: string;
+        value: number;
+        meta: string;
+        dotCls: string;
+    }[] = [
+        {
+            id: 'dbd',
+            label: 'DBD',
+            value: summary.totalThisMonth,
+            meta: `${formatNumber(summary.peCompleted)} PE · ${formatNumber(summary.foggingActive)} fogging`,
+            dotCls: 'bg-[#29618a]',
+        },
+        {
+            id: 'ghpr',
+            label: 'GHPR · Rabies',
+            value: ghpr.totalThisMonth,
+            meta: `${formatNumber(ghpr.varGivenCount)} VAR · ${formatNumber(ghpr.kat3Count)} Kat. III`,
+            dotCls: 'bg-[#d97706]',
+        },
+        {
+            id: 'paghbtb',
+            label: 'PAGHBTB',
+            value: paghbtb.totalThisMonth,
+            meta: `${formatNumber(paghbtb.antivenomGivenCount)} antivenom · ${formatNumber(paghbtb.severeCount)} berat`,
+            dotCls: 'bg-[#7c3aed] dark:bg-[#a78bfa]',
+        },
+        {
+            id: 'lepto',
+            label: 'Leptospirosis',
+            value: lepto.totalThisMonth,
+            meta: `${formatNumber(lepto.peCompletedCount)} PE · ${formatNumber(lepto.probableConfirmedCount)} Prob/Konf`,
+            dotCls: 'bg-[#059669] dark:bg-[#34d399]',
+        },
     ];
 
     return (
@@ -166,14 +226,15 @@ export function CommandHero({
                         </div>
 
                         <h1 className="mt-3 text-[24px] leading-[1.14] font-semibold tracking-[-0.025em] text-balance text-foreground sm:text-[30px] lg:text-[34px]">
-                            Pantau sebaran DBD, GHPR, dan PAGHBTB secara
-                            real-time.
+                            Surveilans terpadu DBD, GHPR, PAGHBTB, dan
+                            Leptospirosis.
                         </h1>
 
-                        <p className="mt-2 max-w-[62ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">
-                            Situasi vektor demam berdarah, Angka Bebas Jentik,
-                            gigitan rabies, serta kasus hewan berbisa dan
-                            tumbuhan beracun lintas fasilitas kesehatan.
+                        <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">
+                            Pantau sebaran vektor demam berdarah, indeks ABJ,
+                            gigitan rabies, kasus hewan berbisa dan tumbuhan
+                            beracun, serta sinyal leptospirosis lintas fasilitas
+                            kesehatan.
                         </p>
                     </div>
 
@@ -192,20 +253,28 @@ export function CommandHero({
                                         aria-pressed={isActive}
                                         onClick={() => {
                                             onMapLayerChange(opt.id);
-                                            if (
-                                                opt.id !== 'dbd' &&
-                                                opt.id !== 'all'
-                                            ) {
+                                            if (opt.id !== 'dbd') {
                                                 onSelectMetric(null);
                                             }
                                         }}
                                         className={cn(
-                                            'h-8 shrink-0 cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors',
+                                            'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors sm:px-3',
                                             isActive
                                                 ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                                                 : 'text-muted-foreground hover:text-foreground',
                                         )}
                                     >
+                                        {opt.dotCls ? (
+                                            <span
+                                                aria-hidden
+                                                className={cn(
+                                                    'size-1.5 shrink-0 rounded-full',
+                                                    isActive
+                                                        ? 'bg-[var(--accent-ink)]/90'
+                                                        : opt.dotCls,
+                                                )}
+                                            />
+                                        ) : null}
                                         {opt.label}
                                     </button>
                                 );
@@ -235,9 +304,11 @@ export function CommandHero({
                                 cases={cases}
                                 ghprCases={ghprCases}
                                 paghbtbCases={paghbtbCases}
+                                leptoCases={leptoCases}
                                 rabiesCenterPins={rabiesCenterPins}
                                 zones={zones}
                                 fill
+                                hideLayerToggle
                                 focusMode={activeFocusMode}
                                 focusLabel={activeMetric?.focusLabel}
                                 onResetFocus={() => {
@@ -257,12 +328,113 @@ export function CommandHero({
 
                     {/* Adaptive Telemetry KPI Rail */}
                     <div className="hero-settle order-2 flex min-w-0 flex-col justify-between gap-3 lg:order-1 lg:col-span-4">
-                        {mapLayer === 'ghpr' ? (
+                        {mapLayer === 'dbd' ? (
                             <div className="flex h-full flex-col justify-between gap-3">
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-h-7 items-center justify-between gap-2">
+                                    <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                        <Activity
+                                            className="size-3.5 text-[#29618a]"
+                                            aria-hidden
+                                        />
+                                        Telemetri DBD · klik sorot peta
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onSelectMetric(null);
+                                            onMapLayerChange('all');
+                                        }}
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--active)]"
+                                    >
+                                        <X className="size-3" aria-hidden />
+                                        Semua program
+                                    </button>
+                                </div>
+
+                                <dl className="grid flex-1 grid-cols-2 gap-2.5">
+                                    {dbdMetrics.map((m) => {
+                                        const active = selectedMetric === m.key;
+                                        return (
+                                            <div key={m.key} className="min-w-0">
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={active}
+                                                    onClick={() => {
+                                                        const next =
+                                                            selectedMetric ===
+                                                            m.key
+                                                                ? null
+                                                                : m.key;
+                                                        onSelectMetric(next);
+                                                    }}
+                                                    className={cn(
+                                                        'kpi-tile relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border p-3.5 text-left focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none sm:p-4',
+                                                        active
+                                                            ? 'border-[var(--accent)] bg-[var(--active)]'
+                                                            : 'border-[var(--border)] bg-[var(--ground)] hover:bg-[var(--raised)]/65',
+                                                    )}
+                                                >
+                                                    <span
+                                                        aria-hidden
+                                                        className="kpi-tile-bar absolute inset-x-0 top-0 h-0.5 bg-[var(--accent)]"
+                                                    />
+                                                    <dt className="flex w-full items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+                                                        <span
+                                                            aria-hidden
+                                                            className={cn(
+                                                                'kpi-tile-dot size-1.5 shrink-0 rounded-full',
+                                                                m.dotCls,
+                                                            )}
+                                                        />
+                                                        <span className="truncate">
+                                                            {m.label}
+                                                        </span>
+                                                    </dt>
+                                                    <dd
+                                                        data-numeric
+                                                        className="mt-2 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums sm:text-[28px]"
+                                                    >
+                                                        {formatNumber(m.value)}
+                                                    </dd>
+                                                    <span className="mt-2 line-clamp-1 text-[11.5px] text-muted-foreground">
+                                                        {m.hint}
+                                                    </span>
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </dl>
+
+                                <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] px-4 py-3 text-[12.5px]">
+                                    <span className="text-muted-foreground">
+                                        ABJ SILANTOR:{' '}
+                                        <strong
+                                            data-numeric
+                                            className="font-mono text-foreground tabular-nums"
+                                        >
+                                            {abjPct !== null
+                                                ? `${abjPct.toFixed(1)}%`
+                                                : '—'}
+                                        </strong>
+                                    </span>
+                                    <a
+                                        href="#indeks-abj"
+                                        className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+                                    >
+                                        Detail ABJ
+                                        <ArrowRight
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
+                                    </a>
+                                </div>
+                            </div>
+                        ) : mapLayer === 'ghpr' ? (
+                            <div className="flex h-full flex-col justify-between gap-3">
+                                <div className="flex min-h-7 items-center justify-between gap-2">
                                     <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
                                         <Syringe
-                                            className="size-3.5 text-[var(--warning)]"
+                                            className="size-3.5 text-[#d97706]"
                                             aria-hidden
                                         />
                                         Telemetri GHPR (Rabies)
@@ -273,7 +445,7 @@ export function CommandHero({
                                         className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--active)]"
                                     >
                                         <X className="size-3" aria-hidden />
-                                        Semua layer
+                                        Semua program
                                     </button>
                                 </div>
 
@@ -344,7 +516,7 @@ export function CommandHero({
 
                                 <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] px-4 py-3 text-[12.5px]">
                                     <span className="text-muted-foreground">
-                                        Lihat daftar kontak &amp; lokasi faskes
+                                        Daftar kontak &amp; lokasi faskes
                                     </span>
                                     <a
                                         href="#direktori-rabies"
@@ -360,7 +532,7 @@ export function CommandHero({
                             </div>
                         ) : mapLayer === 'paghbtb' ? (
                             <div className="flex h-full flex-col justify-between gap-3">
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-h-7 items-center justify-between gap-2">
                                     <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
                                         <ShieldAlert
                                             className="size-3.5 text-[#7c3aed] dark:text-[#a78bfa]"
@@ -374,7 +546,7 @@ export function CommandHero({
                                         className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--active)]"
                                     >
                                         <X className="size-3" aria-hidden />
-                                        Semua layer
+                                        Semua program
                                     </button>
                                 </div>
 
@@ -462,6 +634,106 @@ export function CommandHero({
                                     </a>
                                 </div>
                             </div>
+                        ) : mapLayer === 'lepto' ? (
+                            <div className="flex h-full flex-col justify-between gap-3">
+                                <div className="flex min-h-7 items-center justify-between gap-2">
+                                    <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                                        <Droplets
+                                            className="size-3.5 text-[#059669] dark:text-[#34d399]"
+                                            aria-hidden
+                                        />
+                                        Telemetri Leptospirosis
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => onMapLayerChange('all')}
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--active)]"
+                                    >
+                                        <X className="size-3" aria-hidden />
+                                        Semua program
+                                    </button>
+                                </div>
+
+                                <dl className="grid flex-1 grid-cols-2 gap-2.5">
+                                    <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Lepto bulan ini
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-2 font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(lepto.totalThisMonth)}
+                                        </dd>
+                                        <span className="mt-2 text-[11.5px] text-muted-foreground">
+                                            {formatNumber(lepto.suspekCount)}{' '}
+                                            suspek tercatat
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Probable / Konfirmasi
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-2 font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(
+                                                lepto.probableConfirmedCount,
+                                            )}
+                                        </dd>
+                                        <span className="mt-2 text-[11.5px] text-muted-foreground">
+                                            Hasil RDT / verifikasi
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            PE Lepto selesai
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-2 font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(
+                                                lepto.peCompletedCount,
+                                            )}
+                                        </dd>
+                                        <span className="mt-2 text-[11.5px] text-muted-foreground">
+                                            Survei faktor risiko selesai
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4">
+                                        <dt className="text-[12px] font-medium text-muted-foreground">
+                                            Peringatan KLB
+                                        </dt>
+                                        <dd
+                                            data-numeric
+                                            className="mt-2 font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+                                        >
+                                            {formatNumber(lepto.klbAlertCount)}
+                                        </dd>
+                                        <span className="mt-2 text-[11.5px] text-muted-foreground">
+                                            Dalam pemantauan Dinkes
+                                        </span>
+                                    </div>
+                                </dl>
+
+                                <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] px-4 py-3 text-[12.5px]">
+                                    <span className="text-muted-foreground">
+                                        Ringkasan PE &amp; risiko banjir
+                                    </span>
+                                    <a
+                                        href="#ringkasan-lepto"
+                                        className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+                                    >
+                                        Detail
+                                        <ArrowRight
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
+                                    </a>
+                                </div>
+                            </div>
                         ) : (
                             <div className="flex h-full flex-col justify-between gap-3">
                                 <div className="flex min-h-7 items-center justify-between gap-2">
@@ -470,160 +742,86 @@ export function CommandHero({
                                             className="size-3.5 text-[var(--accent)]"
                                             aria-hidden
                                         />
-                                        Ringkasan DBD · klik untuk sorot peta
+                                        Ringkasan 4 program · bulan ini
                                     </p>
-                                    {selectedMetric || mapLayer !== 'all' ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                onSelectMetric(null);
-                                                onMapLayerChange('all');
-                                            }}
-                                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--active)]"
-                                        >
-                                            <X className="size-3" aria-hidden />
-                                            Reset
-                                        </button>
-                                    ) : null}
                                 </div>
 
                                 <dl className="grid flex-1 grid-cols-2 gap-2.5">
-                                    {dbdMetrics.map((m) => {
-                                        const active = selectedMetric === m.key;
-                                        return (
-                                            <div
-                                                key={m.key}
-                                                className="min-w-0"
+                                    {overviewCards.map((card) => (
+                                        <div key={card.id} className="min-w-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onSelectMetric(null);
+                                                    onMapLayerChange(card.id);
+                                                }}
+                                                className="kpi-tile relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-3.5 text-left hover:bg-[var(--raised)]/65 focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none sm:p-4"
                                             >
-                                                <button
-                                                    type="button"
-                                                    aria-pressed={active}
-                                                    onClick={() => {
-                                                        const next =
-                                                            selectedMetric ===
-                                                            m.key
-                                                                ? null
-                                                                : m.key;
-                                                        onSelectMetric(next);
-                                                        onMapLayerChange(
-                                                            next
-                                                                ? 'dbd'
-                                                                : 'all',
-                                                        );
-                                                    }}
-                                                    className={cn(
-                                                        'kpi-tile relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border p-3.5 text-left focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none sm:p-4',
-                                                        active
-                                                            ? 'border-[var(--accent)] bg-[var(--active)]'
-                                                            : 'border-[var(--border)] bg-[var(--ground)] hover:bg-[var(--raised)]/65',
-                                                    )}
-                                                >
+                                                <span
+                                                    aria-hidden
+                                                    className="kpi-tile-bar absolute inset-x-0 top-0 h-0.5 bg-[var(--accent)]"
+                                                />
+                                                <dt className="flex w-full items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
                                                     <span
                                                         aria-hidden
-                                                        className="kpi-tile-bar absolute inset-x-0 top-0 h-0.5 bg-[var(--accent)]"
+                                                        className={cn(
+                                                            'kpi-tile-dot size-1.5 shrink-0 rounded-full',
+                                                            card.dotCls,
+                                                        )}
                                                     />
-                                                    <dt className="flex w-full items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
-                                                        <span
-                                                            aria-hidden
-                                                            className={cn(
-                                                                'kpi-tile-dot size-1.5 shrink-0 rounded-full',
-                                                                m.dotCls,
-                                                            )}
-                                                        />
-                                                        <span className="truncate">
-                                                            {m.label}
-                                                        </span>
-                                                    </dt>
-                                                    <dd
-                                                        data-numeric
-                                                        className="mt-2 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums sm:text-[28px]"
-                                                    >
-                                                        {formatNumber(m.value)}
-                                                    </dd>
-                                                    <span className="mt-2 line-clamp-1 text-[11.5px] text-muted-foreground">
-                                                        {m.hint}
+                                                    <span className="truncate">
+                                                        {card.label}
                                                     </span>
-                                                </button>
-                                            </div>
-                                        );
-                                    })}
+                                                </dt>
+                                                <dd
+                                                    data-numeric
+                                                    className="mt-2 font-mono text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums sm:text-[28px]"
+                                                >
+                                                    {formatNumber(card.value)}
+                                                </dd>
+                                                <span className="mt-2 line-clamp-1 text-[11.5px] text-muted-foreground">
+                                                    {card.meta}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    ))}
                                 </dl>
 
-                                {/* Flat 3-Program Cross-Index Strip */}
-                                <div className="grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)]">
-                                    <a
-                                        href="#indeks-abj"
-                                        className="flex min-w-0 flex-col justify-between p-3 text-left transition-colors hover:bg-[var(--raised)]/60"
-                                    >
-                                        <span className="truncate text-[11px] font-medium text-muted-foreground">
-                                            ABJ SILANTOR
-                                        </span>
-                                        <span
-                                            data-numeric
-                                            className="mt-1 font-mono text-[16px] font-semibold text-foreground tabular-nums"
-                                        >
-                                            {abjPct !== null
-                                                ? `${abjPct.toFixed(1)}%`
-                                                : '—'}
-                                        </span>
-                                        <span
-                                            className={cn(
-                                                'mt-1 inline-flex w-fit max-w-full truncate rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
-                                                abjMeta.badgeCls,
-                                            )}
-                                        >
-                                            {abjZone === 'NO_DATA'
-                                                ? 'Belum ada'
-                                                : abjZone}
-                                        </span>
-                                    </a>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            onSelectMetric(null);
-                                            onMapLayerChange('ghpr');
-                                        }}
-                                        className="flex min-w-0 cursor-pointer flex-col justify-between p-3 text-left transition-colors hover:bg-[var(--raised)]/60"
-                                    >
-                                        <span className="truncate text-[11px] font-medium text-muted-foreground">
-                                            GHPR Rabies
-                                        </span>
-                                        <span
-                                            data-numeric
-                                            className="mt-1 font-mono text-[16px] font-semibold text-foreground tabular-nums"
-                                        >
-                                            {formatNumber(ghpr.totalThisMonth)}
-                                        </span>
-                                        <span className="mt-1 truncate text-[10.5px] font-medium text-[var(--accent)]">
-                                            Sorot peta →
-                                        </span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            onSelectMetric(null);
-                                            onMapLayerChange('paghbtb');
-                                        }}
-                                        className="flex min-w-0 cursor-pointer flex-col justify-between p-3 text-left transition-colors hover:bg-[var(--raised)]/60"
-                                    >
-                                        <span className="truncate text-[11px] font-medium text-muted-foreground">
-                                            PAGHBTB
-                                        </span>
-                                        <span
-                                            data-numeric
-                                            className="mt-1 font-mono text-[16px] font-semibold text-foreground tabular-nums"
-                                        >
-                                            {formatNumber(
-                                                paghbtb.totalThisMonth,
-                                            )}
-                                        </span>
-                                        <span className="mt-1 truncate text-[10.5px] font-medium text-[var(--accent)]">
-                                            Sorot peta →
-                                        </span>
-                                    </button>
-                                </div>
+                                {/* ABJ SILANTOR Summary Strip */}
+                                <a
+                                    href="#indeks-abj"
+                                    className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] px-4 py-3 text-left transition-colors hover:bg-[var(--raised)]/60"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-[11.5px] font-medium text-muted-foreground">
+                                            ABJ SILANTOR · Target ≥ 95%
+                                        </p>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                                            <span
+                                                data-numeric
+                                                className="font-mono text-[20px] leading-none font-semibold text-foreground tabular-nums"
+                                            >
+                                                {abjPct !== null
+                                                    ? `${abjPct.toFixed(1)}%`
+                                                    : '—'}
+                                            </span>
+                                            <span
+                                                className={cn(
+                                                    'inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium',
+                                                    abjMeta.badgeCls,
+                                                )}
+                                            >
+                                                {abjZone === 'NO_DATA'
+                                                    ? 'Belum ada data'
+                                                    : abjZone}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <ArrowRight
+                                        className="size-4 shrink-0 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                </a>
                             </div>
                         )}
                     </div>

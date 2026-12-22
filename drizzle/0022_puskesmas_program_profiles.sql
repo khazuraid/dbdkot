@@ -24,11 +24,11 @@ SET "role_profiles" = ARRAY(
         SELECT p FROM unnest("role_profiles") AS p
         WHERE p NOT IN ('ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB')
     ),
-    "role" = CASE
+    "role" = (CASE
         WHEN 'SURVEILANS_PUSKESMAS' = ANY("role_profiles") THEN 'PUSKESMAS'
         WHEN 'SURVEILANS_RS' = ANY("role_profiles") THEN 'RUMAH_SAKIT'
         ELSE 'DINKES'
-    END
+    END)::"public"."UserRole"
 WHERE "role" = 'DINKES'
   AND "role_profiles" && ARRAY['SURVEILANS_PUSKESMAS', 'SURVEILANS_RS']::text[]
   AND "role_profiles" && ARRAY['ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB']::text[];

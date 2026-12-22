@@ -14,6 +14,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicLeptoGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
@@ -27,7 +28,12 @@ import { escapeHtml } from '@/lib/security';
 import { cn } from '@/lib/utils';
 
 export type PublicMapFocusMode = 'all' | 'cluster' | 'sporadic';
-export type PublicMapProgramLayer = 'all' | 'dbd' | 'ghpr' | 'paghbtb';
+export type PublicMapProgramLayer =
+    | 'all'
+    | 'dbd'
+    | 'ghpr'
+    | 'paghbtb'
+    | 'lepto';
 
 const DEFAULT_CENTER: [number, number] = [-6.72, 108.55];
 const DEFAULT_ZOOM = 12;
@@ -72,6 +78,32 @@ const PAGHBTB_CHOROPLETH_DARK = [
     '#a78bfa',
 ] as const;
 
+const LEPTO_CHOROPLETH_LIGHT = [
+    '#e2e8f0',
+    '#d1fae5',
+    '#a7f3d0',
+    '#6ee7b7',
+    '#34d399',
+    '#059669',
+    '#065f46',
+] as const;
+
+const LEPTO_CHOROPLETH_DARK = [
+    '#1e293b',
+    '#022c22',
+    '#064e3b',
+    '#065f46',
+    '#047857',
+    '#10b981',
+    '#34d399',
+] as const;
+
+const LEPTO_CLASS_LABEL: Record<string, string> = {
+    SUSPEK: 'Suspek',
+    PROBABLE: 'Probable',
+    KONFIRMASI: 'Konfirmasi',
+};
+
 const PAGHBTB_CATEGORY_LABEL: Record<string, string> = {
     HEWAN_BERBISA: 'Hewan Berbisa',
     TUMBUHAN_JAMUR_BERACUN: 'Tumbuhan / Jamur Beracun',
@@ -111,6 +143,7 @@ export default function PublicCaseMapInner({
     cases,
     ghprCases = [],
     paghbtbCases = [],
+    leptoCases = [],
     rabiesCenterPins = [],
     zones = [],
     height = 420,
@@ -120,10 +153,12 @@ export default function PublicCaseMapInner({
     onResetFocus,
     programLayer,
     onProgramLayerChange,
+    hideLayerToggle = false,
 }: {
     cases: PublicCaseGeoPoint[];
     ghprCases?: PublicGhprGeoPoint[];
     paghbtbCases?: PublicPaghbtbGeoPoint[];
+    leptoCases?: PublicLeptoGeoPoint[];
     rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     height?: number;
@@ -133,6 +168,7 @@ export default function PublicCaseMapInner({
     onResetFocus?: () => void;
     programLayer?: PublicMapProgramLayer;
     onProgramLayerChange?: (layer: PublicMapProgramLayer) => void;
+    hideLayerToggle?: boolean;
 }) {
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === 'dark';
@@ -165,6 +201,7 @@ export default function PublicCaseMapInner({
     const showDbd = activeLayer === 'all' || activeLayer === 'dbd';
     const showGhpr = activeLayer === 'all' || activeLayer === 'ghpr';
     const showPaghbtb = activeLayer === 'all' || activeLayer === 'paghbtb';
+    const showLepto = activeLayer === 'all' || activeLayer === 'lepto';
 
     const choroplethScale = useMemo(
         () =>
@@ -176,7 +213,12 @@ export default function PublicCaseMapInner({
                           ? z.ghprCount
                           : activeLayer === 'paghbtb'
                             ? z.paghbtbCount
-                            : z.reportCount + z.ghprCount + z.paghbtbCount,
+                            : activeLayer === 'lepto'
+                              ? z.leptoCount
+                              : z.reportCount +
+                                z.ghprCount +
+                                z.paghbtbCount +
+                                z.leptoCount,
                 ),
             ),
         [zones, activeLayer],
@@ -192,6 +234,7 @@ export default function PublicCaseMapInner({
             : cases.length;
     const visibleGhprCount = showGhpr ? ghprCases.length : 0;
     const visiblePaghbtbCount = showPaghbtb ? paghbtbCases.length : 0;
+    const visibleLeptoCount = showLepto ? leptoCases.length : 0;
     const visibleRcCount = showGhpr ? rabiesCenterPins.length : 0;
 
     // 1. Initialize Leaflet once on mount and crossfade when tiles/map settle
@@ -311,7 +354,12 @@ export default function PublicCaseMapInner({
                           ? z.ghprCount
                           : activeLayer === 'paghbtb'
                             ? z.paghbtbCount
-                            : z.reportCount + z.ghprCount + z.paghbtbCount;
+                            : activeLayer === 'lepto'
+                              ? z.leptoCount
+                              : z.reportCount +
+                                z.ghprCount +
+                                z.paghbtbCount +
+                                z.leptoCount;
                 const bucket = getChoroplethBucket(
                     countForLayer,
                     choroplethScale,
@@ -326,7 +374,11 @@ export default function PublicCaseMapInner({
                           ? isDark
                               ? PAGHBTB_CHOROPLETH_DARK[bucket.level]
                               : PAGHBTB_CHOROPLETH_LIGHT[bucket.level]
-                          : bucket.color;
+                          : activeLayer === 'lepto'
+                            ? isDark
+                                ? LEPTO_CHOROPLETH_DARK[bucket.level]
+                                : LEPTO_CHOROPLETH_LIGHT[bucket.level]
+                            : bucket.color;
 
                 const baseStyle: L.PathOptions = {
                     color: borderColor,
@@ -371,6 +423,10 @@ export default function PublicCaseMapInner({
                                 <div style="display:flex;align-items:center;gap:6px;">
                                     <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:#7c3aed;"></span>
                                     <span>PAGHBTB: <strong>${escapeHtml(formatNumber(z.paghbtbCount))}</strong> kasus</span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:6px;">
+                                    <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:#059669;"></span>
+                                    <span>Leptospirosis: <strong>${escapeHtml(formatNumber(z.leptoCount))}</strong> kasus</span>
                                 </div>
                             </div>
                         </div>`,
@@ -629,13 +685,67 @@ export default function PublicCaseMapInner({
             }
         }
 
+        if (showLepto) {
+            for (const l of leptoCases) {
+                allLatLngs.push([l.lat, l.lng]);
+                if (activeLayer === 'lepto') {
+                    focusLatLngs.push([l.lat, l.lng]);
+                }
+
+                const marker = L.circleMarker([l.lat, l.lng], {
+                    radius: 7,
+                    color: l.isKlbAlert ? '#e11d48' : '#ffffff',
+                    weight: l.isKlbAlert ? 2.2 : 1.8,
+                    opacity: 1,
+                    fillColor: isDark ? '#34d399' : '#059669',
+                    fillOpacity: 0.94,
+                });
+
+                const safeClass = escapeHtml(
+                    LEPTO_CLASS_LABEL[l.caseClass] ?? l.caseClass,
+                );
+                const safeKelurahan = l.kelurahan
+                    ? `Kel. ${escapeHtml(l.kelurahan)}`
+                    : l.kecamatan
+                      ? `Kec. ${escapeHtml(l.kecamatan)}`
+                      : 'Wilayah Kota';
+
+                const popupHtml = `
+                    <div style="font-family: inherit; min-width: 190px; padding: 2px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;">
+                            <span style="font-size: 12px; font-weight: 700; color: #047857;">
+                                Kasus Leptospirosis
+                            </span>
+                            <span style="font-size: 10px; background: #d1fae5; color: #065f46; padding: 2px 6px; border-radius: 999px; font-weight: 600;">
+                                ${safeClass}
+                            </span>
+                        </div>
+                        <div style="font-size: 11px; color: #52525b; line-height: 1.45;">
+                            ${
+                                l.isKlbAlert
+                                    ? '<div style="margin-bottom:3px;color:#be123c;font-weight:600;">Sinyal Kewaspadaan KLB</div>'
+                                    : ''
+                            }
+                            <div>Wilayah: <strong>${safeKelurahan}</strong></div>
+                            <div style="margin-top: 4px; font-size: 10px; color: #71717a; border-top: 1px solid #f4f4f5; padding-top: 3px;">
+                                Data spasial terverifikasi (Anonim)
+                            </div>
+                        </div>
+                    </div>
+                `;
+                marker.bindPopup(popupHtml, { maxWidth: 250 });
+                clusterGroup.addLayer(marker);
+            }
+        }
+
         clusterGroup.addTo(map);
         layers.markers = clusterGroup;
 
         const targetLatLngs =
             (focusMode !== 'all' ||
                 activeLayer === 'ghpr' ||
-                activeLayer === 'paghbtb') &&
+                activeLayer === 'paghbtb' ||
+                activeLayer === 'lepto') &&
             focusLatLngs.length > 0
                 ? focusLatLngs
                 : allLatLngs;
@@ -656,6 +766,7 @@ export default function PublicCaseMapInner({
         cases,
         ghprCases,
         paghbtbCases,
+        leptoCases,
         rabiesCenterPins,
         zones,
         focusMode,
@@ -663,6 +774,7 @@ export default function PublicCaseMapInner({
         showDbd,
         showGhpr,
         showPaghbtb,
+        showLepto,
         choroplethScale,
         isDark,
     ]);
@@ -681,6 +793,9 @@ export default function PublicCaseMapInner({
         }
         if (showPaghbtb) {
             for (const p of paghbtbCases) coords.push([p.lat, p.lng]);
+        }
+        if (showLepto) {
+            for (const l of leptoCases) coords.push([l.lat, l.lng]);
         }
         for (const z of zones) {
             const b = computeBoundaryBounds(z.boundaryGeojson);
@@ -709,7 +824,9 @@ export default function PublicCaseMapInner({
               ? 'Sebaran GHPR & Rabies Center'
               : activeLayer === 'paghbtb'
                 ? 'Sebaran PAGHBTB (Bisa & Racun)'
-                : 'Peta sebaran terpadu';
+                : activeLayer === 'lepto'
+                  ? 'Sebaran Leptospirosis'
+                  : 'Peta sebaran terpadu';
 
     const gradientStyle =
         activeLayer === 'ghpr'
@@ -720,9 +837,13 @@ export default function PublicCaseMapInner({
               ? isDark
                   ? 'linear-gradient(90deg,#1e293b,#4c1d95,#7c3aed,#a78bfa)'
                   : 'linear-gradient(90deg,#e2e8f0,#e9d5ff,#9333ea,#5b21b6)'
-              : isDark
-                ? 'linear-gradient(90deg,#1e293b,#1e3a5f,#2b82b8,#7dd3fc)'
-                : 'linear-gradient(90deg,#e2e8f0,#bae6fd,#4895c7,#163a59)';
+              : activeLayer === 'lepto'
+                ? isDark
+                    ? 'linear-gradient(90deg,#1e293b,#064e3b,#059669,#34d399)'
+                    : 'linear-gradient(90deg,#e2e8f0,#a7f3d0,#34d399,#065f46)'
+                : isDark
+                  ? 'linear-gradient(90deg,#1e293b,#1e3a5f,#2b82b8,#7dd3fc)'
+                  : 'linear-gradient(90deg,#e2e8f0,#bae6fd,#4895c7,#163a59)';
 
     return (
         <div
@@ -740,7 +861,8 @@ export default function PublicCaseMapInner({
                             {mapTitle}
                         </p>
                         <p className="truncate text-[11px] text-muted-foreground">
-                            Kepadatan kelurahan · koordinat anonim
+                            Titik GPS anonim (~330 m) · Tanpa GPS tampil di
+                            zona kelurahan
                         </p>
                     </div>
                     <button
@@ -755,35 +877,38 @@ export default function PublicCaseMapInner({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-end">
-                    <div
-                        role="group"
-                        aria-label="Filter program pada peta"
-                        className="inline-flex max-w-full min-w-0 items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
-                    >
-                        {(
-                            [
-                                { id: 'all', label: 'Semua' },
-                                { id: 'dbd', label: 'DBD' },
-                                { id: 'ghpr', label: 'GHPR' },
-                                { id: 'paghbtb', label: 'PAGHBTB' },
-                            ] as const
-                        ).map((opt) => (
-                            <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setActiveLayer(opt.id)}
-                                aria-pressed={activeLayer === opt.id}
-                                className={cn(
-                                    'h-6 shrink-0 cursor-pointer rounded-[5px] px-2 font-medium whitespace-nowrap transition-colors',
-                                    activeLayer === opt.id
-                                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                                        : 'text-muted-foreground hover:text-foreground',
-                                )}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
+                    {!hideLayerToggle ? (
+                        <div
+                            role="group"
+                            aria-label="Filter program pada peta"
+                            className="inline-flex max-w-full min-w-0 items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11px]"
+                        >
+                            {(
+                                [
+                                    { id: 'all', label: 'Semua' },
+                                    { id: 'dbd', label: 'DBD' },
+                                    { id: 'ghpr', label: 'GHPR' },
+                                    { id: 'paghbtb', label: 'PAGHBTB' },
+                                    { id: 'lepto', label: 'Lepto' },
+                                ] as const
+                            ).map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setActiveLayer(opt.id)}
+                                    aria-pressed={activeLayer === opt.id}
+                                    className={cn(
+                                        'h-6 shrink-0 cursor-pointer rounded-[5px] px-2 font-medium whitespace-nowrap transition-colors',
+                                        activeLayer === opt.id
+                                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
 
                     <div
                         role="group"
@@ -990,6 +1115,15 @@ export default function PublicCaseMapInner({
                                 className="size-2 rounded-full bg-[#7c3aed] dark:bg-[#a78bfa]"
                             />
                             {visiblePaghbtbCount} PAGHBTB
+                        </span>
+                    )}
+                    {showLepto && (
+                        <span className="inline-flex items-center gap-1.5 text-[#047857] dark:text-[#6ee7b7]">
+                            <span
+                                aria-hidden
+                                className="size-2 rounded-full bg-[#059669] dark:bg-[#34d399]"
+                            />
+                            {visibleLeptoCount} Lepto
                         </span>
                     )}
                 </div>

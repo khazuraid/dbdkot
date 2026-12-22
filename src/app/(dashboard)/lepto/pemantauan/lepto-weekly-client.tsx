@@ -22,7 +22,7 @@ import {
     FormSection,
     FormSummaryPanel,
 } from '@/components/forms/step-navigator';
-import { Empty } from '@/components/shell/page';
+import { Empty, Panel } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -129,7 +129,7 @@ export function LeptoWeeklyClient({
     const [pending, startTransition] = useTransition();
     const init = currentWeekWib();
 
-    const [formOpen, setFormOpen] = useState(canInput && rows.length === 0);
+    const [formOpen, setFormOpen] = useState(false);
     const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -829,12 +829,12 @@ export function LeptoWeeklyClient({
                 </div>
             )}
 
-            <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <Panel>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4">
                     <div
                         role="tablist"
                         aria-label="Filter status laporan mingguan"
-                        className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                        className="-mb-px flex flex-wrap items-center gap-1"
                     >
                         {filterTabs.map((t) => {
                             const active = statusFilter === t.key;
@@ -846,10 +846,10 @@ export function LeptoWeeklyClient({
                                     aria-selected={active}
                                     onClick={() => setStatusFilter(t.key)}
                                     className={cn(
-                                        'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
+                                        'inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-[12.5px] font-medium transition-colors',
                                         active
-                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                            : 'text-muted-foreground hover:text-foreground',
+                                            ? 'border-[var(--accent)] text-foreground'
+                                            : 'border-transparent text-muted-foreground hover:text-foreground',
                                     )}
                                 >
                                     <span>{t.label}</span>
@@ -865,43 +865,98 @@ export function LeptoWeeklyClient({
                         <Button
                             type="button"
                             size="sm"
+                            className="my-1.5"
                             onClick={() => {
                                 resetForm(false);
                                 setFormOpen(true);
                             }}
                         >
                             <Plus className="size-3.5" aria-hidden />
-                            Isi laporan mingguan
+                            Isi Laporan Mingguan
                         </Button>
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <InputGroup className="h-9 w-full sm:w-80">
-                        <InputGroupAddon>
-                            <Search className="size-3.5" aria-hidden />
-                        </InputGroupAddon>
-                        <InputGroupInput
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Cari puskesmas, minggu, petugas…"
-                            aria-label="Cari laporan mingguan"
-                        />
-                    </InputGroup>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--ground)]/35 px-4 py-2.5">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <InputGroup className="h-9 w-full max-w-md bg-[var(--surface)]">
+                            <InputGroupAddon>
+                                <Search className="size-3.5" aria-hidden />
+                            </InputGroupAddon>
+                            <InputGroupInput
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Cari puskesmas, minggu, petugas…"
+                                aria-label="Cari laporan mingguan"
+                            />
+                        </InputGroup>
+                        {(searchQuery.trim() !== '' ||
+                            statusFilter !== 'ALL') && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setStatusFilter('ALL');
+                                }}
+                            >
+                                <RotateCcw className="size-3.5" aria-hidden />
+                                Reset Filter
+                            </Button>
+                        )}
+                    </div>
                     <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
                         {formatNumber(filteredRows.length)} laporan
                     </span>
                 </div>
 
                 {filteredRows.length === 0 ? (
-                    <div className="surface p-8">
+                    <div className="p-8">
                         <Empty>
-                            Belum ada laporan mingguan Leptospirosis pada filter
-                            ini.
+                            <div className="space-y-3">
+                                <p>
+                                    {rows.length === 0
+                                        ? 'Belum ada laporan mingguan Leptospirosis yang tercatat.'
+                                        : 'Tidak ada laporan mingguan yang cocok dengan filter aktif.'}
+                                </p>
+                                {rows.length === 0 && canInput ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => {
+                                            resetForm(false);
+                                            setFormOpen(true);
+                                        }}
+                                    >
+                                        <Plus
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
+                                        Isi Laporan Mingguan
+                                    </Button>
+                                ) : rows.length > 0 ? (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setSearchQuery('');
+                                            setStatusFilter('ALL');
+                                        }}
+                                    >
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
+                                        Reset Filter
+                                    </Button>
+                                ) : null}
+                            </div>
                         </Empty>
                     </div>
                 ) : (
-                    <ul className="space-y-2.5">
+                    <ul className="divide-y divide-[var(--rule)]">
                         {filteredRows.map((r) => {
                             const status = r.status as LeptoWeeklyStatus;
                             const canEditThis =
@@ -912,15 +967,15 @@ export function LeptoWeeklyClient({
                             return (
                                 <li
                                     key={r.id}
-                                    className="surface overflow-hidden"
+                                    className="transition-colors hover:bg-[var(--raised)]/25"
                                 >
-                                    <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-start sm:justify-between">
+                                    <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
                                         <div className="flex min-w-0 items-start gap-3">
                                             <div className="grid w-14 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--raised)] px-1.5 py-1.5">
-                                                <span className="font-mono text-[13px] leading-none font-semibold tabular-nums text-foreground">
+                                                <span className="font-mono text-[13px] leading-none font-semibold text-foreground tabular-nums">
                                                     M{r.weekNumber}
                                                 </span>
-                                                <span className="mt-0.5 font-mono text-[10.5px] leading-none tabular-nums text-muted-foreground">
+                                                <span className="mt-0.5 font-mono text-[10.5px] leading-none text-muted-foreground tabular-nums">
                                                     {r.year}
                                                 </span>
                                             </div>
@@ -1041,7 +1096,7 @@ export function LeptoWeeklyClient({
                                         r.verifiedAt ||
                                         (rejectingId === r.id &&
                                             canVerify)) && (
-                                        <div className="space-y-2 border-t border-[var(--rule)] bg-[var(--ground)]/45 px-3.5 py-2.5">
+                                        <div className="space-y-2 border-t border-[var(--rule)] bg-[var(--ground)]/45 px-4 py-2.5">
                                             {r.riskNote && (
                                                 <p className="text-[12px] leading-relaxed text-muted-foreground">
                                                     {r.riskNote}
@@ -1101,7 +1156,7 @@ export function LeptoWeeklyClient({
                         })}
                     </ul>
                 )}
-            </div>
+            </Panel>
         </div>
     );
 }

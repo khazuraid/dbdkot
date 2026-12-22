@@ -704,6 +704,9 @@ export type ReassignQueueRow = {
     kelurahan: string | null;
     kecamatan: string | null;
     kota: string | null;
+    provinsi: string | null;
+    rt: string | null;
+    rw: string | null;
     crossBorderTargetCity: string | null;
     crossBorderNotes: string | null;
     rejectionReason: string | null;
@@ -870,6 +873,9 @@ export async function listReassignQueue(
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
                 kota: reportsRS.kota,
+                provinsi: reportsRS.provinsi,
+                rt: reportsRS.rt,
+                rw: reportsRS.rw,
                 crossBorderTargetCity: reportsRS.crossBorderTargetCity,
                 crossBorderNotes: reportsRS.crossBorderNotes,
                 rejectionReason: reportsRS.rejectionReason,
@@ -940,6 +946,9 @@ export async function listReassignQueue(
             kelurahan: r.kelurahan,
             kecamatan: r.kecamatan,
             kota: r.kota,
+            provinsi: r.provinsi,
+            rt: r.rt,
+            rw: r.rw,
             crossBorderTargetCity: r.crossBorderTargetCity,
             crossBorderNotes: r.crossBorderNotes,
             rejectionReason: r.rejectionReason,

@@ -31,6 +31,8 @@ import {
 } from './case-history';
 import { parseWibDateOnly } from './form-contracts';
 import { ensureDinkesInstitution } from './master';
+import { resolveRevisedDomicileMutation } from './revised-domicile';
+import { appendReasonWithRevision } from './revised-domicile-contracts';
 import {
     enqueueWaSafe,
     insertNotifications,
@@ -200,6 +202,35 @@ async function resolvePaghbtbSourceAndInstitution(
         if (!inst) {
             throw new Error('Institusi Puskesmas tidak ditemukan.');
         }
+        if (input.sourceType === 'RS') {
+            if (input.sourceInstitutionId) {
+                const [rs] = await getDb()
+                    .select({ id: institutions.id, name: institutions.name })
+                    .from(institutions)
+                    .where(
+                        and(
+                            eq(institutions.id, input.sourceInstitutionId),
+                            eq(institutions.type, 'RUMAH_SAKIT'),
+                            eq(institutions.isActive, true),
+                        ),
+                    )
+                    .limit(1);
+                if (rs) {
+                    return {
+                        institutionId: inst.id,
+                        sourceType: 'RS',
+                        sourceInstitutionId: rs.id,
+                        sourceFacilityName: input.sourceFacilityName ?? rs.name,
+                    };
+                }
+            }
+            return {
+                institutionId: inst.id,
+                sourceType: 'RS',
+                sourceInstitutionId: null,
+                sourceFacilityName: input.sourceFacilityName ?? null,
+            };
+        }
         return {
             institutionId: inst.id,
             sourceType: 'PUSKESMAS_POLI',
@@ -234,6 +265,14 @@ async function resolvePaghbtbSourceAndInstitution(
     }
 
     const dinkes = await ensureDinkesInstitution();
+    if (input.sourceType === 'RS') {
+        return {
+            institutionId: dinkes.id,
+            sourceType: 'RS',
+            sourceInstitutionId: null,
+            sourceFacilityName: input.sourceFacilityName ?? null,
+        };
+    }
     return {
         institutionId: dinkes.id,
         sourceType: input.sourceType ?? 'DINKES',
@@ -571,6 +610,8 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
                     kelurahan: data.kelurahan ?? null,
                     rt: data.rt ?? null,
                     rw: data.rw ?? null,
+                    latitude: data.latitude ?? null,
+                    longitude: data.longitude ?? null,
                     treatmentDate,
                     incidentAt,
                     incidentSameAsDomicile: data.incidentSameAsDomicile,
@@ -824,6 +865,8 @@ export async function updatePaghbtbReport(
             kelurahan: data.kelurahan ?? null,
             rt: data.rt ?? null,
             rw: data.rw ?? null,
+            latitude: data.latitude ?? null,
+            longitude: data.longitude ?? null,
             treatmentDate,
             incidentAt,
             incidentSameAsDomicile: data.incidentSameAsDomicile,
@@ -889,6 +932,12 @@ export async function updatePaghbtbReport(
             dischargeDate,
             outcomeNotes: data.outcomeNotes ?? null,
             isSevereAlert,
+            ...(actor.role !== 'RUMAH_SAKIT' && data.sourceType
+                ? {
+                      sourceType: data.sourceType,
+                      sourceInstitutionId: data.sourceInstitutionId ?? null,
+                  }
+                : {}),
             sourceFacilityName:
                 data.sourceFacilityName ?? existing.sourceFacilityName,
             assignedPuskesmasId: nextAssignedPuskesmasId,
@@ -1424,6 +1473,8 @@ export type PaghbtbReportDetail = {
     kelurahan: string | null;
     rt: string | null;
     rw: string | null;
+    latitude: number | null;
+    longitude: number | null;
     treatmentDate: Date | null;
     incidentAt: Date;
     incidentSameAsDomicile: boolean;
@@ -1463,6 +1514,7 @@ export type PaghbtbReportDetail = {
     outcomeNotes: string | null;
     isSevereAlert: boolean;
     sourceType: string;
+    sourceInstitutionId: string | null;
     sourceFacilityName: string | null;
     institutionId: string;
     institutionName: string | null;
@@ -1683,6 +1735,8 @@ export async function getPaghbtbReportDetail(
         kelurahan: r.kelurahan,
         rt: r.rt,
         rw: r.rw,
+        latitude: r.latitude,
+        longitude: r.longitude,
         treatmentDate: r.treatmentDate,
         incidentAt: r.incidentAt,
         incidentSameAsDomicile: r.incidentSameAsDomicile,
@@ -1723,6 +1777,7 @@ export async function getPaghbtbReportDetail(
         outcomeNotes: r.outcomeNotes,
         isSevereAlert: r.isSevereAlert,
         sourceType: r.sourceType,
+        sourceInstitutionId: r.sourceInstitutionId ?? null,
         sourceFacilityName: r.sourceFacilityName ?? row.institutionName ?? null,
         institutionId: r.institutionId,
         institutionName: row.institutionName ?? null,
@@ -1846,7 +1901,7 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
             parsed.error.issues[0]?.message ?? 'Alasan penolakan tidak valid',
         );
     }
-    const { id: reportId, reason, category } = parsed.data;
+    const { id: reportId, reason, category, revisedDomicile } = parsed.data;
     const db = getDb();
     const [existing] = await db
         .select()
@@ -1870,17 +1925,69 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         );
     }
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptSafe(existing.patientAddressEncrypted),
+            kelurahan: existing.kelurahan,
+            kecamatan: existing.kecamatan,
+            kota: existing.kota,
+            provinsi: existing.provinsi,
+            rt: existing.rt,
+            rw: existing.rw,
+        });
+        if (!res.ok) throw new Error(res.error);
+        revisedResolution = res;
+    }
+
+    const isCrossBorderRevision = revisedResolution?.scope === 'LUAR_WILAYAH';
+    const nextStatus: PaghbtbReportStatus = isCrossBorderRevision
+        ? 'CROSS_BORDER_PENDING'
+        : 'PUSKESMAS_REJECTED';
+    const effectiveReason = revisedResolution
+        ? appendReasonWithRevision(reason, revisedResolution.summaryNote, 500)
+        : reason;
+
     const now = new Date();
     const [updated] = await db
         .update(paghbtbReports)
         .set({
-            status: 'PUSKESMAS_REJECTED',
-            rejectionReason: reason,
+            status: nextStatus,
+            rejectionReason: effectiveReason,
             rejectionCategory: category,
             rejectedBy: actor.userId,
             puskesmasReviewedAt: now,
             updatedById: actor.userId,
             updatedAt: now,
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(existing.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                      ...(isCrossBorderRevision
+                          ? { assignedPuskesmasId: null }
+                          : {}),
+                  }
+                : {}),
         })
         .where(eq(paghbtbReports.id, reportId))
         .returning();
@@ -1891,12 +1998,16 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         entityType: 'PAGHBTB_REPORT',
         entityId: reportId,
         changes: {
-            status: { from: existing.status, to: 'PUSKESMAS_REJECTED' },
+            status: { from: existing.status, to: nextStatus },
             rejectionCategory: {
                 from: existing.rejectionCategory,
                 to: category,
             },
-            rejectionReason: { from: existing.rejectionReason, to: reason },
+            rejectionReason: {
+                from: existing.rejectionReason,
+                to: effectiveReason,
+            },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 
@@ -1907,8 +2018,10 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
         waRole: 'DINKES',
         waInstitutionId: null,
-        inAppTitle: `PAGHBTB Ditolak Puskesmas · ${updated.reportNumber}`,
-        inAppMessage: `Puskesmas menolak kasus PAGHBTB (${category}): ${reason}`,
+        inAppTitle: isCrossBorderRevision
+            ? `PAGHBTB Dialihkan ke Lintas Wilayah · ${updated.reportNumber}`
+            : `PAGHBTB Ditolak Puskesmas · ${updated.reportNumber}`,
+        inAppMessage: `Puskesmas menolak kasus PAGHBTB (${category}): ${effectiveReason}`,
         patientName: decryptSafe(updated.patientNameEncrypted),
         patientNik: decryptSafe(updated.patientNikEncrypted),
         patientAddress: decryptSafe(updated.patientAddressEncrypted),
@@ -1928,7 +2041,7 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         antivenomTotalVials: updated.antivenomTotalVials,
         sourceFacilityName: updated.sourceFacilityName,
         status: updated.status,
-        note: `Alasan Penolakan (${category}): ${reason}`,
+        note: `Alasan Penolakan (${category}): ${effectiveReason}`,
     });
 
     return updated;
@@ -1947,7 +2060,7 @@ export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
             parsed.error.issues[0]?.message ?? 'Puskesmas tujuan tidak valid',
         );
     }
-    const { id: reportId, puskesmasId } = parsed.data;
+    const { id: reportId, puskesmasId, revisedDomicile } = parsed.data;
     const db = getDb();
     const [existing, targetPkm] = await Promise.all([
         db
@@ -1971,10 +2084,56 @@ export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
     if (!existing) throw new Error('Laporan PAGHBTB tidak ditemukan');
     if (!targetPkm) throw new Error('Puskesmas tujuan tidak ditemukan');
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptSafe(existing.patientAddressEncrypted),
+            kelurahan: existing.kelurahan,
+            kecamatan: existing.kecamatan,
+            kota: existing.kota,
+            provinsi: existing.provinsi,
+            rt: existing.rt,
+            rw: existing.rw,
+        });
+        if (!res.ok) throw new Error(res.error);
+        if (res.scope !== 'DALAM_KOTA') {
+            throw new Error(
+                'Alamat revisian untuk disposisi Puskesmas harus bertipe Dalam Kota.',
+            );
+        }
+        revisedResolution = res;
+    }
+
     const now = new Date();
     const [updated] = await db
         .update(paghbtbReports)
         .set({
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(existing.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                  }
+                : {}),
             assignedPuskesmasId: targetPkm.id,
             assignedAt: now,
             status: 'ASSIGNED',
@@ -1997,6 +2156,7 @@ export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
                 to: targetPkm.id,
             },
             status: { from: existing.status, to: 'ASSIGNED' },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 
@@ -2055,7 +2215,7 @@ export async function disposeCrossBorderPaghbtb(
             parsed.error.issues[0]?.message ?? 'Input disposisi tidak valid',
         );
     }
-    const { id: reportId, notes, targetCity } = parsed.data;
+    const { id: reportId, notes, targetCity, revisedDomicile } = parsed.data;
     const db = getDb();
     const [existing] = await db
         .select()
@@ -2064,13 +2224,68 @@ export async function disposeCrossBorderPaghbtb(
         .limit(1);
     if (!existing) throw new Error('Laporan PAGHBTB tidak ditemukan');
 
+    let revisedResolution: Extract<
+        Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+        { ok: true }
+    > | null = null;
+    if (revisedDomicile) {
+        const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+            patientAddress: decryptSafe(existing.patientAddressEncrypted),
+            kelurahan: existing.kelurahan,
+            kecamatan: existing.kecamatan,
+            kota: existing.kota,
+            provinsi: existing.provinsi,
+            rt: existing.rt,
+            rw: existing.rw,
+        });
+        if (!res.ok) throw new Error(res.error);
+        if (res.scope !== 'LUAR_WILAYAH') {
+            throw new Error(
+                'Alamat revisian disposisi lintas wilayah harus bertipe Luar Wilayah.',
+            );
+        }
+        revisedResolution = res;
+    }
+
+    const effectiveCity =
+        revisedResolution?.nextDomicile.kota ||
+        targetCity ||
+        existing.kota ||
+        existing.crossBorderTargetCity;
+    const effectiveNotes = revisedResolution
+        ? appendReasonWithRevision(notes, revisedResolution.summaryNote, 500)
+        : notes;
+
     const [updated] = await db
         .update(paghbtbReports)
         .set({
             status: 'ARCHIVED_CROSS_BORDER',
-            crossBorderTargetCity:
-                targetCity ?? existing.kota ?? existing.crossBorderTargetCity,
-            crossBorderNotes: notes,
+            assignedPuskesmasId: null,
+            ...(revisedResolution
+                ? {
+                      ...revisedResolution.domicileColumns,
+                      ...(existing.incidentSameAsDomicile
+                          ? {
+                                incidentKelurahan:
+                                    revisedResolution.nextDomicile.kelurahan,
+                                incidentKecamatan:
+                                    revisedResolution.nextDomicile.kecamatan,
+                                incidentKota:
+                                    revisedResolution.nextDomicile.kota,
+                                ...(revisedResolution.domicileColumns
+                                    .patientAddressEncrypted
+                                    ? {
+                                          incidentAddressEncrypted:
+                                              revisedResolution.domicileColumns
+                                                  .patientAddressEncrypted,
+                                      }
+                                    : {}),
+                            }
+                          : {}),
+                  }
+                : {}),
+            crossBorderTargetCity: effectiveCity,
+            crossBorderNotes: effectiveNotes,
             updatedById: actor.userId,
             updatedAt: new Date(),
         })
@@ -2088,6 +2303,7 @@ export async function disposeCrossBorderPaghbtb(
                 from: existing.crossBorderTargetCity,
                 to: updated.crossBorderTargetCity,
             },
+            ...(revisedResolution ? revisedResolution.auditChanges : {}),
         },
     });
 

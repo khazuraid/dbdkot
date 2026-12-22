@@ -19,6 +19,7 @@ import {
 } from '@/lib/domain/ghpr-labels';
 import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import { formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import {
     initiateGhprVarScheduleAction,
     recordVarDoseAction,
@@ -147,14 +148,14 @@ export function GhprVarTab({
         >
             <div className="space-y-4 p-4">
                 {canInitiateVar && (
-                    <div className="space-y-3 rounded-[var(--radius-control)] border border-sky-500/35 bg-sky-50/70 p-3.5 dark:bg-sky-950/30">
+                    <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] p-3.5 text-[var(--pill-info-ink)]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <p className="text-[12.5px] font-semibold text-foreground">
+                                <p className="text-[12.5px] font-semibold">
                                     Belum ada jadwal VAR aktif (sebelumnya
                                     ditunda / belum diberikan)
                                 </p>
-                                <p className="text-[11.5px] text-muted-foreground">
+                                <p className="text-[11.5px] opacity-85">
                                     Jika pasien sekarang memerlukan vaksinasi,
                                     mulai jadwal VAR H-0 langsung dari sini
                                     tanpa perlu mengedit laporan pelapor.
@@ -163,6 +164,7 @@ export function GhprVarTab({
                             <Button
                                 type="button"
                                 size="sm"
+                                className="active:scale-[0.97]"
                                 variant={
                                     showInitiateBox ? 'secondary' : 'default'
                                 }
@@ -175,7 +177,7 @@ export function GhprVarTab({
                         </div>
 
                         {showInitiateBox && (
-                            <div className="grid grid-cols-1 gap-2.5 border-t border-sky-500/25 pt-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--pill-info-border)] pt-3 sm:grid-cols-2">
                                 <div className="space-y-1">
                                     <label
                                         htmlFor="init-var-type"
@@ -314,8 +316,8 @@ export function GhprVarTab({
                 )}
 
                 {showStopBox && (
-                    <div className="space-y-2.5 rounded-[var(--radius-control)] border border-emerald-500/40 bg-emerald-50/70 p-3 dark:bg-emerald-950/30">
-                        <p className="text-[12.5px] font-semibold text-foreground">
+                    <div className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] p-3 text-[var(--pill-positive-ink)]">
+                        <p className="text-[12.5px] font-semibold">
                             Konfirmasi Penghentian Sisa Dosis VAR (Kemenkes RI)
                         </p>
                         <Input
@@ -365,123 +367,160 @@ export function GhprVarTab({
                 )}
 
                 {detail.doses.length === 0 ? (
-                    <p className="py-6 text-center text-[13px] text-muted-foreground">
-                        Tidak ada jadwal dosis VAR aktif untuk kasus ini.
-                    </p>
+                    <div className="flex flex-col items-center gap-2 py-8 text-center">
+                        <span className="grid size-10 place-items-center rounded-full border border-[var(--border)] bg-[var(--raised)] text-muted-foreground">
+                            <Syringe className="size-4" aria-hidden />
+                        </span>
+                        <p className="text-[13px] font-medium text-foreground">
+                            Belum ada jadwal dosis VAR
+                        </p>
+                        <p className="max-w-[40ch] text-[12px] text-muted-foreground">
+                            Tidak ada jadwal vaksinasi aktif untuk kasus ini.
+                            {canInitiateVar
+                                ? ' Gunakan tombol Mulai Jadwal VAR di atas bila pasien memerlukan vaksinasi.'
+                                : ''}
+                        </p>
+                    </div>
                 ) : (
-                    <div className="divide-y divide-[var(--rule)] rounded-[var(--radius-control)] border border-[var(--border)]">
-                        {detail.doses.map((dose) => (
-                            <div key={dose.id} className="p-3.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Syringe
-                                            className="size-4 text-[var(--accent)]"
-                                            aria-hidden
-                                        />
-                                        <span className="text-[13px] font-semibold">
-                                            {
-                                                GHPR_DOSE_DAY_DISPLAY[
-                                                    dose.dayLabel
-                                                ]
-                                            }
-                                        </span>
-                                        <Badge variant="outline">
-                                            {dose.doseType} · {dose.doseCount}{' '}
-                                            dosis
-                                        </Badge>
-                                        <StatusText
-                                            tone={
-                                                dose.status === 'COMPLETED' ||
-                                                dose.status ===
-                                                    'STOPPED_HEALTHY_HPR'
-                                                    ? 'good'
-                                                    : dose.status ===
-                                                        'SCHEDULED'
-                                                      ? 'warn'
-                                                      : 'neutral'
-                                            }
-                                        >
-                                            {
-                                                GHPR_DOSE_STATUS_LABEL[
-                                                    dose.status
-                                                ]
-                                            }
-                                        </StatusText>
-                                    </div>
-
-                                    {canRecordDose &&
-                                        dose.status === 'SCHEDULED' && (
-                                            <Button
-                                                type="button"
-                                                size="xs"
-                                                variant={
-                                                    editingDoseId === dose.id
-                                                        ? 'secondary'
-                                                        : 'default'
+                    <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+                        {detail.doses.map((dose) => {
+                            const shortDay = dose.dayLabel.replace('DAY_', 'H');
+                            return (
+                                <div key={dose.id} className="py-3.5 first:pt-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <span
+                                                className={cn(
+                                                    'inline-flex h-7 min-w-[36px] items-center justify-center rounded-[var(--radius-sm)] border px-1.5 font-mono text-[11px] font-semibold tabular-nums',
+                                                    dose.status ===
+                                                        'COMPLETED' ||
+                                                        dose.status ===
+                                                            'STOPPED_HEALTHY_HPR'
+                                                        ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                        : dose.status ===
+                                                            'SCHEDULED'
+                                                          ? 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]'
+                                                          : 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]',
+                                                )}
+                                            >
+                                                {shortDay}
+                                            </span>
+                                            <span className="text-[13px] font-semibold text-foreground">
+                                                {
+                                                    GHPR_DOSE_DAY_DISPLAY[
+                                                        dose.dayLabel
+                                                    ]
                                                 }
-                                                onClick={() =>
-                                                    openDoseEditor(dose.id)
+                                            </span>
+                                            <Badge
+                                                variant="outline"
+                                                className="font-mono text-[11px] tabular-nums"
+                                            >
+                                                {dose.doseType} ·{' '}
+                                                {dose.doseCount} dosis
+                                            </Badge>
+                                            <StatusText
+                                                tone={
+                                                    dose.status ===
+                                                        'COMPLETED' ||
+                                                    dose.status ===
+                                                        'STOPPED_HEALTHY_HPR'
+                                                        ? 'good'
+                                                        : dose.status ===
+                                                            'SCHEDULED'
+                                                          ? 'warn'
+                                                          : 'neutral'
                                                 }
                                             >
-                                                {editingDoseId === dose.id
-                                                    ? 'Tutup'
-                                                    : 'Catat Suntikan'}
-                                            </Button>
-                                        )}
-                                </div>
+                                                {
+                                                    GHPR_DOSE_STATUS_LABEL[
+                                                        dose.status
+                                                    ]
+                                                }
+                                            </StatusText>
+                                        </div>
 
-                                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
-                                    {dose.scheduledDate && (
-                                        <span>
-                                            Jadwal:{' '}
-                                            <strong className="font-mono text-foreground">
-                                                {formatDate(dose.scheduledDate)}
-                                            </strong>
-                                        </span>
-                                    )}
-                                    {dose.administeredAt && (
-                                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                                        {canRecordDose &&
+                                            dose.status === 'SCHEDULED' && (
+                                                <Button
+                                                    type="button"
+                                                    size="xs"
+                                                    className="active:scale-[0.97]"
+                                                    variant={
+                                                        editingDoseId ===
+                                                        dose.id
+                                                            ? 'secondary'
+                                                            : 'default'
+                                                    }
+                                                    onClick={() =>
+                                                        openDoseEditor(dose.id)
+                                                    }
+                                                >
+                                                    {editingDoseId === dose.id
+                                                        ? 'Tutup'
+                                                        : 'Catat Suntikan'}
+                                                </Button>
+                                            )}
+                                    </div>
+
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 pl-0 text-[12px] text-muted-foreground sm:pl-[46px]">
+                                        {dose.scheduledDate && (
                                             <span>
-                                                Diberikan:{' '}
-                                                <strong className="font-mono text-foreground">
+                                                Jadwal:{' '}
+                                                <strong className="font-mono text-foreground tabular-nums">
                                                     {formatDate(
-                                                        dose.administeredAt,
+                                                        dose.scheduledDate,
                                                     )}
-                                                </strong>{' '}
-                                                di{' '}
-                                                {dose.administeredFacilityName ??
-                                                    '-'}{' '}
-                                                (Petugas:{' '}
-                                                {dose.administeredByName ?? '-'}
-                                                {dose.batchNumber
-                                                    ? ` · Batch ${dose.batchNumber}`
-                                                    : ''}
-                                                )
+                                                </strong>
                                             </span>
-                                            {dose.status === 'COMPLETED' &&
-                                                dose.administeredInstitutionId ===
-                                                    null && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-[10.5px]"
-                                                    >
-                                                        Faskes Luar
-                                                    </Badge>
-                                                )}
-                                            {dose.status === 'COMPLETED' &&
-                                                dose.stockDeductedQty > 0 && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="border-emerald-500/40 bg-emerald-50 text-[10.5px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                                    >
-                                                        Stok terpotong:{' '}
-                                                        {dose.stockDeductedQty}{' '}
-                                                        vial
-                                                    </Badge>
-                                                )}
-                                        </span>
-                                    )}
-                                </div>
+                                        )}
+                                        {dose.administeredAt && (
+                                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                                                <span>
+                                                    Diberikan:{' '}
+                                                    <strong className="font-mono text-foreground tabular-nums">
+                                                        {formatDate(
+                                                            dose.administeredAt,
+                                                        )}
+                                                    </strong>{' '}
+                                                    di{' '}
+                                                    {dose.administeredFacilityName ??
+                                                        '-'}{' '}
+                                                    (Petugas:{' '}
+                                                    {dose.administeredByName ??
+                                                        '-'}
+                                                    {dose.batchNumber
+                                                        ? ` · Batch ${dose.batchNumber}`
+                                                        : ''}
+                                                    )
+                                                </span>
+                                                {dose.status === 'COMPLETED' &&
+                                                    dose.administeredInstitutionId ===
+                                                        null && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="text-[10.5px]"
+                                                        >
+                                                            Faskes Luar
+                                                        </Badge>
+                                                    )}
+                                                {dose.status === 'COMPLETED' &&
+                                                    dose.stockDeductedQty >
+                                                        0 && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[10.5px] text-[var(--pill-positive-ink)] tabular-nums"
+                                                        >
+                                                            Stok terpotong:{' '}
+                                                            {
+                                                                dose.stockDeductedQty
+                                                            }{' '}
+                                                            vial
+                                                        </Badge>
+                                                    )}
+                                            </span>
+                                        )}
+                                    </div>
 
                                 {editingDoseId === dose.id && (
                                     <div className="mt-3 grid grid-cols-1 gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/50 p-3 sm:grid-cols-2">
@@ -693,7 +732,7 @@ export function GhprVarTab({
                                                             )}
                                                         </select>
                                                         {isShort && (
-                                                            <p className="rounded-[var(--radius-control)] border border-rose-500/40 bg-rose-50/80 px-2.5 py-1.5 text-[11.5px] text-rose-900 dark:bg-rose-950/35 dark:text-rose-200">
+                                                            <p className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-2.5 py-1.5 text-[11.5px] text-[var(--pill-negative-ink)]">
                                                                 Stok VAR aktif
                                                                 tidak mencukupi
                                                                 (tersedia{' '}
@@ -846,7 +885,8 @@ export function GhprVarTab({
                                     </div>
                                 )}
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
             </div>

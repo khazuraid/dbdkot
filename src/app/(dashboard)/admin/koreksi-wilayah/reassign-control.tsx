@@ -4,6 +4,12 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, MapPin, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+    createInitialRevisedDomicileDraft,
+    type RevisedDomicileDraft,
+    RevisedDomicileFields,
+    validateRevisedDomicileDraft,
+} from '@/components/geo/revised-domicile-fields';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -26,15 +32,22 @@ import {
     disposeCrossBorderQueueAction,
     reassignReportAction,
 } from '@/app/(dashboard)/actions';
+import type { KelurahanOptionWithRtRw } from '@/lib/domain/master';
 import type { ReportStatus } from '@/lib/domain/report-labels';
+import {
+    type CurrentDomicileSnapshot,
+    findMatchingPuskesmasIdByKelurahan,
+    type PuskesmasWithCoverageOption,
+    type RevisedDomicileInput,
+} from '@/lib/domain/revised-domicile-contracts';
 
-export type PuskesmasOption = { id: string; name: string };
+export type PuskesmasOption = PuskesmasWithCoverageOption;
 
 /**
  * Control for a report in the Koreksi Wilayah queue:
  * - Auto-match by stored kelurahan coverage
- * - Assign manually to a chosen Puskesmas
- * - For CROSS_BORDER_PENDING: archive as out-of-region with mandatory notes
+ * - Assign manually to a chosen Puskesmas (with optional revised Dalam Kota address)
+ * - Dispose out-of-region with mandatory notes (and optional revised Luar Wilayah address)
  */
 export function ReassignControl({
     reportId,
@@ -42,6 +55,8 @@ export function ReassignControl({
     status,
     kelurahan,
     kota,
+    currentDomicile,
+    kelurahanOptions = [],
     options,
 }: {
     reportId: string;
@@ -49,6 +64,8 @@ export function ReassignControl({
     status?: ReportStatus;
     kelurahan: string | null;
     kota?: string | null;
+    currentDomicile?: CurrentDomicileSnapshot;
+    kelurahanOptions?: KelurahanOptionWithRtRw[];
     options: PuskesmasOption[];
 }) {
     const router = useRouter();
@@ -57,8 +74,30 @@ export function ReassignControl({
     const [target, setTarget] = useState('');
     const [targetCity, setTargetCity] = useState(kota ?? '');
     const [archiveNotes, setArchiveNotes] = useState('');
+    const [updateDalamKotaAddress, setUpdateDalamKotaAddress] = useState(false);
+    const [dalamKotaDraft, setDalamKotaDraft] = useState<RevisedDomicileDraft>(
+        () =>
+            createInitialRevisedDomicileDraft({
+                scope: 'DALAM_KOTA',
+                currentDomicile: currentDomicile ?? { kelurahan, kota },
+                kelurahanOptions,
+                puskesmasOptions: options,
+            }),
+    );
+    const [updateLuarAddress, setUpdateLuarAddress] = useState(false);
+    const [luarDraft, setLuarDraft] = useState<RevisedDomicileDraft>(() =>
+        createInitialRevisedDomicileDraft({
+            scope: 'LUAR_WILAYAH',
+            currentDomicile: currentDomicile ?? { kelurahan, kota },
+            kelurahanOptions,
+            puskesmasOptions: options,
+        }),
+    );
     const [pending, startTransition] = useTransition();
 
+    const effectiveCurrentDomicile: CurrentDomicileSnapshot =
+        currentDomicile ?? { kelurahan, kota };
+    const hasGeoMaster = kelurahanOptions.length > 0;
     const isArchived = status === 'ARCHIVED_CROSS_BORDER';
     const isCrossBorder = status === 'CROSS_BORDER_PENDING';
     const canDisposeCrossBorder =
@@ -68,9 +107,55 @@ export function ReassignControl({
             status === 'SUBMITTED' ||
             status === 'ASSIGNED');
 
+    function openAssignDialog() {
+        const prefilled = findMatchingPuskesmasIdByKelurahan(
+            effectiveCurrentDomicile.kelurahan ?? kelurahan,
+            options,
+        );
+        setTarget(prefilled);
+        setUpdateDalamKotaAddress(false);
+        setDalamKotaDraft(
+            createInitialRevisedDomicileDraft({
+                scope: 'DALAM_KOTA',
+                currentDomicile: effectiveCurrentDomicile,
+                kelurahanOptions,
+                puskesmasOptions: options,
+            }),
+        );
+        setOpen(true);
+    }
+
+    function openArchiveDialog() {
+        setTargetCity(kota ?? '');
+        setUpdateLuarAddress(false);
+        setLuarDraft(
+            createInitialRevisedDomicileDraft({
+                scope: 'LUAR_WILAYAH',
+                currentDomicile: effectiveCurrentDomicile,
+                kelurahanOptions,
+                puskesmasOptions: options,
+            }),
+        );
+        setArchiveOpen(true);
+    }
+
     function submit(puskesmasId: string) {
+        let revisedDomicile: RevisedDomicileInput | undefined;
+        if (puskesmasId && updateDalamKotaAddress) {
+            const validated = validateRevisedDomicileDraft(dalamKotaDraft);
+            if (!validated.ok) {
+                toast.error(validated.error);
+                return;
+            }
+            revisedDomicile = validated.data;
+        }
+
         startTransition(async () => {
-            const result = await reassignReportAction(reportId, puskesmasId);
+            const result = await reassignReportAction(
+                reportId,
+                puskesmasId,
+                revisedDomicile,
+            );
             if (!result.ok) {
                 toast.error(result.error ?? 'Gagal menugaskan.');
                 return;
@@ -97,11 +182,22 @@ export function ReassignControl({
             toast.error('Alasan arsip wajib diisi minimal 5 karakter.');
             return;
         }
+        let revisedDomicile: RevisedDomicileInput | undefined;
+        if (updateLuarAddress) {
+            const validated = validateRevisedDomicileDraft(luarDraft);
+            if (!validated.ok) {
+                toast.error(validated.error);
+                return;
+            }
+            revisedDomicile = validated.data;
+        }
+
         startTransition(async () => {
             const result = await disposeCrossBorderQueueAction(
                 reportId,
                 clean,
-                targetCity.trim() || undefined,
+                revisedDomicile?.kota || targetCity.trim() || undefined,
+                revisedDomicile,
             );
             if (!result.ok) {
                 toast.error(result.error ?? 'Gagal mengarsipkan laporan.');
@@ -146,7 +242,7 @@ export function ReassignControl({
                 <Button
                     size="xs"
                     disabled={pending || options.length === 0}
-                    onClick={() => setOpen(true)}
+                    onClick={openAssignDialog}
                 >
                     <MapPin aria-hidden /> Pilih puskesmas
                 </Button>
@@ -155,7 +251,7 @@ export function ReassignControl({
                         size="xs"
                         variant="outline"
                         disabled={pending}
-                        onClick={() => setArchiveOpen(true)}
+                        onClick={openArchiveDialog}
                     >
                         <Archive aria-hidden /> Disposisi luar kota
                     </Button>
@@ -163,7 +259,13 @@ export function ReassignControl({
             </div>
 
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="sm:max-w-[440px]">
+                <DialogContent
+                    className={
+                        updateDalamKotaAddress
+                            ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                            : 'sm:max-w-[440px]'
+                    }
+                >
                     <DialogHeader>
                         <DialogTitle className="text-[16px]">
                             Tugaskan {reportNumber}
@@ -220,6 +322,52 @@ export function ReassignControl({
                                 </SelectContent>
                             </Select>
                         </div>
+
+                        {hasGeoMaster && (
+                            <div className="space-y-2.5">
+                                <label
+                                    htmlFor={`revise-local-${reportId}`}
+                                    className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/35 px-3 py-2 text-[12px]"
+                                >
+                                    <input
+                                        id={`revise-local-${reportId}`}
+                                        type="checkbox"
+                                        checked={updateDalamKotaAddress}
+                                        disabled={pending}
+                                        onChange={(e) =>
+                                            setUpdateDalamKotaAddress(
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="size-4 rounded border-[var(--border)] accent-[var(--accent)]"
+                                    />
+                                    <span className="font-medium text-foreground">
+                                        Perbarui alamat domisili pasien (Dalam
+                                        Kota)
+                                    </span>
+                                </label>
+
+                                {updateDalamKotaAddress && (
+                                    <RevisedDomicileFields
+                                        value={dalamKotaDraft}
+                                        onChange={(next) => {
+                                            setDalamKotaDraft(next);
+                                            if (next.puskesmasId) {
+                                                setTarget(next.puskesmasId);
+                                            }
+                                        }}
+                                        currentDomicile={
+                                            effectiveCurrentDomicile
+                                        }
+                                        kelurahanOptions={kelurahanOptions}
+                                        puskesmasOptions={options}
+                                        lockedScope="DALAM_KOTA"
+                                        disabled={pending}
+                                        idPrefix={`dbd-reassign-${reportId}`}
+                                    />
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     <DialogFooter>
@@ -242,16 +390,22 @@ export function ReassignControl({
 
             {canDisposeCrossBorder && (
                 <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
-                    <DialogContent className="sm:max-w-[460px]">
+                    <DialogContent
+                        className={
+                            updateLuarAddress
+                                ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl'
+                                : 'sm:max-w-[460px]'
+                        }
+                    >
                         <DialogHeader>
                             <DialogTitle className="text-[16px]">
                                 Disposisi &amp; arsipkan kasus luar wilayah
                             </DialogTitle>
                             <DialogDescription className="text-[12.5px]">
-                                Kasus {reportNumber} ({kota ?? 'luar kota'}) akan
-                                ditandai selesai diteruskan ke Dinas Kesehatan
-                                Kota/Kabupaten tujuan dan dipindahkan ke tab
-                                Diarsipkan.
+                                Kasus {reportNumber} ({kota ?? 'luar kota'})
+                                akan ditandai selesai diteruskan ke Dinas
+                                Kesehatan Kota/Kabupaten tujuan dan dipindahkan
+                                ke tab Diarsipkan.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -266,12 +420,60 @@ export function ReassignControl({
                                 <Input
                                     id={`archive-city-${reportId}`}
                                     value={targetCity}
+                                    readOnly={updateLuarAddress}
                                     onChange={(e) =>
                                         setTargetCity(e.target.value)
                                     }
                                     placeholder="Contoh: Kabupaten Cirebon"
                                 />
                             </div>
+
+                            {hasGeoMaster && (
+                                <div className="space-y-2.5">
+                                    <label
+                                        htmlFor={`revise-luar-${reportId}`}
+                                        className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/35 px-3 py-2 text-[12px]"
+                                    >
+                                        <input
+                                            id={`revise-luar-${reportId}`}
+                                            type="checkbox"
+                                            checked={updateLuarAddress}
+                                            disabled={pending}
+                                            onChange={(e) =>
+                                                setUpdateLuarAddress(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="size-4 rounded border-[var(--border)] accent-[var(--accent)]"
+                                        />
+                                        <span className="font-medium text-foreground">
+                                            Perbarui alamat domisili luar
+                                            wilayah
+                                        </span>
+                                    </label>
+
+                                    {updateLuarAddress && (
+                                        <RevisedDomicileFields
+                                            value={luarDraft}
+                                            onChange={(next) => {
+                                                setLuarDraft(next);
+                                                if (next.kota) {
+                                                    setTargetCity(next.kota);
+                                                }
+                                            }}
+                                            currentDomicile={
+                                                effectiveCurrentDomicile
+                                            }
+                                            kelurahanOptions={kelurahanOptions}
+                                            puskesmasOptions={options}
+                                            lockedScope="LUAR_WILAYAH"
+                                            disabled={pending}
+                                            idPrefix={`dbd-dispose-${reportId}`}
+                                        />
+                                    )}
+                                </div>
+                            )}
+
                             <div className="space-y-1.5">
                                 <label
                                     htmlFor={`archive-notes-${reportId}`}

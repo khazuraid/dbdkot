@@ -1,15 +1,16 @@
-import { and, asc, eq } from 'drizzle-orm';
-import { ArrowLeft, FileDown } from 'lucide-react';
+import { AlertCircle, ArrowLeft, FileDown } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PaghbtbCrudToolbar } from '@/components/paghbtb/paghbtb-crud-toolbar';
 import { PaghbtbManualNotifyButton } from '@/components/paghbtb/paghbtb-manual-notify-button';
-import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getDb } from '@/db';
-import { institutions } from '@/db/schema';
+import {
+    listActivePuskesmasWithCoverageOptions,
+    listKelurahanOptions,
+} from '@/lib/domain/master';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import {
     buildPaghbtbManualNotifyTargets,
@@ -19,6 +20,7 @@ import {
     PAGHBTB_STATUS_LABEL,
     PAGHBTB_STATUS_TONE,
 } from '@/lib/domain/paghbtb-labels';
+import { formatDate } from '@/lib/format';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import {
@@ -38,26 +40,22 @@ export default async function PaghbtbDetailPage({
     const { id } = await params;
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const [detail, gwSummary, puskesmasOptions] = await Promise.all([
+    const [detail, gwSummary] = await Promise.all([
         getPaghbtbReportDetail(actor, id),
         getWhatsAppGatewaySummary(),
-        isCity
-            ? getDb()
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(
-                      and(
-                          eq(institutions.type, 'PUSKESMAS'),
-                          eq(institutions.isActive, true),
-                      ),
-                  )
-                  .orderBy(asc(institutions.name))
-            : Promise.resolve([]),
     ]);
 
     if (!detail) {
         notFound();
     }
+
+    const [puskesmasOptions, kelurahanOptions] =
+        isCity || detail.permissions.canReject
+            ? await Promise.all([
+                  listActivePuskesmasWithCoverageOptions(),
+                  listKelurahanOptions(),
+              ])
+            : [[], []];
 
     const hasPatientPhone = Boolean(
         normalizeIndonesianPhone(detail.phonePrimary ?? '') ||
@@ -78,7 +76,7 @@ export default async function PaghbtbDetailPage({
         ? `${getPaghbtbAgentLabel(detail.agentType)} (${detail.agentDetail})`
         : getPaghbtbAgentLabel(detail.agentType);
     const antivenomSummary = detail.antivenomGiven
-        ? `Ya (${detail.antivenomType ? PAGHBTB_ANTIVENOM_LABEL[detail.antivenomType] : 'SABU'} · ${detail.antivenomTotalVials ?? detail.antivenomVialCount ?? '?'} vial)`
+        ? `Ya (${detail.antivenomType ? (PAGHBTB_ANTIVENOM_LABEL[detail.antivenomType] ?? detail.antivenomType) : 'SABU'} · ${detail.antivenomTotalVials ?? detail.antivenomVialCount ?? '?'} vial)`
         : 'Tidak diberikan';
     const paghbtbShortPath = await getOrCreateShortPath(
         `/paghbtb/${detail.id}`,
@@ -87,25 +85,74 @@ export default async function PaghbtbDetailPage({
     return (
         <PageBody>
             <PageHeader
-                title={`Detail PAGHBTB · ${detail.reportNumber}`}
-                context={
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                        <StatusText tone={PAGHBTB_STATUS_TONE[detail.status]}>
-                            {PAGHBTB_STATUS_LABEL[detail.status]}
+                sticky={false}
+                title={detail.patientName}
+                aside={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-[12px] font-medium text-muted-foreground tabular-nums">
+                            {detail.reportNumber}
+                        </span>
+                        <StatusText
+                            tone={
+                                PAGHBTB_STATUS_TONE[detail.status] ?? 'neutral'
+                            }
+                        >
+                            {PAGHBTB_STATUS_LABEL[detail.status] ??
+                                detail.status}
                         </StatusText>
+                        {detail.isSevereAlert && (
+                            <Badge
+                                variant="outline"
+                                className="border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[11px] font-semibold text-[var(--pill-negative-ink)]"
+                            >
+                                BERAT
+                            </Badge>
+                        )}
+                        {Boolean(detail.crossBorderTargetCity?.trim()) && (
+                            <Badge
+                                variant="outline"
+                                className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[11px] font-medium text-[var(--pill-warning-ink)]"
+                            >
+                                Luar Wilayah
+                            </Badge>
+                        )}
+                    </div>
+                }
+                context={
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span>
-                            Pasien: {detail.patientName} · {agentInfo}
+                            Pelapor:{' '}
+                            <strong className="font-medium text-foreground">
+                                {detail.sourceFacilityName ??
+                                    detail.institutionName ??
+                                    '-'}
+                            </strong>
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span>
+                            Puskesmas:{' '}
+                            <strong className="font-medium text-foreground">
+                                {detail.assignedPuskesmasName ??
+                                    'Belum dipetakan'}
+                            </strong>
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span className="tabular-nums">
+                            Kejadian: {formatDate(detail.incidentAt)}
                         </span>
                     </span>
                 }
-                aside={
+            />
+
+            <PageContent className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button asChild variant="ghost" size="sm">
+                        <Link href="/paghbtb">
+                            <ArrowLeft className="size-3.5" aria-hidden />
+                            Daftar
+                        </Link>
+                    </Button>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button asChild variant="outline" size="sm">
-                            <Link href="/paghbtb">
-                                <ArrowLeft className="size-3.5" aria-hidden />
-                                Daftar
-                            </Link>
-                        </Button>
                         <Button asChild variant="outline" size="sm">
                             <a
                                 href={`/api/pdf/paghbtb/${detail.id}`}
@@ -130,7 +177,7 @@ export default async function PaghbtbDetailPage({
                                 envenomationLabel={
                                     PAGHBTB_ENVENOMATION_LABEL[
                                         detail.envenomationGrade
-                                    ]
+                                    ] ?? detail.envenomationGrade
                                 }
                                 antivenomSummary={antivenomSummary}
                                 treatmentDate={detail.treatmentDate}
@@ -150,19 +197,37 @@ export default async function PaghbtbDetailPage({
                             isDraft={detail.status === 'DRAFT'}
                         />
                     </div>
-                }
-            >
-                <PaghbtbModuleNav
-                    active="kasus"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                />
-            </PageHeader>
+                </div>
 
-            <PageContent>
+                {detail.status === 'DRAFT' && (
+                    <div
+                        role="status"
+                        className="flex items-start gap-2.5 rounded-[var(--radius-card)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-4 py-3 text-[13px] text-[var(--pill-warning-ink)]"
+                    >
+                        <AlertCircle
+                            className="mt-0.5 size-4 shrink-0"
+                            aria-hidden
+                        />
+                        <div>
+                            <p className="font-semibold">
+                                Laporan masih berstatus Draf
+                            </p>
+                            <p className="text-[12px] opacity-90">
+                                Data belum dikirim ke Puskesmas wilayah maupun
+                                Dinas Kesehatan. Klik{' '}
+                                <strong>Lanjutkan Draf / Ubah</strong> untuk
+                                melengkapi atau <strong>Kirim Laporan</strong>{' '}
+                                untuk meneruskan kasus beserta notifikasi
+                                WhatsApp otomatis.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 <PaghbtbDetailClient
                     detail={detail}
                     puskesmasOptions={puskesmasOptions}
+                    kelurahanOptions={kelurahanOptions}
                     gatewayEnabled={gwSummary.enabled}
                     canUploadAttachments={actorHasPermission(
                         actor,

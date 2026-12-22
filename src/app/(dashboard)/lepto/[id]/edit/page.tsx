@@ -1,12 +1,14 @@
+import { and, asc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
+import { getDb } from '@/db';
+import { institutions } from '@/db/schema';
 import { getLeptoReportDetail } from '@/lib/domain/lepto';
 import { canEditOrDeleteLeptoReport } from '@/lib/domain/lepto-labels';
 import {
-    listActivePuskesmasOptions,
     listHospitalOptions,
     listKelurahanOptions,
 } from '@/lib/domain/master';
@@ -51,14 +53,40 @@ export default async function LeptoEditPage({
     }
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const [kelurahanOptions, hospitalOptions, puskesmasOptions] =
+    const [kelurahanOptions, hospitalOptions, puskesmasOptions, instRows] =
         await Promise.all([
             listKelurahanOptions(),
             isCity || actor.role === 'PUSKESMAS'
                 ? listHospitalOptions()
                 : Promise.resolve([]),
-            isCity ? listActivePuskesmasOptions() : Promise.resolve([]),
+            getDb()
+                .select({
+                    id: institutions.id,
+                    name: institutions.name,
+                    city: institutions.city,
+                    kelurahanList: institutions.kelurahanList,
+                })
+                .from(institutions)
+                .where(
+                    and(
+                        eq(institutions.type, 'PUSKESMAS'),
+                        eq(institutions.isActive, true),
+                    ),
+                )
+                .orderBy(asc(institutions.name)),
+            actor.institutionId
+                ? getDb()
+                      .select({
+                          id: institutions.id,
+                          name: institutions.name,
+                          city: institutions.city,
+                      })
+                      .from(institutions)
+                      .where(eq(institutions.id, actor.institutionId))
+                      .limit(1)
+                : Promise.resolve([]),
         ]);
+    const actorInst = instRows[0] ?? null;
 
     const symptoms: Record<string, boolean> = {
         symFever: detail.symFever,
@@ -107,6 +135,8 @@ export default async function LeptoEditPage({
         kota: detail.kota ?? undefined,
         kecamatan: detail.kecamatan ?? undefined,
         kelurahan: detail.kelurahan ?? undefined,
+        latitude: detail.latitude != null ? String(detail.latitude) : '',
+        longitude: detail.longitude != null ? String(detail.longitude) : '',
         onsetDate: dateInput(detail.onsetDate),
         admissionDate: dateInput(detail.admissionDate),
         wardName: detail.wardName ?? '',
@@ -150,8 +180,9 @@ export default async function LeptoEditPage({
                     hospitalOptions={hospitalOptions}
                     puskesmasOptions={puskesmasOptions}
                     actorRole={actor.role}
-                    actorInstitutionName={null}
-                    actorInstitutionCity={detail.kota}
+                    actorInstitutionId={actor.institutionId ?? null}
+                    actorInstitutionName={actorInst?.name ?? null}
+                    actorInstitutionCity={actorInst?.city ?? null}
                     reportId={detail.id}
                     initial={initial}
                 />

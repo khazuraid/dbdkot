@@ -45,6 +45,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
             kelurahan: 'Sunyaragi',
             rt: '004',
             rw: '008',
+            latitude: null,
+            longitude: null,
             incidentKelurahan: 'Pekalipan',
             incidentKecamatan: 'Pekalipan',
             incidentKota: 'Kota Cirebon',

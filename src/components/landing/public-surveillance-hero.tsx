@@ -5,6 +5,7 @@ import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicKelurahanZone,
+    PublicLeptoGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
@@ -26,6 +27,7 @@ export function PublicSurveillanceHero({
     cases,
     ghprCases = [],
     paghbtbCases = [],
+    leptoCases = [],
     rabiesCenterPins = [],
     zones = [],
     summary,
@@ -34,6 +36,7 @@ export function PublicSurveillanceHero({
     cases: PublicCaseGeoPoint[];
     ghprCases?: PublicGhprGeoPoint[];
     paghbtbCases?: PublicPaghbtbGeoPoint[];
+    leptoCases?: PublicLeptoGeoPoint[];
     rabiesCenterPins?: PublicRabiesCenterPin[];
     zones?: PublicKelurahanZone[];
     summary: PublicSurveillanceSummary;
@@ -60,6 +63,7 @@ export function PublicSurveillanceHero({
                     cases={cases}
                     ghprCases={ghprCases}
                     paghbtbCases={paghbtbCases}
+                    leptoCases={leptoCases}
                     rabiesCenterPins={rabiesCenterPins}
                     zones={zones}
                     summary={summary}

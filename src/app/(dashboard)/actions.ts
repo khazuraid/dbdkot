@@ -24,6 +24,7 @@ import {
     type RetryWaDispatchResult,
 } from '@/lib/domain/notify';
 import { disposeCrossBorder } from '@/lib/domain/report-detail';
+import { revisedDomicileSchema } from '@/lib/domain/revised-domicile-contracts';
 
 /**
  * Server actions for the surfaces that gained writes. Each re-reads the actor:
@@ -100,12 +101,30 @@ export async function deleteNotificationAction(
 export async function reassignReportAction(
     reportId: string,
     puskesmasId: string,
+    revisedDomicile?: unknown,
 ): Promise<ActionState> {
     const denied = await guard();
     if (denied) return denied;
 
+    let parsedRevised = undefined;
+    if (revisedDomicile !== undefined) {
+        const parsed = revisedDomicileSchema.safeParse(revisedDomicile);
+        if (!parsed.success) {
+            return fail(
+                parsed.error.issues[0]?.message ??
+                    'Alamat revisian tidak valid.',
+            );
+        }
+        parsedRevised = parsed.data;
+    }
+
     const actor = await requireActor();
-    const result = await reassignReport(actor, reportId, puskesmasId);
+    const result = await reassignReport(
+        actor,
+        reportId,
+        puskesmasId,
+        parsedRevised,
+    );
     if (!result.ok) return fail(result.message);
 
     revalidatePath('/admin/koreksi-wilayah');
@@ -120,29 +139,45 @@ export async function disposeCrossBorderQueueAction(
     reportId: string,
     notes: string,
     targetCity?: string,
+    revisedDomicile?: unknown,
 ): Promise<ActionState> {
     const denied = await guard();
     if (denied) return denied;
 
+    let parsedRevised = undefined;
+    if (revisedDomicile !== undefined) {
+        const parsed = revisedDomicileSchema.safeParse(revisedDomicile);
+        if (!parsed.success) {
+            return fail(
+                parsed.error.issues[0]?.message ??
+                    'Alamat revisian tidak valid.',
+            );
+        }
+        parsedRevised = parsed.data;
+    }
+
     const actor = await requireActor();
-    const formattedNotes = targetCity?.trim()
-        ? `[${targetCity.trim()}] ${notes.trim()}`
+    const effectiveCity = parsedRevised?.kota ?? targetCity;
+    const formattedNotes = effectiveCity?.trim()
+        ? `[${effectiveCity.trim()}] ${notes.trim()}`
         : notes;
     const result = await disposeCrossBorder(
         actor,
         reportId,
         formattedNotes,
-        targetCity,
+        effectiveCity,
+        parsedRevised,
     );
     if (!result.ok) {
         const message =
-            result.reason === 'FORBIDDEN'
+            result.error ??
+            (result.reason === 'FORBIDDEN'
                 ? 'Hanya Admin atau Dinas Kesehatan yang berwenang mengarsipkan kasus lintas batas.'
                 : result.reason === 'NOTE_REQUIRED'
                   ? 'Alasan arsip wajib diisi minimal 5 karakter.'
                   : result.reason === 'NOT_FOUND'
                     ? 'Laporan tidak ditemukan.'
-                    : 'Status laporan sudah berubah. Muat ulang halaman.';
+                    : 'Status laporan sudah berubah. Muat ulang halaman.');
         return fail(message);
     }
 

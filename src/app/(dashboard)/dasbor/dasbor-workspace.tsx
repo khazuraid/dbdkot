@@ -25,11 +25,19 @@ import Link from 'next/link';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
 import { useState, useTransition } from 'react';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
+import { DasborDkpppTab } from '@/components/dasbor/dasbor-dkppp-tab';
+import { DasborLeptoTab } from '@/components/dasbor/dasbor-lepto-tab';
+import {
+    DasborMapTab,
+    DasborOverviewCardGrid,
+} from '@/components/dasbor/dasbor-map-tab';
 import { DailySeriesChart } from '@/components/reports/daily-series-chart';
 import { FacilityMapPanel } from '@/components/reports/facility-map-panel';
 import { ReportDossierContent } from '@/components/reports/report-split-view';
 import { ReportTable } from '@/components/reports/report-table';
 import { SlaCountdown } from '@/components/reports/sla-countdown';
+import { Panel } from '@/components/shell/page';
+import { Stat, StatRow } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { SpringSheet } from '@/components/ui/drawer';
@@ -54,11 +62,8 @@ import {
     GHPR_STATUS_LABEL,
     GHPR_STATUS_TONE,
 } from '@/lib/domain/ghpr-labels';
-import type {
-    CaseGeoPoint,
-    FacilityPoint,
-    KelurahanZone,
-} from '@/lib/domain/map-data';
+import type { LeptoListRow } from '@/lib/domain/lepto';
+import type { DashboardMultiProgramMapData } from '@/lib/domain/map-data';
 import type { PaghbtbListItem } from '@/lib/domain/paghbtb';
 import {
     getPaghbtbAgentLabel,
@@ -79,7 +84,14 @@ import { formatDate, formatNumber } from '@/lib/format';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
-export type DasborView = 'workspace' | 'ghpr' | 'paghbtb' | 'map';
+export type DasborView =
+    | 'overview'
+    | 'dbd'
+    | 'ghpr'
+    | 'paghbtb'
+    | 'lepto'
+    | 'dkppp'
+    | 'map';
 export type DasborQueue =
     'all' | 'overdue' | 'kdrs' | 'pe' | 'fogging' | 'cluster';
 export type GhprDashFilter = 'all' | 'action' | 'obs' | 'kat3';
@@ -113,6 +125,7 @@ export type LeptoDashboardData = {
         died: number;
         confirmed: number;
     };
+    recentRows?: LeptoListRow[];
 };
 
 export type GhprDashboardData = {
@@ -135,8 +148,16 @@ export type GhprDashboardData = {
 
 export type DasborWorkspaceProps = {
     role: Role;
+    roleSummaryLabel?: string;
     periodLabel: string;
     view: DasborView;
+    defaultView?: DasborView;
+    hasOverview?: boolean;
+    showDbd?: boolean;
+    showGhpr?: boolean;
+    showPaghbtb?: boolean;
+    showLepto?: boolean;
+    isDkpppOnly?: boolean;
     queue: DasborQueue;
     searchQuery: string;
     counts: {
@@ -163,11 +184,7 @@ export type DasborWorkspaceProps = {
     selectedDetail: ReportDetail | null;
     series: { day: string; n: number }[];
     uncoveredCount: number;
-    mapData: {
-        points: FacilityPoint[];
-        zones: KelurahanZone[];
-        cases: CaseGeoPoint[];
-    } | null;
+    mapData: DashboardMultiProgramMapData | null;
     abjSummary?: DashboardAbjSummary | null;
     ghprDashboard?: GhprDashboardData | null;
     paghbtbDashboard?: PaghbtbDashboardData | null;
@@ -178,6 +195,7 @@ export type DasborWorkspaceProps = {
     canCreateDbd?: boolean;
     canCreateGhpr?: boolean;
     canCreatePaghbtb?: boolean;
+    canCreateLepto?: boolean;
     canVerifyPe?: boolean;
     canManageAnnouncements?: boolean;
 };
@@ -241,8 +259,16 @@ function isSlaActiveStatus(status: ReportStatus): boolean {
 
 export function DasborWorkspace({
     role,
+    roleSummaryLabel,
     periodLabel,
     view,
+    defaultView,
+    hasOverview = false,
+    showDbd = true,
+    showGhpr = false,
+    showPaghbtb = false,
+    showLepto = false,
+    isDkpppOnly = false,
     queue,
     searchQuery,
     counts,
@@ -262,6 +288,7 @@ export function DasborWorkspace({
     canCreateDbd = true,
     canCreateGhpr = true,
     canCreatePaghbtb = true,
+    canCreateLepto = false,
     canVerifyPe = true,
     canManageAnnouncements,
 }: DasborWorkspaceProps) {
@@ -273,9 +300,10 @@ export function DasborWorkspace({
         useState<PaghbtbDashFilter>('all');
     const [paghbtbSearch, setPaghbtbSearch] = useState('');
     const [nowMs] = useState(() => Date.now());
+    const fallbackView: DasborView = defaultView ?? view;
     const [filters, setFilters] = useQueryStates(
         {
-            view: parseAsString.withDefault('workspace'),
+            view: parseAsString.withDefault(fallbackView),
             queue: parseAsString.withDefault('all'),
             q: parseAsString.withDefault(''),
             selected: parseAsString.withDefault(''),
@@ -288,34 +316,54 @@ export function DasborWorkspace({
     );
 
     const isRs = role === 'RUMAH_SAKIT';
-    const hasGhpr = Boolean(ghprDashboard);
-    const hasPaghbtb = Boolean(paghbtbDashboard);
-    const resolvedViewParam = filters.view || view;
+    const hasGhpr = showGhpr && Boolean(ghprDashboard);
+    const hasPaghbtb = showPaghbtb && Boolean(paghbtbDashboard);
+    const hasLepto = showLepto && Boolean(leptoDashboard);
+    const resolvedViewParam =
+        filters.view === 'workspace'
+            ? showDbd
+                ? 'dbd'
+                : fallbackView
+            : filters.view || view;
     const activeView: DasborView =
-        hasPaghbtb && resolvedViewParam === 'paghbtb'
-            ? 'paghbtb'
-            : hasGhpr && resolvedViewParam === 'ghpr'
-              ? 'ghpr'
-              : !isRs && resolvedViewParam === 'map'
-                ? 'map'
-                : 'workspace';
+        hasOverview && resolvedViewParam === 'overview'
+            ? 'overview'
+            : showDbd && resolvedViewParam === 'dbd'
+              ? 'dbd'
+              : hasGhpr && resolvedViewParam === 'ghpr'
+                ? 'ghpr'
+                : hasPaghbtb && resolvedViewParam === 'paghbtb'
+                  ? 'paghbtb'
+                  : hasLepto && resolvedViewParam === 'lepto'
+                    ? 'lepto'
+                    : isDkpppOnly && resolvedViewParam === 'dkppp'
+                      ? 'dkppp'
+                      : resolvedViewParam === 'map'
+                        ? 'map'
+                        : fallbackView;
     const activeQueue = (filters.queue || queue || 'all') as DasborQueue;
     const selectedId = filters.selected || selectedDetail?.id || '';
-    const cta = isReadOnly
-        ? { href: '/laporan/rekap', label: 'Rekap & Ekspor' }
-        : role === 'RUMAH_SAKIT' && !canCreateDbd
-          ? { href: '/laporan', label: 'Daftar KDRS' }
-          : role === 'DINKES' && !canVerifyPe
-            ? { href: '/pe', label: 'Daftar PE' }
-            : primaryCtaForRole(role);
+    const cta = isDkpppOnly
+        ? { href: '/ghpr/pemantauan', label: 'Pemantauan HPR' }
+        : isReadOnly
+          ? { href: '/laporan/rekap', label: 'Rekap & Ekspor' }
+          : role === 'RUMAH_SAKIT' && !canCreateDbd
+            ? { href: '/laporan', label: 'Daftar KDRS' }
+            : role === 'DINKES' && !canVerifyPe
+              ? { href: '/pe', label: 'Daftar PE' }
+              : primaryCtaForRole(role);
     const ghprCta =
-        role === 'DINKES' || !canCreateGhpr || isReadOnly
+        !canCreateGhpr || isReadOnly
             ? { href: '/ghpr/rekap', label: 'Rekap GHPR' }
             : { href: '/ghpr/baru', label: 'Lapor GHPR' };
     const paghbtbCta =
-        role === 'DINKES' || !canCreatePaghbtb || isReadOnly
+        !canCreatePaghbtb || isReadOnly
             ? { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' }
             : { href: '/paghbtb/baru', label: 'Lapor PAGHBTB' };
+    const leptoCta =
+        !canCreateLepto || isReadOnly
+            ? { href: '/lepto/rekap', label: 'Rekap Lepto' }
+            : { href: '/lepto/baru', label: 'Lapor Lepto' };
     const totalPages = Math.max(1, Math.ceil(reports.total / reports.perPage));
 
     const paghbtbFilteredRows = (paghbtbDashboard?.recentRows ?? []).filter(
@@ -679,69 +727,84 @@ export function DasborWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <div className="min-w-0">
-                            <h1 className="text-[18px] leading-tight font-medium tracking-[-0.02em] text-foreground">
-                                Dasbor surveilans
-                            </h1>
-                            <p className="text-[12px] text-muted-foreground">
-                                {periodLabel} ·{' '}
-                                <span className="font-mono tabular-nums">
-                                    {formatNumber(counts.total)}
-                                </span>{' '}
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h1 className="text-[18px] leading-tight font-medium tracking-[-0.02em] text-foreground">
+                                    Dasbor surveilans
+                                </h1>
+                                {roleSummaryLabel ? (
+                                    <span className="rounded-full border border-[var(--border)] bg-[var(--ground)] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                        {roleSummaryLabel}
+                                    </span>
+                                ) : null}
+                                {isReadOnly ? (
+                                    <span className="rounded-full border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-warning-ink)]">
+                                        Baca Saja
+                                    </span>
+                                ) : null}
+                            </div>
+                            <p className="text-[12px] text-muted-foreground tabular-nums">
+                                {periodLabel}
+                                {showDbd ? (
+                                    <>
+                                        {' · '}
+                                        <span className="font-mono">
+                                            {formatNumber(counts.total)}
+                                        </span>{' '}
+                                        DBD
+                                    </>
+                                ) : null}
                                 {ghprDashboard ? (
                                     <>
-                                        DBD ·{' '}
-                                        <span className="font-mono tabular-nums">
+                                        {' · '}
+                                        <span className="font-mono">
                                             {formatNumber(
                                                 ghprDashboard.stats.total,
                                             )}
                                         </span>{' '}
                                         GHPR
-                                        {paghbtbDashboard ? (
-                                            <>
-                                                {' '}
-                                                ·{' '}
-                                                <span className="font-mono tabular-nums">
-                                                    {formatNumber(
-                                                        paghbtbDashboard.stats
-                                                            .total,
-                                                    )}
-                                                </span>{' '}
-                                                PAGHBTB
-                                            </>
-                                        ) : null}
                                     </>
-                                ) : paghbtbDashboard ? (
+                                ) : null}
+                                {paghbtbDashboard ? (
                                     <>
-                                        DBD ·{' '}
-                                        <span className="font-mono tabular-nums">
+                                        {' · '}
+                                        <span className="font-mono">
                                             {formatNumber(
                                                 paghbtbDashboard.stats.total,
                                             )}
                                         </span>{' '}
                                         PAGHBTB
                                     </>
-                                ) : (
-                                    'kasus tercatat'
-                                )}
+                                ) : null}
+                                {leptoDashboard ? (
+                                    <>
+                                        {' · '}
+                                        <span className="font-mono">
+                                            {formatNumber(
+                                                leptoDashboard.stats.total,
+                                            )}
+                                        </span>{' '}
+                                        Lepto
+                                    </>
+                                ) : null}
                             </p>
                         </div>
 
-                        {!isRs || hasGhpr || hasPaghbtb ? (
-                            <div
-                                role="tablist"
-                                aria-label="Mode tampilan dasbor"
-                                className="inline-flex items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
-                            >
+                        <div
+                            role="tablist"
+                            aria-label="Mode tampilan dasbor"
+                            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                        >
+                            {hasOverview ? (
                                 <button
                                     type="button"
                                     role="tab"
-                                    aria-selected={activeView === 'workspace'}
+                                    aria-selected={activeView === 'overview'}
                                     onClick={() =>
-                                        updateQuery({ view: 'workspace' })
+                                        updateQuery({ view: 'overview' })
                                     }
                                     className={cn(
-                                        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
-                                        activeView === 'workspace'
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'overview'
                                             ? 'bg-[var(--surface)] text-foreground shadow-2xs'
                                             : 'text-muted-foreground hover:text-foreground',
                                     )}
@@ -751,96 +814,177 @@ export function DasborWorkspace({
                                         strokeWidth={1.5}
                                         aria-hidden
                                     />
-                                    {hasGhpr ? 'DBD' : 'Ruang Kerja'}
+                                    Ringkasan
                                 </button>
-                                {ghprDashboard ? (
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={activeView === 'ghpr'}
-                                        onClick={() =>
-                                            updateQuery({ view: 'ghpr' })
-                                        }
-                                        className={cn(
-                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
-                                            activeView === 'ghpr'
-                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <Syringe
-                                            className="size-3.5 text-[var(--warning)]"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        GHPR (Rabies)
-                                        {ghprDashboard.stats.needAction > 0 ? (
-                                            <span className="py-0.2 rounded-full bg-[var(--pill-warning-bg)] px-1.5 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
-                                                {formatNumber(
-                                                    ghprDashboard.stats
-                                                        .needAction,
-                                                )}
-                                            </span>
-                                        ) : null}
-                                    </button>
-                                ) : null}
-                                {paghbtbDashboard ? (
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={activeView === 'paghbtb'}
-                                        onClick={() =>
-                                            updateQuery({ view: 'paghbtb' })
-                                        }
-                                        className={cn(
-                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
-                                            activeView === 'paghbtb'
-                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <ShieldAlert
-                                            className="size-3.5 text-[var(--negative)]"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        PAGHBTB
-                                        {paghbtbDashboard.stats.needAction >
-                                        0 ? (
-                                            <span className="py-0.2 rounded-full bg-[var(--pill-warning-bg)] px-1.5 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
-                                                {formatNumber(
-                                                    paghbtbDashboard.stats
-                                                        .needAction,
-                                                )}
-                                            </span>
-                                        ) : null}
-                                    </button>
-                                ) : null}
-                                {!isRs ? (
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={activeView === 'map'}
-                                        onClick={() =>
-                                            updateQuery({ view: 'map' })
-                                        }
-                                        className={cn(
-                                            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
-                                            activeView === 'map'
-                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <MapIcon
-                                            className="size-3.5"
-                                            strokeWidth={1.5}
-                                            aria-hidden
-                                        />
-                                        Peta Komando
-                                    </button>
-                                ) : null}
-                            </div>
-                        ) : null}
+                            ) : null}
+                            {showDbd ? (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeView === 'dbd'}
+                                    onClick={() => updateQuery({ view: 'dbd' })}
+                                    className={cn(
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'dbd'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <ShieldCheck
+                                        className="size-3.5 text-[var(--accent)]"
+                                        strokeWidth={1.5}
+                                        aria-hidden
+                                    />
+                                    DBD
+                                    {counts.needAction > 0 ? (
+                                        <span className="py-0.2 rounded-full bg-[var(--active)] px-1.5 font-mono text-[10.5px] text-[var(--accent)] tabular-nums">
+                                            {formatNumber(counts.needAction)}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            ) : null}
+                            {isDkpppOnly && ghprDashboard ? (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeView === 'dkppp'}
+                                    onClick={() =>
+                                        updateQuery({ view: 'dkppp' })
+                                    }
+                                    className={cn(
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'dkppp'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <Syringe
+                                        className="size-3.5 text-[var(--warning)]"
+                                        strokeWidth={1.5}
+                                        aria-hidden
+                                    />
+                                    Pemantauan HPR
+                                    {ghprDashboard.stats.observing14d > 0 ? (
+                                        <span className="py-0.2 rounded-full bg-[var(--pill-warning-bg)] px-1.5 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
+                                            {formatNumber(
+                                                ghprDashboard.stats
+                                                    .observing14d,
+                                            )}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            ) : null}
+                            {hasGhpr && ghprDashboard ? (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeView === 'ghpr'}
+                                    onClick={() =>
+                                        updateQuery({ view: 'ghpr' })
+                                    }
+                                    className={cn(
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'ghpr'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <Syringe
+                                        className="size-3.5 text-[var(--warning)]"
+                                        strokeWidth={1.5}
+                                        aria-hidden
+                                    />
+                                    GHPR
+                                    {ghprDashboard.stats.needAction > 0 ? (
+                                        <span className="py-0.2 rounded-full bg-[var(--pill-warning-bg)] px-1.5 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
+                                            {formatNumber(
+                                                ghprDashboard.stats.needAction,
+                                            )}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            ) : null}
+                            {hasPaghbtb && paghbtbDashboard ? (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeView === 'paghbtb'}
+                                    onClick={() =>
+                                        updateQuery({ view: 'paghbtb' })
+                                    }
+                                    className={cn(
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'paghbtb'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <ShieldAlert
+                                        className="size-3.5 text-[var(--negative)]"
+                                        strokeWidth={1.5}
+                                        aria-hidden
+                                    />
+                                    PAGHBTB
+                                    {paghbtbDashboard.stats.needAction > 0 ? (
+                                        <span className="py-0.2 rounded-full bg-[var(--pill-warning-bg)] px-1.5 font-mono text-[10.5px] text-[var(--pill-warning-ink)] tabular-nums">
+                                            {formatNumber(
+                                                paghbtbDashboard.stats
+                                                    .needAction,
+                                            )}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            ) : null}
+                            {hasLepto && leptoDashboard ? (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeView === 'lepto'}
+                                    onClick={() =>
+                                        updateQuery({ view: 'lepto' })
+                                    }
+                                    className={cn(
+                                        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                        activeView === 'lepto'
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <Droplets
+                                        className="size-3.5 text-[var(--accent)]"
+                                        strokeWidth={1.5}
+                                        aria-hidden
+                                    />
+                                    Lepto
+                                    {leptoDashboard.stats.needAction > 0 ? (
+                                        <span className="py-0.2 rounded-full bg-[var(--active)] px-1.5 font-mono text-[10.5px] text-[var(--accent)] tabular-nums">
+                                            {formatNumber(
+                                                leptoDashboard.stats.needAction,
+                                            )}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            ) : null}
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeView === 'map'}
+                                onClick={() => updateQuery({ view: 'map' })}
+                                className={cn(
+                                    'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                                    activeView === 'map'
+                                        ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                        : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                <MapIcon
+                                    className="size-3.5"
+                                    strokeWidth={1.5}
+                                    aria-hidden
+                                />
+                                Peta Kasus
+                            </button>
+                        </div>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -926,9 +1070,50 @@ export function DasborWorkspace({
                                     </Link>
                                 </Button>
                             </>
-                        ) : (
+                        ) : activeView === 'lepto' && leptoDashboard ? (
                             <>
                                 {canExport ? (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                    >
+                                        <a href="/api/export/lepto/excel">
+                                            <FileSpreadsheet
+                                                className="size-3.5 text-[var(--positive)]"
+                                                strokeWidth={1.5}
+                                                aria-hidden
+                                            />
+                                            <span className="hidden sm:inline">
+                                                Rekap Lepto (.xlsx)
+                                            </span>
+                                            <span className="sm:hidden">
+                                                Lepto .xlsx
+                                            </span>
+                                        </a>
+                                    </Button>
+                                ) : null}
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-[12px] active:scale-[0.97]"
+                                >
+                                    <Link href={leptoCta.href}>
+                                        {leptoCta.href === '/lepto/baru' ? (
+                                            <Plus
+                                                className="size-3.5"
+                                                strokeWidth={1.75}
+                                                aria-hidden
+                                            />
+                                        ) : null}
+                                        {leptoCta.label}
+                                    </Link>
+                                </Button>
+                            </>
+                        ) : (
+                            <>
+                                {showDbd && canExport ? (
                                     <Button
                                         asChild
                                         variant="outline"
@@ -978,7 +1163,209 @@ export function DasborWorkspace({
                     role={role}
                     canManage={canManageAnnouncements}
                 />
-                {activeView === 'ghpr' && ghprDashboard ? (
+                {activeView === 'overview' && hasOverview ? (
+                    <div className="space-y-4">
+                        <StatRow className="grid-cols-2 lg:grid-cols-4">
+                            <Stat
+                                label="Total Kasus Lintas Program"
+                                value={
+                                    (showDbd ? counts.total : 0) +
+                                    (hasGhpr && ghprDashboard
+                                        ? ghprDashboard.stats.total
+                                        : 0) +
+                                    (hasPaghbtb && paghbtbDashboard
+                                        ? paghbtbDashboard.stats.total
+                                        : 0) +
+                                    (hasLepto && leptoDashboard
+                                        ? leptoDashboard.stats.total
+                                        : 0)
+                                }
+                                icon={LayoutPanelLeft}
+                                hint={periodLabel}
+                            />
+                            <Stat
+                                label="Perlu Tindakan"
+                                value={
+                                    (showDbd ? counts.needAction : 0) +
+                                    (hasGhpr && ghprDashboard
+                                        ? ghprDashboard.stats.needAction
+                                        : 0) +
+                                    (hasPaghbtb && paghbtbDashboard
+                                        ? paghbtbDashboard.stats.needAction
+                                        : 0) +
+                                    (hasLepto && leptoDashboard
+                                        ? leptoDashboard.stats.needAction
+                                        : 0)
+                                }
+                                icon={ShieldAlert}
+                                signal={
+                                    (showDbd ? counts.needAction : 0) +
+                                        (hasGhpr && ghprDashboard
+                                            ? ghprDashboard.stats.needAction
+                                            : 0) +
+                                        (hasPaghbtb && paghbtbDashboard
+                                            ? paghbtbDashboard.stats.needAction
+                                            : 0) +
+                                        (hasLepto && leptoDashboard
+                                            ? leptoDashboard.stats.needAction
+                                            : 0) >
+                                    0
+                                        ? 'warn'
+                                        : 'good'
+                                }
+                                hint="Menunggu respon / verifikasi"
+                            />
+                            <Stat
+                                label="Alert KLB / SLA / Berat"
+                                value={
+                                    (showDbd ? counts.slaOverdue : 0) +
+                                    (hasGhpr && ghprDashboard
+                                        ? ghprDashboard.stats.klbAlertCount
+                                        : 0) +
+                                    (hasPaghbtb && paghbtbDashboard
+                                        ? paghbtbDashboard.stats.severeCases
+                                        : 0) +
+                                    (hasLepto && leptoDashboard
+                                        ? leptoDashboard.stats.klb
+                                        : 0)
+                                }
+                                icon={AlertCircle}
+                                signal={
+                                    (showDbd ? counts.slaOverdue : 0) +
+                                        (hasGhpr && ghprDashboard
+                                            ? ghprDashboard.stats.klbAlertCount
+                                            : 0) +
+                                        (hasPaghbtb && paghbtbDashboard
+                                            ? paghbtbDashboard.stats.severeCases
+                                            : 0) +
+                                        (hasLepto && leptoDashboard
+                                            ? leptoDashboard.stats.klb
+                                            : 0) >
+                                    0
+                                        ? 'bad'
+                                        : 'good'
+                                }
+                                hint="Prioritas eskalasi segera"
+                            />
+                            <Stat
+                                label="Sebaran GPS / Zona"
+                                value={mapData?.stats.gpsCases ?? 0}
+                                icon={MapIcon}
+                                hint={
+                                    mapData
+                                        ? `${formatNumber(mapData.stats.zoneOnlyCases)} kasus via zona kelurahan`
+                                        : 'Buka tab Peta Kasus'
+                                }
+                            />
+                        </StatRow>
+
+                        <DasborOverviewCardGrid
+                            showDbd={showDbd}
+                            dbdCounts={showDbd ? counts : null}
+                            abjLabel={
+                                abjSummary
+                                    ? ABJ_ZONE_LABEL[abjSummary.zone]
+                                    : null
+                            }
+                            abjPercent={abjSummary?.abjPercent ?? null}
+                            ghprStats={
+                                hasGhpr && ghprDashboard
+                                    ? {
+                                          ...ghprDashboard.stats,
+                                          varStock:
+                                              ghprDashboard.serumSummary
+                                                  ?.totalVarStock,
+                                          sarStock:
+                                              ghprDashboard.serumSummary
+                                                  ?.totalSarStock,
+                                      }
+                                    : null
+                            }
+                            paghbtbStats={
+                                hasPaghbtb && paghbtbDashboard
+                                    ? {
+                                          ...paghbtbDashboard.stats,
+                                          sabuStock:
+                                              paghbtbDashboard.sabuStockSummary
+                                                  ?.totalSabuStock,
+                                      }
+                                    : null
+                            }
+                            leptoStats={
+                                hasLepto && leptoDashboard
+                                    ? leptoDashboard.stats
+                                    : null
+                            }
+                            onOpenTab={(tab) => updateQuery({ view: tab })}
+                        />
+
+                        {mapData ? (
+                            <Panel
+                                title="Peta Sebaran Kasus (GPS & Zona Kelurahan)"
+                                aside={
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="xs"
+                                        onClick={() =>
+                                            updateQuery({ view: 'map' })
+                                        }
+                                    >
+                                        Perluas Peta →
+                                    </Button>
+                                }
+                                padded={false}
+                                className="p-3"
+                            >
+                                <p className="mb-2 text-[12px] text-muted-foreground tabular-nums">
+                                    <strong className="font-mono text-foreground">
+                                        {formatNumber(mapData.stats.gpsCases)}
+                                    </strong>{' '}
+                                    titik GPS ·{' '}
+                                    <strong className="font-mono text-foreground">
+                                        {formatNumber(
+                                            mapData.stats.zoneOnlyCases,
+                                        )}
+                                    </strong>{' '}
+                                    kasus tanpa GPS ditampilkan via zona
+                                    kelurahan
+                                </p>
+                                <FacilityMapPanel
+                                    points={mapData.points}
+                                    zones={mapData.zones}
+                                    cases={mapData.cases}
+                                    height={380}
+                                />
+                            </Panel>
+                        ) : null}
+                    </div>
+                ) : activeView === 'dkppp' && isDkpppOnly && ghprDashboard ? (
+                    <DasborDkpppTab
+                        stats={ghprDashboard.stats}
+                        recentRows={ghprDashboard.recentRows}
+                    />
+                ) : activeView === 'lepto' && hasLepto && leptoDashboard ? (
+                    <DasborLeptoTab
+                        role={role}
+                        stats={leptoDashboard.stats}
+                        recentRows={leptoDashboard.recentRows ?? []}
+                        canCreate={canCreateLepto}
+                        isReadOnly={isReadOnly}
+                    />
+                ) : activeView === 'map' ? (
+                    <DasborMapTab
+                        role={role}
+                        mapData={mapData}
+                        uncoveredCount={uncoveredCount}
+                        showDbd={showDbd}
+                        activePrograms={{
+                            dbd: showDbd,
+                            ghpr: hasGhpr || isDkpppOnly,
+                            paghbtb: hasPaghbtb,
+                            lepto: hasLepto,
+                        }}
+                    />
+                ) : activeView === 'ghpr' && ghprDashboard ? (
                     <div
                         className={cn(
                             'flex flex-col gap-4 transition-opacity duration-150',
@@ -1780,457 +2167,7 @@ export function DasborWorkspace({
                             </section>
                         ) : null}
 
-                        {ghprDashboard ? (
-                            <section
-                                aria-label="Ringkasan surveilans GHPR bulan berjalan"
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-                            >
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--pill-warning-bg)] text-[var(--warning)]">
-                                        <Syringe
-                                            className="size-4"
-                                            strokeWidth={1.75}
-                                            aria-hidden
-                                        />
-                                    </span>
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-[12.5px] font-semibold text-foreground">
-                                                Surveilans GHPR (Rabies)
-                                            </span>
-                                            {ghprDashboard.stats.klbAlertCount >
-                                            0 ? (
-                                                <StatusText tone="bad">
-                                                    Alert KLB:{' '}
-                                                    {formatNumber(
-                                                        ghprDashboard.stats
-                                                            .klbAlertCount,
-                                                    )}
-                                                </StatusText>
-                                            ) : ghprDashboard.stats.needAction >
-                                              0 ? (
-                                                <StatusText tone="warn">
-                                                    Perlu Tindakan:{' '}
-                                                    {formatNumber(
-                                                        ghprDashboard.stats
-                                                            .needAction,
-                                                    )}
-                                                </StatusText>
-                                            ) : (
-                                                <StatusText tone="good">
-                                                    Terkendali
-                                                </StatusText>
-                                            )}
-                                        </div>
-                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
-                                            Total:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    ghprDashboard.stats.total,
-                                                )}
-                                            </strong>{' '}
-                                            kasus · Observasi 14H:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    ghprDashboard.stats
-                                                        .observing14d,
-                                                )}
-                                            </strong>{' '}
-                                            · Risiko Tinggi (Kat. III):{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    ghprDashboard.stats
-                                                        .highRiskOrKat3,
-                                                )}
-                                            </strong>
-                                            {ghprDashboard.serumSummary ? (
-                                                <>
-                                                    {' '}
-                                                    · Stok VAR{' '}
-                                                    <strong className="font-mono text-foreground tabular-nums">
-                                                        {formatNumber(
-                                                            ghprDashboard
-                                                                .serumSummary
-                                                                .totalVarStock,
-                                                        )}
-                                                    </strong>{' '}
-                                                    / SAR{' '}
-                                                    <strong className="font-mono text-foreground tabular-nums">
-                                                        {formatNumber(
-                                                            ghprDashboard
-                                                                .serumSummary
-                                                                .totalSarStock,
-                                                        )}
-                                                    </strong>
-                                                </>
-                                            ) : null}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="xs"
-                                        onClick={() =>
-                                            updateQuery({ view: 'ghpr' })
-                                        }
-                                    >
-                                        Lihat di Dasbor
-                                    </Button>
-                                    {role !== 'DINKES' ? (
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="xs"
-                                        >
-                                            <Link href="/ghpr/baru">
-                                                Lapor GHPR
-                                            </Link>
-                                        </Button>
-                                    ) : null}
-                                    {ghprDashboard.serumSummary ? (
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="xs"
-                                        >
-                                            <Link href="/ghpr/stok">
-                                                Stok SAR/VAR
-                                            </Link>
-                                        </Button>
-                                    ) : null}
-                                    <Button
-                                        asChild
-                                        variant="secondary"
-                                        size="xs"
-                                    >
-                                        <Link href="/ghpr">
-                                            Buka Modul GHPR →
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </section>
-                        ) : null}
-
-                        {paghbtbDashboard ? (
-                            <section
-                                aria-label="Ringkasan surveilans PAGHBTB bulan berjalan"
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-                            >
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-rose-500/12 text-[var(--negative)]">
-                                        <ShieldAlert
-                                            className="size-4"
-                                            strokeWidth={1.75}
-                                            aria-hidden
-                                        />
-                                    </span>
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-[12.5px] font-semibold text-foreground">
-                                                Surveilans PAGHBTB (Hewan
-                                                Berbisa &amp; Tumbuhan/Jamur
-                                                Beracun)
-                                            </span>
-                                            {paghbtbDashboard.stats
-                                                .severeCases > 0 ? (
-                                                <StatusText tone="bad">
-                                                    Kasus Berat:{' '}
-                                                    {formatNumber(
-                                                        paghbtbDashboard.stats
-                                                            .severeCases,
-                                                    )}
-                                                </StatusText>
-                                            ) : paghbtbDashboard.stats
-                                                  .needAction > 0 ? (
-                                                <StatusText tone="warn">
-                                                    Perlu Tindakan:{' '}
-                                                    {formatNumber(
-                                                        paghbtbDashboard.stats
-                                                            .needAction,
-                                                    )}
-                                                </StatusText>
-                                            ) : (
-                                                <StatusText tone="good">
-                                                    Terkendali
-                                                </StatusText>
-                                            )}
-                                        </div>
-                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
-                                            Total:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    paghbtbDashboard.stats
-                                                        .total,
-                                                )}
-                                            </strong>{' '}
-                                            kasus · Pemberian SABU:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    paghbtbDashboard.stats
-                                                        .antivenomGiven,
-                                                )}
-                                            </strong>{' '}
-                                            kasus (
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    paghbtbDashboard.stats
-                                                        .totalSabuVials,
-                                                )}
-                                            </strong>{' '}
-                                            vial)
-                                            {paghbtbDashboard.sabuStockSummary ? (
-                                                <>
-                                                    {' '}
-                                                    · Stok SABU{' '}
-                                                    <strong className="font-mono text-foreground tabular-nums">
-                                                        {formatNumber(
-                                                            paghbtbDashboard
-                                                                .sabuStockSummary
-                                                                .totalSabuStock,
-                                                        )}
-                                                    </strong>{' '}
-                                                    vial
-                                                </>
-                                            ) : null}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="xs"
-                                        onClick={() =>
-                                            updateQuery({ view: 'paghbtb' })
-                                        }
-                                    >
-                                        Lihat di Dasbor
-                                    </Button>
-                                    {role !== 'DINKES' ? (
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="xs"
-                                        >
-                                            <Link href="/paghbtb/baru">
-                                                Lapor PAGHBTB
-                                            </Link>
-                                        </Button>
-                                    ) : null}
-                                    {paghbtbDashboard.sabuStockSummary ? (
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="xs"
-                                        >
-                                            <Link href="/ghpr/stok">
-                                                Stok SABU
-                                            </Link>
-                                        </Button>
-                                    ) : null}
-                                    <Button
-                                        asChild
-                                        variant="secondary"
-                                        size="xs"
-                                    >
-                                        <Link href="/paghbtb">
-                                            Buka Modul PAGHBTB →
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </section>
-                        ) : null}
-
-                        {leptoDashboard ? (
-                            <section
-                                aria-label="Ringkasan surveilans Leptospirosis"
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-                            >
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] text-[var(--accent)]">
-                                        <Droplets
-                                            className="size-4"
-                                            strokeWidth={1.75}
-                                            aria-hidden
-                                        />
-                                    </span>
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-[12.5px] font-semibold text-foreground">
-                                                Surveilans Leptospirosis
-                                            </span>
-                                            {leptoDashboard.stats.klb > 0 ? (
-                                                <StatusText tone="bad">
-                                                    KLB:{' '}
-                                                    {formatNumber(
-                                                        leptoDashboard.stats
-                                                            .klb,
-                                                    )}
-                                                </StatusText>
-                                            ) : leptoDashboard.stats
-                                                  .needAction > 0 ? (
-                                                <StatusText tone="warn">
-                                                    Perlu Tindakan:{' '}
-                                                    {formatNumber(
-                                                        leptoDashboard.stats
-                                                            .needAction,
-                                                    )}
-                                                </StatusText>
-                                            ) : (
-                                                <StatusText tone="good">
-                                                    Terkendali
-                                                </StatusText>
-                                            )}
-                                        </div>
-                                        <p className="mt-0.5 text-[12px] text-muted-foreground">
-                                            Total:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    leptoDashboard.stats.total,
-                                                )}
-                                            </strong>{' '}
-                                            kasus · Aktif:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    leptoDashboard.stats.active,
-                                                )}
-                                            </strong>{' '}
-                                            · Konfirmasi:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    leptoDashboard.stats
-                                                        .confirmed,
-                                                )}
-                                            </strong>{' '}
-                                            · Meninggal:{' '}
-                                            <strong className="font-mono text-foreground tabular-nums">
-                                                {formatNumber(
-                                                    leptoDashboard.stats.died,
-                                                )}
-                                            </strong>
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Button asChild variant="outline" size="xs">
-                                        <Link href="/lepto/pemantauan">
-                                            Pemantauan Mingguan
-                                        </Link>
-                                    </Button>
-                                    <Button asChild variant="outline" size="xs">
-                                        <Link href="/lepto/rekap">
-                                            Rekap Lepto
-                                        </Link>
-                                    </Button>
-                                    <Button
-                                        asChild
-                                        variant="secondary"
-                                        size="xs"
-                                    >
-                                        <Link href="/lepto">
-                                            Buka Modul Lepto →
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </section>
-                        ) : null}
-
-                        {activeView === 'map' && !isRs && mapData ? (
-                            <section
-                                aria-label="Peta komando surveilans"
-                                className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]"
-                            >
-                                <div className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                                    {uncoveredCount > 0 &&
-                                    (role === 'DINKES' || role === 'ADMIN') ? (
-                                        <div className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-l-2 border-[var(--border)] border-l-[var(--warning)] bg-[var(--ground)] px-3 py-2 text-[12px]">
-                                            <AlertCircle
-                                                className="mt-0.5 size-4 shrink-0 text-[var(--warning)]"
-                                                strokeWidth={1.5}
-                                                aria-hidden
-                                            />
-                                            <p className="text-muted-foreground">
-                                                <strong className="font-medium text-foreground">
-                                                    {formatNumber(
-                                                        uncoveredCount,
-                                                    )}{' '}
-                                                    kelurahan
-                                                </strong>{' '}
-                                                belum terpetakan ke wilayah
-                                                kerja Puskesmas.{' '}
-                                                <Link
-                                                    href="/admin/koreksi-wilayah"
-                                                    className="font-medium text-[var(--accent)] underline underline-offset-4"
-                                                >
-                                                    Koreksi wilayah
-                                                </Link>
-                                            </p>
-                                        </div>
-                                    ) : null}
-
-                                    <FacilityMapPanel
-                                        points={mapData.points}
-                                        zones={mapData.zones}
-                                        cases={mapData.cases}
-                                        height="calc(100dvh - 17rem)"
-                                        selectedCaseId={selectedId || null}
-                                        onSelectCase={(id) =>
-                                            updateQuery({ selected: id })
-                                        }
-                                    />
-                                </div>
-
-                                <div className="flex h-[560px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] lg:h-[calc(100dvh-15rem)]">
-                                    {selectedDetail ? (
-                                        <div className="flex h-full flex-col bg-[var(--surface)]">
-                                            <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
-                                                <div className="min-w-0">
-                                                    <p className="truncate font-mono text-[13px] font-semibold text-foreground">
-                                                        {
-                                                            selectedDetail.reportNumber
-                                                        }
-                                                    </p>
-                                                    <p className="truncate text-[12px] text-muted-foreground">
-                                                        {
-                                                            selectedDetail
-                                                                .patient.name
-                                                        }{' '}
-                                                        ·{' '}
-                                                        {selectedDetail.kelurahan ??
-                                                            '-'}
-                                                    </p>
-                                                </div>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon-xs"
-                                                    aria-label="Kembali ke daftar antrean peta"
-                                                    onClick={clearSelection}
-                                                >
-                                                    <X className="size-3.5" />
-                                                </Button>
-                                            </div>
-                                            <div className="min-h-0 flex-1 overflow-y-auto p-3.5 lg:overscroll-contain">
-                                                <ReportDossierContent
-                                                    detail={selectedDetail}
-                                                    role={role}
-                                                    onSelectReport={
-                                                        selectReport
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        queueListContent
-                                    )}
-                                </div>
-                            </section>
-                        ) : isRs ? (
+                        {activeView === 'dbd' && isRs ? (
                             <section
                                 aria-label="Daftar laporan KDRS Rumah Sakit"
                                 className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
@@ -2399,7 +2336,7 @@ export function DasborWorkspace({
                             </>
                         )}
 
-                        {activeView === 'workspace' ? (
+                        {activeView === 'dbd' ? (
                             <details className="group rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]">
                                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[13px] font-medium text-foreground select-none">
                                     <span className="flex items-center gap-2">
@@ -2423,7 +2360,7 @@ export function DasborWorkspace({
                                 <div className="space-y-4 border-t border-[var(--border)] p-4">
                                     {uncoveredCount > 0 &&
                                     (role === 'DINKES' || role === 'ADMIN') ? (
-                                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-l-2 border-[var(--border)] border-l-[var(--warning)] bg-[var(--ground)] px-3 py-2.5 text-[12px]">
+                                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-3 py-2.5 text-[12px]">
                                             <div className="flex items-center gap-2">
                                                 <AlertCircle
                                                     className="size-4 shrink-0 text-[var(--warning)]"

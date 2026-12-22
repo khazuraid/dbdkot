@@ -175,6 +175,8 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             kelurahan: 'Kebonbaru',
             rt: '002',
             rw: '005',
+            latitude: null,
+            longitude: null,
             incidentKelurahan: 'Kebonbaru',
             incidentKecamatan: 'Kejaksan',
             incidentKota: 'Kota Cirebon',

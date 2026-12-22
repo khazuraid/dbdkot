@@ -1,20 +1,19 @@
 import {
     AlertTriangle,
     ClipboardList,
-    Edit3,
-    Plus,
     Search,
     ShieldAlert,
     Skull,
     Syringe,
+    Edit3,
 } from 'lucide-react';
 import Link from 'next/link';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
-import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
 import {
+    Empty,
     PageBody,
     PageContent,
     PageHeader,
@@ -47,6 +46,7 @@ import {
     PAGHBTB_STATUSES,
     type PaghbtbAgentCategory,
     type PaghbtbAgentType,
+    type PaghbtbOutcome,
     type PaghbtbReportStatus,
 } from '@/lib/domain/paghbtb-labels';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -56,10 +56,38 @@ import { cn } from '@/lib/utils';
 export const instant = false;
 
 type TabKey =
-    'all' | 'need_action' | 'cross_border' | 'severe' | 'antivenom' | 'draft';
+    | 'all'
+    | 'need_action'
+    | 'cross_border'
+    | 'severe'
+    | 'antivenom'
+    | 'draft';
 
 const SELECT_CLS =
-    'h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
+    'h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
+
+function getOutcomeDotClass(outcome: PaghbtbOutcome): string {
+    if (outcome === 'MENINGGAL') return 'bg-[var(--negative)]';
+    if (outcome === 'SEMBUH') return 'bg-[var(--positive)]';
+    if (outcome === 'CACAT_DISABILITAS' || outcome === 'APS') {
+        return 'bg-[var(--warning)]';
+    }
+    return 'bg-muted-foreground/70';
+}
+
+function getEnvenomationBadgeClass(grade: string): string {
+    if (
+        grade === 'SISTEMIK_NEUROTOKSIK' ||
+        grade === 'SISTEMIK_HEMATOTOKSIK' ||
+        grade === 'KARDIOVASKULAR_RENAL'
+    ) {
+        return 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]';
+    }
+    if (grade === 'LOKAL' || grade === 'KERACUNAN_TUMBUHAN_JAMUR') {
+        return 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]';
+    }
+    return 'border-[var(--pill-neutral-border)] bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]';
+}
 
 export default async function PaghbtbWorkspacePage({
     searchParams,
@@ -121,14 +149,20 @@ export default async function PaghbtbWorkspacePage({
         listActiveAnnouncementsForActor(actor),
     ]);
 
-    function buildHref(overrides: { tab?: TabKey; page?: number }) {
+    function buildHref(overrides: {
+        tab?: TabKey;
+        page?: number;
+        resetFilters?: boolean;
+    }) {
         const nextTab = overrides.tab ?? tab;
         const params = new URLSearchParams();
         if (nextTab !== 'all') params.set('tab', nextTab);
-        if (status) params.set('status', status);
-        if (agentCategory) params.set('cat', agentCategory);
-        if (agentType) params.set('agent', agentType);
-        if (search) params.set('q', search);
+        if (!overrides.resetFilters) {
+            if (status) params.set('status', status);
+            if (agentCategory) params.set('cat', agentCategory);
+            if (agentType) params.set('agent', agentType);
+            if (search) params.set('q', search);
+        }
         if (overrides.page && overrides.page > 1) {
             params.set('page', String(overrides.page));
         }
@@ -168,23 +202,12 @@ export default async function PaghbtbWorkspacePage({
             <PageHeader
                 title="Surveilans PAGHBTB"
                 context="Pemantauan kasus gigitan hewan berbisa, keracunan tumbuhan/jamur beracun, serta pemberian Anti Venom (SABU)."
-                aside={
-                    canCreatePaghbtb ? (
-                        <Button asChild size="sm">
-                            <Link href="/paghbtb/baru">
-                                <Plus className="size-3.5" aria-hidden />
-                                Lapor PAGHBTB
-                            </Link>
-                        </Button>
-                    ) : null
+                action={
+                    canCreatePaghbtb
+                        ? { href: '/paghbtb/baru', label: 'Lapor PAGHBTB' }
+                        : undefined
                 }
-            >
-                <PaghbtbModuleNav
-                    active="kasus"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                />
-            </PageHeader>
+            />
 
             <PageContent className="space-y-5">
                 <AccessDeniedBanner code={sp.error} />
@@ -237,12 +260,11 @@ export default async function PaghbtbWorkspacePage({
                 </StatRow>
 
                 <Panel>
-                    <div className="space-y-3 border-b border-[var(--rule)] px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div
-                                role="navigation"
+                    <div className="divide-y divide-[var(--rule)] border-b border-[var(--rule)]">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-2">
+                            <nav
                                 aria-label="Filter antrean kasus PAGHBTB"
-                                className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                                className="flex flex-wrap items-center gap-1"
                             >
                                 {tabs.map((t) => {
                                     const active = tab === t.key;
@@ -257,35 +279,42 @@ export default async function PaghbtbWorkspacePage({
                                                 active ? 'page' : undefined
                                             }
                                             className={cn(
-                                                'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
+                                                'inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] font-medium transition-[border-color,color] duration-150 ease-[var(--ease-out)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:outline-none',
                                                 active
-                                                    ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                    : 'text-muted-foreground hover:text-foreground',
+                                                    ? 'border-[var(--accent)] text-foreground'
+                                                    : 'border-transparent text-muted-foreground hover:text-foreground',
                                             )}
                                         >
                                             <span>{t.label}</span>
                                             {t.count !== undefined && (
-                                                <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                <span
+                                                    className={cn(
+                                                        'rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                                                        active
+                                                            ? 'bg-[var(--active)] text-[var(--accent)]'
+                                                            : 'bg-[var(--raised)] text-muted-foreground',
+                                                    )}
+                                                >
                                                     {formatNumber(t.count)}
                                                 </span>
                                             )}
                                         </Link>
                                     );
                                 })}
-                            </div>
-                            <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                            </nav>
+                            <span className="pb-1.5 font-mono text-[12px] text-muted-foreground tabular-nums">
                                 {formatNumber(list.total)} kasus
                             </span>
                         </div>
 
                         <AutoFilterForm
                             action="/paghbtb"
-                            className="flex flex-wrap items-center gap-2"
+                            className="flex flex-wrap items-center gap-2 px-4 py-3"
                         >
                             {tab !== 'all' && (
                                 <input type="hidden" name="tab" value={tab} />
                             )}
-                            <InputGroup className="h-8 w-full sm:w-[240px]">
+                            <InputGroup className="h-9 w-full sm:max-w-[360px] sm:min-w-[280px] sm:flex-1">
                                 <InputGroupAddon>
                                     <Search className="size-3.5" aria-hidden />
                                 </InputGroupAddon>
@@ -337,230 +366,351 @@ export default async function PaghbtbWorkspacePage({
                                 ))}
                             </select>
                             {hasFilters && (
-                                <Button asChild variant="ghost" size="sm">
+                                <Button
+                                    asChild
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-9"
+                                >
                                     <Link
-                                        href={
-                                            tab === 'all'
-                                                ? '/paghbtb'
-                                                : `/paghbtb?tab=${tab}`
-                                        }
+                                        href={buildHref({
+                                            page: 1,
+                                            resetFilters: true,
+                                        })}
                                     >
-                                        Reset
+                                        Reset Filter
                                     </Link>
                                 </Button>
                             )}
                         </AutoFilterForm>
                     </div>
 
-                    <DataTable
-                        rows={list.items}
-                        minWidth={860}
-                        empty="Belum ada laporan kasus PAGHBTB yang sesuai filter saat ini."
-                        caption="Daftar kasus gigitan hewan berbisa dan tumbuhan/jamur beracun (PAGHBTB)"
-                        columns={[
-                            {
-                                key: 'number',
-                                header: 'Pasien & No. Laporan',
-                                cell: (r) => (
-                                    <div className="space-y-0.5">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Link
-                                                href={`/paghbtb/${r.id}`}
-                                                className="font-mono text-[12.5px] font-semibold text-[var(--accent)] underline-offset-4 hover:underline"
-                                            >
-                                                {r.reportNumber}
-                                            </Link>
-                                            {r.isSevereAlert && (
-                                                <Badge
-                                                    variant="destructive"
-                                                    className="text-[10px]"
-                                                >
-                                                    BERAT
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-[12.5px] font-medium text-foreground">
-                                            {r.patientName}{' '}
-                                            <span className="font-normal text-muted-foreground">
-                                                ({r.patientGender},{' '}
-                                                {r.patientAge} th)
-                                            </span>
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'incident',
-                                header: 'Kejadian & Domisili',
-                                cell: (r) => (
-                                    <div className="space-y-0.5">
-                                        <p className="text-[12.5px] text-foreground">
-                                            {formatDate(r.incidentAt)}
-                                        </p>
-                                        <p className="text-[11.5px] text-muted-foreground">
-                                            {r.kelurahan ? (
-                                                `Kel. ${r.kelurahan}`
-                                            ) : (
-                                                <Dash />
-                                            )}
-                                            {r.kecamatan
-                                                ? `, Kec. ${r.kecamatan}`
-                                                : ''}
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'agent',
-                                header: 'Penyebab & Klinis',
-                                cell: (r) => (
-                                    <div className="space-y-1">
-                                        <p className="text-[12.5px] font-medium text-foreground">
-                                            {getPaghbtbAgentLabel(r.agentType)}
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Badge
-                                                variant="outline"
-                                                className={
-                                                    r.envenomationGrade ===
-                                                        'SISTEMIK_NEUROTOKSIK' ||
-                                                    r.envenomationGrade ===
-                                                        'SISTEMIK_HEMATOTOKSIK' ||
-                                                    r.envenomationGrade ===
-                                                        'KARDIOVASKULAR_RENAL'
-                                                        ? 'border-rose-500/40 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-                                                        : r.envenomationGrade ===
-                                                            'LOKAL'
-                                                          ? 'border-amber-500/40 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                                          : ''
-                                                }
-                                            >
-                                                {
-                                                    PAGHBTB_ENVENOMATION_LABEL[
-                                                        r.envenomationGrade
-                                                    ].split(' (')[0]
-                                                }
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'sabu',
-                                header: 'Anti Venom & Outcome',
-                                cell: (r) => (
-                                    <div className="space-y-0.5 text-[12px]">
-                                        <p className="font-medium text-foreground">
-                                            {r.antivenomGiven
-                                                ? `SABU (${r.antivenomTotalVials ?? '?'} vial)`
-                                                : 'Tanpa SABU'}{' '}
-                                            ·{' '}
-                                            <span className="font-normal text-muted-foreground">
-                                                {
-                                                    PAGHBTB_CARE_PLAN_LABEL[
-                                                        r.carePlan
-                                                    ]
-                                                }
-                                            </span>
-                                        </p>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            Outcome:{' '}
-                                            {
-                                                PAGHBTB_OUTCOME_LABEL[
-                                                    r.patientOutcome
-                                                ]
-                                            }
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'facility',
-                                header: 'Puskesmas / Pelapor',
-                                cell: (r) => (
-                                    <div className="space-y-0.5 text-[12px]">
-                                        <p className="font-medium text-foreground">
-                                            {r.assignedPuskesmasName ??
-                                                'Belum dipetakan'}
-                                        </p>
-                                        <p className="text-[11px] text-muted-foreground">
-                                            Pelapor:{' '}
-                                            {r.sourceFacilityName ?? '-'}
-                                        </p>
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'status',
-                                header: 'Status',
-                                align: 'right',
-                                cell: (r) => {
-                                    const canEdit =
-                                        actorHasPermission(
-                                            actor,
-                                            'paghbtb:update',
-                                        ) &&
-                                        canEditOrDeletePaghbtbReport({
-                                            actorRole: actor.role,
-                                            actorInstitutionId:
-                                                actor.institutionId,
-                                            reportInstitutionId:
-                                                r.institutionId,
-                                            status: r.status,
-                                        });
-                                    return (
-                                        <div className="flex items-center justify-end gap-2">
-                                            <StatusText
-                                                tone={
-                                                    PAGHBTB_STATUS_TONE[
-                                                        r.status
-                                                    ]
-                                                }
-                                            >
-                                                {PAGHBTB_STATUS_LABEL[r.status]}
-                                            </StatusText>
-                                            {canEdit && (
-                                                <Button
-                                                    asChild
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    aria-label={`Ubah laporan ${r.reportNumber}`}
-                                                    title={`Ubah laporan ${r.reportNumber}`}
-                                                >
+                    {list.items.length === 0 ? (
+                        <Empty
+                            action={
+                                hasFilters
+                                    ? {
+                                          href: buildHref({
+                                              page: 1,
+                                              resetFilters: true,
+                                          }),
+                                          label: 'Reset Filter',
+                                      }
+                                    : canCreatePaghbtb
+                                      ? {
+                                            href: '/paghbtb/baru',
+                                            label: 'Lapor PAGHBTB Pertama',
+                                        }
+                                      : undefined
+                            }
+                        >
+                            {hasFilters
+                                ? 'Tidak ada kasus PAGHBTB yang sesuai dengan filter saat ini.'
+                                : 'Belum ada laporan kasus gigitan hewan berbisa atau tumbuhan/jamur beracun (PAGHBTB) pada cakupan akun Anda.'}
+                        </Empty>
+                    ) : (
+                        <>
+                            <DataTable
+                                rows={list.items}
+                                minWidth={980}
+                                empty={null}
+                                caption="Daftar kasus gigitan hewan berbisa dan tumbuhan/jamur beracun (PAGHBTB)"
+                                columns={[
+                                    {
+                                        key: 'number',
+                                        header: 'Pasien & No. Laporan',
+                                        sortBy: (r) => r.patientName,
+                                        cell: (r) => (
+                                            <div className="min-w-0 space-y-0.5">
+                                                <div className="flex flex-wrap items-center gap-1.5">
                                                     <Link
-                                                        href={`/paghbtb/${r.id}/edit`}
+                                                        href={`/paghbtb/${r.id}`}
+                                                        className="block max-w-[230px] truncate text-[13px] font-semibold text-foreground underline-offset-4 hover:text-[var(--accent)] hover:underline"
+                                                        title={r.patientName}
                                                     >
-                                                        <Edit3
-                                                            className="size-3.5"
-                                                            aria-hidden
-                                                        />
+                                                        {r.patientName}
                                                     </Link>
-                                                </Button>
-                                            )}
-                                            <Button
-                                                asChild
-                                                variant="outline"
-                                                size="xs"
-                                            >
-                                                <Link href={`/paghbtb/${r.id}`}>
-                                                    Buka
-                                                </Link>
-                                            </Button>
-                                        </div>
-                                    );
-                                },
-                            },
-                        ]}
-                    />
-                    <Pager
-                        info={{
-                            page: list.page,
-                            perPage: list.limit,
-                            total: list.total,
-                        }}
-                        label="kasus PAGHBTB"
-                        buildHref={(p) => buildHref({ page: p })}
-                    />
+                                                    {r.isSevereAlert && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[10px] font-semibold text-[var(--pill-negative-ink)]"
+                                                        >
+                                                            BERAT
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <p className="truncate font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                                                    {r.reportNumber}{' '}
+                                                    <span className="font-sans">
+                                                        · {r.patientGender},{' '}
+                                                        {r.patientAge} th
+                                                    </span>
+                                                </p>
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'incident',
+                                        header: 'Kejadian & Wilayah',
+                                        sortBy: (r) => r.incidentAt,
+                                        cell: (r) => {
+                                            const outside =
+                                                r.status ===
+                                                    'CROSS_BORDER_PENDING' ||
+                                                r.status ===
+                                                    'ARCHIVED_CROSS_BORDER' ||
+                                                !r.assignedPuskesmasName;
+                                            const locLabel = [
+                                                r.kelurahan
+                                                    ? `Kel. ${r.kelurahan}`
+                                                    : null,
+                                                r.kecamatan
+                                                    ? `Kec. ${r.kecamatan}`
+                                                    : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ');
+                                            return (
+                                                <div className="min-w-0 space-y-0.5">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <p className="text-[12.5px] whitespace-nowrap text-foreground tabular-nums">
+                                                            {formatDate(
+                                                                r.incidentAt,
+                                                            )}
+                                                        </p>
+                                                        {outside && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[10px] font-medium whitespace-nowrap text-[var(--pill-warning-ink)]"
+                                                            >
+                                                                Luar Wilayah
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <p
+                                                        className="max-w-[190px] truncate text-[11.5px] text-muted-foreground"
+                                                        title={
+                                                            locLabel ||
+                                                            r.kota ||
+                                                            undefined
+                                                        }
+                                                    >
+                                                        {locLabel ||
+                                                            r.kota || (
+                                                                <Dash />
+                                                            )}
+                                                    </p>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                    {
+                                        key: 'agent',
+                                        header: 'Penyebab & Envenomasi',
+                                        sortBy: (r) => r.envenomationGrade,
+                                        cell: (r) => {
+                                            const agentLabel =
+                                                getPaghbtbAgentLabel(
+                                                    r.agentType,
+                                                );
+                                            const gradeLabel = (
+                                                PAGHBTB_ENVENOMATION_LABEL[
+                                                    r.envenomationGrade
+                                                ] ??
+                                                r.envenomationGrade ??
+                                                '-'
+                                            ).split(' (')[0];
+                                            return (
+                                                <div className="space-y-1">
+                                                    <p
+                                                        className="max-w-[200px] truncate text-[12.5px] font-medium text-foreground"
+                                                        title={agentLabel}
+                                                    >
+                                                        {agentLabel}
+                                                    </p>
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={cn(
+                                                            'text-[11px] whitespace-nowrap',
+                                                            getEnvenomationBadgeClass(
+                                                                r.envenomationGrade,
+                                                            ),
+                                                        )}
+                                                    >
+                                                        {gradeLabel}
+                                                    </Badge>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                    {
+                                        key: 'sabu',
+                                        header: 'SABU & Outcome',
+                                        sortBy: (r) =>
+                                            r.antivenomGiven
+                                                ? (r.antivenomTotalVials ?? 1)
+                                                : 0,
+                                        cell: (r) => (
+                                            <div className="min-w-[150px] space-y-1 text-[12px]">
+                                                <p className="whitespace-nowrap">
+                                                    <span
+                                                        className={cn(
+                                                            'tabular-nums',
+                                                            r.antivenomGiven
+                                                                ? 'font-medium text-foreground'
+                                                                : 'text-muted-foreground',
+                                                        )}
+                                                    >
+                                                        {r.antivenomGiven
+                                                            ? `SABU (${r.antivenomTotalVials ?? '?'} vial)`
+                                                            : 'Tanpa SABU'}
+                                                    </span>{' '}
+                                                    <span className="text-muted-foreground">
+                                                        ·{' '}
+                                                        {PAGHBTB_CARE_PLAN_LABEL[
+                                                            r.carePlan
+                                                        ] ??
+                                                            r.carePlan ??
+                                                            '-'}
+                                                    </span>
+                                                </p>
+                                                <p className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap text-muted-foreground">
+                                                    <span
+                                                        aria-hidden
+                                                        className={cn(
+                                                            'size-1.5 shrink-0 rounded-full',
+                                                            getOutcomeDotClass(
+                                                                r.patientOutcome,
+                                                            ),
+                                                        )}
+                                                    />
+                                                    {PAGHBTB_OUTCOME_LABEL[
+                                                        r.patientOutcome
+                                                    ] ??
+                                                        r.patientOutcome ??
+                                                        '-'}
+                                                </p>
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'facility',
+                                        header: 'Puskesmas / Pelapor',
+                                        sortBy: (r) =>
+                                            r.assignedPuskesmasName ?? '',
+                                        cell: (r) => (
+                                            <div className="min-w-0 space-y-0.5 text-[12px]">
+                                                <p
+                                                    className="max-w-[180px] truncate font-medium text-foreground"
+                                                    title={
+                                                        r.assignedPuskesmasName ??
+                                                        undefined
+                                                    }
+                                                >
+                                                    {r.assignedPuskesmasName ??
+                                                        'Belum dipetakan'}
+                                                </p>
+                                                <p
+                                                    className="max-w-[180px] truncate text-[11px] text-muted-foreground"
+                                                    title={
+                                                        r.sourceFacilityName ??
+                                                        undefined
+                                                    }
+                                                >
+                                                    Pelapor:{' '}
+                                                    {r.sourceFacilityName ??
+                                                        '-'}
+                                                </p>
+                                            </div>
+                                        ),
+                                    },
+                                    {
+                                        key: 'status',
+                                        header: 'Status',
+                                        sortBy: (r) => r.status,
+                                        cell: (r) => (
+                                            <span className="inline-flex whitespace-nowrap">
+                                                <StatusText
+                                                    tone={
+                                                        PAGHBTB_STATUS_TONE[
+                                                            r.status
+                                                        ] ?? 'neutral'
+                                                    }
+                                                >
+                                                    {PAGHBTB_STATUS_LABEL[
+                                                        r.status
+                                                    ] ?? r.status}
+                                                </StatusText>
+                                            </span>
+                                        ),
+                                    },
+                                    {
+                                        key: 'aksi',
+                                        header: 'Aksi',
+                                        align: 'right',
+                                        sortable: false,
+                                        cell: (r) => {
+                                            const canEdit =
+                                                actorHasPermission(
+                                                    actor,
+                                                    'paghbtb:update',
+                                                ) &&
+                                                canEditOrDeletePaghbtbReport({
+                                                    actorRole: actor.role,
+                                                    actorInstitutionId:
+                                                        actor.institutionId,
+                                                    reportInstitutionId:
+                                                        r.institutionId,
+                                                    status: r.status,
+                                                });
+                                            return (
+                                                <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                                    {canEdit && (
+                                                        <Button
+                                                            asChild
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            aria-label={`Ubah laporan ${r.reportNumber}`}
+                                                            title={`Ubah laporan ${r.reportNumber}`}
+                                                        >
+                                                            <Link
+                                                                href={`/paghbtb/${r.id}/edit`}
+                                                            >
+                                                                <Edit3
+                                                                    className="size-3.5"
+                                                                    aria-hidden
+                                                                />
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="xs"
+                                                    >
+                                                        <Link
+                                                            href={`/paghbtb/${r.id}`}
+                                                        >
+                                                            Buka
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            );
+                                        },
+                                    },
+                                ]}
+                            />
+                            <Pager
+                                info={{
+                                    page: list.page,
+                                    perPage: list.limit,
+                                    total: list.total,
+                                }}
+                                label="kasus PAGHBTB"
+                                buildHref={(p) => buildHref({ page: p })}
+                            />
+                        </>
+                    )}
                 </Panel>
             </PageContent>
         </PageBody>

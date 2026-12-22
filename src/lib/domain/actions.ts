@@ -3,6 +3,7 @@ import { getDb } from '@/db';
 import {
     conversations,
     conversationUsers,
+    entityHistory,
     institutions,
     messages,
     notifications,
@@ -26,6 +27,8 @@ import {
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { activeApprovedOfficerSql } from './program-officers';
 import { transitionReport } from './report-detail';
+import { resolveRevisedDomicileMutation } from './revised-domicile';
+import type { RevisedDomicileInput } from './revised-domicile-contracts';
 import { buildWaReportMessage } from './wa-templates';
 
 /**
@@ -119,7 +122,12 @@ export type ReassignResult =
     | { ok: true; puskesmasId: string }
     | {
           ok: false;
-          error: 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'NO_MATCH';
+          error:
+              | 'FORBIDDEN'
+              | 'NOT_FOUND'
+              | 'CONFLICT'
+              | 'NO_MATCH'
+              | 'INVALID_REVISED_DOMICILE';
           message: string;
       };
 
@@ -134,6 +142,7 @@ export async function reassignReport(
     actor: Actor,
     reportId: string,
     puskesmasId: string,
+    revisedDomicile?: RevisedDomicileInput,
 ): Promise<ReassignResult> {
     if (!['ADMIN', 'DINKES'].includes(actor.role)) {
         return { ok: false, error: 'FORBIDDEN', message: 'Tidak berwenang.' };
@@ -189,6 +198,7 @@ export async function reassignReport(
                 kelurahan: reportsRS.kelurahan,
                 kecamatan: reportsRS.kecamatan,
                 kota: reportsRS.kota,
+                provinsi: reportsRS.provinsi,
                 rt: reportsRS.rt,
                 rw: reportsRS.rw,
                 sourceFacilityName: reportsRS.sourceFacilityName,
@@ -220,17 +230,60 @@ export async function reassignReport(
             };
         }
 
+        const decryptSafe = (enc: string | null | undefined): string | null => {
+            if (!enc) return null;
+            try {
+                return decryptPii(enc).trim() || null;
+            } catch {
+                return null;
+            }
+        };
+
+        let revisedResolution: Extract<
+            Awaited<ReturnType<typeof resolveRevisedDomicileMutation>>,
+            { ok: true }
+        > | null = null;
+        if (revisedDomicile) {
+            const res = await resolveRevisedDomicileMutation(revisedDomicile, {
+                patientAddress: decryptSafe(state.patientAddressEncrypted),
+                kelurahan: state.kelurahan,
+                kecamatan: state.kecamatan,
+                kota: state.kota,
+                provinsi: state.provinsi,
+                rt: state.rt,
+                rw: state.rw,
+            });
+            if (!res.ok) {
+                return {
+                    ok: false,
+                    error: 'INVALID_REVISED_DOMICILE',
+                    message: res.error,
+                };
+            }
+            if (res.scope !== 'DALAM_KOTA') {
+                return {
+                    ok: false,
+                    error: 'INVALID_REVISED_DOMICILE',
+                    message:
+                        'Alamat revisian untuk penugasan Puskesmas harus bertipe Dalam Kota.',
+                };
+            }
+            revisedResolution = res;
+        }
+
+        const effectiveKelurahan =
+            revisedResolution?.nextDomicile.kelurahan ?? report.kelurahan;
+
         if (
-            report.kelurahan &&
+            effectiveKelurahan &&
             (state.status === 'SUBMITTED' || isOrphanAssigned)
         ) {
-            const currentOwner = await findPuskesmasByKelurahan(
-                report.kelurahan,
-            );
+            const currentOwner =
+                await findPuskesmasByKelurahan(effectiveKelurahan);
             const already = (target.kelurahanList ?? []).some(
                 (k) =>
                     k.trim().toLowerCase() ===
-                    report.kelurahan!.trim().toLowerCase(),
+                    effectiveKelurahan.trim().toLowerCase(),
             );
             if (!currentOwner && !already) {
                 await db
@@ -238,7 +291,7 @@ export async function reassignReport(
                     .set({
                         kelurahanList: [
                             ...(target.kelurahanList ?? []),
-                            report.kelurahan.trim(),
+                            effectiveKelurahan.trim(),
                         ],
                     })
                     .where(eq(institutions.id, puskesmasId));
@@ -260,6 +313,7 @@ export async function reassignReport(
         const [updated] = await db
             .update(reportsRS)
             .set({
+                ...(revisedResolution ? revisedResolution.domicileColumns : {}),
                 assignedPuskesmasId: puskesmasId,
                 assignedToId: officer?.id ?? null,
                 assignedAt: now,
@@ -286,17 +340,24 @@ export async function reassignReport(
             };
         }
 
-        const decryptSafe = (enc: string | null | undefined): string | null => {
-            if (!enc) return null;
-            try {
-                return decryptPii(enc).trim() || null;
-            } catch {
-                return null;
-            }
-        };
+        if (revisedResolution) {
+            await db.insert(entityHistory).values({
+                entityType: 'REPORT_RS',
+                entityId: reportId,
+                eventType: 'CORRECTION',
+                description: `${revisedResolution.summaryNote} · Ditugaskan ke Puskesmas baru.`,
+                performedById: actor.userId,
+                previousValue: state.status,
+                newValue: 'ASSIGNED',
+                category: 'ADMINISTRATION',
+            });
+        }
+
         const patientName = decryptSafe(state.patientNameEncrypted);
         const patientNik = decryptSafe(state.patientNikEncrypted);
-        const patientAddress = decryptSafe(state.patientAddressEncrypted);
+        const patientAddress = revisedResolution
+            ? revisedResolution.nextDomicile.patientAddress
+            : decryptSafe(state.patientAddressEncrypted);
         const patientPhone = decryptSafe(state.phoneNumberEncrypted);
 
         await Promise.all([
@@ -311,6 +372,9 @@ export async function reassignReport(
                         from: state.assignedPuskesmasId,
                         to: puskesmasId,
                     },
+                    ...(revisedResolution
+                        ? revisedResolution.auditChanges
+                        : {}),
                 },
             }),
             insertNotifications(
@@ -339,11 +403,21 @@ export async function reassignReport(
                     patientPhone,
                     caseType: state.caseType,
                     admissionDate: state.admissionDate,
-                    kelurahan: state.kelurahan,
-                    kecamatan: state.kecamatan,
-                    kota: state.kota,
-                    rt: state.rt,
-                    rw: state.rw,
+                    kelurahan: revisedResolution
+                        ? revisedResolution.nextDomicile.kelurahan
+                        : state.kelurahan,
+                    kecamatan: revisedResolution
+                        ? revisedResolution.nextDomicile.kecamatan
+                        : state.kecamatan,
+                    kota: revisedResolution
+                        ? revisedResolution.nextDomicile.kota
+                        : state.kota,
+                    rt: revisedResolution
+                        ? revisedResolution.nextDomicile.rt
+                        : state.rt,
+                    rw: revisedResolution
+                        ? revisedResolution.nextDomicile.rw
+                        : state.rw,
                     sourceFacilityName: state.sourceFacilityName,
                     statusOrSla:
                         'Disposisi Dinkes — mohon terima tugas & lakukan PE (SLA 24 jam)',

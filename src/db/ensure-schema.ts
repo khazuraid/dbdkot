@@ -1119,6 +1119,14 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{
         sqlText: `ALTER TABLE "paghbtb_reports" ADD COLUMN IF NOT EXISTS "activity_at_incident" text`,
     },
     {
+        label: 'paghbtb_reports_latitude',
+        sqlText: `ALTER TABLE "paghbtb_reports" ADD COLUMN IF NOT EXISTS "latitude" double precision`,
+    },
+    {
+        label: 'paghbtb_reports_longitude',
+        sqlText: `ALTER TABLE "paghbtb_reports" ADD COLUMN IF NOT EXISTS "longitude" double precision`,
+    },
+    {
         label: 'short_links_table',
         sqlText: `CREATE TABLE IF NOT EXISTS "short_links" (
             "code" text PRIMARY KEY NOT NULL,

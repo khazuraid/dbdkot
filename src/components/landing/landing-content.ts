@@ -1,4 +1,5 @@
 import type { PublicGhprSummary } from '@/lib/domain/ghpr';
+import type { PublicLeptoSummary } from '@/lib/domain/lepto';
 import type { PublicPaghbtbSummary } from '@/lib/domain/paghbtb';
 
 export type PublicSurveillanceSummary = {
@@ -17,6 +18,7 @@ export type PublicSurveillanceSummary = {
     };
     ghprSummary?: PublicGhprSummary;
     paghbtbSummary?: PublicPaghbtbSummary;
+    leptoSummary?: PublicLeptoSummary;
 };
 
 export type PublicPortalBranding = {
@@ -28,7 +30,7 @@ export type PublicPortalBranding = {
     supportEmail: string;
 };
 
-export type ProgramTab = 'DBD' | 'GHPR' | 'PAGHBTB';
+export type ProgramTab = 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO';
 export type MetricKey = 'total' | 'pe' | 'fogging' | 'closed';
 
 export type PillarStep = {
@@ -181,6 +183,47 @@ export const PILLARS_BY_PROGRAM: Record<ProgramTab, readonly PillarStep[]> = {
             handoff: 'Rekam kasus PAGHBTB tervalidasi dan terarsip aman',
         },
     ],
+    LEPTO: [
+        {
+            num: '01',
+            role: 'Rumah Sakit & Puskesmas',
+            title: 'Deteksi dini suspek & pemeriksaan RDT',
+            sla: 'SLA ≤ 24 jam',
+            desc: 'Menjaring pasien demam dengan riwayat kontak banjir, genangan, lumpur, atau tikus serta mencatat hasil pemeriksaan penunjang dan RDT Leptospirosis.',
+            deliverables: [
+                'Skrining gejala khas (nyeri betis, conjunctival suffusion, ikterus)',
+                'Pemeriksaan laboratorium penunjang dan/atau uji cepat RDT/PCR',
+                'Notifikasi awal beserta validasi wilayah domisili pasien',
+            ],
+            handoff: 'Disposisi otomatis ke Puskesmas wilayah domisili',
+        },
+        {
+            num: '02',
+            role: 'Puskesmas Wilayah',
+            title: 'PE & survei faktor risiko lingkungan',
+            sla: 'SLA ≤ 48 jam',
+            desc: 'Melaksanakan penyelidikan epidemiologi di rumah dan tempat kerja pasien untuk memetakan keberadaan tikus, genangan air, serta riwayat banjir.',
+            deliverables: [
+                'Wawancara riwayat paparan lingkungan 2–4 minggu sebelum onset',
+                'Identifikasi jejak tikus, sampah terbuka, dan saluran air tergenang',
+                'Pemantauan gejala serupa pada kontak erat & pengunggahan berkas PE',
+            ],
+            handoff: 'Laporan PE diteruskan ke Dinas Kesehatan untuk verifikasi',
+        },
+        {
+            num: '03',
+            role: 'Dinas Kesehatan Kota',
+            title: 'Verifikasi, kewaspadaan KLB & sanitasi',
+            sla: 'Audit & respons KLB',
+            desc: 'Memvalidasi klasifikasi kasus (Suspek, Probable, Konfirmasi), memantau sinyal KLB pascabanjir, dan mengoordinasikan pengendalian sanitasi lintas sektor.',
+            deliverables: [
+                'Verifikasi berkas klinis & epidemiologi lintas fasilitas kesehatan',
+                'Deteksi dini peningkatan kasus/kematian sebagai peringatan KLB',
+                'Koordinasi penyuluhan APD, pengelolaan sampah & pemberantasan tikus',
+            ],
+            handoff: 'Kasus terverifikasi dan terpantau hingga luaran klinis akhir',
+        },
+    ],
 };
 
 export const PREVENTION_BY_PROGRAM: Record<
@@ -325,6 +368,52 @@ export const PREVENTION_BY_PROGRAM: Record<
             ],
         },
     ],
+    LEPTO: [
+        {
+            id: 'apd-proteksi',
+            num: '01',
+            title: 'Gunakan APD & Tutup Luka',
+            cadence: 'Saat kontak banjir/lumpur',
+            focusArea: 'Kaki, tangan & luka terbuka saat membersihkan lingkungan',
+            points: [
+                'Gunakan sepatu bot karet dan sarung tangan kedap air saat melintasi banjir, selokan, sawah, atau membersihkan lumpur.',
+                'Tutup luka gores atau lecet di kulit dengan plester kedap air sebelum beraktivitas di area berisiko.',
+            ],
+        },
+        {
+            id: 'cuci-pascabanjir',
+            num: '02',
+            title: 'Cuci Bersih Pascabanjir',
+            cadence: 'Segera setelah terpapar',
+            focusArea: 'Tangan, kaki & seluruh tubuh pasca-kontak genangan',
+            points: [
+                'Segera mandi dan cuci tangan serta kaki menggunakan sabun dan air bersih mengalir setelah terpapar air banjir atau lumpur.',
+                'Keringkan perlengkapan kerja dan pisahkan pakaian basah kotor dari area tidur serta penyimpanan makanan.',
+            ],
+        },
+        {
+            id: 'kendali-tikus',
+            num: '03',
+            title: 'Kendali Tikus & Sanitasi',
+            cadence: 'Harian & mingguan',
+            focusArea: 'Dapur, tempat sampah tertutup & saluran air sekitar rumah',
+            points: [
+                'Simpan makanan dan minuman dalam wadah tertutup rapat agar tidak terkontaminasi urine tikus.',
+                'Kelola sampah harian di wadah tertutup, bersihkan got agar tidak menggenang, dan tutup celah masuk tikus.',
+            ],
+        },
+        {
+            id: 'periksa-dini',
+            num: '04',
+            title: 'Periksa Dini Demam Pascabanjir',
+            cadence: 'Dalam 2–4 minggu paparan',
+            focusArea: 'Puskesmas atau klinik terdekat',
+            points: [
+                'Segera periksa ke faskes bila mengalami demam mendadak disertai nyeri otot/betis dalam 2–4 minggu setelah kontak banjir atau tikus.',
+                'Sampaikan riwayat paparan lingkungan kepada tenaga kesehatan agar evaluasi dan terapi antibiotik dini tidak tertunda.',
+            ],
+        },
+    ],
 };
 
 export const WARNING_SIGNS_BY_PROGRAM: Record<
@@ -369,12 +458,24 @@ export const WARNING_SIGNS_BY_PROGRAM: Record<
             'Muntah berulang, nyeri perut berat, halusinasi, atau penurunan kesadaran setelah mengonsumsi tumbuhan/jamur',
         ],
     },
+    LEPTO: {
+        badge: 'Segera ke IGD',
+        title: "Tanda bahaya klinis Leptospirosis (Weil's Disease)",
+        lead: 'Demam tinggi setelah kontak banjir, lumpur, atau lingkungan tikus dapat berkembang cepat menjadi gagal ginjal atau perdarahan paru. Segera ke IGD bila muncul tanda berikut:',
+        signs: [
+            'Nyeri tekan betis hebat disertai mata merah tanpa kotoran (conjunctival suffusion)',
+            'Mata atau kulit tampak menguning (ikterus) serta urine berwarna gelap seperti teh pekat',
+            'Produksi urine menurun drastis atau tidak buang air kecil (oliguria/anuria)',
+            'Batuk darah, perdarahan spontan, sesak napas, atau penurunan kesadaran',
+        ],
+    },
 };
 
 export const EMERGENCY_PREP = [
     'Untuk DBD: catat hari mulai demam (fase kritis hari ke-3 hingga ke-6) serta siapkan hasil lab trombosit & hematokrit terakhir.',
     'Untuk gigitan GHPR/Rabies: segera cuci luka dengan sabun & air mengalir 15 menit, lalu catat waktu kejadian serta jenis/status hewan.',
     'Untuk PAGHBTB: imobilisasi area gigitan tanpa torniket/toreh luka, simpan foto/sampel agen atau tumbuhan, lalu segera ke IGD terdekat bersama alamat domisili lengkap.',
+    'Untuk Leptospirosis: catat riwayat kontak banjir, genangan, atau lumpur dalam 2–4 minggu terakhir, hari mulai demam, serta keluhan nyeri betis, mata kuning, atau penurunan urine.',
 ] as const;
 
 export const ABJ_ZONE_META: Record<
