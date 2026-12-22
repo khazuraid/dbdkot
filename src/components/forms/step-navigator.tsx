@@ -81,12 +81,14 @@ export function FormSection({
     title,
     hint,
     icon,
+    aside,
     children,
 }: {
     id?: string;
     title: string;
     hint?: string;
     icon?: React.ReactNode;
+    aside?: React.ReactNode;
     children: React.ReactNode;
 }) {
     return (
@@ -100,7 +102,7 @@ export function FormSection({
                         {icon}
                     </span>
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                     <h2 className="text-[14px] leading-snug font-semibold text-foreground">
                         {title}
                     </h2>
@@ -110,6 +112,7 @@ export function FormSection({
                         </p>
                     )}
                 </div>
+                {aside && <div className="shrink-0">{aside}</div>}
             </header>
             <div className="space-y-4 p-4 md:p-5">{children}</div>
         </section>

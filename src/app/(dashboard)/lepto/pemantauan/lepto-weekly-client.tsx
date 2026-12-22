@@ -1,13 +1,16 @@
 'use client';
 
 import {
+    CalendarDays,
     CheckCircle2,
     FileDown,
+    ListPlus,
     Loader2,
     Plus,
     RotateCcw,
     Save,
     Search,
+    StickyNote,
     Trash2,
     X,
     XCircle,
@@ -15,8 +18,11 @@ import {
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/shell/data-table';
-import { Empty, Panel } from '@/components/shell/page';
+import {
+    FormSection,
+    FormSummaryPanel,
+} from '@/components/forms/step-navigator';
+import { Empty } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -338,158 +344,198 @@ export function LeptoWeeklyClient({
         },
     ];
 
+    const filledEntries = entries.filter(
+        (e) =>
+            e.name.trim().length > 0 ||
+            e.riskCondition.trim().length > 0 ||
+            e.jumlah.trim().length > 0,
+    ).length;
+
+    const formChecklist = [
+        {
+            key: 'periode',
+            label: canSelectInstitution
+                ? 'Puskesmas & periode minggu'
+                : 'Periode minggu',
+            done: Boolean(year) && Boolean(weekNumber),
+            sectionId: 'sec-periode',
+        },
+        {
+            key: 'isi',
+            label: isNil ? 'Ditandai NIHIL' : 'Daftar kasus terisi',
+            done: isNil || filledEntries > 0,
+            sectionId: 'sec-kasus',
+        },
+        {
+            key: 'catatan',
+            label: 'Catatan risiko mingguan',
+            done: riskNote.trim().length > 0,
+            sectionId: 'sec-catatan',
+        },
+    ];
+
     return (
         <div className="space-y-5">
             {canInput && formOpen && (
-                <Panel>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] px-4 py-3">
-                        <div>
-                            <h2 className="text-[13.5px] font-semibold text-foreground">
-                                {editingId
-                                    ? `Ubah Laporan Mingguan — M${weekNumber}/${year}`
-                                    : `Isi Laporan Mingguan — M${weekNumber}/${year}`}
-                            </h2>
-                            <p className="text-[12px] text-muted-foreground">
-                                Isi daftar kasus minggu ini atau tandai NIHIL,
-                                lalu kirim untuk verifikasi Dinkes.
-                            </p>
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                    <div className="min-w-0 space-y-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <h2 className="text-[15px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+                                    {editingId
+                                        ? `Ubah laporan minggu M${weekNumber}/${year}`
+                                        : `Isi laporan minggu M${weekNumber}/${year}`}
+                                </h2>
+                                <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+                                    Catat kasus minggu ini atau tandai NIHIL,
+                                    lalu kirim untuk verifikasi Dinkes.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => resetForm(true)}
+                            >
+                                {editingId ? (
+                                    <>
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
+                                        Batalkan ubah
+                                    </>
+                                ) : (
+                                    <>
+                                        <X className="size-3.5" aria-hidden />
+                                        Tutup
+                                    </>
+                                )}
+                            </Button>
                         </div>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => resetForm(true)}
-                        >
-                            {editingId ? (
-                                <>
-                                    <RotateCcw
-                                        className="size-3.5"
-                                        aria-hidden
-                                    />
-                                    Batalkan Ubah
-                                </>
-                            ) : (
-                                <>
-                                    <X className="size-3.5" aria-hidden />
-                                    Tutup
-                                </>
-                            )}
-                        </Button>
-                    </div>
 
-                    <div className="space-y-4 p-4">
                         {error && (
                             <div
                                 role="alert"
-                                className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3 py-2 text-[12.5px] text-[var(--pill-negative-ink)]"
+                                className="rounded-[var(--radius-control)] border border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] px-3.5 py-2.5 text-[12.5px] text-[var(--pill-negative-ink)]"
                             >
                                 {error}
                             </div>
                         )}
 
-                        <div className="grid gap-3 md:grid-cols-4">
-                            {canSelectInstitution ? (
-                                <div>
-                                    <Label htmlFor="weeklyInstitution">
-                                        Puskesmas *
-                                    </Label>
-                                    <Select
-                                        value={institutionId || undefined}
-                                        onValueChange={setInstitutionId}
-                                    >
-                                        <SelectTrigger
-                                            id="weeklyInstitution"
-                                            className="mt-1 w-full"
+                        <FormSection
+                            id="sec-periode"
+                            title="Periode & fasyankes"
+                            icon={
+                                <CalendarDays
+                                    className="size-4"
+                                    aria-hidden
+                                />
+                            }
+                        >
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {canSelectInstitution ? (
+                                    <div className="sm:col-span-2">
+                                        <Label htmlFor="weeklyInstitution">
+                                            Puskesmas
+                                            <span
+                                                aria-hidden
+                                                className="ml-1 text-[var(--negative)]"
+                                            >
+                                                *
+                                            </span>
+                                        </Label>
+                                        <Select
+                                            value={institutionId || undefined}
+                                            onValueChange={setInstitutionId}
                                         >
-                                            <SelectValue placeholder="Pilih Puskesmas" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {puskesmasOptions.map((p) => (
-                                                <SelectItem
-                                                    key={p.id}
-                                                    value={p.id}
-                                                >
-                                                    {p.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            ) : (
+                                            <SelectTrigger
+                                                id="weeklyInstitution"
+                                                className="mt-1.5 w-full"
+                                            >
+                                                <SelectValue placeholder="Pilih Puskesmas" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {puskesmasOptions.map((p) => (
+                                                    <SelectItem
+                                                        key={p.id}
+                                                        value={p.id}
+                                                    >
+                                                        {p.name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                ) : (
+                                    <div className="sm:col-span-2">
+                                        <Label>Puskesmas</Label>
+                                        <Input
+                                            className="mt-1.5"
+                                            value="Puskesmas Anda"
+                                            disabled
+                                        />
+                                    </div>
+                                )}
                                 <div>
-                                    <Label>Puskesmas</Label>
+                                    <Label htmlFor="weeklyYear">Tahun</Label>
                                     <Input
-                                        className="mt-1"
-                                        value="Puskesmas Anda"
-                                        disabled
+                                        id="weeklyYear"
+                                        className="mt-1.5 font-mono tabular-nums"
+                                        type="number"
+                                        min={2000}
+                                        max={2100}
+                                        value={year}
+                                        onChange={(e) =>
+                                            setYear(e.target.value)
+                                        }
                                     />
                                 </div>
-                            )}
-                            <div>
-                                <Label htmlFor="weeklyYear">Tahun *</Label>
-                                <Input
-                                    id="weeklyYear"
-                                    className="mt-1 font-mono tabular-nums"
-                                    type="number"
-                                    min={2000}
-                                    max={2100}
-                                    value={year}
-                                    onChange={(e) => setYear(e.target.value)}
-                                />
+                                <div>
+                                    <Label htmlFor="weeklyNumber">
+                                        Minggu ke-
+                                    </Label>
+                                    <Input
+                                        id="weeklyNumber"
+                                        className="mt-1.5 font-mono tabular-nums"
+                                        type="number"
+                                        min={1}
+                                        max={53}
+                                        value={weekNumber}
+                                        onChange={(e) =>
+                                            setWeekNumber(e.target.value)
+                                        }
+                                    />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <Label htmlFor="weeklyReportDate">
+                                        Tanggal laporan
+                                    </Label>
+                                    <DateField
+                                        id="weeklyReportDate"
+                                        className="mt-1.5"
+                                        value={reportDate}
+                                        onChange={setReportDate}
+                                    />
+                                </div>
                             </div>
-                            <div>
-                                <Label htmlFor="weeklyNumber">
-                                    Minggu ke- *
-                                </Label>
-                                <Input
-                                    id="weeklyNumber"
-                                    className="mt-1 font-mono tabular-nums"
-                                    type="number"
-                                    min={1}
-                                    max={53}
-                                    value={weekNumber}
-                                    onChange={(e) =>
-                                        setWeekNumber(e.target.value)
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="weeklyReportDate">
-                                    Tanggal Laporan
-                                </Label>
-                                <DateField
-                                    id="weeklyReportDate"
-                                    className="mt-1"
-                                    value={reportDate}
-                                    onChange={setReportDate}
-                                />
-                            </div>
-                        </div>
+                        </FormSection>
 
-                        <label
-                            className={cn(
-                                'flex cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border px-3.5 py-2.5 text-[13px] font-medium transition-colors',
+                        <FormSection
+                            id="sec-kasus"
+                            title={
                                 isNil
-                                    ? 'border-[var(--accent)] bg-[var(--active)] text-foreground'
-                                    : 'border-[var(--border)] bg-[var(--ground)] text-muted-foreground hover:text-foreground',
-                            )}
-                        >
-                            <input
-                                type="checkbox"
-                                className="size-4 accent-[var(--accent)]"
-                                checked={isNil}
-                                onChange={(e) => setIsNil(e.target.checked)}
-                            />
-                            <span>
-                                NIHIL — tidak ada kasus Leptospirosis pada
-                                minggu ini
-                            </span>
-                        </label>
-
-                        {!isNil && (
-                            <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <Label>Daftar Kasus Mingguan</Label>
+                                    ? 'Nihil kasus'
+                                    : `Daftar kasus (${entries.length} baris)`
+                            }
+                            hint={
+                                isNil
+                                    ? undefined
+                                    : 'Satu kartu per penderita. Kosongkan nama bila belum diketahui.'
+                            }
+                            icon={<ListPlus className="size-4" aria-hidden />}
+                            aside={
+                                !isNil ? (
                                     <Button
                                         type="button"
                                         variant="outline"
@@ -500,189 +546,218 @@ export function LeptoWeeklyClient({
                                             className="size-3.5"
                                             aria-hidden
                                         />
-                                        Tambah Baris
+                                        Tambah
                                     </Button>
-                                </div>
-                                <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)]">
-                                    <table className="w-full min-w-[880px] text-[12.5px]">
-                                        <thead className="border-b border-[var(--border)] bg-[var(--raised)]/60 text-left text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                            <tr>
-                                                <th className="w-16 px-2.5 py-2">
-                                                    No
-                                                </th>
-                                                <th className="px-2.5 py-2">
-                                                    Nama Penderita
-                                                </th>
-                                                <th className="w-20 px-2.5 py-2">
-                                                    Umur L
-                                                </th>
-                                                <th className="w-20 px-2.5 py-2">
-                                                    Umur P
-                                                </th>
-                                                <th className="w-20 px-2.5 py-2">
-                                                    Jumlah
-                                                </th>
-                                                <th className="px-2.5 py-2">
-                                                    Kondisi Rentan / Risiko *
-                                                </th>
-                                                <th className="px-2.5 py-2">
-                                                    Keterangan
-                                                </th>
-                                                <th className="w-12 px-2 py-2" />
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-[var(--rule)]">
-                                            {entries.map((entry, idx) => (
-                                                <tr key={idx}>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.no}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'no',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            inputMode="numeric"
-                                                            className="h-8 font-mono tabular-nums"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.name}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'name',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            placeholder="Nama penderita"
-                                                            className="h-8"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.ageL}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'ageL',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            inputMode="numeric"
-                                                            className="h-8 font-mono tabular-nums"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.ageP}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'ageP',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            inputMode="numeric"
-                                                            className="h-8 font-mono tabular-nums"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.jumlah}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'jumlah',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            inputMode="numeric"
-                                                            className="h-8 font-mono tabular-nums"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={
-                                                                entry.riskCondition
-                                                            }
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'riskCondition',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            placeholder="Banjir, sawah, kontak tikus..."
-                                                            className="h-8"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2">
-                                                        <Input
-                                                            value={entry.note}
-                                                            onChange={(e) =>
-                                                                updateEntry(
-                                                                    idx,
-                                                                    'note',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-8"
-                                                        />
-                                                    </td>
-                                                    <td className="px-2 py-2 text-center">
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon-sm"
-                                                            disabled={
-                                                                entries.length <=
-                                                                1
-                                                            }
-                                                            onClick={() =>
-                                                                removeEntry(idx)
-                                                            }
-                                                            aria-label="Hapus baris"
-                                                        >
-                                                            <Trash2
-                                                                className="size-3.5"
-                                                                aria-hidden
-                                                            />
-                                                        </Button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        )}
+                                ) : undefined
+                            }
+                        >
+                            <label
+                                className={cn(
+                                    'flex cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border px-3.5 py-2.5 text-[12.5px] font-medium transition-colors',
+                                    isNil
+                                        ? 'border-[var(--accent)] bg-[var(--active)] text-foreground'
+                                        : 'border-[var(--border)] bg-[var(--ground)] text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="size-4 accent-[var(--accent)]"
+                                    checked={isNil}
+                                    onChange={(e) => setIsNil(e.target.checked)}
+                                />
+                                <span>
+                                    NIHIL — tidak ada kasus leptospirosis pada
+                                    minggu ini
+                                </span>
+                            </label>
 
-                        <div>
-                            <Label htmlFor="weeklyRiskNote">
-                                Catatan Risiko / Situasi Mingguan
-                            </Label>
+                            {!isNil && (
+                                <div className="space-y-3">
+                                    {entries.map((entry, idx) => (
+                                        <fieldset
+                                            key={idx}
+                                            className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3"
+                                        >
+                                            <legend className="sr-only">
+                                                Kasus ke-{idx + 1}
+                                            </legend>
+                                            <div className="mb-2.5 flex items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                                    Kasus{' '}
+                                                    {entry.no || idx + 1}
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    disabled={
+                                                        entries.length <= 1
+                                                    }
+                                                    onClick={() =>
+                                                        removeEntry(idx)
+                                                    }
+                                                    aria-label={`Hapus kasus ke-${idx + 1}`}
+                                                >
+                                                    <Trash2
+                                                        className="size-3.5"
+                                                        aria-hidden
+                                                    />
+                                                </Button>
+                                            </div>
+                                            <div className="grid gap-2.5 sm:grid-cols-6">
+                                                <div className="sm:col-span-4">
+                                                    <Label
+                                                        htmlFor={`entry-name-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Nama penderita
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-name-${idx}`}
+                                                        value={entry.name}
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'name',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Nama penderita"
+                                                        className="mt-1"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-2">
+                                                    <Label
+                                                        htmlFor={`entry-risk-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Kondisi rentan
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-risk-${idx}`}
+                                                        value={
+                                                            entry.riskCondition
+                                                        }
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'riskCondition',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Banjir, sawah, tikus"
+                                                        className="mt-1"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-1">
+                                                    <Label
+                                                        htmlFor={`entry-agel-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Umur L
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-agel-${idx}`}
+                                                        value={entry.ageL}
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'ageL',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        inputMode="numeric"
+                                                        className="mt-1 font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-1">
+                                                    <Label
+                                                        htmlFor={`entry-agep-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Umur P
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-agep-${idx}`}
+                                                        value={entry.ageP}
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'ageP',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        inputMode="numeric"
+                                                        className="mt-1 font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-1">
+                                                    <Label
+                                                        htmlFor={`entry-jumlah-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Jumlah
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-jumlah-${idx}`}
+                                                        value={entry.jumlah}
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'jumlah',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        inputMode="numeric"
+                                                        className="mt-1 font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-3">
+                                                    <Label
+                                                        htmlFor={`entry-note-${idx}`}
+                                                        className="text-[11.5px]"
+                                                    >
+                                                        Keterangan
+                                                    </Label>
+                                                    <Input
+                                                        id={`entry-note-${idx}`}
+                                                        value={entry.note}
+                                                        onChange={(e) =>
+                                                            updateEntry(
+                                                                idx,
+                                                                'note',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        className="mt-1"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </fieldset>
+                                    ))}
+                                </div>
+                            )}
+                        </FormSection>
+
+                        <FormSection
+                            id="sec-catatan"
+                            title="Catatan risiko mingguan"
+                            hint="Opsional — situasi banjir, populasi tikus, atau kesiapsiagaan."
+                            icon={
+                                <StickyNote className="size-4" aria-hidden />
+                            }
+                        >
                             <Textarea
                                 id="weeklyRiskNote"
-                                className="mt-1"
-                                rows={2}
-                                placeholder="Ringkasan situasi banjir, populasi tikus, atau kesiapsiagaan minggu ini (opsional)"
+                                rows={3}
+                                placeholder="Ringkasan situasi banjir, populasi tikus, atau kesiapsiagaan minggu ini"
                                 value={riskNote}
                                 onChange={(e) => setRiskNote(e.target.value)}
+                                aria-label="Catatan risiko mingguan"
                             />
-                        </div>
+                        </FormSection>
 
-                        <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--rule)] pt-3">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -691,7 +766,7 @@ export function LeptoWeeklyClient({
                                 onClick={() => submit('DRAFT')}
                             >
                                 <Save className="size-3.5" aria-hidden />
-                                Simpan Draf
+                                Simpan draf
                             </Button>
                             <Button
                                 type="button"
@@ -710,183 +785,179 @@ export function LeptoWeeklyClient({
                                         aria-hidden
                                     />
                                 )}
-                                Kirim Laporan
+                                Kirim laporan
                             </Button>
                         </div>
                     </div>
-                </Panel>
+
+                    <FormSummaryPanel
+                        title="Ringkasan kiriman"
+                        subtitle="Minggu yang sedang diisi"
+                        headline={
+                            canSelectInstitution
+                                ? (puskesmasOptions.find(
+                                      (p) => p.id === institutionId,
+                                  )?.name ?? null)
+                                : 'Puskesmas Anda'
+                        }
+                        subheadline={`Minggu M${weekNumber || '–'} · ${year || '–'}`}
+                        badge={isNil ? 'NIHIL' : `${filledEntries} kasus`}
+                        badgeTone={isNil ? 'positive' : 'info'}
+                        checklist={formChecklist}
+                        extra={
+                            <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--raised)]/35 p-3 text-[12px]">
+                                <div className="flex items-center gap-2 font-semibold text-foreground">
+                                    <CheckCircle2
+                                        className="size-3.5 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                    <span>Alur verifikasi</span>
+                                </div>
+                                <p className="leading-relaxed text-muted-foreground">
+                                    Laporan terkirim masuk antrean Dinkes.
+                                    Setelah diverifikasi, laporan terkunci dan
+                                    tidak dapat diubah Puskesmas.
+                                </p>
+                            </div>
+                        }
+                    />
+                </div>
             )}
 
-            <Panel>
-                <div className="space-y-3 border-b border-[var(--rule)] px-4 py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div
-                            role="tablist"
-                            aria-label="Filter status laporan mingguan"
-                            className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+            <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                        role="tablist"
+                        aria-label="Filter status laporan mingguan"
+                        className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5"
+                    >
+                        {filterTabs.map((t) => {
+                            const active = statusFilter === t.key;
+                            return (
+                                <button
+                                    key={t.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => setStatusFilter(t.key)}
+                                    className={cn(
+                                        'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
+                                        active
+                                            ? 'bg-[var(--surface)] text-foreground shadow-2xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <span>{t.label}</span>
+                                    <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
+                                        {formatNumber(t.count)}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {canInput && !formOpen && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                                resetForm(false);
+                                setFormOpen(true);
+                            }}
                         >
-                            {filterTabs.map((t) => {
-                                const active = statusFilter === t.key;
-                                return (
-                                    <button
-                                        key={t.key}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={active}
-                                        onClick={() => setStatusFilter(t.key)}
-                                        className={cn(
-                                            'inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors',
-                                            active
-                                                ? 'bg-[var(--surface)] text-foreground shadow-2xs'
-                                                : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <span>{t.label}</span>
-                                        <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
-                                            {formatNumber(t.count)}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                            <Plus className="size-3.5" aria-hidden />
+                            Isi laporan mingguan
+                        </Button>
+                    )}
+                </div>
 
-                        {canInput && !formOpen && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => {
-                                    resetForm(false);
-                                    setFormOpen(true);
-                                }}
-                            >
-                                <Plus className="size-3.5" aria-hidden />
-                                Isi Laporan Mingguan
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <InputGroup className="h-8 w-full sm:w-72">
-                            <InputGroupAddon>
-                                <Search className="size-3.5" aria-hidden />
-                            </InputGroupAddon>
-                            <InputGroupInput
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Cari Puskesmas / minggu / petugas..."
-                                aria-label="Cari laporan mingguan"
-                            />
-                        </InputGroup>
-                        <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
-                            {formatNumber(filteredRows.length)} laporan
-                        </span>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <InputGroup className="h-9 w-full sm:w-80">
+                        <InputGroupAddon>
+                            <Search className="size-3.5" aria-hidden />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Cari puskesmas, minggu, petugas…"
+                            aria-label="Cari laporan mingguan"
+                        />
+                    </InputGroup>
+                    <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                        {formatNumber(filteredRows.length)} laporan
+                    </span>
                 </div>
 
                 {filteredRows.length === 0 ? (
-                    <div className="p-6">
+                    <div className="surface p-8">
                         <Empty>
                             Belum ada laporan mingguan Leptospirosis pada filter
                             ini.
                         </Empty>
                     </div>
                 ) : (
-                    <DataTable
-                        rows={filteredRows}
-                        minWidth={860}
-                        empty="Belum ada laporan mingguan Leptospirosis."
-                        caption="Laporan pemantauan mingguan Leptospirosis (Lampiran 6)"
-                        columns={[
-                            {
-                                key: 'minggu',
-                                header: 'Minggu & Puskesmas',
-                                cell: (r) => (
-                                    <div className="space-y-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums">
-                                                M{r.weekNumber} · {r.year}
-                                            </span>
-                                            <span className="text-[12.5px] font-medium text-foreground">
-                                                {r.institutionName ?? '—'}
-                                            </span>
-                                        </div>
-                                        <p className="text-[11.5px] text-muted-foreground tabular-nums">
-                                            {r.reportDate || '—'}
-                                            {r.officerName
-                                                ? ` · ${r.officerName}`
-                                                : ''}
-                                        </p>
-                                    </div>
-                                ),
-                                sortBy: (r) =>
-                                    `${r.year}-${String(r.weekNumber).padStart(2, '0')}`,
-                            },
-                            {
-                                key: 'isi',
-                                header: 'Isi Laporan',
-                                cell: (r) => (
-                                    <div className="space-y-1">
-                                        <span
-                                            className={cn(
-                                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
-                                                r.isNil
-                                                    ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
-                                                    : 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]',
-                                            )}
-                                        >
-                                            {r.isNil
-                                                ? 'NIHIL'
-                                                : `${r.entries.length} kasus`}
-                                        </span>
-                                        {r.riskNote && (
-                                            <p className="max-w-[280px] truncate text-[11.5px] text-muted-foreground">
-                                                {r.riskNote}
-                                            </p>
-                                        )}
-                                    </div>
-                                ),
-                            },
-                            {
-                                key: 'status',
-                                header: 'Status',
-                                cell: (r) => {
-                                    const status =
-                                        r.status as LeptoWeeklyStatus;
-                                    return (
-                                        <div className="space-y-0.5">
-                                            <StatusText
-                                                tone={
-                                                    LEPTO_WEEKLY_STATUS_TONE[
-                                                        status
-                                                    ] ?? 'neutral'
-                                                }
-                                            >
-                                                {LEPTO_WEEKLY_STATUS_LABEL[
-                                                    status
-                                                ] ?? r.status}
-                                            </StatusText>
-                                            {r.verifiedAt && (
-                                                <p className="text-[11px] text-muted-foreground tabular-nums">
-                                                    {r.verifiedAt}
+                    <ul className="space-y-2.5">
+                        {filteredRows.map((r) => {
+                            const status = r.status as LeptoWeeklyStatus;
+                            const canEditThis =
+                                canInput &&
+                                r.status !== 'VERIFIED' &&
+                                (canSelectInstitution ||
+                                    r.institutionId === defaultInstitutionId);
+                            return (
+                                <li
+                                    key={r.id}
+                                    className="surface overflow-hidden"
+                                >
+                                    <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-start sm:justify-between">
+                                        <div className="flex min-w-0 items-start gap-3">
+                                            <div className="grid w-14 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--raised)] px-1.5 py-1.5">
+                                                <span className="font-mono text-[13px] leading-none font-semibold tabular-nums text-foreground">
+                                                    M{r.weekNumber}
+                                                </span>
+                                                <span className="mt-0.5 font-mono text-[10.5px] leading-none tabular-nums text-muted-foreground">
+                                                    {r.year}
+                                                </span>
+                                            </div>
+                                            <div className="min-w-0 space-y-1">
+                                                <p className="truncate text-[13.5px] font-semibold text-foreground">
+                                                    {r.institutionName ?? '—'}
                                                 </p>
-                                            )}
-                                            {r.rejectionReason && (
-                                                <p className="max-w-[220px] text-[11.5px] text-[var(--negative)]">
-                                                    {r.rejectionReason}
+                                                <p className="text-[11.5px] text-muted-foreground tabular-nums">
+                                                    {r.reportDate || '—'}
+                                                    {r.officerName
+                                                        ? ` · ${r.officerName}`
+                                                        : ''}
                                                 </p>
-                                            )}
+                                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                    <span
+                                                        className={cn(
+                                                            'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-none font-medium',
+                                                            r.isNil
+                                                                ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                                : 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]',
+                                                        )}
+                                                    >
+                                                        {r.isNil
+                                                            ? 'NIHIL'
+                                                            : `${r.entries.length} kasus`}
+                                                    </span>
+                                                    <StatusText
+                                                        tone={
+                                                            LEPTO_WEEKLY_STATUS_TONE[
+                                                                status
+                                                            ] ?? 'neutral'
+                                                        }
+                                                    >
+                                                        {LEPTO_WEEKLY_STATUS_LABEL[
+                                                            status
+                                                        ] ?? r.status}
+                                                    </StatusText>
+                                                </div>
+                                            </div>
                                         </div>
-                                    );
-                                },
-                                sortBy: (r) => r.status,
-                            },
-                            {
-                                key: 'aksi',
-                                header: 'Aksi',
-                                align: 'right',
-                                cell: (r) => (
-                                    <div className="space-y-2">
-                                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+
+                                        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
                                             {canExport && (
                                                 <Button
                                                     asChild
@@ -906,22 +977,16 @@ export function LeptoWeeklyClient({
                                                     </a>
                                                 </Button>
                                             )}
-                                            {canInput &&
-                                                r.status !== 'VERIFIED' &&
-                                                (canSelectInstitution ||
-                                                    r.institutionId ===
-                                                        defaultInstitutionId) && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="xs"
-                                                        onClick={() =>
-                                                            loadRow(r)
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </Button>
-                                                )}
+                                            {canEditThis && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="xs"
+                                                    onClick={() => loadRow(r)}
+                                                >
+                                                    Ubah
+                                                </Button>
+                                            )}
                                             {canVerify &&
                                                 r.status !== 'VERIFIED' && (
                                                     <>
@@ -964,38 +1029,74 @@ export function LeptoWeeklyClient({
                                                     </>
                                                 )}
                                         </div>
-                                        {canVerify && rejectingId === r.id && (
-                                            <div className="ml-auto max-w-[260px] space-y-1.5 text-left">
-                                                <Textarea
-                                                    rows={2}
-                                                    placeholder="Alasan pengembalian..."
-                                                    value={rejectNotes}
-                                                    onChange={(e) =>
-                                                        setRejectNotes(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive"
-                                                    size="xs"
-                                                    disabled={pending}
-                                                    onClick={() =>
-                                                        verify(r.id, 'REJECT')
-                                                    }
-                                                >
-                                                    Kirim Pengembalian
-                                                </Button>
-                                            </div>
-                                        )}
                                     </div>
-                                ),
-                            },
-                        ]}
-                    />
+
+                                    {(r.riskNote ||
+                                        r.rejectionReason ||
+                                        r.verifiedAt ||
+                                        (rejectingId === r.id &&
+                                            canVerify)) && (
+                                        <div className="space-y-2 border-t border-[var(--rule)] bg-[var(--ground)]/45 px-3.5 py-2.5">
+                                            {r.riskNote && (
+                                                <p className="text-[12px] leading-relaxed text-muted-foreground">
+                                                    {r.riskNote}
+                                                </p>
+                                            )}
+                                            {r.verifiedAt && (
+                                                <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                    Diverifikasi {r.verifiedAt}
+                                                </p>
+                                            )}
+                                            {r.rejectionReason && (
+                                                <p className="text-[12px] leading-relaxed text-[var(--negative)]">
+                                                    Dikembalikan:{' '}
+                                                    {r.rejectionReason}
+                                                </p>
+                                            )}
+                                            {rejectingId === r.id &&
+                                                canVerify && (
+                                                    <div className="space-y-2">
+                                                        <Textarea
+                                                            rows={2}
+                                                            placeholder="Alasan pengembalian…"
+                                                            value={rejectNotes}
+                                                            onChange={(e) =>
+                                                                setRejectNotes(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            aria-label="Alasan pengembalian"
+                                                        />
+                                                        <div className="flex justify-end">
+                                                            <Button
+                                                                type="button"
+                                                                variant="destructive"
+                                                                size="xs"
+                                                                disabled={
+                                                                    pending
+                                                                }
+                                                                onClick={() =>
+                                                                    verify(
+                                                                        r.id,
+                                                                        'REJECT',
+                                                                    )
+                                                                }
+                                                            >
+                                                                Kirim
+                                                                pengembalian
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
                 )}
-            </Panel>
+            </div>
         </div>
     );
 }
