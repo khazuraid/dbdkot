@@ -78,7 +78,9 @@ export function resolveRequestHostOrigins(
     }
 
     const forwardedProto = trustProxy
-        ? firstHeaderToken(request.headers.get('x-forwarded-proto')).toLowerCase()
+        ? firstHeaderToken(
+              request.headers.get('x-forwarded-proto'),
+          ).toLowerCase()
         : '';
     const urlProto = urlObj?.protocol.replace(':', '').toLowerCase() ?? '';
     const proto =

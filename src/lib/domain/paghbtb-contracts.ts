@@ -80,6 +80,7 @@ export const createPaghbtbReportSchema = z
             .optional()
             .transform((v) => (v ? v.replace(/[\s\-()]/g, '') : undefined)),
         patientAddress: trimOptional(400),
+        patientOccupation: trimOptional(120),
         provinsi: trimOptional(100),
         kota: trimOptional(100),
         kecamatan: trimOptional(100),
@@ -104,6 +105,7 @@ export const createPaghbtbReportSchema = z
         }),
         agentDetail: trimOptional(150),
         chronology: trimOptional(2000),
+        activityAtIncident: trimOptional(200),
         exposureMechanism: z
             .enum(PAGHBTB_EXPOSURE_MECHANISMS)
             .default('GIGITAN'),
@@ -115,9 +117,7 @@ export const createPaghbtbReportSchema = z
             .default(1),
         affectedBodyAreas: z.array(z.string().trim()).default([]),
         affectedBodyDetail: trimOptional(300),
-        envenomationGrade: z
-            .enum(PAGHBTB_ENVENOMATION_GRADES)
-            .default('LOKAL'),
+        envenomationGrade: z.enum(PAGHBTB_ENVENOMATION_GRADES).default('LOKAL'),
         symptomTags: z.array(z.string().trim()).default([]),
         firstAidTags: z.array(z.string().trim()).default([]),
         igdInitialTreatment: trimOptional(2000),
@@ -235,7 +235,10 @@ export const createPaghbtbReportSchema = z
                     'Format No. HP 1 tidak valid (contoh: 0812xxxx atau 62812xxxx)',
             });
         }
-        if (data.phoneSecondary && !isValidIndonesianPhone(data.phoneSecondary)) {
+        if (
+            data.phoneSecondary &&
+            !isValidIndonesianPhone(data.phoneSecondary)
+        ) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['phoneSecondary'],
@@ -276,7 +279,8 @@ export const createPaghbtbReportSchema = z
                 ctx.addIssue({
                     code: 'custom',
                     path: ['patientAddress'],
-                    message: 'Alamat domisili wajib diisi saat mengirim laporan',
+                    message:
+                        'Alamat domisili wajib diisi saat mengirim laporan',
                 });
             }
             if (!data.provinsi) {
@@ -314,10 +318,7 @@ export const createPaghbtbReportSchema = z
                     message: 'Tanggal lahir atau umur pasien wajib diisi',
                 });
             }
-            if (
-                !data.incidentSameAsDomicile &&
-                !data.incidentAddress
-            ) {
+            if (!data.incidentSameAsDomicile && !data.incidentAddress) {
                 ctx.addIssue({
                     code: 'custom',
                     path: ['incidentAddress'],
@@ -361,8 +362,7 @@ export const createPaghbtbReportSchema = z
                 ctx.addIssue({
                     code: 'custom',
                     path: ['antivenomAdverseNotes'],
-                    message:
-                        'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
+                    message: 'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
                 });
             }
         }
@@ -456,8 +456,7 @@ export const updatePaghbtbClinicalSchema = z
                 ctx.addIssue({
                     code: 'custom',
                     path: ['antivenomAdverseNotes'],
-                    message:
-                        'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
+                    message: 'Jelaskan gejala reaksi alergi / KIPI Anti Venom',
                 });
             }
         }
@@ -470,7 +469,9 @@ export const rejectPaghbtbSchema = z.object({
         .trim()
         .min(5, 'Alasan penolakan wajib diisi minimal 5 karakter')
         .max(500),
-    category: z.enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER']).default('OUT_OF_AREA'),
+    category: z
+        .enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER'])
+        .default('OUT_OF_AREA'),
 });
 
 export const reassignPaghbtbSchema = z.object({
@@ -483,7 +484,10 @@ export const disposeCrossBorderPaghbtbSchema = z.object({
     notes: z
         .string()
         .trim()
-        .min(5, 'Catatan disposisi lintas wilayah wajib diisi minimal 5 karakter')
+        .min(
+            5,
+            'Catatan disposisi lintas wilayah wajib diisi minimal 5 karakter',
+        )
         .max(500),
     targetCity: trimOptional(100),
 });

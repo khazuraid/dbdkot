@@ -1,7 +1,5 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     Building2,
@@ -17,15 +15,26 @@ import {
     Send,
     Trash2,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import {
+    createAbjSurveyAction,
+    updateAbjSurveyAction,
+} from '@/app/(dashboard)/abj/actions';
+import { StatusText } from '@/components/shell/status-text';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import {
     ABJ_TARGET_PERCENT,
-    calculateAbjIndices,
     CONTAINER_TYPES,
-    rollupPremisesToSummary,
     type ContainerBreakdownMap,
     type ContainerTypeKey,
+    calculateAbjIndices,
     type PremiseContainerDetail,
+    rollupPremisesToSummary,
 } from '@/lib/abj-calculator';
 import type { AbjFormOptions, AbjSurveyDetail } from '@/lib/domain/abj';
 import {
@@ -36,24 +45,15 @@ import {
     ABJ_SUBTYPES_BY_CATEGORY,
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
-    defaultBuildingTypeForCategory,
-    getSubtypeLabel,
-    isNonResidentialCategory,
     type AbjBuildingType,
     type AbjInputMode,
     type AbjSurveyCategory,
+    defaultBuildingTypeForCategory,
+    getSubtypeLabel,
+    isNonResidentialCategory,
 } from '@/lib/domain/abj-labels';
-import { todayJakartaIso, toDateIsoJakarta } from '@/lib/domain/form-contracts';
+import { toDateIsoJakarta, todayJakartaIso } from '@/lib/domain/form-contracts';
 import type { Role } from '@/lib/roles';
-import {
-    createAbjSurveyAction,
-    updateAbjSurveyAction,
-} from '@/app/(dashboard)/abj/actions';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { StatusText } from '@/components/shell/status-text';
 import { cn } from '@/lib/utils';
 
 type PremiseDraft = {
@@ -235,7 +235,7 @@ export function AbjSurveyForm({
     const [showRekapTpa, setShowRekapTpa] = useState(
         Boolean(
             initial?.containerBreakdown &&
-                Object.keys(initial.containerBreakdown).length > 0,
+            Object.keys(initial.containerBreakdown).length > 0,
         ),
     );
     const [rekapBreakdown, setRekapBreakdown] = useState<ContainerBreakdownMap>(
@@ -267,7 +267,9 @@ export function AbjSurveyForm({
         return [
             makeEmptyPremise(
                 1,
-                defaultBuildingTypeForCategory(initial?.category ?? 'PJB_RUTIN'),
+                defaultBuildingTypeForCategory(
+                    initial?.category ?? 'PJB_RUTIN',
+                ),
             ),
         ];
     });
@@ -511,7 +513,11 @@ export function AbjSurveyForm({
             toast.error('Silakan pilih kelurahan terlebih dahulu.');
             return;
         }
-        if (isNonRes && inputMode === 'REKAP' && locationName.trim().length < 2) {
+        if (
+            isNonRes &&
+            inputMode === 'REKAP' &&
+            locationName.trim().length < 2
+        ) {
             toast.error(
                 `${ABJ_LOCATION_NAME_LABEL[category]} wajib diisi minimal 2 karakter.`,
             );
@@ -683,12 +689,13 @@ export function AbjSurveyForm({
                                         );
                                         if (allowed.size > 0) {
                                             const firstMatch =
-                                                options.kelurahanList.find((k) =>
-                                                    allowed.has(
-                                                        k.name
-                                                            .trim()
-                                                            .toLowerCase(),
-                                                    ),
+                                                options.kelurahanList.find(
+                                                    (k) =>
+                                                        allowed.has(
+                                                            k.name
+                                                                .trim()
+                                                                .toLowerCase(),
+                                                        ),
                                                 );
                                             if (firstMatch) {
                                                 setKelurahanId(firstMatch.id);
@@ -781,7 +788,9 @@ export function AbjSurveyForm({
                                 <div className="relative space-y-1.5">
                                     <Label htmlFor="abj-loc-name">
                                         {ABJ_LOCATION_NAME_LABEL[category]}
-                                        {inputMode === 'REKAP' ? ' *' : ' (Opsional)'}
+                                        {inputMode === 'REKAP'
+                                            ? ' *'
+                                            : ' (Opsional)'}
                                     </Label>
                                     <Input
                                         id="abj-loc-name"
@@ -881,7 +890,9 @@ export function AbjSurveyForm({
                         ) : (
                             <>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="abj-rw">RW (Opsional)</Label>
+                                    <Label htmlFor="abj-rw">
+                                        RW (Opsional)
+                                    </Label>
                                     {rwOptions.length > 0 ? (
                                         <select
                                             id="abj-rw"
@@ -914,7 +925,9 @@ export function AbjSurveyForm({
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="abj-rt">RT (Opsional)</Label>
+                                    <Label htmlFor="abj-rt">
+                                        RT (Opsional)
+                                    </Label>
                                     {rtOptions.length > 0 ? (
                                         <select
                                             id="abj-rt"
@@ -1083,9 +1096,8 @@ export function AbjSurveyForm({
                                         }
                                     />
                                     <p className="text-[11.5px] text-muted-foreground">
-                                        Jumlah{' '}
-                                        {isNonRes ? 'bangunan' : 'rumah'} dengan
-                                        minimal 1 wadah positif jentik.
+                                        Jumlah {isNonRes ? 'bangunan' : 'rumah'}{' '}
+                                        dengan minimal 1 wadah positif jentik.
                                     </p>
                                 </div>
                                 <div className="space-y-1.5">
@@ -1212,80 +1224,89 @@ export function AbjSurveyForm({
                                             Jumlah wadah positif jentik
                                         </p>
                                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                        {CONTAINER_TYPES.map((ct) => {
-                                            const entry =
-                                                rekapBreakdown[ct.key] ?? {
+                                            {CONTAINER_TYPES.map((ct) => {
+                                                const entry = rekapBreakdown[
+                                                    ct.key
+                                                ] ?? {
                                                     inspected: 0,
                                                     positive: 0,
                                                 };
-                                            return (
-                                                <div
-                                                    key={ct.key}
-                                                    className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--ground)] px-3 py-2"
-                                                >
-                                                    <span className="truncate text-[12.5px] font-medium">
-                                                        {ct.label}
-                                                    </span>
-                                                    <div className="flex shrink-0 items-center gap-1.5">
-                                                        <IntegerInput
-                                                            emptyWhenZero
-                                                            aria-label={`${ct.label} diperiksa`}
-                                                            className="h-8 w-[68px] px-2 text-center text-[12px]"
-                                                            placeholder="Tot"
-                                                            value={
-                                                                entry.inspected
-                                                            }
-                                                            onValueChange={(v) =>
-                                                                setRekapBreakdown(
-                                                                    (prev) => ({
-                                                                        ...prev,
-                                                                        [ct.key]:
-                                                                            {
-                                                                                inspected:
-                                                                                    v,
-                                                                                positive:
-                                                                                    Math.min(
-                                                                                        v,
-                                                                                        entry.positive,
-                                                                                    ),
-                                                                            },
-                                                                    }),
-                                                                )
-                                                            }
-                                                        />
-                                                        <span className="text-[11px] text-muted-foreground">
-                                                            /
+                                                return (
+                                                    <div
+                                                        key={ct.key}
+                                                        className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--ground)] px-3 py-2"
+                                                    >
+                                                        <span className="truncate text-[12.5px] font-medium">
+                                                            {ct.label}
                                                         </span>
-                                                        <IntegerInput
-                                                            emptyWhenZero
-                                                            aria-label={`${ct.label} positif`}
-                                                            className="h-8 w-[68px] px-2 text-center text-[12px]"
-                                                            placeholder="Pos"
-                                                            value={
-                                                                entry.positive
-                                                            }
-                                                            onValueChange={(v) =>
-                                                                setRekapBreakdown(
-                                                                    (prev) => ({
-                                                                        ...prev,
-                                                                        [ct.key]:
-                                                                            {
-                                                                                inspected:
-                                                                                    Math.max(
-                                                                                        entry.inspected,
+                                                        <div className="flex shrink-0 items-center gap-1.5">
+                                                            <IntegerInput
+                                                                emptyWhenZero
+                                                                aria-label={`${ct.label} diperiksa`}
+                                                                className="h-8 w-[68px] px-2 text-center text-[12px]"
+                                                                placeholder="Tot"
+                                                                value={
+                                                                    entry.inspected
+                                                                }
+                                                                onValueChange={(
+                                                                    v,
+                                                                ) =>
+                                                                    setRekapBreakdown(
+                                                                        (
+                                                                            prev,
+                                                                        ) => ({
+                                                                            ...prev,
+                                                                            [ct.key]:
+                                                                                {
+                                                                                    inspected:
                                                                                         v,
-                                                                                    ),
-                                                                                positive:
-                                                                                    v,
-                                                                            },
-                                                                    }),
-                                                                )
-                                                            }
-                                                        />
+                                                                                    positive:
+                                                                                        Math.min(
+                                                                                            v,
+                                                                                            entry.positive,
+                                                                                        ),
+                                                                                },
+                                                                        }),
+                                                                    )
+                                                                }
+                                                            />
+                                                            <span className="text-[11px] text-muted-foreground">
+                                                                /
+                                                            </span>
+                                                            <IntegerInput
+                                                                emptyWhenZero
+                                                                aria-label={`${ct.label} positif`}
+                                                                className="h-8 w-[68px] px-2 text-center text-[12px]"
+                                                                placeholder="Pos"
+                                                                value={
+                                                                    entry.positive
+                                                                }
+                                                                onValueChange={(
+                                                                    v,
+                                                                ) =>
+                                                                    setRekapBreakdown(
+                                                                        (
+                                                                            prev,
+                                                                        ) => ({
+                                                                            ...prev,
+                                                                            [ct.key]:
+                                                                                {
+                                                                                    inspected:
+                                                                                        Math.max(
+                                                                                            entry.inspected,
+                                                                                            v,
+                                                                                        ),
+                                                                                    positive:
+                                                                                        v,
+                                                                                },
+                                                                        }),
+                                                                    )
+                                                                }
+                                                            />
+                                                        </div>
                                                     </div>
-                                                </div>
-                                            );
-                                        })}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 ) : null}
@@ -1342,12 +1363,13 @@ export function AbjSurveyForm({
                                                         variant="ghost"
                                                         size="xs"
                                                         onClick={() =>
-                                                            setPremises((prev) =>
-                                                                prev.filter(
-                                                                    (x) =>
-                                                                        x.localId !==
-                                                                        p.localId,
-                                                                ),
+                                                            setPremises(
+                                                                (prev) =>
+                                                                    prev.filter(
+                                                                        (x) =>
+                                                                            x.localId !==
+                                                                            p.localId,
+                                                                    ),
                                                             )
                                                         }
                                                         aria-label="Hapus baris"
@@ -1372,25 +1394,27 @@ export function AbjSurveyForm({
                                                         updatePremise(
                                                             p.localId,
                                                             {
-                                                                buildingType:
-                                                                    e.target
-                                                                        .value as AbjBuildingType,
+                                                                buildingType: e
+                                                                    .target
+                                                                    .value as AbjBuildingType,
                                                             },
                                                         )
                                                     }
                                                 >
-                                                    {subtypeOptions.map((bt) => (
-                                                        <option
-                                                            key={bt}
-                                                            value={bt}
-                                                        >
-                                                            {
-                                                                ABJ_BUILDING_TYPE_LABEL[
-                                                                    bt
-                                                                ]
-                                                            }
-                                                        </option>
-                                                    ))}
+                                                    {subtypeOptions.map(
+                                                        (bt) => (
+                                                            <option
+                                                                key={bt}
+                                                                value={bt}
+                                                            >
+                                                                {
+                                                                    ABJ_BUILDING_TYPE_LABEL[
+                                                                        bt
+                                                                    ]
+                                                                }
+                                                            </option>
+                                                        ),
+                                                    )}
                                                 </select>
                                             </div>
 
@@ -1644,7 +1668,9 @@ export function AbjSurveyForm({
                                                         )
                                                     }
                                                 />
-                                                <span>Diberi larvasida / abate</span>
+                                                <span>
+                                                    Diberi larvasida / abate
+                                                </span>
                                             </label>
                                             <div className="flex items-center gap-3">
                                                 {p.latitude && p.longitude ? (
@@ -1675,70 +1701,71 @@ export function AbjSurveyForm({
 
                                         {p.showTpa ? (
                                             <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--rule)] pt-3 sm:grid-cols-2">
-                                                {CONTAINER_TYPES.slice(0, 6).map(
-                                                    (ct) => {
-                                                        const det =
-                                                            p.containerDetails.find(
-                                                                (d) =>
-                                                                    d.type ===
-                                                                    ct.key,
-                                                            );
-                                                        return (
-                                                            <div
-                                                                key={ct.key}
-                                                                className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[12px]"
-                                                            >
-                                                                <span className="truncate">
-                                                                    {ct.label}
-                                                                </span>
-                                                                <div className="flex items-center gap-1">
-                                                                    <IntegerInput
-                                                                        emptyWhenZero
-                                                                        aria-label={`${ct.label} diperiksa`}
-                                                                        className="h-7 w-14 px-1.5 text-center text-[11.5px]"
-                                                                        placeholder="Tot"
-                                                                        value={
-                                                                            det?.inspected ??
-                                                                            0
-                                                                        }
-                                                                        onValueChange={(
-                                                                            v,
-                                                                        ) =>
-                                                                            updatePremiseTpa(
-                                                                                p.localId,
-                                                                                ct.key,
-                                                                                'IN',
-                                                                                'inspected',
-                                                                                v,
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                    <IntegerInput
-                                                                        emptyWhenZero
-                                                                        aria-label={`${ct.label} positif`}
-                                                                        className="h-7 w-14 px-1.5 text-center text-[11.5px]"
-                                                                        placeholder="Pos"
-                                                                        value={
-                                                                            det?.positive ??
-                                                                            0
-                                                                        }
-                                                                        onValueChange={(
-                                                                            v,
-                                                                        ) =>
-                                                                            updatePremiseTpa(
-                                                                                p.localId,
-                                                                                ct.key,
-                                                                                'IN',
-                                                                                'positive',
-                                                                                v,
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                </div>
-                                                            </div>
+                                                {CONTAINER_TYPES.slice(
+                                                    0,
+                                                    6,
+                                                ).map((ct) => {
+                                                    const det =
+                                                        p.containerDetails.find(
+                                                            (d) =>
+                                                                d.type ===
+                                                                ct.key,
                                                         );
-                                                    },
-                                                )}
+                                                    return (
+                                                        <div
+                                                            key={ct.key}
+                                                            className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[12px]"
+                                                        >
+                                                            <span className="truncate">
+                                                                {ct.label}
+                                                            </span>
+                                                            <div className="flex items-center gap-1">
+                                                                <IntegerInput
+                                                                    emptyWhenZero
+                                                                    aria-label={`${ct.label} diperiksa`}
+                                                                    className="h-7 w-14 px-1.5 text-center text-[11.5px]"
+                                                                    placeholder="Tot"
+                                                                    value={
+                                                                        det?.inspected ??
+                                                                        0
+                                                                    }
+                                                                    onValueChange={(
+                                                                        v,
+                                                                    ) =>
+                                                                        updatePremiseTpa(
+                                                                            p.localId,
+                                                                            ct.key,
+                                                                            'IN',
+                                                                            'inspected',
+                                                                            v,
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <IntegerInput
+                                                                    emptyWhenZero
+                                                                    aria-label={`${ct.label} positif`}
+                                                                    className="h-7 w-14 px-1.5 text-center text-[11.5px]"
+                                                                    placeholder="Pos"
+                                                                    value={
+                                                                        det?.positive ??
+                                                                        0
+                                                                    }
+                                                                    onValueChange={(
+                                                                        v,
+                                                                    ) =>
+                                                                        updatePremiseTpa(
+                                                                            p.localId,
+                                                                            ct.key,
+                                                                            'IN',
+                                                                            'positive',
+                                                                            v,
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         ) : null}
                                     </div>
@@ -1946,8 +1973,8 @@ export function AbjSurveyForm({
                         </div>
                     </dl>
                     <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                        ABJ = (Bebas ÷ Diperiksa) × 100% · HI = % rumah (+) ·
-                        CI = % wadah (+) · BI = wadah (+) per 100 rumah.
+                        ABJ = (Bebas ÷ Diperiksa) × 100% · HI = % rumah (+) · CI
+                        = % wadah (+) · BI = wadah (+) per 100 rumah.
                     </p>
 
                     <div className="mt-4 space-y-1.5 border-t border-[var(--rule)] pt-3 text-[12.5px] text-muted-foreground">

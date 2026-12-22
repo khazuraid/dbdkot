@@ -27,21 +27,25 @@ describe('auth-origins cross-domain resolution', () => {
 
         expect(
             resolveAuthBaseUrl({
-                BETTER_AUTH_URL: 'https://vectoriz.web.id/masuk,https://backup.web.id',
+                BETTER_AUTH_URL:
+                    'https://vectoriz.web.id/masuk,https://backup.web.id',
                 NEXT_PUBLIC_APP_URL: 'https://fallback.web.id',
             }),
         ).toBe('https://vectoriz.web.id');
     });
 
     it('allows same-origin custom domain via Host / X-Forwarded-Host even if env points to old domain', () => {
-        const req = new Request('http://127.0.0.1:3000/api/auth/sign-in/email', {
-            headers: {
-                host: '127.0.0.1:3000',
-                'x-forwarded-host': 'vectoriz.web.id',
-                'x-forwarded-proto': 'https',
-                origin: 'https://evil-csrf.example',
+        const req = new Request(
+            'http://127.0.0.1:3000/api/auth/sign-in/email',
+            {
+                headers: {
+                    host: '127.0.0.1:3000',
+                    'x-forwarded-host': 'vectoriz.web.id',
+                    'x-forwarded-proto': 'https',
+                    origin: 'https://evil-csrf.example',
+                },
             },
-        });
+        );
 
         const trusted = resolveTrustedOrigins(req, {
             NODE_ENV: 'production',
@@ -57,11 +61,14 @@ describe('auth-origins cross-domain resolution', () => {
     });
 
     it('adds https equivalent for public hosts when proxy sends http internally', () => {
-        const req = new Request('http://vectoriz.web.id/api/auth/sign-in/username', {
-            headers: {
-                host: 'vectoriz.web.id',
+        const req = new Request(
+            'http://vectoriz.web.id/api/auth/sign-in/username',
+            {
+                headers: {
+                    host: 'vectoriz.web.id',
+                },
             },
-        });
+        );
 
         expect(resolveRequestHostOrigins(req, false)).toEqual([
             'http://vectoriz.web.id',

@@ -1,19 +1,19 @@
-import React from 'react';
-import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { eq } from 'drizzle-orm';
+import { NextResponse } from 'next/server';
+import React from 'react';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { PeBlankoDocument } from '@/lib/pdf/kemenkes-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
-import { isValidUuid } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { isValidUuid } from '@/lib/security';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -32,7 +32,11 @@ export async function GET(req: Request) {
         );
     }
 
-    const rate = await consumeRateLimit(`export:pdf-blanko:${actor.userId}`, 60, 20);
+    const rate = await consumeRateLimit(
+        `export:pdf-blanko:${actor.userId}`,
+        60,
+        20,
+    );
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan PDF. Coba sebentar lagi.' },

@@ -48,6 +48,14 @@ export const NAV: Record<Role, NavGroup[]> = {
             ],
         },
         {
+            label: 'Surveilans Leptospirosis',
+            items: [
+                { href: '/lepto', label: 'Kasus Leptospirosis' },
+                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+            ],
+        },
+        {
             label: 'Surveilans PAGHBTB',
             items: [
                 { href: '/paghbtb', label: 'Kasus PAGHBTB' },
@@ -91,6 +99,15 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
+            ],
+        },
+        {
+            label: 'Surveilans Leptospirosis',
+            items: [
+                { href: '/lepto', label: 'Kasus Leptospirosis' },
+                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
+                { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
         },
         {
@@ -143,6 +160,15 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
                 { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
+            ],
+        },
+        {
+            label: 'Surveilans Leptospirosis',
+            items: [
+                { href: '/lepto', label: 'Kasus Leptospirosis' },
+                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
+                { href: '/lepto/rekap', label: 'Rekap Lepto' },
             ],
         },
         {
@@ -215,6 +241,15 @@ export const NAV: Record<Role, NavGroup[]> = {
             ],
         },
         {
+            label: 'Surveilans Leptospirosis',
+            items: [
+                { href: '/lepto', label: 'Kasus Leptospirosis' },
+                { href: '/lepto/baru', label: 'Lapor Lepto Baru' },
+                { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
+                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+            ],
+        },
+        {
             label: 'Master Data & Keamanan',
             items: [
                 { href: '/admin/pengguna', label: 'Pengguna & Hak Akses' },
@@ -256,6 +291,7 @@ const DBD_GROUP_LABELS = new Set([
 const GHPR_GROUP_LABELS = new Set([
     'Surveilans Rabies (GHPR)',
     'Surveilans PAGHBTB',
+    'Surveilans Leptospirosis',
 ]);
 
 function isNavItemPermitted(
@@ -311,6 +347,16 @@ function isNavItemPermitted(
         case '/paghbtb/rekap':
             return (
                 hasPermission(perms, 'paghbtb:view') &&
+                hasPermission(perms, 'rekap:view')
+            );
+        case '/lepto':
+        case '/lepto/pemantauan':
+            return hasPermission(perms, 'lepto:view');
+        case '/lepto/baru':
+            return hasPermission(perms, 'lepto:create');
+        case '/lepto/rekap':
+            return (
+                hasPermission(perms, 'lepto:view') &&
                 hasPermission(perms, 'rekap:view')
             );
         case '/admin/institusi':

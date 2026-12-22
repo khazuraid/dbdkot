@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireActor } from '@/lib/session';
+import { requireActor, type Actor } from '@/lib/session';
 import {
     serializeSseEvent,
     subscribeUserChatEvents,
@@ -11,7 +11,7 @@ import {
  * addressed to their own session.
  */
 export async function GET(request: NextRequest) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {

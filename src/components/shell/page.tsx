@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /**
  * Standard dashboard page frame: sticky header with title, context, and action,
@@ -106,7 +106,7 @@ export function Panel({
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule)] px-4 py-3">
                     <div className="min-w-0">
                         {title && (
-                            <h2 className="leading-snug font-medium text-[length:var(--fs-section)] text-foreground">
+                            <h2 className="text-[length:var(--fs-section)] leading-snug font-medium text-foreground">
                                 {title}
                             </h2>
                         )}

@@ -28,20 +28,32 @@ export const createGhprReportSchema = z
     .object({
         submitMode: z.enum(['DRAFT', 'SUBMIT']).default('SUBMIT'),
         medicalRecordNumber: trimOptional(64),
-        patientName: z.string().trim().min(2, 'Nama pasien wajib diisi').max(150),
+        patientName: z
+            .string()
+            .trim()
+            .min(2, 'Nama pasien wajib diisi')
+            .max(150),
         patientNik: z
             .string()
             .trim()
             .optional()
             .transform((v) => (v ? v.replace(/\D/g, '') : undefined))
-            .refine((v) => !v || v.length === 16, 'NIK harus tepat 16 digit angka'),
+            .refine(
+                (v) => !v || v.length === 16,
+                'NIK harus tepat 16 digit angka',
+            ),
         patientBirthPlace: trimOptional(100),
         patientBirthDate: trimOptional(20),
         patientAge: z.preprocess(
-            (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+            (v) =>
+                v === '' || v === undefined || v === null
+                    ? undefined
+                    : Number(v),
             z.number().int().min(0).max(130).optional(),
         ),
-        patientGender: z.enum(['L', 'P'], { error: 'Jenis kelamin wajib dipilih' }),
+        patientGender: z.enum(['L', 'P'], {
+            error: 'Jenis kelamin wajib dipilih',
+        }),
         patientOccupation: trimOptional(100),
         phonePrimary: z
             .string()
@@ -61,11 +73,17 @@ export const createGhprReportSchema = z
         rt: trimOptional(32),
         rw: trimOptional(32),
         latitude: z.preprocess(
-            (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+            (v) =>
+                v === '' || v === undefined || v === null
+                    ? undefined
+                    : Number(v),
             z.number().min(-90).max(90).optional(),
         ),
         longitude: z.preprocess(
-            (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+            (v) =>
+                v === '' || v === undefined || v === null
+                    ? undefined
+                    : Number(v),
             z.number().min(-180).max(180).optional(),
         ),
         incidentSameAsDomicile: z.boolean().default(false),
@@ -74,7 +92,10 @@ export const createGhprReportSchema = z
         incidentKecamatan: trimOptional(100),
         incidentKota: trimOptional(100),
         treatmentDate: trimOptional(30),
-        incidentAt: z.string().trim().min(1, 'Tanggal dan jam kejadian wajib diisi'),
+        incidentAt: z
+            .string()
+            .trim()
+            .min(1, 'Tanggal dan jam kejadian wajib diisi'),
         chronology: trimOptional(2000),
         hasProvocation: z.boolean().default(false),
         animalType: z.enum(GHPR_ANIMAL_TYPES, {
@@ -115,7 +136,10 @@ export const createGhprReportSchema = z
         varGiven: z.boolean().default(false),
         varActionType: z.enum(['VAR', 'BOOSTER']).optional(),
         varInitialDay: z.preprocess(
-            (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+            (v) =>
+                v === '' || v === undefined || v === null
+                    ? undefined
+                    : Number(v),
             z.number().int().min(0).max(28).optional(),
         ),
         varRegimen: z.enum(GHPR_VAR_REGIMENS).default('ZAGREB_211'),
@@ -128,7 +152,9 @@ export const createGhprReportSchema = z
         sarType: z.enum(['HETEROLOG_KUDA', 'HOMOLOG_HRIG']).optional(),
         sarDate: trimOptional(30),
         sarDose: trimOptional(80),
-        sarSkinTestResult: z.enum(['NEGATIF', 'POSITIF', 'TIDAK_DILAKUKAN']).optional(),
+        sarSkinTestResult: z
+            .enum(['NEGATIF', 'POSITIF', 'TIDAK_DILAKUKAN'])
+            .optional(),
         rabiesCenterInstitutionId: z.uuid().optional(),
         sourceType: z.enum(['RS', 'PUSKESMAS_POLI', 'DINKES']).optional(),
         sourceInstitutionId: z.uuid().optional(),
@@ -177,14 +203,19 @@ export const createGhprReportSchema = z
             ctx.addIssue({
                 code: 'custom',
                 path: ['phonePrimary'],
-                message: 'Format No. HP 1 tidak valid (contoh: 0812xxxx atau 62812xxxx)',
+                message:
+                    'Format No. HP 1 tidak valid (contoh: 0812xxxx atau 62812xxxx)',
             });
         }
-        if (data.phoneSecondary && !isValidIndonesianPhone(data.phoneSecondary)) {
+        if (
+            data.phoneSecondary &&
+            !isValidIndonesianPhone(data.phoneSecondary)
+        ) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['phoneSecondary'],
-                message: 'Format No. HP 2 tidak valid (contoh: 0813xxxx atau 62813xxxx)',
+                message:
+                    'Format No. HP 2 tidak valid (contoh: 0813xxxx atau 62813xxxx)',
             });
         }
         if (data.submitMode === 'SUBMIT') {
@@ -204,14 +235,16 @@ export const createGhprReportSchema = z
                 ctx.addIssue({
                     code: 'custom',
                     path: ['phoneSecondary'],
-                    message: 'No. HP 2 harus berbeda dengan No. HP 1 (kontak keluarga/cadangan)',
+                    message:
+                        'No. HP 2 harus berbeda dengan No. HP 1 (kontak keluarga/cadangan)',
                 });
             }
             if (!data.patientAddress) {
                 ctx.addIssue({
                     code: 'custom',
                     path: ['patientAddress'],
-                    message: 'Alamat domisili wajib diisi saat mengirim laporan',
+                    message:
+                        'Alamat domisili wajib diisi saat mengirim laporan',
                 });
             }
             if (!data.provinsi) {
@@ -265,7 +298,8 @@ export const createGhprReportSchema = z
             ctx.addIssue({
                 code: 'custom',
                 path: ['incidentAddress'],
-                message: 'Isi Alamat Kejadian atau centang Sama dengan Alamat Domisili',
+                message:
+                    'Isi Alamat Kejadian atau centang Sama dengan Alamat Domisili',
             });
         }
     });
@@ -279,7 +313,9 @@ export const rejectGhprSchema = z.object({
         .trim()
         .min(5, 'Alasan penolakan wajib diisi minimal 5 karakter')
         .max(500),
-    category: z.enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER']).default('OUT_OF_AREA'),
+    category: z
+        .enum(['OUT_OF_AREA', 'WRONG_DATA', 'OTHER'])
+        .default('OUT_OF_AREA'),
 });
 
 export const reassignGhprSchema = z.object({
@@ -293,7 +329,10 @@ export const disposeCrossBorderGhprSchema = z.object({
     notes: z
         .string()
         .trim()
-        .min(5, 'Catatan disposisi lintas wilayah wajib diisi minimal 5 karakter')
+        .min(
+            5,
+            'Catatan disposisi lintas wilayah wajib diisi minimal 5 karakter',
+        )
         .max(500),
     targetCity: trimOptional(100),
 });
@@ -312,7 +351,10 @@ export const recordGhprDoseSchema = z
     .object({
         reportId: z.uuid(),
         doseId: z.uuid(),
-        administeredAt: z.string().trim().min(1, 'Tanggal pemberian wajib diisi'),
+        administeredAt: z
+            .string()
+            .trim()
+            .min(1, 'Tanggal pemberian wajib diisi'),
         administeredByName: z
             .string()
             .trim()
@@ -322,20 +364,28 @@ export const recordGhprDoseSchema = z
         batchNumber: trimOptional(100),
         route: z.enum(['IM', 'ID']).default('IM'),
         notes: trimOptional(300),
-        facilityMode: z.enum(['SELF', 'REGISTERED', 'EXTERNAL']).default('SELF'),
+        facilityMode: z
+            .enum(['SELF', 'REGISTERED', 'EXTERNAL'])
+            .default('SELF'),
         administeredInstitutionId: z.uuid().optional(),
         administeredFacilityName: trimOptional(160),
         stockSourceInstitutionId: z.uuid().optional(),
     })
     .superRefine((data, ctx) => {
-        if (data.facilityMode === 'REGISTERED' && !data.administeredInstitutionId) {
+        if (
+            data.facilityMode === 'REGISTERED' &&
+            !data.administeredInstitutionId
+        ) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['administeredInstitutionId'],
                 message: 'Pilih faskes pemberi VAR dari daftar',
             });
         }
-        if (data.facilityMode === 'EXTERNAL' && !data.administeredFacilityName) {
+        if (
+            data.facilityMode === 'EXTERNAL' &&
+            !data.administeredFacilityName
+        ) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['administeredFacilityName'],

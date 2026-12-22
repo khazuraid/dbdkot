@@ -1,15 +1,15 @@
+import { and, asc, eq } from 'drizzle-orm';
+import { ArrowLeft, FileDown } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, FileDown } from 'lucide-react';
-import { and, asc, eq } from 'drizzle-orm';
-import { getDb } from '@/db';
-import { institutions } from '@/db/schema';
 import { PaghbtbCrudToolbar } from '@/components/paghbtb/paghbtb-crud-toolbar';
 import { PaghbtbManualNotifyButton } from '@/components/paghbtb/paghbtb-manual-notify-button';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
+import { getDb } from '@/db';
+import { institutions } from '@/db/schema';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
 import {
     buildPaghbtbManualNotifyTargets,
@@ -61,7 +61,7 @@ export default async function PaghbtbDetailPage({
 
     const hasPatientPhone = Boolean(
         normalizeIndonesianPhone(detail.phonePrimary ?? '') ||
-            normalizeIndonesianPhone(detail.phoneSecondary ?? ''),
+        normalizeIndonesianPhone(detail.phoneSecondary ?? ''),
     );
 
     const manualTargets = buildPaghbtbManualNotifyTargets({
@@ -80,7 +80,9 @@ export default async function PaghbtbDetailPage({
     const antivenomSummary = detail.antivenomGiven
         ? `Ya (${detail.antivenomType ? PAGHBTB_ANTIVENOM_LABEL[detail.antivenomType] : 'SABU'} · ${detail.antivenomTotalVials ?? detail.antivenomVialCount ?? '?'} vial)`
         : 'Tidak diberikan';
-    const paghbtbShortPath = await getOrCreateShortPath(`/paghbtb/${detail.id}`);
+    const paghbtbShortPath = await getOrCreateShortPath(
+        `/paghbtb/${detail.id}`,
+    );
 
     return (
         <PageBody>

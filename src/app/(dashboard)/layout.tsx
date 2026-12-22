@@ -1,18 +1,18 @@
-import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import { eq } from 'drizzle-orm';
-import { auth } from '@/lib/auth';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { CommandPalette } from '@/components/shell/command-palette';
+import { MobileBottomDock } from '@/components/shell/mobile-bottom-dock';
+import { MobileNav } from '@/components/shell/mobile-nav';
+import { Sidebar } from '@/components/shell/sidebar';
+import { TopBar } from '@/components/shell/top-bar';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions, users } from '@/db/schema';
-import {
-    effectiveProgramScope,
-    type ProgramScope,
-    type Role,
-} from '@/lib/roles';
+import { auth } from '@/lib/auth';
 import { getPortalBranding } from '@/lib/branding';
-import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { unreadNotifications } from '@/lib/domain/queries';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import {
     accountNeedsInstitutionSelection,
     accountNeedsWhatsAppNumber,
@@ -20,11 +20,11 @@ import {
     inferRoleProfiles,
     resolveEffectivePermissions,
 } from '@/lib/permissions';
-import { Sidebar } from '@/components/shell/sidebar';
-import { MobileNav } from '@/components/shell/mobile-nav';
-import { CommandPalette } from '@/components/shell/command-palette';
-import { MobileBottomDock } from '@/components/shell/mobile-bottom-dock';
-import { TopBar } from '@/components/shell/top-bar';
+import {
+    effectiveProgramScope,
+    type ProgramScope,
+    type Role,
+} from '@/lib/roles';
 
 /**
  * Server-side gate. No session, no shell.
@@ -34,7 +34,7 @@ export default async function DashboardLayout({
 }: {
     children: React.ReactNode;
 }) {
-    let session;
+    let session: Awaited<ReturnType<typeof auth.api.getSession>>;
     try {
         session = await auth.api.getSession({ headers: await headers() });
     } catch {
@@ -82,7 +82,10 @@ export default async function DashboardLayout({
                     institutionName: institutions.name,
                 })
                 .from(users)
-                .leftJoin(institutions, eq(institutions.id, users.institutionId))
+                .leftJoin(
+                    institutions,
+                    eq(institutions.id, users.institutionId),
+                )
                 .where(eq(users.id, user.id))
                 .limit(1)
                 .catch(() => []),
@@ -123,8 +126,7 @@ export default async function DashboardLayout({
         institutionId: validInstitutionId,
     });
     const needsWhatsApp =
-        Boolean(dbUser) &&
-        accountNeedsWhatsAppNumber(dbUser?.whatsappPhone);
+        Boolean(dbUser) && accountNeedsWhatsAppNumber(dbUser?.whatsappPhone);
 
     if (needsInstitution || needsWhatsApp) {
         redirect('/lengkapi-akun');

@@ -1,8 +1,5 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import {
     Building2,
     CheckCircle2,
@@ -15,13 +12,22 @@ import {
     Stethoscope,
     User,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import {
-    CASE_TYPE_LABEL,
-    formatEpisodeLabel,
-    STATUS_LABEL,
-    type ReportStatus,
-} from '@/lib/domain/report-labels';
+import { checkDuplicateNikAction } from '@/app/(dashboard)/laporan/baru/actions';
+import type {
+    HospitalOption,
+    KelurahanOption,
+} from '@/app/(dashboard)/laporan/baru/report-form';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
+import { Panel } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
+import { DateField } from '@/components/ui/date-field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     calculateAgeFromBirthDate,
     DISCHARGE_STATUS_LABEL,
@@ -29,21 +35,15 @@ import {
     normalizeRtRw,
     toDateIsoJakarta,
 } from '@/lib/domain/form-contracts';
-import { Panel } from '@/components/shell/page';
-import { DateField } from '@/components/ui/date-field';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { checkDuplicateNikAction } from '@/app/(dashboard)/laporan/baru/actions';
-import { updateDraftReportAction } from '../actions';
-import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import type { ReportDetail } from '@/lib/domain/report-detail';
-import type {
-    HospitalOption,
-    KelurahanOption,
-} from '@/app/(dashboard)/laporan/baru/report-form';
+import {
+    CASE_TYPE_LABEL,
+    formatEpisodeLabel,
+    type ReportStatus,
+    STATUS_LABEL,
+} from '@/lib/domain/report-labels';
 import { cn } from '@/lib/utils';
+import { updateDraftReportAction } from '../actions';
 
 const BIRTH_START_MONTH = new Date(1900, 0);
 
@@ -122,13 +122,19 @@ export function EditReportForm({
         const raw = (report.dischargeStatus ?? '').trim();
         if ((DISCHARGE_STATUSES as readonly string[]).includes(raw)) return raw;
         const lower = raw.toLowerCase();
-        if (lower.includes('meninggal') || lower.includes('wafat') || lower.includes('dead')) {
+        if (
+            lower.includes('meninggal') ||
+            lower.includes('wafat') ||
+            lower.includes('dead')
+        ) {
             return 'MENINGGAL';
         }
         if (lower.includes('rujuk')) return 'DIRUJUK';
-        if (lower.includes('paksa') || lower.includes('aps')) return 'PULANG_PAKSA';
+        if (lower.includes('paksa') || lower.includes('aps'))
+            return 'PULANG_PAKSA';
         if (lower.includes('dirawat')) return 'MASIH_DIRAWAT';
-        if (lower.includes('sembuh') || lower.includes('pulang')) return 'PULANG_SEMBUH';
+        if (lower.includes('sembuh') || lower.includes('pulang'))
+            return 'PULANG_SEMBUH';
         return '';
     });
 
@@ -152,12 +158,8 @@ export function EditReportForm({
     const [kecamatan, setKecamatan] = useState(report.kecamatan ?? '');
     const [kota, setKota] = useState(report.kota ?? 'Kota Cirebon');
     const [provinsi, setProvinsi] = useState(report.provinsi ?? 'Jawa Barat');
-    const [rw, setRw] = useState(
-        normalizeRtRw(report.rw) ?? report.rw ?? '',
-    );
-    const [rt, setRt] = useState(
-        normalizeRtRw(report.rt) ?? report.rt ?? '',
-    );
+    const [rw, setRw] = useState(normalizeRtRw(report.rw) ?? report.rw ?? '');
+    const [rt, setRt] = useState(normalizeRtRw(report.rt) ?? report.rt ?? '');
     const [manualRtRw, setManualRtRw] = useState(() => {
         const kelNorm = (report.kelurahan ?? '').trim().toLowerCase();
         const matched = kelNorm
@@ -419,8 +421,7 @@ export function EditReportForm({
                                     onChange={(e) =>
                                         setSourceType(
                                             e.target.value as
-                                                | 'RS'
-                                                | 'PUSKESMAS_POLI',
+                                                'RS' | 'PUSKESMAS_POLI',
                                         )
                                     }
                                     className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] text-foreground outline-none focus-visible:border-[var(--accent)]"
@@ -570,19 +571,23 @@ export function EditReportForm({
                                     )}
                                     ):
                                 </p>
-                                {nikReinfectionInfo.previousEpisodes.map((ep) => (
-                                    <p key={ep.reportNumber}>
-                                        • Ke-{ep.episodeNumber}:{' '}
-                                        <span className="font-mono">
-                                            {ep.reportNumber}
-                                        </span>{' '}
-                                        ({ep.admissionDate} ·{' '}
-                                        {CASE_TYPE_LABEL[ep.caseType] ??
-                                            ep.caseType}{' '}
-                                        ·{' '}
-                                        {STATUS_LABEL[ep.status] ?? ep.status})
-                                    </p>
-                                ))}
+                                {nikReinfectionInfo.previousEpisodes.map(
+                                    (ep) => (
+                                        <p key={ep.reportNumber}>
+                                            • Ke-{ep.episodeNumber}:{' '}
+                                            <span className="font-mono">
+                                                {ep.reportNumber}
+                                            </span>{' '}
+                                            ({ep.admissionDate} ·{' '}
+                                            {CASE_TYPE_LABEL[ep.caseType] ??
+                                                ep.caseType}{' '}
+                                            ·{' '}
+                                            {STATUS_LABEL[ep.status] ??
+                                                ep.status}
+                                            )
+                                        </p>
+                                    ),
+                                )}
                             </div>
                         )}
                     </div>
@@ -604,9 +609,7 @@ export function EditReportForm({
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor="patientBirthDate">
-                            Tanggal Lahir
-                        </Label>
+                        <Label htmlFor="patientBirthDate">Tanggal Lahir</Label>
                         <DateField
                             id="patientBirthDate"
                             value={birthDate}
@@ -901,7 +904,7 @@ export function EditReportForm({
                                                 setRw(e.target.value);
                                                 setRt('');
                                             }}
-                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] tabular-nums text-foreground outline-none focus-visible:border-[var(--accent)]"
+                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] text-foreground tabular-nums outline-none focus-visible:border-[var(--accent)]"
                                         >
                                             <option value="">
                                                 — Pilih RW —
@@ -934,7 +937,7 @@ export function EditReportForm({
                                             onChange={(e) =>
                                                 setRt(e.target.value)
                                             }
-                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] tabular-nums text-foreground outline-none focus-visible:border-[var(--accent)] disabled:bg-[var(--raised)]/60"
+                                            className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[13px] text-foreground tabular-nums outline-none focus-visible:border-[var(--accent)] disabled:bg-[var(--raised)]/60"
                                         >
                                             <option value="">
                                                 {maxRtForSelectedRw > 0
@@ -1055,7 +1058,8 @@ export function EditReportForm({
                                 className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="DENGUE">
-                                    DBD (DHF / Demam Berdarah Dengue) — Terkonfirmasi
+                                    DBD (DHF / Demam Berdarah Dengue) —
+                                    Terkonfirmasi
                                 </option>
                                 <option value="SUSPECTED_DENGUE">
                                     DD (Demam Dengue / Suspek) — Observasi
@@ -1105,9 +1109,7 @@ export function EditReportForm({
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor="dischargeDate">
-                            Tanggal Keluar RS
-                        </Label>
+                        <Label htmlFor="dischargeDate">Tanggal Keluar RS</Label>
                         <DateField
                             id="dischargeDate"
                             value={

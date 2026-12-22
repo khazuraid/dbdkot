@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useMemo, useSyncExternalStore } from 'react';
 import {
     Activity,
     Building2,
     PanelLeftClose,
     PanelLeftOpen,
 } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useMemo, useSyncExternalStore } from 'react';
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
 import {
@@ -113,8 +113,7 @@ export function Sidebar({
     const homeHref = defaultHomeFor(role, effScope, permissions);
     const brandTitle = branding?.title || 'VEKTORIS';
     const brandTagline =
-        branding?.tagline ||
-        'Vektor dan Zoonosis Reporting Information System';
+        branding?.tagline || 'Vektor dan Zoonosis Reporting Information System';
     const brandLogo = branding?.logoUrl ?? null;
     const pathname = usePathname();
     const groups = useMemo(
@@ -167,7 +166,7 @@ export function Sidebar({
                             className={cn(
                                 'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                                 brandLogo
-                                    ? 'h-9 w-auto min-w-9 max-w-[74px] border border-[var(--border)] bg-white p-1 shadow-2xs'
+                                    ? 'h-9 w-auto max-w-[74px] min-w-9 border border-[var(--border)] bg-white p-1 shadow-2xs'
                                     : 'size-8 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >

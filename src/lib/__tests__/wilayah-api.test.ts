@@ -18,7 +18,9 @@ describe('Kemendagri wilayah.id adapter helpers', () => {
         expect(normalizeKemendagriCode('3274', 'regency')).toBe('32.74');
         expect(normalizeKemendagriCode('32.74', 'regency')).toBe('32.74');
         expect(normalizeKemendagriCode('327401', 'district')).toBe('32.74.01');
-        expect(normalizeKemendagriCode('32.74.01', 'district')).toBe('32.74.01');
+        expect(normalizeKemendagriCode('32.74.01', 'district')).toBe(
+            '32.74.01',
+        );
         expect(normalizeKemendagriCode('3274011001', 'village')).toBe(
             '32.74.01.1001',
         );
@@ -78,11 +80,14 @@ describe('Kemendagri wilayah.id adapter helpers', () => {
             isSumopodProvider('KEMENDAGRI', 'https://api-services.sumopod.com'),
         ).toBe(true);
         expect(
-            isWilayahIdProvider('KEMENDAGRI', 'https://api-services.sumopod.com'),
+            isWilayahIdProvider(
+                'KEMENDAGRI',
+                'https://api-services.sumopod.com',
+            ),
         ).toBe(false);
-        expect(
-            isSumopodProvider('KEMENDAGRI', 'https://wilayah.id/api'),
-        ).toBe(false);
+        expect(isSumopodProvider('KEMENDAGRI', 'https://wilayah.id/api')).toBe(
+            false,
+        );
 
         expect(
             normalizeSumopodBaseUrl(

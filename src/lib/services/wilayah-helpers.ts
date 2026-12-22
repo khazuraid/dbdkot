@@ -1,10 +1,9 @@
 export type WilayahLevel = 'province' | 'regency' | 'district' | 'village';
-export type WilayahMasterLevel = 'PROVINCE' | 'REGENCY' | 'DISTRICT' | 'VILLAGE';
+export type WilayahMasterLevel =
+    'PROVINCE' | 'REGENCY' | 'DISTRICT' | 'VILLAGE';
 
 export function classifyRegencyType(name: string): 'kota' | 'kabupaten' {
-    return name.trim().toUpperCase().startsWith('KOTA')
-        ? 'kota'
-        : 'kabupaten';
+    return name.trim().toUpperCase().startsWith('KOTA') ? 'kota' : 'kabupaten';
 }
 
 export function normalizeWilayahMasterCode(
@@ -60,7 +59,10 @@ export function isSumopodProvider(provider: string, baseUrl: string): boolean {
     );
 }
 
-export function isWilayahIdProvider(provider: string, baseUrl: string): boolean {
+export function isWilayahIdProvider(
+    provider: string,
+    baseUrl: string,
+): boolean {
     if (isSumopodProvider(provider, baseUrl)) {
         return false;
     }
@@ -77,7 +79,10 @@ export function normalizeSumopodBaseUrl(baseUrl: string): string {
 }
 
 export function normalizeSumopodApiKey(raw: string): string {
-    return raw.trim().replace(/^Bearer\s+/i, '').trim();
+    return raw
+        .trim()
+        .replace(/^Bearer\s+/i, '')
+        .trim();
 }
 
 export function toSumopodCode(code: string, level: WilayahLevel): string {

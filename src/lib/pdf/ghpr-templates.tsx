@@ -1,4 +1,3 @@
-import React from 'react';
 import {
     Document,
     Image,
@@ -7,6 +6,8 @@ import {
     Text,
     View,
 } from '@react-pdf/renderer';
+import type React from 'react';
+import { toDateIsoJakarta } from '../domain/form-contracts';
 import type { GhprReportDetail } from '../domain/ghpr';
 import {
     GHPR_DOSE_DAY_DISPLAY,
@@ -15,7 +16,6 @@ import {
     GHPR_PATIENT_OUTCOME_LABEL,
     GHPR_VAR_REGIMEN_LABEL,
 } from '../domain/ghpr-labels';
-import { toDateIsoJakarta } from '../domain/form-contracts';
 import { sanitizePdfText } from './pdf-text';
 
 const t = sanitizePdfText;
@@ -359,7 +359,10 @@ export function GhprFormPdfDocument({
                             <View style={styles.kopBlock}>
                                 {canShowLogo && (
                                     /* eslint-disable-next-line jsx-a11y/alt-text */
-                                    <Image src={logoSrc} style={styles.kopLogo} />
+                                    <Image
+                                        src={logoSrc}
+                                        style={styles.kopLogo}
+                                    />
                                 )}
                                 <View style={styles.kopText}>
                                     <Text style={styles.kopInst1}>
@@ -381,7 +384,8 @@ export function GhprFormPdfDocument({
                             </View>
                             <View style={styles.formTitleBox}>
                                 <Text style={styles.formTitleText}>
-                                    FORM PELAPORAN KASUS GIGITAN{'\n'}HEWAN PENULAR RABIES (GHPR)
+                                    FORM PELAPORAN KASUS GIGITAN{'\n'}HEWAN
+                                    PENULAR RABIES (GHPR)
                                 </Text>
                             </View>
                         </View>
@@ -389,10 +393,13 @@ export function GhprFormPdfDocument({
                         <View style={styles.headerRight}>
                             <View>
                                 <View style={styles.labelFieldRow}>
-                                    <Text style={styles.labelKey}>Nomor RM</Text>
+                                    <Text style={styles.labelKey}>
+                                        Nomor RM
+                                    </Text>
                                     <Text style={styles.labelColon}>:</Text>
                                     <Text style={styles.labelVal}>
-                                        {t(detail.medicalRecordNumber) || '................'}
+                                        {t(detail.medicalRecordNumber) ||
+                                            '................'}
                                     </Text>
                                 </View>
                                 <View style={styles.labelFieldRow}>
@@ -403,21 +410,41 @@ export function GhprFormPdfDocument({
                                     </Text>
                                 </View>
                                 <View style={styles.labelFieldRow}>
-                                    <Text style={styles.labelKey}>Tanggal Lahir</Text>
-                                    <Text style={styles.labelColon}>:</Text>
-                                    <Text style={styles.labelVal}>{birthStr}</Text>
-                                </View>
-                                <View style={styles.labelFieldRow}>
-                                    <Text style={styles.labelKey}>Jenis Kelamin</Text>
+                                    <Text style={styles.labelKey}>
+                                        Tanggal Lahir
+                                    </Text>
                                     <Text style={styles.labelColon}>:</Text>
                                     <Text style={styles.labelVal}>
-                                        <Opt selected={detail.patientGender === 'L'}>L</Opt>
+                                        {birthStr}
+                                    </Text>
+                                </View>
+                                <View style={styles.labelFieldRow}>
+                                    <Text style={styles.labelKey}>
+                                        Jenis Kelamin
+                                    </Text>
+                                    <Text style={styles.labelColon}>:</Text>
+                                    <Text style={styles.labelVal}>
+                                        <Opt
+                                            selected={
+                                                detail.patientGender === 'L'
+                                            }
+                                        >
+                                            L
+                                        </Opt>
                                         {' / '}
-                                        <Opt selected={detail.patientGender === 'P'}>P</Opt>
+                                        <Opt
+                                            selected={
+                                                detail.patientGender === 'P'
+                                            }
+                                        >
+                                            P
+                                        </Opt>
                                     </Text>
                                 </View>
                             </View>
-                            <Text style={styles.labelCaption}>(Label Pasien)</Text>
+                            <Text style={styles.labelCaption}>
+                                (Label Pasien)
+                            </Text>
                         </View>
                     </View>
 
@@ -427,7 +454,9 @@ export function GhprFormPdfDocument({
                             <Text>Nama Pasien</Text>
                         </View>
                         <View style={styles.colRight}>
-                            <Text style={styles.bold}>{t(detail.patientName)}</Text>
+                            <Text style={styles.bold}>
+                                {t(detail.patientName)}
+                            </Text>
                         </View>
                     </View>
 
@@ -463,7 +492,7 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                1) {t(detail.phonePrimary) || '—'}   2){' '}
+                                1) {t(detail.phonePrimary) || '—'} 2){' '}
                                 {t(detail.phoneSecondary) || '—'}
                             </Text>
                         </View>
@@ -498,7 +527,7 @@ export function GhprFormPdfDocument({
                             <Text>
                                 {detail.incidentSameAsDomicile
                                     ? 'Sama dengan Alamat Domisili'
-                                    : (t(detail.incidentAddress) || '—')}
+                                    : t(detail.incidentAddress) || '—'}
                             </Text>
                         </View>
                     </View>
@@ -520,7 +549,9 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                <Opt selected={!detail.hasProvocation}>Tidak</Opt>
+                                <Opt selected={!detail.hasProvocation}>
+                                    Tidak
+                                </Opt>
                                 {' / '}
                                 <Opt selected={detail.hasProvocation}>Ya</Opt>
                             </Text>
@@ -534,17 +565,31 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                <Opt selected={detail.animalType === 'ANJING'}>Anjing</Opt>
+                                <Opt selected={detail.animalType === 'ANJING'}>
+                                    Anjing
+                                </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalType === 'KUCING'}>Kucing</Opt>
+                                <Opt selected={detail.animalType === 'KUCING'}>
+                                    Kucing
+                                </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalType === 'MONYET'}>Monyet</Opt>
+                                <Opt selected={detail.animalType === 'MONYET'}>
+                                    Monyet
+                                </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalType === 'KELELAWAR'}>Kelelawar</Opt>
+                                <Opt
+                                    selected={detail.animalType === 'KELELAWAR'}
+                                >
+                                    Kelelawar
+                                </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalType === 'MUSANG'}>Musang</Opt>
+                                <Opt selected={detail.animalType === 'MUSANG'}>
+                                    Musang
+                                </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalType === 'RUBAH'}>Rubah</Opt>
+                                <Opt selected={detail.animalType === 'RUBAH'}>
+                                    Rubah
+                                </Opt>
                                 {detail.animalType === 'LAINNYA'
                                     ? ` / [X] ${t(detail.animalTypeOther) || 'Lainnya'}`
                                     : ''}
@@ -559,11 +604,19 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                <Opt selected={detail.animalOwnership === 'PELIHARAAN'}>
+                                <Opt
+                                    selected={
+                                        detail.animalOwnership === 'PELIHARAAN'
+                                    }
+                                >
                                     Peliharaan
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalOwnership === 'LIAR'}>Liar</Opt>
+                                <Opt
+                                    selected={detail.animalOwnership === 'LIAR'}
+                                >
+                                    Liar
+                                </Opt>
                             </Text>
                         </View>
                     </View>
@@ -575,17 +628,26 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                <Opt selected={detail.exposureCategory === 'KATEGORI_1'}>
+                                <Opt
+                                    selected={
+                                        detail.exposureCategory === 'KATEGORI_1'
+                                    }
+                                >
                                     Kategori 1
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.exposureCategory === 'KATEGORI_2'}>
+                                <Opt
+                                    selected={
+                                        detail.exposureCategory === 'KATEGORI_2'
+                                    }
+                                >
                                     Kategori 2
                                 </Opt>
                                 {' / '}
                                 <Opt
                                     selected={
-                                        detail.exposureCategory === 'KATEGORI_3' &&
+                                        detail.exposureCategory ===
+                                            'KATEGORI_3' &&
                                         !detail.isHighRiskWound
                                     }
                                 >
@@ -594,7 +656,8 @@ export function GhprFormPdfDocument({
                                 {' / '}
                                 <Opt
                                     selected={
-                                        detail.exposureCategory === 'KATEGORI_3' &&
+                                        detail.exposureCategory ===
+                                            'KATEGORI_3' &&
                                         detail.isHighRiskWound
                                     }
                                 >
@@ -622,11 +685,20 @@ export function GhprFormPdfDocument({
                         <View style={styles.colRight}>
                             <Text>
                                 Vaksin anti rabies teratur setahun terakhir:{' '}
-                                <Opt selected={detail.animalVaccinatedLastYear === 'YA'}>
+                                <Opt
+                                    selected={
+                                        detail.animalVaccinatedLastYear === 'YA'
+                                    }
+                                >
                                     Ya
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.animalVaccinatedLastYear === 'TIDAK'}>
+                                <Opt
+                                    selected={
+                                        detail.animalVaccinatedLastYear ===
+                                        'TIDAK'
+                                    }
+                                >
                                     Tidak
                                 </Opt>
                             </Text>
@@ -637,14 +709,21 @@ export function GhprFormPdfDocument({
                     <View style={styles.tableRow} wrap={false}>
                         <View style={styles.colLeft}>
                             <Text>Pertimbangan Penundaan VAR</Text>
-                            <Text style={styles.bold}>(Memenuhi semua syarat)</Text>
+                            <Text style={styles.bold}>
+                                (Memenuhi semua syarat)
+                            </Text>
                         </View>
                         <View style={styles.colRight}>
                             <Text style={styles.lineStack}>
-                                {detail.deferralAnimalHealthyOwned ? '[X]' : '[ ]'} 1. HPR tampak sehat dan berpemilik.
+                                {detail.deferralAnimalHealthyOwned
+                                    ? '[X]'
+                                    : '[ ]'}{' '}
+                                1. HPR tampak sehat dan berpemilik.
                             </Text>
                             <Text>
-                                {detail.deferralObservable14d ? '[X]' : '[ ]'} 2. HPR dapat diobservasi selama 14 hari oleh otoritas kesehatan hewan (Dinas peternakan).
+                                {detail.deferralObservable14d ? '[X]' : '[ ]'}{' '}
+                                2. HPR dapat diobservasi selama 14 hari oleh
+                                otoritas kesehatan hewan (Dinas peternakan).
                             </Text>
                         </View>
                     </View>
@@ -657,7 +736,11 @@ export function GhprFormPdfDocument({
                         <View style={styles.colRight}>
                             <Text style={styles.lineStack}>
                                 Pre-Exposure Prophylaxis (PrEP):{' '}
-                                <Opt selected={detail.prepStatus === 'BELUM_PERNAH'}>
+                                <Opt
+                                    selected={
+                                        detail.prepStatus === 'BELUM_PERNAH'
+                                    }
+                                >
                                     Belum pernah
                                 </Opt>
                                 {' / '}
@@ -667,20 +750,33 @@ export function GhprFormPdfDocument({
                             </Text>
                             <Text style={styles.lineStack}>
                                 Post-Exposure Prophylaxis (PEP):{' '}
-                                <Opt selected={detail.pepStatus === 'BELUM_PERNAH'}>
+                                <Opt
+                                    selected={
+                                        detail.pepStatus === 'BELUM_PERNAH'
+                                    }
+                                >
                                     Belum pernah
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.pepStatus === 'PERNAH_LENGKAP'}>
+                                <Opt
+                                    selected={
+                                        detail.pepStatus === 'PERNAH_LENGKAP'
+                                    }
+                                >
                                     Pernah (Lengkap)
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.pepStatus === 'PERNAH_2_DOSIS'}>
+                                <Opt
+                                    selected={
+                                        detail.pepStatus === 'PERNAH_2_DOSIS'
+                                    }
+                                >
                                     2 dosis
                                 </Opt>
                             </Text>
                             <Text>
-                                Apabila pernah mendapatkan PrEP/PEP, kurun waktu penggigitan dahulu:{' '}
+                                Apabila pernah mendapatkan PrEP/PEP, kurun waktu
+                                penggigitan dahulu:{' '}
                                 <Opt selected={intervalLt3}>&lt; 3 bulan</Opt>
                                 {' / '}
                                 <Opt selected={intervalGt3}>&gt; 3 bulan</Opt>
@@ -695,11 +791,19 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.colRight}>
                             <Text>
-                                <Opt selected={detail.woundWashTiming === 'LE_12H'}>
+                                <Opt
+                                    selected={
+                                        detail.woundWashTiming === 'LE_12H'
+                                    }
+                                >
                                     &lt;= 12 jam
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.woundWashTiming === 'GT_12H'}>
+                                <Opt
+                                    selected={
+                                        detail.woundWashTiming === 'GT_12H'
+                                    }
+                                >
                                     &gt; 12 jam sejak kejadian
                                 </Opt>
                                 {detail.woundWashTiming === 'NOT_WASHED'
@@ -721,17 +825,29 @@ export function GhprFormPdfDocument({
                                 <Opt selected={!detail.varGiven}>Tidak</Opt>
                             </Text>
                             <Text style={styles.lineStack}>
-                                <Opt selected={detail.varGiven && detail.varActionType !== 'BOOSTER'}>
+                                <Opt
+                                    selected={
+                                        detail.varGiven &&
+                                        detail.varActionType !== 'BOOSTER'
+                                    }
+                                >
                                     VAR
                                 </Opt>
                                 {' / '}
-                                <Opt selected={detail.varGiven && detail.varActionType === 'BOOSTER'}>
+                                <Opt
+                                    selected={
+                                        detail.varGiven &&
+                                        detail.varActionType === 'BOOSTER'
+                                    }
+                                >
                                     BOOSTER
                                 </Opt>
                             </Text>
                             <Text>
                                 Bila YA, Pemberian VAR Hari ke-{' '}
-                                {detail.varGiven ? String(detail.varInitialDay ?? 0) : '....'}
+                                {detail.varGiven
+                                    ? String(detail.varInitialDay ?? 0)
+                                    : '....'}
                             </Text>
                         </View>
                     </View>
@@ -739,16 +855,20 @@ export function GhprFormPdfDocument({
                     {/* 19. Jadwal pemberian VAR */}
                     <View style={styles.lastRow} wrap={false}>
                         <View style={styles.colLeft}>
-                            <Text style={styles.lineStack}>Jadwal pemberian VAR:</Text>
+                            <Text style={styles.lineStack}>
+                                Jadwal pemberian VAR:
+                            </Text>
                             <Text style={styles.bold}>
-                                (Dosis lanjutan dilakukan di Rabies Center setempat domisili)
+                                (Dosis lanjutan dilakukan di Rabies Center
+                                setempat domisili)
                             </Text>
                         </View>
                         <View style={styles.colRight}>
                             {detail.doses.map((dose, idx) => {
                                 const dateText = dose.administeredAt
                                     ? `${fmtDate(dose.administeredAt)} (Selesai)`
-                                    : dose.status === 'SCHEDULED' && dose.scheduledDate
+                                    : dose.status === 'SCHEDULED' &&
+                                        dose.scheduledDate
                                       ? `${fmtDate(dose.scheduledDate)} (Terjadwal)`
                                       : dose.status === 'STOPPED_HEALTHY_HPR'
                                         ? 'Dihentikan (HPR Sehat 14H)'
@@ -762,7 +882,12 @@ export function GhprFormPdfDocument({
                                                 : undefined
                                         }
                                     >
-                                        {t(GHPR_DOSE_DAY_DISPLAY[dose.dayLabel])}: {dateText}
+                                        {t(
+                                            GHPR_DOSE_DAY_DISPLAY[
+                                                dose.dayLabel
+                                            ],
+                                        )}
+                                        : {dateText}
                                     </Text>
                                 );
                             })}
@@ -776,7 +901,8 @@ export function GhprFormPdfDocument({
                     </View>
                     <View style={{ width: '64%' }}>
                         <Text style={{ textAlign: 'right' }}>
-                            Puskesmas Domisili: {t(detail.assignedPuskesmasName) || '—'}
+                            Puskesmas Domisili:{' '}
+                            {t(detail.assignedPuskesmasName) || '—'}
                             {detail.rabiesCenterName
                                 ? ` · Rabies Center: ${t(detail.rabiesCenterName)}`
                                 : ''}
@@ -788,7 +914,8 @@ export function GhprFormPdfDocument({
             {/* HALAMAN 2: LAMPIRAN TINDAK LANJUT KEMENKES RI */}
             <Page size="A4" style={styles.page}>
                 <Text style={styles.p2Heading}>
-                    LAMPIRAN TINDAK LANJUT &amp; SURVEILANS RABIES (KEMENKES RI) — {t(detail.reportNumber)}
+                    LAMPIRAN TINDAK LANJUT &amp; SURVEILANS RABIES (KEMENKES RI)
+                    — {t(detail.reportNumber)}
                 </Text>
 
                 <View style={styles.p2Section}>
@@ -801,8 +928,8 @@ export function GhprFormPdfDocument({
                         </View>
                         <View style={styles.p2KvVal}>
                             <Text>
-                                {t(GHPR_VAR_REGIMEN_LABEL[detail.varRegimen])} (Rute:{' '}
-                                {t(detail.varRoute) || '—'})
+                                {t(GHPR_VAR_REGIMEN_LABEL[detail.varRegimen])}{' '}
+                                (Rute: {t(detail.varRoute) || '—'})
                             </Text>
                         </View>
                     </View>
@@ -826,7 +953,8 @@ export function GhprFormPdfDocument({
                         <View style={styles.p2KvVal}>
                             <Text>
                                 Cuci Luka Sabun 15 Menit:{' '}
-                                {detail.woundWashWithSoap15m ? 'Ya' : 'Tidak'} · Antiseptik:{' '}
+                                {detail.woundWashWithSoap15m ? 'Ya' : 'Tidak'} ·
+                                Antiseptik:{' '}
                                 {detail.woundAntisepticGiven ? 'Ya' : 'Tidak'}
                             </Text>
                         </View>
@@ -858,10 +986,15 @@ export function GhprFormPdfDocument({
                         </View>
                     </View>
                     {detail.doses.map((d) => (
-                        <View key={d.id} style={styles.doseTableRow} wrap={false}>
+                        <View
+                            key={d.id}
+                            style={styles.doseTableRow}
+                            wrap={false}
+                        >
                             <View style={[styles.doseCell, { width: '15%' }]}>
                                 <Text>
-                                    {t(GHPR_DOSE_DAY_DISPLAY[d.dayLabel])} ({d.doseCount}x)
+                                    {t(GHPR_DOSE_DAY_DISPLAY[d.dayLabel])} (
+                                    {d.doseCount}x)
                                 </Text>
                             </View>
                             <View style={[styles.doseCell, { width: '13%' }]}>
@@ -883,8 +1016,12 @@ export function GhprFormPdfDocument({
                                         .join(' / ') || '—'}
                                 </Text>
                             </View>
-                            <View style={[styles.doseCellLast, { width: '16%' }]}>
-                                <Text>{t(GHPR_DOSE_STATUS_LABEL[d.status])}</Text>
+                            <View
+                                style={[styles.doseCellLast, { width: '16%' }]}
+                            >
+                                <Text>
+                                    {t(GHPR_DOSE_STATUS_LABEL[d.status])}
+                                </Text>
                             </View>
                         </View>
                     ))}
@@ -892,14 +1029,17 @@ export function GhprFormPdfDocument({
 
                 <View style={styles.p2Section}>
                     <Text style={styles.p2SectionTitle} minPresenceAhead={70}>
-                        C. OBSERVASI HPR 14 HARI (DINAS PETERNAKAN) &amp; STATUS AKHIR PASIEN
+                        C. OBSERVASI HPR 14 HARI (DINAS PETERNAKAN) &amp; STATUS
+                        AKHIR PASIEN
                     </Text>
                     <View style={styles.p2KvRowFirst} wrap={false}>
                         <View style={styles.p2KvLabel}>
                             <Text>Target Akhir Observasi H-14</Text>
                         </View>
                         <View style={styles.p2KvVal}>
-                            <Text>{fmtDate(detail.observationTargetEndDate)}</Text>
+                            <Text>
+                                {fmtDate(detail.observationTargetEndDate)}
+                            </Text>
                         </View>
                     </View>
                     <View style={styles.p2KvRow} wrap={false}>
@@ -907,7 +1047,13 @@ export function GhprFormPdfDocument({
                             <Text>Hasil Observasi HPR</Text>
                         </View>
                         <View style={styles.p2KvVal}>
-                            <Text>{t(GHPR_OBSERVATION_LABEL[detail.observationResult])}</Text>
+                            <Text>
+                                {t(
+                                    GHPR_OBSERVATION_LABEL[
+                                        detail.observationResult
+                                    ],
+                                )}
+                            </Text>
                         </View>
                     </View>
                     <View style={styles.p2KvRow} wrap={false}>
@@ -935,7 +1081,13 @@ export function GhprFormPdfDocument({
                             <Text>Status Akhir Pasien</Text>
                         </View>
                         <View style={styles.p2KvVal}>
-                            <Text>{t(GHPR_PATIENT_OUTCOME_LABEL[detail.patientOutcome])}</Text>
+                            <Text>
+                                {t(
+                                    GHPR_PATIENT_OUTCOME_LABEL[
+                                        detail.patientOutcome
+                                    ],
+                                )}
+                            </Text>
                         </View>
                     </View>
                     {detail.observationNotes && (
@@ -963,7 +1115,8 @@ export function GhprFormPdfDocument({
                 <View style={styles.signGrid} wrap={false}>
                     <View style={styles.signBox}>
                         <Text style={styles.signTitle}>
-                            Petugas Pelapor ({t(detail.sourceFacilityName) || 'RS'})
+                            Petugas Pelapor (
+                            {t(detail.sourceFacilityName) || 'RS'})
                         </Text>
                         <Text style={styles.signLine}>
                             ( .................................... )

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+    canAccessAbjModule,
+    canCreateAbjSurvey,
+    canManageAbjSurveyRow,
+    canVerifyAbjSurvey,
+} from '../domain/abj-labels';
+import {
     ALLOWED_TRANSITIONS,
     canManageFacilityReport,
     canManagePeRow,
@@ -8,21 +14,7 @@ import {
     needActionStatusesFor,
     type Transition,
 } from '../domain/report-labels';
-import {
-    canAccessAbjModule,
-    canCreateAbjSurvey,
-    canManageAbjSurveyRow,
-    canVerifyAbjSurvey,
-} from '../domain/abj-labels';
 import { getNavForActor, NAV } from '../nav';
-import {
-    canAccessDbd,
-    canAccessGhpr,
-    canAccessPaghbtb,
-    defaultHomeFor,
-    effectiveProgramScope,
-    needsProgramScope,
-} from '../roles';
 import {
     canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
@@ -39,10 +31,19 @@ import {
     isPuskesmasArbovirosisProfile,
     normalizeRoleProfile,
     PERMISSION_MENUS,
+    ROLE_PROFILES,
     resolveEffectivePermissions,
     roleProfilesNeedInstitution,
-    ROLE_PROFILES,
 } from '../permissions';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    canAccessLepto,
+    canAccessPaghbtb,
+    defaultHomeFor,
+    effectiveProgramScope,
+    needsProgramScope,
+} from '../roles';
 
 const ALL_TRANSITIONS: Transition[] = [
     'ACCEPT',
@@ -186,7 +187,12 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
     });
 
     it('exposes deduplicated operational navigation for all roles including GHPR', () => {
-        for (const role of ['ADMIN', 'DINKES', 'PUSKESMAS', 'RUMAH_SAKIT'] as const) {
+        for (const role of [
+            'ADMIN',
+            'DINKES',
+            'PUSKESMAS',
+            'RUMAH_SAKIT',
+        ] as const) {
             const hrefs = NAV[role].flatMap((g) => g.items.map((i) => i.href));
             expect(new Set(hrefs).size).toBe(hrefs.length);
             expect(hrefs).toContain('/ghpr');
@@ -305,17 +311,23 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             }),
         ).toBe(true);
 
-        const pkmHrefs = NAV.PUSKESMAS.flatMap((g) => g.items.map((i) => i.href));
+        const pkmHrefs = NAV.PUSKESMAS.flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
         expect(pkmHrefs).toContain('/abj');
         expect(pkmHrefs).toContain('/aset');
         expect(pkmHrefs).not.toContain('/abj/verifikasi');
 
-        const dinkesHrefs = NAV.DINKES.flatMap((g) => g.items.map((i) => i.href));
+        const dinkesHrefs = NAV.DINKES.flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
         expect(dinkesHrefs).toContain('/abj');
         expect(dinkesHrefs).not.toContain('/abj/baru');
         expect(dinkesHrefs).not.toContain('/ghpr/baru');
 
-        const adminAbjHrefs = NAV.ADMIN.flatMap((g) => g.items.map((i) => i.href));
+        const adminAbjHrefs = NAV.ADMIN.flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
         expect(adminAbjHrefs).toContain('/abj');
         expect(adminAbjHrefs).not.toContain('/abj/verifikasi');
         expect(adminAbjHrefs).toContain('/ghpr/stok');
@@ -389,7 +401,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(effectiveProgramScope('DINKES', 'ZOONOSIS')).toBe('ALL');
         expect(effectiveProgramScope('DINKES', 'ARBOVIROSIS')).toBe('ALL');
         expect(effectiveProgramScope('PUSKESMAS', 'ZOONOSIS')).toBe('ZOONOSIS');
-        expect(effectiveProgramScope('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe('ARBOVIROSIS');
+        expect(effectiveProgramScope('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe(
+            'ARBOVIROSIS',
+        );
 
         // Access checks & default home
         expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS')).toBe(false);
@@ -405,8 +419,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(defaultHomeFor('DINKES', 'ZOONOSIS')).toBe('/dasbor');
 
         // Nav isolation for GHPR officer (keeps /pesan & /panduan, hides /dasbor & DBD)
-        const pkmGhprHrefs = getNavForActor('PUSKESMAS', 'ZOONOSIS').flatMap((g) =>
-            g.items.map((i) => i.href),
+        const pkmGhprHrefs = getNavForActor('PUSKESMAS', 'ZOONOSIS').flatMap(
+            (g) => g.items.map((i) => i.href),
         );
         expect(pkmGhprHrefs).toContain('/ghpr');
         expect(pkmGhprHrefs).toContain('/ghpr/rekap');
@@ -417,8 +431,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(pkmGhprHrefs).not.toContain('/pe');
         expect(pkmGhprHrefs).not.toContain('/abj');
 
-        const rsGhprHrefs = getNavForActor('RUMAH_SAKIT', 'ZOONOSIS').flatMap((g) =>
-            g.items.map((i) => i.href),
+        const rsGhprHrefs = getNavForActor('RUMAH_SAKIT', 'ZOONOSIS').flatMap(
+            (g) => g.items.map((i) => i.href),
         );
         expect(rsGhprHrefs).toContain('/ghpr');
         expect(rsGhprHrefs).toContain('/pesan');
@@ -426,8 +440,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(rsGhprHrefs).not.toContain('/laporan/baru');
 
         // Nav isolation for DBD officer (hides GHPR)
-        const pkmDbdHrefs = getNavForActor('PUSKESMAS', 'ARBOVIROSIS').flatMap((g) =>
-            g.items.map((i) => i.href),
+        const pkmDbdHrefs = getNavForActor('PUSKESMAS', 'ARBOVIROSIS').flatMap(
+            (g) => g.items.map((i) => i.href),
         );
         expect(pkmDbdHrefs).toContain('/dasbor');
         expect(pkmDbdHrefs).toContain('/laporan');
@@ -440,7 +454,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
     it('supports all 9 role profiles (Super Admin + Dinkes split + DKPPP) and multi-role union', () => {
         expect(ROLE_PROFILES).toHaveLength(9);
-        expect(PERMISSION_MENUS).toHaveLength(14);
+        expect(PERMISSION_MENUS).toHaveLength(15);
 
         // Legacy DINKES_ADMIN normalizes cleanly to SUPER_ADMIN
         expect(normalizeRoleProfile('DINKES_ADMIN')).toBe('SUPER_ADMIN');
@@ -493,8 +507,12 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             programScope: 'ARBOVIROSIS',
         });
         expect(canAccessDbd('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(true);
-        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(false);
-        expect(canAccessPaghbtb('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(false);
+        expect(canAccessGhpr('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(
+            false,
+        );
+        expect(canAccessPaghbtb('PUSKESMAS', 'ARBOVIROSIS', arboPerms)).toBe(
+            false,
+        );
         expect(hasPermission(arboPerms, 'dbd:create')).toBe(true);
         expect(hasPermission(arboPerms, 'pe:create')).toBe(true);
         expect(hasPermission(arboPerms, 'abj:create')).toBe(true);
@@ -551,7 +569,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             programScope: 'ZOONOSIS',
         });
         expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(true);
-        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(true);
+        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(
+            true,
+        );
         expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', zooPagPerms)).toBe(false);
 
         const linsekArboPerms = resolveEffectivePermissions({
@@ -564,32 +584,65 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(linsekArboPerms, 'pe:update')).toBe(true);
 
         // Base role derivation, conflict guards & labels for multi-role
-        expect(deriveBaseRoleFromProfiles(['SUPER_ADMIN', 'DINKES'])).toBe('ADMIN');
+        expect(deriveBaseRoleFromProfiles(['SUPER_ADMIN', 'DINKES'])).toBe(
+            'ADMIN',
+        );
         // Arbovirosis & Zoonosis adalah petugas Puskesmas, bukan program Dinkes.
-        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe('PUSKESMAS');
+        expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(
+            'PUSKESMAS',
+        );
         expect(deriveBaseRoleFromProfiles(['ARBOVIROSIS'])).toBe('PUSKESMAS');
         expect(deriveBaseRoleFromProfiles(['ZOONOSIS'])).toBe('PUSKESMAS');
-        expect(deriveBaseRoleFromProfiles(['DINKES', 'ARBOVIROSIS'])).toBe('DINKES');
-        expect(deriveBaseRoleFromProfiles(['SURVEILANS_RS'])).toBe('RUMAH_SAKIT');
-        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS'])).toBe(true);
-        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS', 'ARBOVIROSIS'])).toBe(true);
+        expect(deriveBaseRoleFromProfiles(['DINKES', 'ARBOVIROSIS'])).toBe(
+            'DINKES',
+        );
+        expect(deriveBaseRoleFromProfiles(['SURVEILANS_RS'])).toBe(
+            'RUMAH_SAKIT',
+        );
+        expect(roleProfilesNeedInstitution(['SURVEILANS_PUSKESMAS'])).toBe(
+            true,
+        );
+        expect(
+            roleProfilesNeedInstitution([
+                'SURVEILANS_PUSKESMAS',
+                'ARBOVIROSIS',
+            ]),
+        ).toBe(true);
         expect(roleProfilesNeedInstitution(['ARBOVIROSIS'])).toBe(true);
         expect(isPuskesmasArbovirosisProfile(['ARBOVIROSIS'])).toBe(true);
-        expect(isPuskesmasArbovirosisProfile(['DINKES', 'ARBOVIROSIS'])).toBe(false);
+        expect(isPuskesmasArbovirosisProfile(['DINKES', 'ARBOVIROSIS'])).toBe(
+            false,
+        );
         expect(isPuskesmasArbovirosisProfile(['DINKES'])).toBe(false);
         expect(isPuskesmasArbovirosisProfile(['ZOONOSIS'])).toBe(false);
         expect(isPuskesmasArbovirosisProfile(['SUPER_ADMIN'])).toBe(false);
-        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'SURVEILANS_PUSKESMAS'])).toBe(true);
-        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'ZOONOSIS'])).toBe(true);
-        expect(hasConflictingProgramProfiles(['DINKES', 'ARBOVIROSIS'])).toBe(true);
-        expect(hasConflictingProgramProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(false);
-        expect(inferRoleProfiles('DINKES', null, 'DINKES_ADMIN')).toEqual(['SUPER_ADMIN']);
+        expect(
+            hasConflictingFacilityRoles([
+                'SURVEILANS_RS',
+                'SURVEILANS_PUSKESMAS',
+            ]),
+        ).toBe(true);
+        expect(hasConflictingFacilityRoles(['SURVEILANS_RS', 'ZOONOSIS'])).toBe(
+            true,
+        );
+        expect(hasConflictingProgramProfiles(['DINKES', 'ARBOVIROSIS'])).toBe(
+            true,
+        );
+        expect(hasConflictingProgramProfiles(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(
+            false,
+        );
+        expect(inferRoleProfiles('DINKES', null, 'DINKES_ADMIN')).toEqual([
+            'SUPER_ADMIN',
+        ]);
         expect(formatRoleProfilesLabel(['ARBOVIROSIS', 'ZOONOSIS'])).toBe(
             'Arbovirosis + Zoonosis',
         );
-        expect(formatRoleProfilesLabel(['SUPER_ADMIN', 'DINKES', 'ZOONOSIS'], true)).toBe(
-            'Super Admin +2',
-        );
+        expect(
+            formatRoleProfilesLabel(
+                ['SUPER_ADMIN', 'DINKES', 'ZOONOSIS'],
+                true,
+            ),
+        ).toBe('Super Admin +2');
 
         // 8. Custom checkbox overrides win over role defaults & multi-role union
         const customOverride = resolveEffectivePermissions({
@@ -599,7 +652,9 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         });
         expect(canAccessDbd('RUMAH_SAKIT', 'ALL', customOverride)).toBe(true);
         expect(canAccessGhpr('RUMAH_SAKIT', 'ALL', customOverride)).toBe(false);
-        expect(canAccessPaghbtb('RUMAH_SAKIT', 'ALL', customOverride)).toBe(true);
+        expect(canAccessPaghbtb('RUMAH_SAKIT', 'ALL', customOverride)).toBe(
+            true,
+        );
 
         const navForPaghbtb = getNavForActor(
             'DINKES',
@@ -611,8 +666,12 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(navForPaghbtb).not.toContain('/ghpr');
         expect(navForPaghbtb).not.toContain('/laporan');
 
-        expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['dbd:view'])).toBe('ARBOVIROSIS');
-        expect(deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view'])).toBe('ZOONOSIS');
+        expect(
+            deriveProgramScopeFromPermissions('PUSKESMAS', ['dbd:view']),
+        ).toBe('ARBOVIROSIS');
+        expect(
+            deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view']),
+        ).toBe('ZOONOSIS');
 
         // 9. DKPPP (Keswan): city-wide GHPR view + animal monitoring update only (no clinical ghpr:update, DBD, PAGHBTB, or Admin)
         const dkpppPerms = resolveEffectivePermissions({
@@ -697,5 +756,154 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
                 permissions: DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
             }),
         ).toBe(false);
+    });
+});
+
+describe('Leptospirosis RBAC, permissions and navigation gating', () => {
+    it('grants ZOONOSIS full Lepto CRUD and exposes all Lepto nav items', () => {
+        const perms = resolveEffectivePermissions({
+            role: 'PUSKESMAS',
+            roleProfile: 'ZOONOSIS',
+            roleProfiles: ['ZOONOSIS'],
+            programScope: 'ZOONOSIS',
+        });
+        for (const key of [
+            'lepto:view',
+            'lepto:create',
+            'lepto:update',
+            'lepto:delete',
+            'lepto:export',
+        ] as const) {
+            expect(hasPermission(perms, key)).toBe(true);
+        }
+        expect(canAccessLepto('PUSKESMAS', 'ZOONOSIS', perms)).toBe(true);
+
+        const navHrefs = getNavForActor('PUSKESMAS', 'ZOONOSIS', perms).flatMap(
+            (g) => g.items.map((i) => i.href),
+        );
+        expect(navHrefs).toContain('/lepto');
+        expect(navHrefs).toContain('/lepto/baru');
+        expect(navHrefs).toContain('/lepto/pemantauan');
+        expect(navHrefs).toContain('/lepto/rekap');
+    });
+
+    it('grants SURVEILANS_PUSKESMAS and SURVEILANS_RS full Lepto CRUD by default (GHPR pattern)', () => {
+        for (const profile of [
+            'SURVEILANS_PUSKESMAS',
+            'SURVEILANS_RS',
+        ] as const) {
+            const perms = DEFAULT_ROLE_PERMISSIONS[profile];
+            for (const key of [
+                'lepto:view',
+                'lepto:create',
+                'lepto:update',
+                'lepto:delete',
+                'lepto:export',
+            ] as const) {
+                expect(hasPermission(perms, key)).toBe(true);
+            }
+            const role =
+                profile === 'SURVEILANS_RS' ? 'RUMAH_SAKIT' : 'PUSKESMAS';
+            expect(canAccessLepto(role, 'ALL', perms)).toBe(true);
+        }
+
+        const rsNav = getNavForActor(
+            'RUMAH_SAKIT',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(rsNav).toContain('/lepto');
+        expect(rsNav).toContain('/lepto/baru');
+        expect(rsNav).toContain('/lepto/rekap');
+        // RS does not have the weekly monitoring menu entry
+        expect(rsNav).not.toContain('/lepto/pemantauan');
+
+        const pkmNav = getNavForActor(
+            'PUSKESMAS',
+            'ALL',
+            DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
+        ).flatMap((g) => g.items.map((i) => i.href));
+        expect(pkmNav).toContain('/lepto/pemantauan');
+    });
+
+    it('DINKES_LINSEK is read-only for Lepto (view + export only) and never sees input menus', () => {
+        const perms = DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK;
+        expect(hasPermission(perms, 'lepto:view')).toBe(true);
+        expect(hasPermission(perms, 'lepto:export')).toBe(true);
+        expect(hasPermission(perms, 'lepto:create')).toBe(false);
+        expect(hasPermission(perms, 'lepto:update')).toBe(false);
+        expect(hasPermission(perms, 'lepto:delete')).toBe(false);
+        expect(canAccessLepto('DINKES', 'ALL', perms)).toBe(true);
+
+        const navHrefs = getNavForActor('DINKES', 'ALL', perms).flatMap((g) =>
+            g.items.map((i) => i.href),
+        );
+        expect(navHrefs).toContain('/lepto');
+        expect(navHrefs).toContain('/lepto/pemantauan');
+        expect(navHrefs).toContain('/lepto/rekap');
+        expect(navHrefs).not.toContain('/lepto/baru');
+    });
+
+    it('DINKES default permissions include full Lepto workflow access', () => {
+        for (const key of [
+            'lepto:view',
+            'lepto:create',
+            'lepto:update',
+            'lepto:delete',
+            'lepto:export',
+        ] as const) {
+            expect(hasPermission(DEFAULT_ROLE_PERMISSIONS.DINKES, key)).toBe(
+                true,
+            );
+        }
+    });
+
+    it('custom lepto-only permissions gate nav items independently', () => {
+        const viewOnly = getNavForActor('DINKES', 'ALL', [
+            'lepto:view',
+        ]).flatMap((g) => g.items.map((i) => i.href));
+        expect(viewOnly).toContain('/lepto');
+        // /lepto/rekap requires lepto:view + rekap:view, /lepto/baru needs lepto:create
+        expect(viewOnly).not.toContain('/lepto/rekap');
+        expect(viewOnly).not.toContain('/lepto/baru');
+        // /lepto/pemantauan requires lepto:view
+        expect(viewOnly).toContain('/lepto/pemantauan');
+
+        const withRekap = getNavForActor('DINKES', 'ALL', [
+            'lepto:view',
+            'rekap:view',
+        ]).flatMap((g) => g.items.map((i) => i.href));
+        expect(withRekap).toContain('/lepto/rekap');
+
+        const createOnly = getNavForActor('PUSKESMAS', 'ZOONOSIS', [
+            'lepto:view',
+            'lepto:create',
+        ]).flatMap((g) => g.items.map((i) => i.href));
+        expect(createOnly).toContain('/lepto/baru');
+        expect(createOnly).not.toContain('/lepto/rekap');
+    });
+
+    it('defaultHomeFor falls back to /lepto for lepto-only users', () => {
+        expect(defaultHomeFor('DINKES', 'ALL', ['lepto:view'])).toBe('/lepto');
+        expect(
+            defaultHomeFor('PUSKESMAS', 'ZOONOSIS', [
+                'lepto:view',
+                'lepto:export',
+            ]),
+        ).toBe('/lepto');
+    });
+
+    it('lepto dashboard access requires lepto:view when permissions are supplied', () => {
+        expect(canAccessLepto('ADMIN', 'ALL', ['ghpr:view'])).toBe(false);
+        expect(
+            canAccessLepto('ADMIN', 'ALL', ['ghpr:view', 'lepto:view']),
+        ).toBe(true);
+        expect(canAccessLepto('ADMIN', 'ALL')).toBe(true);
+        expect(canAccessLepto('PUSKESMAS', 'ZOONOSIS')).toBe(true);
+        expect(canAccessLepto('PUSKESMAS', 'ARBOVIROSIS')).toBe(false);
+        expect(canAccessLepto('RUMAH_SAKIT', 'ARBOVIROSIS')).toBe(false);
+        expect(
+            deriveProgramScopeFromPermissions('PUSKESMAS', ['lepto:view']),
+        ).toBe('ZOONOSIS');
     });
 });

@@ -1,6 +1,11 @@
+import { and, asc, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
-import { eq, and, asc } from 'drizzle-orm';
-import { actorHasPermission, requireProgram } from '@/lib/session';
+import type { AgeViewMode } from '@/components/reports/rekap/age-table';
+import {
+    type RekapTab,
+    SurveillanceReportView,
+} from '@/components/reports/surveillance-report-view';
+import { PageBody, PageHeader } from '@/components/shell/page';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { institutions } from '@/db/schema';
@@ -10,6 +15,13 @@ import {
     parsePeriodParams,
 } from '@/lib/domain/report-period';
 import {
+    type AgeBracketKey,
+    type AgeGroupBy,
+    type DailyCaseReportsResult,
+    type DiagnosisKey,
+    type EndemicityResult,
+    type EpiWeekReportResult,
+    type FaskesDiscoveryResult,
     getAvailableReportYears,
     getDailyCaseReports,
     getEndemicityStratification,
@@ -18,24 +30,12 @@ import {
     getPeComplianceReport,
     getSurveillanceReportData,
     getWilayahHierarchy,
-    parseDiagnosisFilter,
-    type AgeBracketKey,
-    type AgeGroupBy,
-    type DailyCaseReportsResult,
-    type DiagnosisKey,
-    type EndemicityResult,
-    type EpiWeekReportResult,
-    type FaskesDiscoveryResult,
     type PeComplianceResult,
+    parseDiagnosisFilter,
     type WilayahScope,
 } from '@/lib/domain/surveillance-report';
 import { createEmptyDiagnosisCounts } from '@/lib/domain/surveillance-types';
-import { PageBody, PageHeader } from '@/components/shell/page';
-import {
-    SurveillanceReportView,
-    type RekapTab,
-} from '@/components/reports/surveillance-report-view';
-import type { AgeViewMode } from '@/components/reports/rekap/age-table';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
 
@@ -397,7 +397,11 @@ export default async function RekapLaporanPage({
                   ),
         ]);
     } catch (err) {
-        const pgErr = err as { code?: string; detail?: string; cause?: unknown };
+        const pgErr = err as {
+            code?: string;
+            detail?: string;
+            cause?: unknown;
+        };
         console.error(
             JSON.stringify({
                 level: 'error',

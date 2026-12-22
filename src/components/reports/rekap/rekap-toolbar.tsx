@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
 import {
     Calendar,
     Download,
@@ -11,6 +10,7 @@ import {
     SlidersHorizontal,
     X,
 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SpringSheet } from '@/components/ui/drawer';
 import {
@@ -24,23 +24,24 @@ import {
     MONTH_NAMES_ID,
     PERIOD_LABEL,
     PERIOD_TYPES,
-    todayJakartaParts,
-    wibMidnight,
     type PeriodSpec,
     type PeriodType,
+    todayJakartaParts,
+    wibMidnight,
 } from '@/lib/domain/report-period';
 import {
     DIAGNOSIS_FILTER_OPTIONS,
+    type DiagnosisKey,
     formatRtRwLabel,
     parseRtRwNumber,
-    type DiagnosisKey,
     type WilayahKelurahanOption,
     type WilayahScope,
 } from '@/lib/domain/surveillance-types';
 import { cn } from '@/lib/utils';
 
 type Props = {
-    activeTab?: 'age' | 'faskes' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
+    activeTab?:
+        'age' | 'faskes' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
     periodSpec: PeriodSpec;
     periodShortLabel: string;
     referenceMonth?: number;
@@ -251,10 +252,9 @@ export function RekapToolbar({
             onPeriodChange({
                 type: 'harian',
                 year,
-                date:
-                    periodSpec.date && periodSpec.date.startsWith(`${year}-`)
-                        ? periodSpec.date
-                        : fallbackDate,
+                date: periodSpec.date?.startsWith(`${year}-`)
+                    ? periodSpec.date
+                    : fallbackDate,
             });
         } else if (type === 'mingguan') {
             const week = isCurrentYear
@@ -263,7 +263,8 @@ export function RekapToolbar({
                       getIsoWeeksInYear(year),
                       Math.max(
                           1,
-                          getIsoWeekJakarta(wibMidnight(year, refMonth, 1)).week,
+                          getIsoWeekJakarta(wibMidnight(year, refMonth, 1))
+                              .week,
                       ),
                   );
             onPeriodChange({ type: 'mingguan', year, value: week });
@@ -283,11 +284,7 @@ export function RekapToolbar({
             onPeriodChange({
                 type: 'semester',
                 year,
-                value: isCurrentYear
-                    ? today.semester
-                    : refMonth <= 6
-                      ? 1
-                      : 2,
+                value: isCurrentYear ? today.semester : refMonth <= 6 ? 1 : 2,
             });
         } else {
             onPeriodChange({ type: 'tahunan', year });
@@ -537,9 +534,7 @@ export function RekapToolbar({
                         key={opt.key}
                         type="button"
                         aria-pressed={active}
-                        onClick={() =>
-                            onDiagnosisChange(active ? '' : opt.key)
-                        }
+                        onClick={() => onDiagnosisChange(active ? '' : opt.key)}
                         className={cn(
                             'h-7 shrink-0 cursor-pointer rounded-[6px] px-2.5 text-[11.5px] font-medium whitespace-nowrap transition-colors active:scale-[0.98]',
                             active
@@ -725,7 +720,7 @@ export function RekapToolbar({
     );
 
     return (
-        <div className="print:hidden min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-card)]">
+        <div className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-card)] print:hidden">
             {/* Desktop Clean Single-Row Command Bar */}
             <div className="hidden flex-wrap items-center justify-between gap-2.5 lg:flex">
                 {periodPickerControls}
@@ -764,9 +759,7 @@ export function RekapToolbar({
                                 placeholder={searchPlaceholder}
                                 aria-label="Cari baris di tabel"
                                 value={searchQuery}
-                                onChange={(e) =>
-                                    onSearchChange(e.target.value)
-                                }
+                                onChange={(e) => onSearchChange(e.target.value)}
                                 className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)]/60 pr-7 pl-8 text-xs text-foreground transition-colors outline-none placeholder:text-muted-foreground/80 focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--accent)]/15"
                             />
                             {searchQuery && (
@@ -783,63 +776,57 @@ export function RekapToolbar({
                     )}
 
                     {!isRs && (
-                        <>
-
-                            <Popover
-                                open={wilayahOpen}
-                                onOpenChange={setWilayahOpen}
-                            >
-                                <PopoverTrigger asChild>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className={cn(
-                                            'h-9 gap-1.5 text-xs',
-                                            wilayahFilterCount > 0 &&
-                                                'border-[var(--accent)]/60 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent-soft)]',
-                                        )}
-                                    >
-                                        <MapPin
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                        <span>Wilayah</span>
-                                        {wilayahFilterCount > 0 && (
-                                            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 font-mono text-[10px] font-semibold text-white tabular-nums">
-                                                {wilayahFilterCount}
-                                            </span>
-                                        )}
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent
-                                    align="end"
-                                    sideOffset={8}
-                                    collisionPadding={12}
-                                    className="w-[360px] max-w-[calc(100vw-1.5rem)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--elev-pop)] ring-0"
+                        <Popover
+                            open={wilayahOpen}
+                            onOpenChange={setWilayahOpen}
+                        >
+                            <PopoverTrigger asChild>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className={cn(
+                                        'h-9 gap-1.5 text-xs',
+                                        wilayahFilterCount > 0 &&
+                                            'border-[var(--accent)]/60 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent-soft)]',
+                                    )}
                                 >
-                                    <div className="space-y-3">
-                                        <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
-                                            <p className="text-xs font-semibold text-foreground">
-                                                Filter Cakupan Wilayah
-                                            </p>
-                                            {wilayahFilterCount > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        onScopeChange({})
-                                                    }
-                                                    className="text-[11.5px] font-medium text-[var(--accent)] hover:underline"
-                                                >
-                                                    Reset semua
-                                                </button>
-                                            )}
-                                        </div>
-                                        {wilayahFields}
+                                    <MapPin className="size-3.5" aria-hidden />
+                                    <span>Wilayah</span>
+                                    {wilayahFilterCount > 0 && (
+                                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 font-mono text-[10px] font-semibold text-white tabular-nums">
+                                            {wilayahFilterCount}
+                                        </span>
+                                    )}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                                align="end"
+                                sideOffset={8}
+                                collisionPadding={12}
+                                className="w-[360px] max-w-[calc(100vw-1.5rem)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--elev-pop)] ring-0"
+                            >
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+                                        <p className="text-xs font-semibold text-foreground">
+                                            Filter Cakupan Wilayah
+                                        </p>
+                                        {wilayahFilterCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onScopeChange({})
+                                                }
+                                                className="text-[11.5px] font-medium text-[var(--accent)] hover:underline"
+                                            >
+                                                Reset semua
+                                            </button>
+                                        )}
                                     </div>
-                                </PopoverContent>
-                            </Popover>
-                        </>
+                                    {wilayahFields}
+                                </div>
+                            </PopoverContent>
+                        </Popover>
                     )}
 
                     <Button
@@ -992,7 +979,9 @@ export function RekapToolbar({
                                                 placeholder={searchPlaceholder}
                                                 value={searchQuery}
                                                 onChange={(e) =>
-                                                    onSearchChange(e.target.value)
+                                                    onSearchChange(
+                                                        e.target.value,
+                                                    )
                                                 }
                                                 className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] pr-3 pl-8 text-xs text-foreground outline-none focus:border-[var(--accent)]"
                                             />

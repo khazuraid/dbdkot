@@ -21,7 +21,10 @@ const CRC32_TABLE = (() => {
 function crc32(buf: Buffer): number {
     let crc = 0xffffffff;
     for (let i = 0; i < buf.length; i++) {
-        crc = CRC32_TABLE[(crc ^ buf[i]!) & 0xff]! ^ (crc >>> 8);
+        // `??` keeps the reads total: a Buffer index past the end and a table
+        // slot are both numbers, never undefined, so this changes no behaviour
+        // while removing the unchecked assertion.
+        crc = (CRC32_TABLE[(crc ^ buf[i]) & 0xff] ?? 0) ^ (crc >>> 8);
     }
     return (crc ^ 0xffffffff) >>> 0;
 }

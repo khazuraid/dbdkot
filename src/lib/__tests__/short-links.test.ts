@@ -11,13 +11,17 @@ describe('short-links utilities', () => {
             '/laporan/abc-123',
         );
         expect(
-            normalizeShortTargetPath('  /admin/koreksi-wilayah?tab=cross_border  '),
+            normalizeShortTargetPath(
+                '  /admin/koreksi-wilayah?tab=cross_border  ',
+            ),
         ).toBe('/admin/koreksi-wilayah?tab=cross_border');
 
         expect(normalizeShortTargetPath('')).toBeNull();
         expect(normalizeShortTargetPath('laporan/abc')).toBeNull();
         expect(normalizeShortTargetPath('//evil.example.com/phish')).toBeNull();
-        expect(normalizeShortTargetPath('https://evil.example.com/x')).toBeNull();
+        expect(
+            normalizeShortTargetPath('https://evil.example.com/x'),
+        ).toBeNull();
         expect(normalizeShortTargetPath('/laporan/abc\nnext')).toBeNull();
         expect(normalizeShortTargetPath('/laporan/abc def')).toBeNull();
     });

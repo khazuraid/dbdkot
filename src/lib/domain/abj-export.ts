@@ -2,11 +2,7 @@ import ExcelJS from 'exceljs';
 import { getPortalBranding } from '@/lib/branding';
 import { sanitizeExcelCell } from '@/lib/security';
 import type { Actor } from '@/lib/session';
-import {
-    getAbjAnalytics,
-    listAbjSurveys,
-    type AbjListFilters,
-} from './abj';
+import { type AbjListFilters, getAbjAnalytics, listAbjSurveys } from './abj';
 import {
     ABJ_CATEGORY_LABEL,
     ABJ_INPUT_MODE_LABEL,
@@ -14,7 +10,7 @@ import {
     ABJ_ZONE_LABEL,
     formatAbjLocationDetail,
 } from './abj-labels';
-import { toWibParts, type ResolvedPeriod } from './report-period';
+import { type ResolvedPeriod, toWibParts } from './report-period';
 
 function s(val: unknown): string {
     if (val === null || val === undefined) return '';
@@ -23,7 +19,11 @@ function s(val: unknown): string {
 
 function styleHeaderRow(row: ExcelJS.Row) {
     row.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-    row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    row.alignment = {
+        vertical: 'middle',
+        horizontal: 'center',
+        wrapText: true,
+    };
     row.height = 26;
     row.eachCell((cell) => {
         cell.fill = {
@@ -159,7 +159,10 @@ export async function generateAbjRekapWorkbook(
                 null,
                 'Belum Lapor',
             ]);
-            styleDataRow(r, (analytics.kelurahanRanking.length + idx) % 2 === 1);
+            styleDataRow(
+                r,
+                (analytics.kelurahanRanking.length + idx) % 2 === 1,
+            );
         });
     }
 

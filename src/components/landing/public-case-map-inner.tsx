@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import '@/app/map.css';
 import type { GeoJsonObject } from 'geojson';
-import { useTheme } from 'next-themes';
 import { Hand, LocateFixed, Lock, MapPin, X } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
@@ -17,12 +17,12 @@ import type {
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
+import { formatNumber } from '@/lib/format';
 import { computeBoundaryBounds } from '@/lib/geo/boundary-schema';
 import {
     buildChoroplethScale,
     getChoroplethBucket,
 } from '@/lib/geo/choropleth';
-import { formatNumber } from '@/lib/format';
 import { escapeHtml } from '@/lib/security';
 import { cn } from '@/lib/utils';
 
@@ -319,13 +319,13 @@ export default function PublicCaseMapInner({
                 );
                 const fillColor =
                     activeLayer === 'ghpr'
-                        ? (isDark
-                              ? GHPR_CHOROPLETH_DARK[bucket.level]
-                              : GHPR_CHOROPLETH_LIGHT[bucket.level])
+                        ? isDark
+                            ? GHPR_CHOROPLETH_DARK[bucket.level]
+                            : GHPR_CHOROPLETH_LIGHT[bucket.level]
                         : activeLayer === 'paghbtb'
-                          ? (isDark
-                                ? PAGHBTB_CHOROPLETH_DARK[bucket.level]
-                                : PAGHBTB_CHOROPLETH_LIGHT[bucket.level])
+                          ? isDark
+                              ? PAGHBTB_CHOROPLETH_DARK[bucket.level]
+                              : PAGHBTB_CHOROPLETH_LIGHT[bucket.level]
                           : bucket.color;
 
                 const baseStyle: L.PathOptions = {
@@ -832,7 +832,9 @@ export default function PublicCaseMapInner({
             {/* Native Leaflet Map Container with smooth loading crossfade */}
             <div
                 className={cn(
-                    fill ? 'relative isolate z-0 min-h-0 flex-1' : 'relative isolate z-0',
+                    fill
+                        ? 'relative isolate z-0 min-h-0 flex-1'
+                        : 'relative isolate z-0',
                     basemap === 'carto'
                         ? 'map-basemap-positron'
                         : 'map-basemap-osm',

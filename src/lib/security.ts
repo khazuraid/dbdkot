@@ -51,7 +51,9 @@ export function sanitizeWorkbookStrings<
             cb: (ws: {
                 eachRow: (
                     cb: (row: {
-                        eachCell: (cb: (cell: { value: unknown }) => void) => void;
+                        eachCell: (
+                            cb: (cell: { value: unknown }) => void,
+                        ) => void;
                     }) => void,
                 ) => void;
             }) => void,

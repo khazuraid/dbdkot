@@ -1,15 +1,10 @@
 import { relations, sql } from 'drizzle-orm';
-import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
-import type {
-    ContainerBreakdownMap,
-    PremiseContainerDetail,
-} from '@/lib/abj-calculator';
 import {
+    type AnyPgColumn,
     boolean,
     customType,
     doublePrecision,
     index,
-    uniqueIndex,
     integer,
     jsonb,
     numeric,
@@ -18,9 +13,14 @@ import {
     text,
     timestamp,
     unique,
+    uniqueIndex,
     uuid,
-    type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import type {
+    ContainerBreakdownMap,
+    PremiseContainerDetail,
+} from '@/lib/abj-calculator';
+import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 
 const bytea = customType<{
     data: Buffer;
@@ -60,7 +60,11 @@ export const userRole = pgEnum('UserRole', [
     'PUSKESMAS',
     'RUMAH_SAKIT',
 ]);
-export const programScope = pgEnum('ProgramScope', ['ALL', 'ARBOVIROSIS', 'ZOONOSIS']);
+export const programScope = pgEnum('ProgramScope', [
+    'ALL',
+    'ARBOVIROSIS',
+    'ZOONOSIS',
+]);
 /**
  * Account lifecycle, separate from `isActive`. `isActive` already means
  * "disabled by an administrator"; folding "waiting for approval" into it would
@@ -141,6 +145,7 @@ export const entityType = pgEnum('EntityType', [
     'GHPR_REPORT',
     'GHPR_SERUM_STOCK',
     'PAGHBTB_REPORT',
+    'LEPTO_REPORT',
 ]);
 
 export const ghprReportStatus = pgEnum('GhprReportStatus', [
@@ -253,6 +258,56 @@ export const paghbtbOutcome = pgEnum('PaghbtbOutcome', [
     'APS',
     'CACAT_DISABILITAS',
     'MENINGGAL',
+]);
+export const leptoReportStatus = pgEnum('LeptoReportStatus', [
+    'DRAFT',
+    'SUBMITTED',
+    'CROSS_BORDER_PENDING',
+    'ARCHIVED_CROSS_BORDER',
+    'ASSIGNED',
+    'ACCEPTED',
+    'PUSKESMAS_REJECTED',
+    'IN_FOLLOW_UP',
+    'FOLLOW_UP_COMPLETED',
+    'VERIFIED',
+    'CLOSED',
+    'REJECTED',
+]);
+export const leptoCaseClass = pgEnum('LeptoCaseClass', [
+    'SUSPEK',
+    'PROBABLE',
+    'KONFIRMASI',
+]);
+export const leptoOccupation = pgEnum('LeptoOccupation', [
+    'PETANI',
+    'LABORATORIUM',
+    'VETERINARIAN',
+    'PETERNAK',
+    'PETUGAS_KEBERSIHAN',
+    'LAINNYA',
+]);
+export const leptoOutcome = pgEnum('LeptoOutcome', [
+    'MASIH_DIRAWAT',
+    'SEMBUH',
+    'SAKIT_RS',
+    'SAKIT_KLINIK',
+    'SAKIT_RUMAH',
+    'MENINGGAL',
+]);
+export const leptoSpecimenType = pgEnum('LeptoSpecimenType', [
+    'SERUM_DARAH',
+    'URINE',
+]);
+export const leptoHygieneFrequency = pgEnum('LeptoHygieneFrequency', [
+    'YA',
+    'KADANG_KADANG',
+    'TIDAK_PERNAH',
+]);
+export const leptoWeeklyStatus = pgEnum('LeptoWeeklyStatus', [
+    'DRAFT',
+    'SUBMITTED',
+    'VERIFIED',
+    'REJECTED',
 ]);
 export const abjSurveyCategory = pgEnum('AbjSurveyCategory', [
     'PJB_RUTIN',
@@ -561,11 +616,17 @@ export const reportsPE = pgTable(
         abj: numeric('abj', { precision: 5, scale: 2 }),
         housesInspected: integer('houses_inspected').notNull().default(0),
         housesPositive: integer('houses_positive').notNull().default(0),
-        containersInspected: integer('containers_inspected').notNull().default(0),
+        containersInspected: integer('containers_inspected')
+            .notNull()
+            .default(0),
         containersPositive: integer('containers_positive').notNull().default(0),
-        otherFeverCasesCount: integer('other_fever_cases_count').notNull().default(0),
+        otherFeverCasesCount: integer('other_fever_cases_count')
+            .notNull()
+            .default(0),
         transmissionRisk: text('transmission_risk'),
-        foggingRecommended: boolean('fogging_recommended').notNull().default(false),
+        foggingRecommended: boolean('fogging_recommended')
+            .notNull()
+            .default(false),
         respondentName: text('respondent_name'),
         respondentRelation: text('respondent_relation'),
         travelHistory14d: text('travel_history_14d'),
@@ -1015,7 +1076,9 @@ export const kelurahan = pgTable(
         kecamatan: text('kecamatan').notNull(),
         kota: text('kota').notNull(),
         provinsi: text('provinsi').notNull(),
-        boundaryGeojson: jsonb('boundary_geojson').$type<BoundaryGeoJson | null>(),
+        boundaryGeojson: jsonb(
+            'boundary_geojson',
+        ).$type<BoundaryGeoJson | null>(),
         rtCountsByRw: jsonb('rt_counts_by_rw').$type<number[] | null>(),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
@@ -1041,7 +1104,9 @@ export const foggingCycles = pgTable(
             .references(() => institutions.id),
         cycleNumber: integer('cycle_number').notNull(), // 1 or 2
         status: text('status').notNull().default('SCHEDULED'), // SCHEDULED | DONE | CANCELLED
-        scheduledDate: timestamp('scheduled_date', { withTimezone: true }).notNull(),
+        scheduledDate: timestamp('scheduled_date', {
+            withTimezone: true,
+        }).notNull(),
         executedAt: timestamp('executed_at', { withTimezone: true }),
         abateUsedKg: numeric('abate_used_kg', { precision: 8, scale: 2 })
             .notNull()
@@ -1052,7 +1117,9 @@ export const foggingCycles = pgTable(
         })
             .notNull()
             .default('0'),
-        foggerMachinesCount: integer('fogger_machines_count').notNull().default(1),
+        foggerMachinesCount: integer('fogger_machines_count')
+            .notNull()
+            .default(1),
         materialCost: integer('material_cost').notNull().default(0),
         honorCost: integer('honor_cost').notNull().default(0),
         maintenanceCost: integer('maintenance_cost').notNull().default(0),
@@ -1066,7 +1133,10 @@ export const foggingCycles = pgTable(
         index('fogging_cycles_report_idx').on(t.reportRSId),
         index('fogging_cycles_institution_idx').on(t.institutionId),
         index('fogging_cycles_status_idx').on(t.status),
-        unique('fogging_cycles_report_cycle_key').on(t.reportRSId, t.cycleNumber),
+        unique('fogging_cycles_report_cycle_key').on(
+            t.reportRSId,
+            t.cycleNumber,
+        ),
     ],
 );
 
@@ -1076,9 +1146,12 @@ export const waDispatches = pgTable(
         id: id(),
         recipientPhone: text('recipient_phone').notNull(),
         recipientRole: text('recipient_role'),
-        institutionId: uuid('institution_id').references(() => institutions.id, {
-            onDelete: 'set null',
-        }),
+        institutionId: uuid('institution_id').references(
+            () => institutions.id,
+            {
+                onDelete: 'set null',
+            },
+        ),
         reportRSId: uuid('report_rs_id').references(() => reportsRS.id, {
             onDelete: 'set null',
         }),
@@ -1089,10 +1162,16 @@ export const waDispatches = pgTable(
             () => paghbtbReports.id,
             { onDelete: 'set null' },
         ),
+        leptoReportId: uuid('lepto_report_id').references(
+            () => leptospirosisReports.id,
+            { onDelete: 'set null' },
+        ),
         eventKind: text('event_kind').notNull(),
         message: text('message').notNull(),
         providerMode: text('provider_mode').notNull().default('LOCAL_FALLBACK'),
-        deliveryStatus: text('delivery_status').notNull().default('FALLBACK_LOGGED'),
+        deliveryStatus: text('delivery_status')
+            .notNull()
+            .default('FALLBACK_LOGGED'),
         externalMessageId: text('external_message_id'),
         responseMeta: jsonb('response_meta'),
         createdAt: createdAt(),
@@ -1101,6 +1180,7 @@ export const waDispatches = pgTable(
         index('wa_dispatches_report_idx').on(t.reportRSId),
         index('wa_dispatches_ghpr_idx').on(t.ghprReportId),
         index('wa_dispatches_paghbtb_idx').on(t.paghbtbReportId),
+        index('wa_dispatches_lepto_idx').on(t.leptoReportId),
         index('wa_dispatches_institution_idx').on(t.institutionId),
         index('wa_dispatches_created_idx').on(t.createdAt),
         index('wa_dispatches_external_msg_idx').on(t.externalMessageId),
@@ -1134,7 +1214,9 @@ export const waContactTrust = pgTable(
         lastOutboundAt: timestamp('last_outbound_at'),
         lastDeliveredAt: timestamp('last_delivered_at'),
         lastReadAt: timestamp('last_read_at'),
-        consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+        consecutiveFailures: integer('consecutive_failures')
+            .notNull()
+            .default(0),
         isSuppressed: boolean('is_suppressed').notNull().default(false),
         suppressReason: text('suppress_reason'),
         createdAt: createdAt(),
@@ -1199,7 +1281,10 @@ export const abjSurveys = pgTable(
             'container_breakdown',
         ).$type<ContainerBreakdownMap | null>(),
         abj: numeric('abj', { precision: 5, scale: 2 }).notNull(),
-        houseIndex: numeric('house_index', { precision: 5, scale: 2 }).notNull(),
+        houseIndex: numeric('house_index', {
+            precision: 5,
+            scale: 2,
+        }).notNull(),
         containerIndex: numeric('container_index', {
             precision: 5,
             scale: 2,
@@ -1488,10 +1573,9 @@ export const ghprVarDoses = pgTable(
             (): AnyPgColumn => ghprSerumStocks.id,
             { onDelete: 'set null' },
         ),
-        stockSourceInstitutionId: uuid('stock_source_institution_id').references(
-            () => institutions.id,
-            { onDelete: 'set null' },
-        ),
+        stockSourceInstitutionId: uuid(
+            'stock_source_institution_id',
+        ).references(() => institutions.id, { onDelete: 'set null' }),
         stockDeductedQty: integer('stock_deducted_qty').notNull().default(0),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
@@ -1513,9 +1597,7 @@ export const wilayahMaster = pgTable(
         type: text('type'), // 'kota' | 'kabupaten' | 'kelurahan' | 'desa' | null
         syncedAt: timestamp('synced_at').defaultNow().notNull(),
     },
-    (t) => [
-        index('wilayah_master_level_parent_idx').on(t.level, t.parentCode),
-    ],
+    (t) => [index('wilayah_master_level_parent_idx').on(t.level, t.parentCode)],
 );
 
 export const paghbtbReports = pgTable(
@@ -1536,6 +1618,7 @@ export const paghbtbReports = pgTable(
         phonePrimaryEncrypted: text('phone_primary_encrypted'),
         phoneSecondaryEncrypted: text('phone_secondary_encrypted'),
         patientAddressEncrypted: text('patient_address_encrypted').notNull(),
+        patientOccupation: text('patient_occupation'),
         provinsi: text('provinsi'),
         kota: text('kota'),
         kecamatan: text('kecamatan'),
@@ -1557,6 +1640,7 @@ export const paghbtbReports = pgTable(
         agentType: text('agent_type').notNull(),
         agentDetail: text('agent_detail'),
         chronology: text('chronology'),
+        activityAtIncident: text('activity_at_incident'),
         exposureMechanism: paghbtbExposureMechanism('exposure_mechanism')
             .notNull()
             .default('GIGITAN'),
@@ -1578,9 +1662,7 @@ export const paghbtbReports = pgTable(
             .notNull()
             .default(sql`'{}'::text[]`),
         igdInitialTreatment: text('igd_initial_treatment'),
-        carePlan: paghbtbCarePlan('care_plan')
-            .notNull()
-            .default('RAWAT_JALAN'),
+        carePlan: paghbtbCarePlan('care_plan').notNull().default('RAWAT_JALAN'),
         dpjpName: text('dpjp_name'),
         dpjpFollowUpTreatment: text('dpjp_follow_up_treatment'),
         antivenomGiven: boolean('antivenom_given').notNull().default(false),
@@ -1648,6 +1730,260 @@ export const paghbtbReports = pgTable(
         index('paghbtb_reports_incident_at_idx').on(t.incidentAt),
         index('paghbtb_reports_agent_idx').on(t.agentCategory),
         index('paghbtb_reports_nik_hash_idx').on(t.patientNikHash),
+    ],
+);
+
+export const leptospirosisReports = pgTable(
+    'leptospirosis_reports',
+    {
+        id: id(),
+        reportNumber: text('report_number').notNull().unique(),
+        medicalRecordNumber: text('medical_record_number'),
+        // Pasien (PII terenkripsi, pola ghprReports)
+        patientNameEncrypted: text('patient_name_encrypted').notNull(),
+        patientNikEncrypted: text('patient_nik_encrypted'),
+        patientNikHash: text('patient_nik_hash'),
+        patientAge: integer('patient_age').notNull(),
+        patientAgeMonths: integer('patient_age_months'),
+        patientGender: gender('patient_gender').notNull(),
+        parentOrKKName: text('parent_or_kk_name'),
+        phoneEncrypted: text('phone_encrypted'),
+        patientAddressEncrypted: text('patient_address_encrypted').notNull(),
+        occupation: leptoOccupation('occupation'),
+        occupationOther: text('occupation_other'),
+        workAddress: text('work_address'),
+        relativeName: text('relative_name'),
+        relativeAddress: text('relative_address'),
+        relativePhoneEncrypted: text('relative_phone_encrypted'),
+        // Wilayah domisili
+        provinsi: text('provinsi'),
+        kota: text('kota'),
+        kecamatan: text('kecamatan'),
+        kelurahan: text('kelurahan'),
+        rt: text('rt'),
+        rw: text('rw'),
+        latitude: doublePrecision('latitude'),
+        longitude: doublePrecision('longitude'),
+        // Riwayat sakit
+        onsetDate: timestamp('onset_date', { withTimezone: true }).notNull(),
+        admissionDate: timestamp('admission_date', { withTimezone: true }),
+        wardName: text('ward_name'),
+        hospitalHistory: jsonb('hospital_history'),
+        outcome: leptoOutcome('outcome').notNull().default('MASIH_DIRAWAT'),
+        outcomeDate: timestamp('outcome_date', { withTimezone: true }),
+        medicationDate: timestamp('medication_date', { withTimezone: true }),
+        // Gejala klinis
+        symFever: boolean('sym_fever').notNull().default(false),
+        symHeadache: boolean('sym_headache').notNull().default(false),
+        symMyalgia: boolean('sym_myalgia').notNull().default(false),
+        symMalaise: boolean('sym_malaise').notNull().default(false),
+        symConjunctivalSuffusion: boolean('sym_conjunctival_suffusion')
+            .notNull()
+            .default(false),
+        symCalfPain: boolean('sym_calf_pain').notNull().default(false),
+        symJaundice: boolean('sym_jaundice').notNull().default(false),
+        symCoughBlood: boolean('sym_cough_blood').notNull().default(false),
+        symHemorrhage: boolean('sym_hemorrhage').notNull().default(false),
+        symAnuriaAlogoria: boolean('sym_anuria_alogoria')
+            .notNull()
+            .default(false),
+        symArrhythmia: boolean('sym_arrhythmia').notNull().default(false),
+        symRenalFailure: boolean('sym_renal_failure').notNull().default(false),
+        // Hasil pemeriksaan penunjang
+        labLeukocyte: text('lab_leukocyte'),
+        labPlateletMin: text('lab_platelet_min'),
+        labBilirubin: text('lab_bilirubin'),
+        labSgotSgptMax: text('lab_sgot_sgpt_max'),
+        labChestXray: text('lab_chest_xray'),
+        labCreatinine: text('lab_creatinine'),
+        // Klasifikasi & flag
+        caseClass: leptoCaseClass('case_class').notNull().default('SUSPEK'),
+        isKlbAlert: boolean('is_klb_alert').notNull().default(false),
+        clinicalNotes: text('clinical_notes'),
+        // Routing & workflow
+        sourceType: text('source_type').notNull().default('RS'),
+        sourceInstitutionId: uuid('source_institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        sourceFacilityName: text('source_facility_name'),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        assignedPuskesmasId: uuid('assigned_puskesmas_id').references(
+            () => institutions.id,
+        ),
+        assignedToId: uuid('assigned_to_id').references(() => users.id),
+        crossBorderTargetCity: text('cross_border_target_city'),
+        crossBorderNotes: text('cross_border_notes'),
+        status: leptoReportStatus('status').notNull().default('DRAFT'),
+        assignedAt: timestamp('assigned_at', { withTimezone: true }),
+        acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+        puskesmasReviewedAt: timestamp('puskesmas_reviewed_at', {
+            withTimezone: true,
+        }),
+        rejectionReason: text('rejection_reason'),
+        rejectionCategory: text('rejection_category'),
+        rejectedBy: uuid('rejected_by'),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('lepto_reports_institution_idx').on(t.institutionId),
+        index('lepto_reports_assigned_idx').on(t.assignedPuskesmasId),
+        index('lepto_reports_status_idx').on(t.status),
+        index('lepto_reports_onset_idx').on(t.onsetDate),
+        index('lepto_reports_nik_hash_idx').on(t.patientNikHash),
+    ],
+);
+
+export const leptoPeInvestigations = pgTable(
+    'lepto_pe_investigations',
+    {
+        id: id(),
+        reportId: uuid('report_id')
+            .notNull()
+            .unique()
+            .references(() => leptospirosisReports.id, {
+                onDelete: 'cascade',
+            }),
+        peDate: timestamp('pe_date', { withTimezone: true }).notNull(),
+        investigationDate: timestamp('investigation_date', {
+            withTimezone: true,
+        }),
+        investigatorName: text('investigator_name'),
+        officerName: text('officer_name').notNull(),
+        officerId: uuid('officer_id')
+            .notNull()
+            .references(() => users.id),
+        officerNip: text('officer_nip'),
+        // I. Identitas Pelapor
+        repName: text('rep_name'),
+        repOfficeJabatan: text('rep_office_jabatan'),
+        repKabKota: text('rep_kab_kota'),
+        repProvinsi: text('rep_provinsi'),
+        // II. Identitas Penderita (mirror form)
+        noEpid: text('no_epid'),
+        peKelurahan: text('pe_kelurahan'),
+        peKecamatan: text('pe_kecamatan'),
+        peKabKota: text('pe_kab_kota'),
+        peProvinsi: text('pe_provinsi'),
+        pePhoneEncrypted: text('pe_phone_encrypted'),
+        // III. Riwayat sakit (nilai gejala + lab pada saat PE)
+        symptomValues: jsonb('symptom_values'),
+        diseaseTimeline: jsonb('disease_timeline'),
+        peOutcome: leptoOutcome('pe_outcome'),
+        peOutcomeDate: timestamp('pe_outcome_date', { withTimezone: true }),
+        peMedicationDate: timestamp('pe_medication_date', {
+            withTimezone: true,
+        }),
+        treatedAt: jsonb('treated_at'),
+        // IV. Kondisi lingkungan rumah
+        neighborsSimilarIllness: text('neighbors_similar_illness'),
+        neighborsIllnessWhen: text('neighbors_illness_when'),
+        floodTwoWeeks: text('flood_two_weeks'),
+        floodDurationText: text('flood_duration_text'),
+        drainCondition: text('drain_condition'),
+        ratsAtHome: text('rats_at_home'),
+        livestockAtHome: text('livestock_at_home'),
+        // V. Riwayat kontak faktor risiko
+        visitedForestField: text('visited_forest_field'),
+        floodContactCommute: text('flood_contact_commute'),
+        ratsAtWork: text('rats_at_work'),
+        animalsAtWork: text('animals_at_work'),
+        // VI. Kebiasaan responden
+        actCleanDrainApd: text('act_clean_drain_apd'),
+        actIrrigationApd: text('act_irrigation_apd'),
+        actFloodContactApd: text('act_flood_contact_apd'),
+        actWashRiver: text('act_wash_river'),
+        actBatheRiver: text('act_bathe_river'),
+        actMineFishRiver: text('act_mine_fish_river'),
+        contactRatApd: text('contact_rat_apd'),
+        contactLivestockApd: text('contact_livestock_apd'),
+        hygieneWashFrequency: leptoHygieneFrequency('hygiene_wash_frequency'),
+        hygieneSoapDisinfectant: text('hygiene_soap_disinfectant'),
+        hasSkinWound: text('has_skin_wound'),
+        woundCare: text('wound_care'),
+        rawFoodStock: text('raw_food_stock'),
+        rawFoodStorage: text('raw_food_storage'),
+        readyFoodStorage: text('ready_food_storage'),
+        ratControlDone: text('rat_control_done'),
+        ratControlAction: text('rat_control_action'),
+        // Tabel berulang
+        similarCases: jsonb('similar_cases'),
+        specimens: jsonb('specimens'),
+        contactOfficers: jsonb('contact_officers'),
+        investigationTeam: jsonb('investigation_team'),
+        // H. Pemantauan KLB/bencana
+        klbPopulationAtRisk: integer('klb_population_at_risk'),
+        klbRodentContacts: integer('klb_rodent_contacts'),
+        klbFloodMonitored: integer('klb_flood_monitored'),
+        klbFloodFever: integer('klb_flood_fever'),
+        klbFloodBloodRoutine: integer('klb_flood_blood_routine'),
+        klbFloodLeukocytosis: integer('klb_flood_leukocytosis'),
+        klbFloodSerumTaken: integer('klb_flood_serum_taken'),
+        klbFloodRdtPositive: integer('klb_flood_rdt_positive'),
+        klbFloodRdtNegative: integer('klb_flood_rdt_negative'),
+        formData: jsonb('form_data'),
+        conclusion: text('conclusion'),
+        recommendation: text('recommendation'),
+        version: integer('version').notNull().default(1),
+        status: reportPEStatus('status').notNull().default('DRAFT'),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('lepto_pe_report_idx').on(t.reportId),
+        index('lepto_pe_institution_officer_idx').on(t.officerId),
+    ],
+);
+
+export const leptoWeeklyMonitorings = pgTable(
+    'lepto_weekly_monitorings',
+    {
+        id: id(),
+        institutionId: uuid('institution_id')
+            .notNull()
+            .references(() => institutions.id),
+        year: integer('year').notNull(),
+        weekNumber: integer('week_number').notNull(),
+        reportDate: timestamp('report_date', { withTimezone: true }),
+        entries: jsonb('entries'),
+        isNil: boolean('is_nil').notNull().default(false),
+        riskNote: text('risk_note'),
+        status: leptoWeeklyStatus('status').notNull().default('DRAFT'),
+        officerId: uuid('officer_id')
+            .notNull()
+            .references(() => users.id),
+        officerName: text('officer_name'),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        rejectionReason: text('rejection_reason'),
+        createdById: uuid('created_by_id')
+            .notNull()
+            .references(() => users.id),
+        updatedById: uuid('updated_by_id').references(() => users.id),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        unique('lepto_weekly_institution_week_key').on(
+            t.institutionId,
+            t.year,
+            t.weekNumber,
+        ),
+        index('lepto_weekly_institution_idx').on(t.institutionId),
+        index('lepto_weekly_status_idx').on(t.status),
     ],
 );
 
@@ -1750,6 +2086,9 @@ export const schema = {
     ghprReports,
     ghprVarDoses,
     paghbtbReports,
+    leptospirosisReports,
+    leptoPeInvestigations,
+    leptoWeeklyMonitorings,
     wilayahMaster,
     shortLinks,
     announcements,
@@ -1918,7 +2257,9 @@ export const ghprSerumMovements = pgTable(
         }),
         ghprVarDoseId: uuid('ghpr_var_dose_id').references(
             () => ghprVarDoses.id,
-            { onDelete: 'set null' },
+            {
+                onDelete: 'set null',
+            },
         ),
         performedById: uuid('performed_by_id')
             .notNull()

@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     ClipboardList,
@@ -11,9 +9,12 @@ import {
     Stethoscope,
     Syringe,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
-import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import {
     formatGhprExposureLabel,
     GHPR_ANIMAL_LABEL,
@@ -23,9 +24,8 @@ import {
     GHPR_VAR_REGIMEN_LABEL,
     isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
+import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import { formatDate } from '@/lib/format';
-import { StatusText } from '@/components/shell/status-text';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { GhprObservationTab } from './ghpr-observation-tab';
 import { GhprSummaryTab } from './ghpr-summary-tab';
@@ -127,10 +127,10 @@ export function GhprDetailClient({
 
     const locPrimary =
         [
-            detail.incidentKelurahan ?? detail.kelurahan
+            (detail.incidentKelurahan ?? detail.kelurahan)
                 ? `Kel. ${detail.incidentKelurahan ?? detail.kelurahan}`
                 : null,
-            detail.incidentKecamatan ?? detail.kecamatan
+            (detail.incidentKecamatan ?? detail.kecamatan)
                 ? `Kec. ${detail.incidentKecamatan ?? detail.kecamatan}`
                 : null,
         ]
@@ -211,7 +211,7 @@ export function GhprDetailClient({
                             <ShieldAlert className="size-4" aria-hidden />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Pajanan & Risiko
                             </p>
                             <Badge
@@ -246,7 +246,7 @@ export function GhprDetailClient({
                             <PawPrint className="size-4" aria-hidden />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 {canViewAnimalMonitoring
                                     ? 'Hewan & Observasi 14H'
                                     : 'Hewan Penular (HPR)'}
@@ -309,7 +309,7 @@ export function GhprDetailClient({
                         </div>
                         <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                     Progres VAR & SAR
                                 </p>
                                 {detail.sarGiven && (
@@ -357,14 +357,16 @@ export function GhprDetailClient({
                             <MapPin className="size-4" aria-hidden />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Lokasi & Penanggung Jawab
                             </p>
                             <p className="truncate text-[13px] font-semibold text-foreground">
                                 {locPrimary}
                             </p>
                             <p className="truncate text-[11.5px] text-muted-foreground">
-                                PKM: {detail.assignedPuskesmasName ?? 'Belum dipetakan'}
+                                PKM:{' '}
+                                {detail.assignedPuskesmasName ??
+                                    'Belum dipetakan'}
                             </p>
                             <p className="truncate text-[11px] text-[var(--accent)]">
                                 RC: {rcDisplay}
@@ -401,7 +403,7 @@ export function GhprDetailClient({
                                     <Icon className="size-3.5" aria-hidden />
                                     <span>{tab.label}</span>
                                     {tab.badge && (
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--raised)] px-2 py-0.5 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--raised)] px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
                                             {tab.statusDot && (
                                                 <span
                                                     className={cn(

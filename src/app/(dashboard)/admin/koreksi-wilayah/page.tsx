@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -8,23 +6,16 @@ import {
     Search,
     Stethoscope,
 } from 'lucide-react';
-import { actorHasPermission, requireProgram } from '@/lib/session';
-import {
-    getReassignQueueStats,
-    listReassignQueue,
-    type ReassignQueueRow,
-    type ReassignQueueTab,
-} from '@/lib/domain/reports';
-import { institutionChoices } from '@/lib/domain/master';
-import { formatDate, formatNumber } from '@/lib/format';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { AutoFilterForm } from '@/components/shell/auto-filter-form';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { Stat } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
@@ -34,6 +25,15 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { institutionChoices } from '@/lib/domain/master';
+import {
+    getReassignQueueStats,
+    listReassignQueue,
+    type ReassignQueueRow,
+    type ReassignQueueTab,
+} from '@/lib/domain/reports';
+import { formatDate, formatNumber } from '@/lib/format';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { ReassignControl } from './reassign-control';
 
@@ -124,7 +124,11 @@ export default async function KoreksiWilayahPage({
     }> = [
         { value: 'all', label: 'Semua Aktif', count: stats.total },
         { value: 'unmapped', label: 'Belum terpetakan', count: stats.unmapped },
-        { value: 'rejected', label: 'Ditolak Puskesmas', count: stats.rejected },
+        {
+            value: 'rejected',
+            label: 'Ditolak Puskesmas',
+            count: stats.rejected,
+        },
         {
             value: 'cross_border',
             label: 'Luar kota / Lintas batas',
@@ -322,11 +326,7 @@ export default async function KoreksiWilayahPage({
                                         Tidak ada laporan yang cocok dengan
                                         filter saat ini.
                                     </p>
-                                    <Button
-                                        asChild
-                                        size="xs"
-                                        variant="outline"
-                                    >
+                                    <Button asChild size="xs" variant="outline">
                                         <Link href="/admin/koreksi-wilayah">
                                             Tampilkan semua antrean
                                         </Link>
@@ -343,7 +343,7 @@ export default async function KoreksiWilayahPage({
                                 cell: (r) => (
                                     <Link
                                         href={`/laporan/${r.id}`}
-                                        className="font-mono text-[13px] font-medium tabular-nums text-[var(--accent)] underline-offset-4 hover:underline"
+                                        className="font-mono text-[13px] font-medium text-[var(--accent)] tabular-nums underline-offset-4 hover:underline"
                                     >
                                         {r.reportNumber}
                                     </Link>

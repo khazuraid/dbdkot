@@ -1,7 +1,9 @@
+import { and, asc, eq } from 'drizzle-orm';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { and, asc, eq } from 'drizzle-orm';
+import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
@@ -14,8 +16,6 @@ import {
     listKelurahanOptions,
 } from '@/lib/domain/master';
 import { actorHasPermission, requireProgram } from '@/lib/session';
-import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
-import { Button } from '@/components/ui/button';
 import { GhprForm } from '../../baru/ghpr-form';
 
 export const instant = false;
@@ -29,7 +29,7 @@ export default async function GhprEditPage({
     const { id } = await params;
 
     if (!actorHasPermission(actor, 'ghpr:update')) {
-        redirect(`/ghpr/${id}`);
+        redirect(`/ghpr/${id}?error=unauthorized`);
     }
 
     const detail = await getGhprReportDetail(actor, id);
@@ -45,7 +45,7 @@ export default async function GhprEditPage({
             status: detail.status,
         })
     ) {
-        redirect(`/ghpr/${id}`);
+        redirect(`/ghpr/${id}?error=locked`);
     }
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
@@ -61,7 +61,9 @@ export default async function GhprEditPage({
         listKelurahanOptions(),
         listActiveRabiesCenters(),
         listVarStockSummaryByInstitution(),
-        actor.role !== 'RUMAH_SAKIT' ? listHospitalOptions() : Promise.resolve([]),
+        actor.role !== 'RUMAH_SAKIT'
+            ? listHospitalOptions()
+            : Promise.resolve([]),
         isCity
             ? getDb()
                   .select({ id: institutions.id, name: institutions.name })

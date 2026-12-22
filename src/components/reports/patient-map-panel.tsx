@@ -1,8 +1,8 @@
 'use client';
 
-import React, { Component, type ReactNode } from 'react';
-import dynamic from 'next/dynamic';
 import { AlertCircle, MapPin } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Component, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -13,7 +13,10 @@ interface ErrorBoundaryState {
     hasError: boolean;
 }
 
-class MapErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+class MapErrorBoundary extends Component<
+    ErrorBoundaryProps,
+    ErrorBoundaryState
+> {
     constructor(props: ErrorBoundaryProps) {
         super(props);
         this.state = { hasError: false };
@@ -24,7 +27,10 @@ class MapErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
     }
 
     componentDidCatch(error: unknown) {
-        console.warn('PatientLocationMap error caught by MapErrorBoundary:', error);
+        console.warn(
+            'PatientLocationMap error caught by MapErrorBoundary:',
+            error,
+        );
     }
 
     render() {
@@ -42,7 +48,8 @@ class MapErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
                             Peta belum dapat ditampilkan
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                            Data koordinat tetap aman. Silakan muat ulang halaman.
+                            Data koordinat tetap aman. Silakan muat ulang
+                            halaman.
                         </p>
                     </div>
                 </div>
@@ -52,22 +59,19 @@ class MapErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
     }
 }
 
-const PatientLocationMap = dynamic(
-    () => import('./patient-location-map'),
-    {
-        ssr: false,
-        loading: () => (
-            <div
-                className="flex h-[280px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] text-[12px] text-muted-foreground"
-                aria-busy
-                role="status"
-            >
-                <MapPin className="size-4 animate-pulse text-[var(--accent)]" />
-                <span>Memuat peta lokasi domisili...</span>
-            </div>
-        ),
-    },
-);
+const PatientLocationMap = dynamic(() => import('./patient-location-map'), {
+    ssr: false,
+    loading: () => (
+        <div
+            className="flex h-[280px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] text-[12px] text-muted-foreground"
+            aria-busy
+            role="status"
+        >
+            <MapPin className="size-4 animate-pulse text-[var(--accent)]" />
+            <span>Memuat peta lokasi domisili...</span>
+        </div>
+    ),
+});
 
 export function PatientMapPanel(props: {
     lat: number | null;

@@ -1,5 +1,5 @@
-import { and, asc, eq } from 'drizzle-orm';
 import { APIError } from 'better-auth';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Role } from '@/lib/roles';
 
 const DEFAULT_PASSWORD = process.env.DEMO_PASSWORD?.trim() || 'Vektoris2026!';
@@ -102,7 +102,12 @@ async function main() {
         const [existing] = await db
             .select({ id: institutions.id, name: institutions.name })
             .from(institutions)
-            .where(and(eq(institutions.type, type), eq(institutions.isActive, true)))
+            .where(
+                and(
+                    eq(institutions.type, type),
+                    eq(institutions.isActive, true),
+                ),
+            )
             .orderBy(asc(institutions.createdAt))
             .limit(1);
         if (existing) {
@@ -185,7 +190,9 @@ async function main() {
             .limit(1);
 
         if (!row) {
-            throw new Error(`Akun ${spec.email} gagal ditemukan setelah signUp.`);
+            throw new Error(
+                `Akun ${spec.email} gagal ditemukan setelah signUp.`,
+            );
         }
 
         await db

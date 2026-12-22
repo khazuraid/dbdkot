@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -10,6 +8,8 @@ import {
     ShieldCheck,
     XCircle,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import {
     acceptPaghbtbAction,
@@ -268,11 +268,12 @@ export function PaghbtbWorkflowSidebar({
                                 disabled={isPending || !reassignPkmId}
                                 onClick={() =>
                                     runAction(async () => {
-                                        const res =
-                                            await reassignPaghbtbAction({
+                                        const res = await reassignPaghbtbAction(
+                                            {
                                                 id: detail.id,
                                                 puskesmasId: reassignPkmId,
-                                            });
+                                            },
+                                        );
                                         if (!res.ok) {
                                             toast.error(res.error);
                                             return;
@@ -379,10 +380,7 @@ export function PaghbtbWorkflowSidebar({
                                     })
                                 }
                             >
-                                <ShieldCheck
-                                    className="size-3.5"
-                                    aria-hidden
-                                />
+                                <ShieldCheck className="size-3.5" aria-hidden />
                                 Verifikasi
                             </Button>
                             <Button

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
     evaluateGhprClinicalGuidance,
     formatGhprExposureLabel,
+    GHPR_EXPOSURE_OPTIONS,
     generateVarScheduleSlots,
     getGhprExposureOptionKey,
     getKemenkesAgeGroup,
-    GHPR_EXPOSURE_OPTIONS,
     isAnatomyHighRisk,
 } from '../domain/ghpr-labels';
 
@@ -85,15 +85,30 @@ describe('GHPR Kemenkes RI clinical logic & VAR schedule generator', () => {
     it('generates Zagreb 2-1-1 default and Essen 5 schedule slots cleanly', () => {
         const day0 = new Date('2026-12-14T08:00:00.000Z');
 
-        const zagreb = generateVarScheduleSlots(day0, 'ZAGREB_211', true, 'VAR');
+        const zagreb = generateVarScheduleSlots(
+            day0,
+            'ZAGREB_211',
+            true,
+            'VAR',
+        );
         expect(zagreb).toHaveLength(5);
         expect(zagreb.find((s) => s.dayLabel === 'H0')?.doseCount).toBe(2);
-        expect(zagreb.find((s) => s.dayLabel === 'H0')?.status).toBe('SCHEDULED');
-        expect(zagreb.find((s) => s.dayLabel === 'H3')?.status).toBe('NOT_REQUIRED');
-        expect(zagreb.find((s) => s.dayLabel === 'H7')?.status).toBe('SCHEDULED');
-        expect(zagreb.find((s) => s.dayLabel === 'H14')?.status).toBe('NOT_REQUIRED');
+        expect(zagreb.find((s) => s.dayLabel === 'H0')?.status).toBe(
+            'SCHEDULED',
+        );
+        expect(zagreb.find((s) => s.dayLabel === 'H3')?.status).toBe(
+            'NOT_REQUIRED',
+        );
+        expect(zagreb.find((s) => s.dayLabel === 'H7')?.status).toBe(
+            'SCHEDULED',
+        );
+        expect(zagreb.find((s) => s.dayLabel === 'H14')?.status).toBe(
+            'NOT_REQUIRED',
+        );
         expect(zagreb.find((s) => s.dayLabel === 'H21_28')?.dayNumber).toBe(21);
-        expect(zagreb.find((s) => s.dayLabel === 'H21_28')?.status).toBe('SCHEDULED');
+        expect(zagreb.find((s) => s.dayLabel === 'H21_28')?.status).toBe(
+            'SCHEDULED',
+        );
 
         const essen = generateVarScheduleSlots(day0, 'ESSEN_5', true, 'VAR');
         expect(essen.every((s) => s.status === 'SCHEDULED')).toBe(true);
@@ -108,8 +123,12 @@ describe('GHPR Kemenkes RI clinical logic & VAR schedule generator', () => {
             'Kategori 3 Risiko Tinggi',
         ]);
 
-        expect(getGhprExposureOptionKey('KATEGORI_1', false)).toBe('KATEGORI_1');
-        expect(getGhprExposureOptionKey('KATEGORI_2', false)).toBe('KATEGORI_2');
+        expect(getGhprExposureOptionKey('KATEGORI_1', false)).toBe(
+            'KATEGORI_1',
+        );
+        expect(getGhprExposureOptionKey('KATEGORI_2', false)).toBe(
+            'KATEGORI_2',
+        );
         expect(getGhprExposureOptionKey('KATEGORI_3', false)).toBe(
             'KATEGORI_3_NON_HIGH_RISK',
         );
@@ -138,7 +157,9 @@ describe('GHPR Kemenkes RI clinical logic & VAR schedule generator', () => {
         expect(kat3NonHigh.varRecommendation).toBe('FULL_VAR_AND_SAR');
         expect(kat3NonHigh.sarIndicated).toBe(true);
         expect(kat3NonHigh.recommendedHighRisk).toBe(false);
-        expect(kat3NonHigh.headline).toContain('Kategori 3 Tidak Risiko Tinggi');
+        expect(kat3NonHigh.headline).toContain(
+            'Kategori 3 Tidak Risiko Tinggi',
+        );
 
         const kat3High = evaluateGhprClinicalGuidance({
             exposureCategory: 'KATEGORI_3',

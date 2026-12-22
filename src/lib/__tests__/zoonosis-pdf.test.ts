@@ -1,5 +1,5 @@
-import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
+import React from 'react';
 import { describe, expect, it } from 'vitest';
 import type { GhprReportDetail } from '../domain/ghpr';
 import { GhprFormPdfDocument } from '../pdf/ghpr-templates';
@@ -12,7 +12,9 @@ import { sanitizePdfText } from '../pdf/pdf-text';
 describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
     it('normalizes non-WinAnsi Unicode glyphs cleanly for built-in Helvetica', () => {
         expect(
-            sanitizePdfText('✓ ≤12 jam · ≥15 th · ≠0 → Selesai •\u200B Catatan'),
+            sanitizePdfText(
+                '✓ ≤12 jam · ≥15 th · ≠0 → Selesai •\u200B Catatan',
+            ),
         ).toBe('X <=12 jam · >=15 th · !=0 -> Selesai - Catatan');
         expect(sanitizePdfText(null)).toBe('');
     });
@@ -59,7 +61,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
             exposureCategory: 'KATEGORI_3',
             isHighRiskWound: true,
             woundBodyAreas: ['TANGAN', 'KAKI'],
-            woundAreaSpecific: 'Betis kanan & pergelangan tangan kanan (luka dalam)',
+            woundAreaSpecific:
+                'Betis kanan & pergelangan tangan kanan (luka dalam)',
             woundType: 'Luka robek multipel',
             deferralAnimalHealthyOwned: false,
             deferralObservable14d: false,
@@ -128,8 +131,10 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     scheduledDate: now,
                     administeredAt: now,
                     status: 'COMPLETED',
-                    administeredInstitutionId: '00000000-0000-4000-8000-000000000010',
-                    administeredFacilityName: 'IGD RSUD Gunung Jati Kota Cirebon',
+                    administeredInstitutionId:
+                        '00000000-0000-4000-8000-000000000010',
+                    administeredFacilityName:
+                        'IGD RSUD Gunung Jati Kota Cirebon',
                     administeredByName: 'dr. Rina Kartika Sari, Sp.EM',
                     vaccineBrand: 'Verorab Sanofi Pasteur',
                     batchNumber: 'VRB-2026-881A',
@@ -148,8 +153,10 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                     scheduledDate: new Date('2026-12-20T03:00:00Z'),
                     administeredAt: new Date('2026-12-20T04:00:00Z'),
                     status: 'COMPLETED',
-                    administeredInstitutionId: '00000000-0000-4000-8000-000000000021',
-                    administeredFacilityName: 'UPTD Puskesmas Sitopeng (Rabies Center)',
+                    administeredInstitutionId:
+                        '00000000-0000-4000-8000-000000000021',
+                    administeredFacilityName:
+                        'UPTD Puskesmas Sitopeng (Rabies Center)',
                     administeredByName: 'Ns. Dedi Kurniawan, S.Kep',
                     vaccineBrand: 'Chirorab',
                     batchNumber: 'CHR-9942',
@@ -267,7 +274,8 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
             exposureMechanism: 'GIGITAN',
             biteCount: 2,
             affectedBodyAreas: ['KAKI'],
-            affectedBodyDetail: 'Punggung kaki kanan dekat pergelangan (2 titik taring)',
+            affectedBodyDetail:
+                'Punggung kaki kanan dekat pergelangan (2 titik taring)',
             envenomationGrade: 'SISTEMIK_NEUROTOKSIK',
             symptomTags: ['NYERI_BENGKAK', 'PTOSIS_NEURO', 'SESAK_NAPAS'],
             firstAidTags: ['IMOBILISASI_BIDAI', 'CUCI_AIR_BERSIH'],
@@ -287,13 +295,16 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
             antivenomRepeatGiven: true,
             antivenomTotalVials: 4,
             antivenomAdverseReaction: true,
-            antivenomAdverseNotes: 'Urtikaria ringan teratasi dengan antihistamin IV',
+            antivenomAdverseNotes:
+                'Urtikaria ringan teratasi dengan antihistamin IV',
             patientOutcome: 'SEMBUH',
             dischargeDate: new Date('2026-12-21T03:00:00Z'),
-            outcomeNotes: 'Kondisi stabil, gejala neurotoksik membaik penuh saat pulang.',
+            outcomeNotes:
+                'Kondisi stabil, gejala neurotoksik membaik penuh saat pulang.',
             sourceFacilityName: 'RSUD Gunung Jati Kota Cirebon',
             assignedPuskesmasName: 'UPTD Puskesmas Kalijaga Kota Cirebon',
-            dinasHeaderName: 'Dinas Kesehatan Kota Cirebon — Surveilans Zoonosis',
+            dinasHeaderName:
+                'Dinas Kesehatan Kota Cirebon — Surveilans Zoonosis',
             printedAt: now,
         };
 

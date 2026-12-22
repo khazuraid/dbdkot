@@ -1,25 +1,25 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import '@/app/map.css';
 import type { GeoJsonObject } from 'geojson';
-import { useTheme } from 'next-themes';
 import { Layers, Map as MapIcon, Table2, X } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { StatusText } from '@/components/shell/status-text';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
+import { Button } from '@/components/ui/button';
 import type { AbjZoneOrEmpty } from '@/lib/abj-calculator';
 import type { AbjMapZone } from '@/lib/domain/abj';
 import { ABJ_ZONE_LABEL, ABJ_ZONE_TONE } from '@/lib/domain/abj-labels';
+import { formatNumber } from '@/lib/format';
 import {
     ABJ_CHOROPLETH_TIERS,
     getAbjZoneStyle,
 } from '@/lib/geo/abj-choropleth';
-import { formatNumber } from '@/lib/format';
 import { escapeHtml } from '@/lib/security';
 import { cn } from '@/lib/utils';
-import { StatusText } from '@/components/shell/status-text';
-import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
-import { Button } from '@/components/ui/button';
 
 const DEFAULT_CENTER: [number, number] = [-6.72, 108.55];
 const DEFAULT_ZOOM = 12;
@@ -166,7 +166,10 @@ export function AbjChoroplethMap({
                 } catch {}
                 mapRef.current = null;
             }
-            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            if (
+                el &&
+                (el as unknown as { _leaflet_id?: unknown })._leaflet_id
+            ) {
                 delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };
@@ -354,7 +357,9 @@ export function AbjChoroplethMap({
 
                             <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--rule)] pt-2.5 text-[11.5px]">
                                 <div>
-                                    <dt className="text-muted-foreground">HI</dt>
+                                    <dt className="text-muted-foreground">
+                                        HI
+                                    </dt>
                                     <dd className="font-mono font-medium tabular-nums">
                                         {selectedZone.hi !== null
                                             ? `${selectedZone.hi.toFixed(1)}%`
@@ -362,7 +367,9 @@ export function AbjChoroplethMap({
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-muted-foreground">CI</dt>
+                                    <dt className="text-muted-foreground">
+                                        CI
+                                    </dt>
                                     <dd className="font-mono font-medium tabular-nums">
                                         {selectedZone.ci !== null
                                             ? `${selectedZone.ci.toFixed(1)}%`
@@ -370,7 +377,9 @@ export function AbjChoroplethMap({
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-muted-foreground">BI</dt>
+                                    <dt className="text-muted-foreground">
+                                        BI
+                                    </dt>
                                     <dd className="font-mono font-medium tabular-nums">
                                         {selectedZone.bi !== null
                                             ? `${selectedZone.bi.toFixed(1)}%`
@@ -399,7 +408,9 @@ export function AbjChoroplethMap({
                                 <p>
                                     Kasus DBD periode sama:{' '}
                                     <strong className="font-mono text-foreground tabular-nums">
-                                        {formatNumber(selectedZone.dbdCaseCount)}
+                                        {formatNumber(
+                                            selectedZone.dbdCaseCount,
+                                        )}
                                     </strong>
                                 </p>
                             </div>

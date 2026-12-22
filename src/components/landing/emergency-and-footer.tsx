@@ -1,14 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import { Activity, ArrowRight, BookOpen, Mail, PhoneCall } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import {
     EMERGENCY_PREP,
     NAV_LINKS,
-    sanitizeTelHref,
     type PublicPortalBranding,
+    sanitizeTelHref,
 } from './landing-content';
 
 export function EmergencyAndFooter({
@@ -83,11 +83,11 @@ export function EmergencyAndFooter({
                             </p>
                             <p
                                 data-numeric
-                                className="mt-1 font-mono text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground [overflow-wrap:anywhere] tabular-nums sm:text-[32px]"
+                                className="mt-1 font-mono text-[28px] leading-tight font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] text-foreground tabular-nums sm:text-[32px]"
                             >
                                 {hotline}
                             </p>
-                            <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                            <p className="mt-1 text-[13px] [overflow-wrap:anywhere] text-muted-foreground">
                                 {institutionName} · Siaga rujukan &amp; ambulans
                                 24 jam
                             </p>
@@ -130,7 +130,7 @@ export function EmergencyAndFooter({
                                 className={cn(
                                     'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                                     showLogo && branding.logoUrl
-                                        ? 'h-9 w-auto min-w-9 max-w-[84px] border border-[var(--border)] bg-white p-1'
+                                        ? 'h-9 w-auto max-w-[84px] min-w-9 border border-[var(--border)] bg-white p-1'
                                         : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                                 )}
                             >
@@ -154,7 +154,7 @@ export function EmergencyAndFooter({
                                     />
                                 )}
                             </span>
-                            <p className="text-[13.5px] font-semibold text-foreground [overflow-wrap:anywhere]">
+                            <p className="text-[13.5px] font-semibold [overflow-wrap:anywhere] text-foreground">
                                 {title} · {institutionName}
                             </p>
                         </div>

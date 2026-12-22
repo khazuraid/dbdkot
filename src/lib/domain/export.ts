@@ -1,10 +1,10 @@
-import { and, count, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, reportsPE, reportsRS } from '@/db/schema';
-import { decryptPii } from '@/lib/crypto';
 import { audit } from '@/lib/audit';
+import { decryptPii } from '@/lib/crypto';
 import { sanitizeExcelCell } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
+import { type Actor, scopeToInstitution } from '@/lib/session';
 
 export type ExportKind = 'reports-rs' | 'reports-pe' | 'dashboard';
 
@@ -120,7 +120,9 @@ export async function buildReportExport(
             ],
             rows: rows.map((r) => ({
                 'No. Laporan': sanitizeExcelCell(r.reportNumber),
-                'Nama Pasien': sanitizeExcelCell(safeDecrypt(r.patientName ?? '')),
+                'Nama Pasien': sanitizeExcelCell(
+                    safeDecrypt(r.patientName ?? ''),
+                ),
                 Umur: r.age,
                 JK: sanitizeExcelCell(r.gender),
                 Klasifikasi: sanitizeExcelCell(r.caseType),

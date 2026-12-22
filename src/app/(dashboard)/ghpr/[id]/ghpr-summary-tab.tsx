@@ -9,8 +9,10 @@ import {
     User,
     XCircle,
 } from 'lucide-react';
-import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import { Panel } from '@/components/shell/page';
+import { Badge } from '@/components/ui/badge';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
+import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import {
     formatGhprExposureLabel,
     GHPR_ANIMAL_CONDITION_LABEL,
@@ -19,8 +21,6 @@ import {
     GHPR_VAR_REGIMEN_LABEL,
     type GhprAnimalCondition,
 } from '@/lib/domain/ghpr-labels';
-import { Panel } from '@/components/shell/page';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 function DetailField({
@@ -34,7 +34,7 @@ function DetailField({
 }) {
     return (
         <div className={fullWidth ? 'sm:col-span-2' : undefined}>
-            <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 {label}
             </dt>
             <dd className="mt-1 text-[13px] text-foreground">{children}</dd>
@@ -117,14 +117,22 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 {detail.patientName}
                             </p>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                                <Badge variant="outline" className="text-[10.5px]">
+                                <Badge
+                                    variant="outline"
+                                    className="text-[10.5px]"
+                                >
                                     {detail.patientGender === 'L'
                                         ? 'Laki-laki'
                                         : 'Perempuan'}
                                 </Badge>
-                                <Badge variant="outline" className="text-[10.5px]">
+                                <Badge
+                                    variant="outline"
+                                    className="text-[10.5px]"
+                                >
                                     {detail.patientAge} tahun ·{' '}
-                                    {detail.patientAge < 15 ? '<15 Th' : '≥15 Th'}
+                                    {detail.patientAge < 15
+                                        ? '<15 Th'
+                                        : '≥15 Th'}
                                 </Badge>
                                 {detail.patientOccupation && (
                                     <span>· {detail.patientOccupation}</span>
@@ -139,7 +147,10 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 href={`tel:${detail.phonePrimary}`}
                                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-mono text-[12px] font-medium text-foreground transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                             >
-                                <Phone className="size-3 text-[var(--accent)]" aria-hidden />
+                                <Phone
+                                    className="size-3 text-[var(--accent)]"
+                                    aria-hidden
+                                />
                                 {detail.phonePrimary}
                             </a>
                         )}
@@ -192,7 +203,7 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-3">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Tanggal Berobat
                             </p>
                             <p className="mt-1 text-[13px] font-semibold text-foreground">
@@ -210,7 +221,7 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                             </p>
                         </div>
                         <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/50 p-3">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Waktu Kejadian
                             </p>
                             <p className="mt-1 text-[13px] font-semibold text-foreground">
@@ -226,7 +237,7 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Alamat Domisili
                             </p>
                             <p className="mt-1 text-[13px] leading-relaxed text-foreground">
@@ -241,7 +252,7 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                             </p>
                         </div>
                         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-                            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Lokasi Kejadian
                             </p>
                             <p className="mt-1 text-[13px] leading-relaxed text-foreground">
@@ -253,11 +264,12 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                     </div>
 
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--raised)]/35 p-3">
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                             Kronologi Kejadian
                         </p>
-                        <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-muted-foreground">
-                            {detail.chronology || 'Tidak ada catatan kronologi.'}
+                        <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-muted-foreground">
+                            {detail.chronology ||
+                                'Tidak ada catatan kronologi.'}
                         </p>
                     </div>
                 </div>
@@ -286,7 +298,11 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 : ''}
                         </Badge>
                         <Badge variant="outline">
-                            {GHPR_ANIMAL_OWNERSHIP_LABEL[detail.animalOwnership]}
+                            {
+                                GHPR_ANIMAL_OWNERSHIP_LABEL[
+                                    detail.animalOwnership
+                                ]
+                            }
                         </Badge>
                         <Badge variant="outline" className={vaccineChip.cls}>
                             {vaccineChip.label}
@@ -347,7 +363,9 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
 
                         <DetailField label="Tatalaksana Cuci Luka" fullWidth>
                             <div className="flex flex-wrap items-center gap-2">
-                                <Badge variant="outline">{woundWashLabel}</Badge>
+                                <Badge variant="outline">
+                                    {woundWashLabel}
+                                </Badge>
                                 <span
                                     className={cn(
                                         'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium',
@@ -407,7 +425,9 @@ export function GhprSummaryTab({ detail }: { detail: GhprReportDetail }) {
                                 <div className="text-[12px] text-muted-foreground">
                                     SAR:{' '}
                                     <strong className="text-foreground">
-                                        {detail.sarGiven ? 'Diberikan' : 'Tidak'}
+                                        {detail.sarGiven
+                                            ? 'Diberikan'
+                                            : 'Tidak'}
                                     </strong>
                                     {detail.sarGiven
                                         ? ` · ${detail.sarType ?? ''} ${detail.sarDose ?? ''} (Skin test: ${detail.sarSkinTestResult ?? '-'})`

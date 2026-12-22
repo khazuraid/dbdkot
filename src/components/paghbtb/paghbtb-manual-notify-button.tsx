@@ -1,8 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import {
+    AlertTriangle,
+    Loader2,
+    MessageSquare,
+    Phone,
+    Send,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Loader2, MessageSquare, Phone, Send } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { sendPaghbtbManualNotificationAction } from '@/app/(dashboard)/paghbtb/actions';
 import { Button } from '@/components/ui/button';
@@ -282,7 +288,8 @@ export function PaghbtbManualNotifyButton({
                         {targetsPuskesmas && puskesmasOfficers.length > 0 && (
                             <div className="space-y-1.5">
                                 <Label>
-                                    Petugas Zoonosis {puskesmasName ?? 'Puskesmas'}
+                                    Petugas Zoonosis{' '}
+                                    {puskesmasName ?? 'Puskesmas'}
                                 </Label>
                                 <Select
                                     value={officerId}

@@ -1,8 +1,8 @@
-import React from 'react';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
+import { NextResponse } from 'next/server';
+import React from 'react';
 import { audit } from '@/lib/audit';
 import { getPortalBranding } from '@/lib/branding';
 import { getGhprReportDetail } from '@/lib/domain/ghpr';
@@ -10,7 +10,7 @@ import { GhprFormPdfDocument } from '@/lib/pdf/ghpr-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessGhpr } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 async function resolveSafePdfLogoDataUrl(
     logoUrl: string | null | undefined,
@@ -22,9 +22,11 @@ async function resolveSafePdfLogoDataUrl(
             const rel = logoUrl.replace(/^\/+/, '');
             const abs = join(process.cwd(), 'public', rel);
             const buf = await readFile(abs);
-            const ext = rel.toLowerCase().endsWith('.jpg') || rel.toLowerCase().endsWith('.jpeg')
-                ? 'jpeg'
-                : 'png';
+            const ext =
+                rel.toLowerCase().endsWith('.jpg') ||
+                rel.toLowerCase().endsWith('.jpeg')
+                    ? 'jpeg'
+                    : 'png';
             return `data:image/${ext};base64,${buf.toString('base64')}`;
         } catch {
             return null;
@@ -37,7 +39,7 @@ export async function GET(
     _req: Request,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -55,11 +57,18 @@ export async function GET(
         );
     }
 
-    const rate = await consumeRateLimit(`export:ghpr:pdf:${actor.userId}`, 60, 20);
+    const rate = await consumeRateLimit(
+        `export:ghpr:pdf:${actor.userId}`,
+        60,
+        20,
+    );
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan PDF. Coba sebentar lagi.' },
-            { status: 429, headers: { 'Retry-After': String(rate.retryAfter ?? 60) } },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
         );
     }
 

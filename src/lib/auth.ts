@@ -1,4 +1,4 @@
-import { betterAuth, APIError } from 'better-auth';
+import { APIError, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
@@ -6,10 +6,7 @@ import { username } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { account, session, user, users, verification } from '@/db/schema';
-import {
-    resolveAuthBaseUrl,
-    resolveTrustedOrigins,
-} from './auth-origins';
+import { resolveAuthBaseUrl, resolveTrustedOrigins } from './auth-origins';
 import {
     betterAuthRateLimitStorage,
     clearLoginFailures,
@@ -122,16 +119,13 @@ export const auth = betterAuth({
                 ctx.path === '/sign-in/email'
                     ? typeof (ctx.body as { email?: unknown } | undefined)
                           ?.email === 'string'
-                        ? (
-                              (ctx.body as { email: string }).email
-                          )
+                        ? (ctx.body as { email: string }).email
                               .toLowerCase()
                               .trim()
                         : ''
                     : ctx.path === '/sign-in/username'
-                      ? typeof (
-                            ctx.body as { username?: unknown } | undefined
-                        )?.username === 'string'
+                      ? typeof (ctx.body as { username?: unknown } | undefined)
+                            ?.username === 'string'
                           ? `u:${(ctx.body as { username: string }).username.toLowerCase().trim()}`
                           : ''
                       : '';
@@ -155,16 +149,13 @@ export const auth = betterAuth({
                 ctx.path === '/sign-in/email'
                     ? typeof (ctx.body as { email?: unknown } | undefined)
                           ?.email === 'string'
-                        ? (
-                              (ctx.body as { email: string }).email
-                          )
+                        ? (ctx.body as { email: string }).email
                               .toLowerCase()
                               .trim()
                         : ''
                     : ctx.path === '/sign-in/username'
-                      ? typeof (
-                            ctx.body as { username?: unknown } | undefined
-                        )?.username === 'string'
+                      ? typeof (ctx.body as { username?: unknown } | undefined)
+                            ?.username === 'string'
                           ? `u:${(ctx.body as { username: string }).username.toLowerCase().trim()}`
                           : ''
                       : '';
@@ -215,11 +206,7 @@ export const auth = betterAuth({
                         .where(eq(users.id, sessionData.userId))
                         .limit(1);
 
-                    if (
-                        !account ||
-                        account.status !== 'APPROVED' ||
-                        !account.isActive
-                    ) {
+                    if (account?.status !== 'APPROVED' || !account.isActive) {
                         throw new APIError('FORBIDDEN', {
                             message:
                                 'Akun belum disetujui administrator atau sedang dinonaktifkan. Hubungi Dinas Kesehatan.',

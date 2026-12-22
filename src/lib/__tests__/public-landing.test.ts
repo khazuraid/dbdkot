@@ -7,9 +7,9 @@ import {
 import {
     PILLARS_BY_PROGRAM,
     PREVENTION_BY_PROGRAM,
+    type PublicPortalBranding,
     sanitizeTelHref,
     WARNING_SIGNS_BY_PROGRAM,
-    type PublicPortalBranding,
 } from '../../components/landing/landing-content';
 
 const BASE_BRANDING: PublicPortalBranding = {
@@ -68,7 +68,9 @@ describe('Public landing page contracts & fixtures', () => {
         for (const program of ['DBD', 'GHPR', 'PAGHBTB'] as const) {
             expect(PILLARS_BY_PROGRAM[program]).toHaveLength(3);
             expect(PREVENTION_BY_PROGRAM[program]).toHaveLength(4);
-            expect(WARNING_SIGNS_BY_PROGRAM[program].signs.length).toBeGreaterThanOrEqual(4);
+            expect(
+                WARNING_SIGNS_BY_PROGRAM[program].signs.length,
+            ).toBeGreaterThanOrEqual(4);
         }
     });
 });

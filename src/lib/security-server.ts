@@ -226,7 +226,10 @@ export function getTrustedSmtpHosts(): ReadonlySet<string> {
     const hosts = new Set<string>();
     const rawList = process.env.SMTP_ALLOWED_INTERNAL_HOSTS ?? '';
     for (const entry of rawList.split(',')) {
-        const clean = entry.trim().toLowerCase().replace(/^\[|\]$/g, '');
+        const clean = entry
+            .trim()
+            .toLowerCase()
+            .replace(/^\[|\]$/g, '');
         if (clean) hosts.add(clean);
     }
     const envHost = process.env.SMTP_HOST?.trim()
@@ -263,7 +266,9 @@ export async function assertSafeSmtpHost(
     // Reject IPv4/hostname with embedded `:port` (bare IPv6 contains multiple colons).
     const isBracketedV6 = trimmed.startsWith('[') && trimmed.endsWith(']');
     if (!isBracketedV6 && isIP(trimmed) !== 6 && trimmed.includes(':')) {
-        throw new Error('Host SMTP tidak boleh menyertakan port; gunakan kolom Port.');
+        throw new Error(
+            'Host SMTP tidak boleh menyertakan port; gunakan kolom Port.',
+        );
     }
 
     const hostname = trimmed.toLowerCase().replace(/^\[|\]$/g, '');
@@ -286,7 +291,9 @@ export async function assertSafeSmtpHost(
 
     if (isIP(hostname) !== 0) {
         if (isPrivateIp(hostname)) {
-            throw new Error('Alamat IP privat atau internal SMTP tidak diizinkan.');
+            throw new Error(
+                'Alamat IP privat atau internal SMTP tidak diizinkan.',
+            );
         }
         return hostname;
     }

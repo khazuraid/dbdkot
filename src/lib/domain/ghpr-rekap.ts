@@ -12,7 +12,6 @@ import { decryptPii } from '@/lib/crypto';
 import type { Actor } from '@/lib/session';
 import { ghprTenantScopeSql } from './ghpr';
 import {
-    getKemenkesAgeGroup,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
     GHPR_EXPOSURE_LABEL,
@@ -21,6 +20,7 @@ import {
     GHPR_STATUS_LABEL,
     type GhprAnimalType,
     type GhprExposureCategory,
+    getKemenkesAgeGroup,
 } from './ghpr-labels';
 import {
     classifyGhprOfficialAgeBucket,
@@ -28,7 +28,6 @@ import {
     classifyGhprStratification,
     computeGhprComplianceScore,
     createEmptyGhprMetrics,
-    summarizeGhprVarDoses,
     type GhprComplianceRow,
     type GhprDailyRow,
     type GhprEpiweekRow,
@@ -44,6 +43,7 @@ import {
     type GhprSurveillanceRekapResult,
     type GhprSurveillanceRow,
     type GhprVarDoseSummary,
+    summarizeGhprVarDoses,
 } from './ghpr-rekap-types';
 import {
     daysInMonth,
@@ -51,17 +51,17 @@ import {
     getIsoWeeksInYear,
     isWeekendWib,
     MONTH_NAMES_ID,
+    type ResolvedPeriod,
     resolvePeriod,
     todayJakartaParts,
     toWibParts,
     wibMidnight,
-    type ResolvedPeriod,
 } from './report-period';
-import {
-    type BreadcrumbItem,
-    type DrillLevel,
-    type FaskesCategory,
-    type WilayahScope,
+import type {
+    BreadcrumbItem,
+    DrillLevel,
+    FaskesCategory,
+    WilayahScope,
 } from './surveillance-types';
 
 export type GhprRekapRow = {
@@ -169,7 +169,10 @@ function normText(s?: string | null): string {
     return (s ?? '').trim().toLowerCase();
 }
 
-function periodBounds(year: number, month: number | null): { start: Date; end: Date } {
+function periodBounds(
+    year: number,
+    month: number | null,
+): { start: Date; end: Date } {
     if (month && month >= 1 && month <= 12) {
         const start = wibMidnight(year, month, 1);
         const end =
@@ -348,7 +351,9 @@ async function queryRawGhprReports(
     ];
     if (scope) conditions.push(scope);
     if (filters?.exposureCategory) {
-        conditions.push(eq(ghprReports.exposureCategory, filters.exposureCategory));
+        conditions.push(
+            eq(ghprReports.exposureCategory, filters.exposureCategory),
+        );
     }
     if (filters?.animalType) {
         conditions.push(eq(ghprReports.animalType, filters.animalType));
@@ -401,10 +406,19 @@ async function queryRawGhprReports(
             sourceInstType: sourceInst.type,
         })
         .from(ghprReports)
-        .leftJoin(assignedInst, eq(assignedInst.id, ghprReports.assignedPuskesmasId))
+        .leftJoin(
+            assignedInst,
+            eq(assignedInst.id, ghprReports.assignedPuskesmasId),
+        )
         .leftJoin(sourceInst, eq(sourceInst.id, ghprReports.institutionId))
-        .leftJoin(sourceFacInst, eq(sourceFacInst.id, ghprReports.sourceInstitutionId))
-        .leftJoin(rabiesCenterInst, eq(rabiesCenterInst.id, ghprReports.rabiesCenterInstitutionId))
+        .leftJoin(
+            sourceFacInst,
+            eq(sourceFacInst.id, ghprReports.sourceInstitutionId),
+        )
+        .leftJoin(
+            rabiesCenterInst,
+            eq(rabiesCenterInst.id, ghprReports.rabiesCenterInstitutionId),
+        )
         .where(and(...conditions))
         .orderBy(asc(ghprReports.incidentAt));
 }
@@ -450,7 +464,12 @@ export async function getAvailableGhprYears(actor: Actor): Promise<number[]> {
         .from(ghprReports)
         .where(scope ?? undefined);
 
-    const set = new Set<number>([now.year + 1, now.year, now.year - 1, now.year - 2]);
+    const set = new Set<number>([
+        now.year + 1,
+        now.year,
+        now.year - 1,
+        now.year - 2,
+    ]);
     for (const r of rows) {
         if (Number.isInteger(r.y) && r.y >= 2020 && r.y <= 2100) {
             set.add(r.y);
@@ -494,40 +513,46 @@ export async function getGhprSurveillanceRekap(
         end: wibMidnight(stratYears[2] + 1, 1, 1),
     };
 
-    const [kelRows, pkmRows, periodReports, epiReports, dailyReports, stratReports] =
-        await Promise.all([
-            db
-                .select({
-                    id: kelurahanTable.id,
-                    name: kelurahanTable.name,
-                    kecamatan: kelurahanTable.kecamatan,
-                })
-                .from(kelurahanTable)
-                .orderBy(asc(kelurahanTable.kecamatan), asc(kelurahanTable.name)),
-            isDinkesOrAdmin
-                ? db
-                      .select({ id: institutions.id, name: institutions.name })
-                      .from(institutions)
-                      .where(
-                          and(
-                              eq(institutions.type, 'PUSKESMAS'),
-                              eq(institutions.isActive, true),
-                          ),
-                      )
-                      .orderBy(asc(institutions.name))
-                : Promise.resolve([]),
-            queryRawGhprReports(actor, period.start, period.end, filters),
-            queryRawGhprReports(actor, epiBounds.start, epiBounds.end, filters),
-            queryRawGhprReports(actor, dailyBounds.start, dailyBounds.end, filters),
-            isDinkesOrAdmin
-                ? queryRawGhprReports(
-                      actor,
-                      stratBounds.start,
-                      stratBounds.end,
-                      filters,
+    const [
+        kelRows,
+        pkmRows,
+        periodReports,
+        epiReports,
+        dailyReports,
+        stratReports,
+    ] = await Promise.all([
+        db
+            .select({
+                id: kelurahanTable.id,
+                name: kelurahanTable.name,
+                kecamatan: kelurahanTable.kecamatan,
+            })
+            .from(kelurahanTable)
+            .orderBy(asc(kelurahanTable.kecamatan), asc(kelurahanTable.name)),
+        isDinkesOrAdmin
+            ? db
+                  .select({ id: institutions.id, name: institutions.name })
+                  .from(institutions)
+                  .where(
+                      and(
+                          eq(institutions.type, 'PUSKESMAS'),
+                          eq(institutions.isActive, true),
+                      ),
                   )
-                : Promise.resolve([]),
-        ]);
+                  .orderBy(asc(institutions.name))
+            : Promise.resolve([]),
+        queryRawGhprReports(actor, period.start, period.end, filters),
+        queryRawGhprReports(actor, epiBounds.start, epiBounds.end, filters),
+        queryRawGhprReports(actor, dailyBounds.start, dailyBounds.end, filters),
+        isDinkesOrAdmin
+            ? queryRawGhprReports(
+                  actor,
+                  stratBounds.start,
+                  stratBounds.end,
+                  filters,
+              )
+            : Promise.resolve([]),
+    ]);
 
     const kelIdToName = new Map<string, { name: string; kecamatan: string }>();
     const kelNameToRow = new Map<
@@ -557,7 +582,11 @@ export async function getGhprSurveillanceRekap(
     const getDoseStat = (r: RawReportRow): DoseStat =>
         doseStats.get(r.id) ?? buildFallbackDoseStat(r);
 
-    const scopedPeriod = filterReportsByScope(periodReports, scope, kelIdToName);
+    const scopedPeriod = filterReportsByScope(
+        periodReports,
+        scope,
+        kelIdToName,
+    );
     const scopedPeriodWilayahOnly = filterReportsByScope(
         periodReports,
         {
@@ -574,7 +603,9 @@ export async function getGhprSurveillanceRekap(
     const selectedKel = scope.kelurahanId
         ? kelIdToName.get(scope.kelurahanId)
         : undefined;
-    const breadcrumbs: BreadcrumbItem[] = [{ label: 'Semua Wilayah', scope: {} }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { label: 'Semua Wilayah', scope: {} },
+    ];
     if (isDinkesOrAdmin && scope.puskesmasId) {
         breadcrumbs.push({
             label: pkmMap.get(scope.puskesmasId) ?? 'Puskesmas',
@@ -627,7 +658,9 @@ export async function getGhprSurveillanceRekap(
                 ) {
                     return word;
                 }
-                return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+                return (
+                    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+                );
             })
             .join(' ');
     };
@@ -717,7 +750,9 @@ export async function getGhprSurveillanceRekap(
 
         if (actor.role === 'PUSKESMAS') {
             const kelName = r.kelurahan?.trim();
-            const kelRec = kelName ? kelNameToRow.get(normText(kelName)) : undefined;
+            const kelRec = kelName
+                ? kelNameToRow.get(normText(kelName))
+                : undefined;
             const kec = kelRec?.kecamatan ?? r.kecamatan?.trim() ?? '';
             const rawName = kelRec?.name ?? kelName;
             const cleanName = rawName
@@ -1121,18 +1156,24 @@ export async function getGhprSurveillanceRekap(
     const totalFaskesCases = faskesTotals.totalCases;
     if (totalFaskesCases > 0) {
         for (const g of [groups.rumahSakit, groups.puskesmas, groups.lainnya]) {
-            g.sharePct = Math.round((g.totalCases / totalFaskesCases) * 1000) / 10;
+            g.sharePct =
+                Math.round((g.totalCases / totalFaskesCases) * 1000) / 10;
         }
     }
 
     const faskesRows = Array.from(faskesMap.values())
-        .sort((a, b) => b.totalCases - a.totalCases || a.faskesName.localeCompare(b.faskesName, 'id'))
+        .sort(
+            (a, b) =>
+                b.totalCases - a.totalCases ||
+                a.faskesName.localeCompare(b.faskesName, 'id'),
+        )
         .map((row, idx) => ({
             ...row,
             no: idx + 1,
             sharePct:
                 totalFaskesCases > 0
-                    ? Math.round((row.totalCases / totalFaskesCases) * 1000) / 10
+                    ? Math.round((row.totalCases / totalFaskesCases) * 1000) /
+                      10
                     : 0,
         }));
 
@@ -1250,10 +1291,17 @@ export async function getGhprSurveillanceRekap(
     >();
     if (isDinkesOrAdmin) {
         for (const k of kelRows) {
-            if (scope.kecamatan && normText(k.kecamatan) !== normText(scope.kecamatan)) {
+            if (
+                scope.kecamatan &&
+                normText(k.kecamatan) !== normText(scope.kecamatan)
+            ) {
                 continue;
             }
-            if (scope.kelurahanId && k.id !== scope.kelurahanId && normText(k.name) !== normText(scope.kelurahanId)) {
+            if (
+                scope.kelurahanId &&
+                k.id !== scope.kelurahanId &&
+                normText(k.name) !== normText(scope.kelurahanId)
+            ) {
                 continue;
             }
             stratMap.set(normText(k.name), {
@@ -1310,7 +1358,8 @@ export async function getGhprSurveillanceRekap(
                 lyssaOrPositiveCount: entry.lyssaOrPositiveCount,
             });
             if (status === 'SIAGA_RABIES') stratSummary.siagaRabies += 1;
-            else if (status === 'RAWAN_BERULANG') stratSummary.rawanBerulang += 1;
+            else if (status === 'RAWAN_BERULANG')
+                stratSummary.rawanBerulang += 1;
             else if (status === 'SPORADIS') stratSummary.sporadis += 1;
             else stratSummary.bebas += 1;
             stratSummary.totalKelurahan += 1;
@@ -1374,7 +1423,8 @@ export async function getGhprSurveillanceRekap(
 
             const washOk = r.woundWashTiming === 'LE_12H';
             const varH0Ok = r.varGiven || dStat.h0Done;
-            const varDoneOk = dStat.allDone || dStat.stoppedHealthy || !r.varGiven;
+            const varDoneOk =
+                dStat.allDone || dStat.stoppedHealthy || !r.varGiven;
             const obsDoneOk =
                 r.observationResult !== 'NOT_STARTED' &&
                 r.observationResult !== 'OBSERVING';
@@ -1428,7 +1478,10 @@ export async function getGhprSurveillanceRekap(
 
     const locationLabel =
         breadcrumbs.length > 1
-            ? breadcrumbs.slice(1).map((b) => b.label).join(' · ')
+            ? breadcrumbs
+                  .slice(1)
+                  .map((b) => b.label)
+                  .join(' · ')
             : 'Semua Wilayah';
 
     return {
@@ -1685,7 +1738,9 @@ export async function getGhprRegisterByPeriod(
     ];
     if (tenantScope) conditions.push(tenantScope);
     if (filters?.exposureCategory) {
-        conditions.push(eq(ghprReports.exposureCategory, filters.exposureCategory));
+        conditions.push(
+            eq(ghprReports.exposureCategory, filters.exposureCategory),
+        );
     }
     if (filters?.animalType) {
         conditions.push(eq(ghprReports.animalType, filters.animalType));
@@ -1711,7 +1766,10 @@ export async function getGhprRegisterByPeriod(
             pkmName: assignedInst.name,
         })
         .from(ghprReports)
-        .leftJoin(assignedInst, eq(assignedInst.id, ghprReports.assignedPuskesmasId))
+        .leftJoin(
+            assignedInst,
+            eq(assignedInst.id, ghprReports.assignedPuskesmasId),
+        )
         .where(and(...conditions))
         .orderBy(asc(ghprReports.incidentAt));
 
@@ -1795,7 +1853,11 @@ export async function getGhprRegisterForExport(
     params: { year: number; month: number | null },
 ): Promise<GhprRegisterExportRow[]> {
     const period = params.month
-        ? resolvePeriod({ type: 'bulanan', year: params.year, value: params.month })
+        ? resolvePeriod({
+              type: 'bulanan',
+              year: params.year,
+              value: params.month,
+          })
         : resolvePeriod({ type: 'tahunan', year: params.year });
     return getGhprRegisterByPeriod(actor, { period });
 }

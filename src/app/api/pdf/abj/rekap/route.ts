@@ -1,18 +1,18 @@
-import React from 'react';
-import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
+import { NextResponse } from 'next/server';
+import React from 'react';
 import { audit } from '@/lib/audit';
 import { getPortalBranding } from '@/lib/branding';
 import { getAbjAnalytics } from '@/lib/domain/abj';
 import {
-    canAccessAbjModule,
     type AbjSurveyCategory,
+    canAccessAbjModule,
 } from '@/lib/domain/abj-labels';
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { AbjRekapPdfDocument } from '@/lib/pdf/abj-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
     'PJB_RUTIN',
@@ -24,7 +24,7 @@ const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
 ]);
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -43,7 +43,11 @@ export async function GET(req: Request) {
         );
     }
 
-    const rate = await consumeRateLimit(`export:abj:pdf:${actor.userId}`, 60, 20);
+    const rate = await consumeRateLimit(
+        `export:abj:pdf:${actor.userId}`,
+        60,
+        20,
+    );
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan PDF. Coba sebentar lagi.' },
@@ -71,7 +75,8 @@ export async function GET(req: Request) {
             kecamatan: searchParams.get('kec') || undefined,
             kelurahanId: searchParams.get('kel') || undefined,
             puskesmasId: searchParams.get('pk') || undefined,
-            category: rawCat && VALID_CATEGORIES.has(rawCat) ? rawCat : undefined,
+            category:
+                rawCat && VALID_CATEGORIES.has(rawCat) ? rawCat : undefined,
             verifiedOnly: searchParams.get('verifiedOnly') === '1',
         }),
         getPortalBranding(),

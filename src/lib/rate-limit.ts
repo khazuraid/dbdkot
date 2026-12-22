@@ -1,4 +1,9 @@
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import {
+    createHash,
+    createHmac,
+    randomInt,
+    timingSafeEqual,
+} from 'node:crypto';
 import type { BetterAuthRateLimitStorage } from '@better-auth/core';
 import Redis from 'ioredis';
 import { headers } from 'next/headers';
@@ -91,7 +96,10 @@ function consumeMemory(
     }
 
     if (existing.count >= max) {
-        const retryAfter = Math.max(1, Math.ceil((existing.expiresAt - now) / 1000));
+        const retryAfter = Math.max(
+            1,
+            Math.ceil((existing.expiresAt - now) / 1000),
+        );
         return {
             allowed: false,
             retryAfter,
@@ -147,7 +155,11 @@ export async function consumeRateLimit(
 
 export const betterAuthRateLimitStorage: BetterAuthRateLimitStorage = {
     async consume(key, rule) {
-        const res = await consumeRateLimit(`ba:rl:${key}`, rule.window, rule.max);
+        const res = await consumeRateLimit(
+            `ba:rl:${key}`,
+            rule.window,
+            rule.max,
+        );
         return {
             allowed: res.allowed,
             retryAfter: res.retryAfter,
@@ -372,6 +384,8 @@ export async function recordOtpVerifyAttempt(
     };
 }
 
-export async function clearOtpVerifyAttempts(identifier: string): Promise<void> {
+export async function clearOtpVerifyAttempts(
+    identifier: string,
+): Promise<void> {
     await deleteRateLimitKeys(`otp:vfail:${emailKeyHash(identifier)}`);
 }

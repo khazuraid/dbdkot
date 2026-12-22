@@ -2,15 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import {
-    isValidRoleProfile,
-    normalizeRoleProfile,
-    sanitizePermissions,
-    sanitizeRoleProfiles,
-    type PermissionKey,
-    type RoleProfile,
-} from '@/lib/permissions';
-import { requirePermission } from '@/lib/session';
-import {
     approveAccount,
     createAccount,
     createAccountSchema,
@@ -21,10 +12,15 @@ import {
     updateAccountSchema,
 } from '@/lib/domain/accounts';
 import {
-    PROGRAM_SCOPES,
-    type ProgramScope,
-    type Role,
-} from '@/lib/roles';
+    isValidRoleProfile,
+    normalizeRoleProfile,
+    type PermissionKey,
+    type RoleProfile,
+    sanitizePermissions,
+    sanitizeRoleProfiles,
+} from '@/lib/permissions';
+import { PROGRAM_SCOPES, type ProgramScope, type Role } from '@/lib/roles';
+import { requirePermission } from '@/lib/session';
 
 export type ActionState = { ok: boolean; error?: string; message?: string };
 
@@ -173,7 +169,9 @@ export async function setAccountActiveAction(
     return { ok: true, message: 'Status akun diperbarui.' };
 }
 
-function parseFormBoolean(value: FormDataEntryValue | null): boolean | undefined {
+function parseFormBoolean(
+    value: FormDataEntryValue | null,
+): boolean | undefined {
     if (value === null) return undefined;
     const raw = String(value).trim().toLowerCase();
     if (raw === 'true' || raw === 'on' || raw === '1') return true;

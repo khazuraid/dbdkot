@@ -134,9 +134,7 @@ export function calculateAbjIndices(input: AbjIndicesInput): AbjIndicesResult {
     );
 
     const abj =
-        housesInspected > 0
-            ? round2((housesFree / housesInspected) * 100)
-            : 0;
+        housesInspected > 0 ? round2((housesFree / housesInspected) * 100) : 0;
     const hi =
         housesInspected > 0
             ? round2((housesPositive / housesInspected) * 100)
@@ -268,7 +266,7 @@ export function rollupPremisesToSummary(
  */
 export function aggregateAbjRecords(
     records: readonly AbjIndicesInput[],
-): (AbjIndicesResult & { surveyCount: number; zoneOrEmpty: AbjZoneOrEmpty }) {
+): AbjIndicesResult & { surveyCount: number; zoneOrEmpty: AbjZoneOrEmpty } {
     let housesInspected = 0;
     let housesPositive = 0;
     let containersInspected = 0;

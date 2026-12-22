@@ -1,14 +1,14 @@
+import { eq } from 'drizzle-orm';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { eq } from 'drizzle-orm';
+import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
+import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { institutionChoices } from '@/lib/domain/master';
 import { actorHasPermission, requireProgram } from '@/lib/session';
-import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
-import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
-import { Button } from '@/components/ui/button';
 import { PaghbtbForm } from './paghbtb-form';
 
 export const instant = false;
@@ -16,7 +16,7 @@ export const instant = false;
 export default async function PaghbtbBaruPage() {
     const actor = await requireProgram('PAGHBTB');
     if (!actorHasPermission(actor, 'paghbtb:create')) {
-        redirect('/paghbtb');
+        redirect('/paghbtb?error=unauthorized');
     }
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
 

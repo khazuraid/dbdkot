@@ -1,8 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -24,21 +21,27 @@ import {
     X,
     ZoomIn,
 } from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import type { PortalBranding } from '@/lib/branding';
 import {
     GUIDE_CHAPTERS,
     GUIDE_FAQS,
     GUIDE_GLOSSARY,
-    PDF_PANDUAN_URL,
-    ROLE_QUICK_START,
     type GuideChapter,
     type GuideImage,
     type GuideRoleFilter,
+    PDF_PANDUAN_URL,
+    ROLE_QUICK_START,
 } from '@/lib/guide-content';
 import { cn } from '@/lib/utils';
 
 type Props = {
-    branding: Pick<PortalBranding, 'title' | 'tagline' | 'logoUrl' | 'institutionName'>;
+    branding: Pick<
+        PortalBranding,
+        'title' | 'tagline' | 'logoUrl' | 'institutionName'
+    >;
     isAuthenticated: boolean;
     initialRole: GuideRoleFilter;
     userName?: string | null;
@@ -52,8 +55,18 @@ const ROLE_TABS: Array<{
 }> = [
     { id: 'ALL', label: 'Semua Peran', short: 'Semua', icon: BookOpen },
     { id: 'RUMAH_SAKIT', label: 'Rumah Sakit', short: 'RS', icon: Hospital },
-    { id: 'PUSKESMAS', label: 'Puskesmas', short: 'Puskesmas', icon: Stethoscope },
-    { id: 'DINKES', label: 'Dinas Kesehatan', short: 'Dinkes', icon: Building2 },
+    {
+        id: 'PUSKESMAS',
+        label: 'Puskesmas',
+        short: 'Puskesmas',
+        icon: Stethoscope,
+    },
+    {
+        id: 'DINKES',
+        label: 'Dinas Kesehatan',
+        short: 'Dinkes',
+        icon: Building2,
+    },
 ];
 
 function chapterMatchesQuery(c: GuideChapter, q: string): boolean {
@@ -66,7 +79,9 @@ function chapterMatchesQuery(c: GuideChapter, q: string): boolean {
         c.lokasiMenu,
         c.intro,
         ...(c.steps ?? []).map((s) => `${s.title} ${s.desc}`),
-        ...(c.fields ?? []).map((f) => `${f.field} ${f.hint} ${f.example ?? ''}`),
+        ...(c.fields ?? []).map(
+            (f) => `${f.field} ${f.hint} ${f.example ?? ''}`,
+        ),
         ...(c.callouts ?? []).map((cl) => `${cl.title} ${cl.points.join(' ')}`),
         ...(c.checklist ?? []),
     ]
@@ -83,7 +98,9 @@ export function PanduanView({
 }: Props) {
     const [roleFilter, setRoleFilter] = useState<GuideRoleFilter>(initialRole);
     const [searchQuery, setSearchQuery] = useState('');
-    const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+    const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(
+        {},
+    );
     const [openFaqs, setOpenFaqs] = useState<Record<string, boolean>>({
         'faq-1': true,
         'faq-6': true,
@@ -143,7 +160,7 @@ export function PanduanView({
     return (
         <div className="min-h-dvh bg-[var(--ground)] text-foreground">
             {/* Sticky Top Bar */}
-            <header className="print:hidden sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm">
+            <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm print:hidden">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
                     <div className="flex min-w-0 items-center gap-3">
                         <Link
@@ -232,14 +249,15 @@ export function PanduanView({
                         </h1>
                         <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
                             Pilih peran Anda di bawah ini agar panduan langsung
-                            menampilkan langkah-langkah yang paling relevan: dari
-                            login pertama, input pasien DBD (KDRS), Penyelidikan
-                            Epidemiologi (PE), Fogging 2 siklus, Survei ABJ, hingga
-                            cetak surat SRIKANDI dan Rekap Format Dinas.
+                            menampilkan langkah-langkah yang paling relevan:
+                            dari login pertama, input pasien DBD (KDRS),
+                            Penyelidikan Epidemiologi (PE), Fogging 2 siklus,
+                            Survei ABJ, hingga cetak surat SRIKANDI dan Rekap
+                            Format Dinas.
                         </p>
                     </div>
 
-                    <div className="print:hidden flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between print:hidden">
                         <div
                             role="tablist"
                             aria-label="Filter panduan berdasarkan peran petugas"
@@ -288,7 +306,7 @@ export function PanduanView({
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Cari topik: fogging, RW/RT, SRIKANDI..."
                                 aria-label="Cari materi panduan"
-                                className="h-10 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] pr-8 pl-9 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-[var(--accent)]"
+                                className="h-10 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] pr-8 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-[var(--accent)]"
                             />
                             {searchQuery && (
                                 <button
@@ -313,7 +331,8 @@ export function PanduanView({
                             Mulai dari Sini — 3 Langkah Pertama Pemula
                         </h2>
                         <span className="text-xs text-muted-foreground">
-                            Klik tombol di kartu untuk langsung menuju halaman terkait
+                            Klik tombol di kartu untuk langsung menuju halaman
+                            terkait
                         </span>
                     </div>
                     <div
@@ -363,7 +382,7 @@ export function PanduanView({
                                                 </div>
                                                 <Link
                                                     href={s.href}
-                                                    className="print:hidden shrink-0 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)]"
+                                                    className="shrink-0 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)] print:hidden"
                                                 >
                                                     {s.cta}
                                                 </Link>
@@ -380,12 +399,15 @@ export function PanduanView({
             {/* Main 2-Column Content */}
             <main className="mx-auto flex max-w-6xl gap-8 px-4 py-7 sm:px-6">
                 {/* Sticky Left TOC */}
-                <aside className="print:hidden hidden w-64 shrink-0 lg:block">
+                <aside className="hidden w-64 shrink-0 lg:block print:hidden">
                     <div className="sticky top-20 space-y-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--elev-soft)]">
                         <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
                             Daftar Materi ({visibleChapters.length} Bab)
                         </p>
-                        <nav aria-label="Daftar bab panduan" className="space-y-1">
+                        <nav
+                            aria-label="Daftar bab panduan"
+                            className="space-y-1"
+                        >
                             {visibleChapters.map((c) => (
                                 <a
                                     key={c.id}
@@ -434,7 +456,8 @@ export function PanduanView({
                         visibleFaqs.length === 0 && (
                             <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
                                 <p className="text-sm font-semibold text-foreground">
-                                    Topik &ldquo;{searchQuery}&rdquo; tidak ditemukan.
+                                    Topik &ldquo;{searchQuery}&rdquo; tidak
+                                    ditemukan.
                                 </p>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                     Coba kata kunci lain seperti <b>KDRS</b>,{' '}
@@ -575,7 +598,7 @@ export function PanduanView({
                                                         unoptimized
                                                         className="h-auto w-full object-contain"
                                                     />
-                                                    <span className="print:hidden absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-medium text-white opacity-90 transition-opacity group-hover:opacity-100">
+                                                    <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-medium text-white opacity-90 transition-opacity group-hover:opacity-100 print:hidden">
                                                         <ZoomIn
                                                             className="size-3"
                                                             aria-hidden
@@ -642,7 +665,8 @@ export function PanduanView({
                                                             Status
                                                         </th>
                                                         <th className="px-3 py-2.5">
-                                                            Cara Mengisi &amp; Contoh Benar
+                                                            Cara Mengisi &amp;
+                                                            Contoh Benar
                                                         </th>
                                                     </tr>
                                                 </thead>
@@ -698,41 +722,40 @@ export function PanduanView({
                                 )}
 
                                 {/* Callouts */}
-                                {chap.callouts &&
-                                    chap.callouts.map((cl) => {
-                                        const Icon =
-                                            cl.kind === 'danger'
-                                                ? ShieldAlert
-                                                : cl.kind === 'warn'
-                                                  ? AlertTriangle
-                                                  : Lightbulb;
-                                        return (
-                                            <div
-                                                key={cl.title}
-                                                className={cn(
-                                                    'rounded-[var(--radius-control)] border border-l-4 p-3.5 text-xs',
-                                                    cl.kind === 'danger'
-                                                        ? 'border-[var(--pill-negative-border)] border-l-[var(--negative)] bg-[var(--pill-negative-bg)]/60'
-                                                        : cl.kind === 'warn'
-                                                          ? 'border-[var(--pill-warning-border)] border-l-[var(--warning)] bg-[var(--pill-warning-bg)]/60'
-                                                          : 'border-[var(--accent)]/30 border-l-[var(--accent)] bg-[var(--accent-soft)]/45',
-                                                )}
-                                            >
-                                                <div className="flex items-center gap-2 font-bold text-foreground">
-                                                    <Icon
-                                                        className="size-4 shrink-0"
-                                                        aria-hidden
-                                                    />
-                                                    <span>{cl.title}</span>
-                                                </div>
-                                                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-foreground/90">
-                                                    {cl.points.map((pt) => (
-                                                        <li key={pt}>{pt}</li>
-                                                    ))}
-                                                </ul>
+                                {chap.callouts?.map((cl) => {
+                                    const Icon =
+                                        cl.kind === 'danger'
+                                            ? ShieldAlert
+                                            : cl.kind === 'warn'
+                                              ? AlertTriangle
+                                              : Lightbulb;
+                                    return (
+                                        <div
+                                            key={cl.title}
+                                            className={cn(
+                                                'rounded-[var(--radius-control)] border border-l-4 p-3.5 text-xs',
+                                                cl.kind === 'danger'
+                                                    ? 'border-[var(--pill-negative-border)] border-l-[var(--negative)] bg-[var(--pill-negative-bg)]/60'
+                                                    : cl.kind === 'warn'
+                                                      ? 'border-[var(--pill-warning-border)] border-l-[var(--warning)] bg-[var(--pill-warning-bg)]/60'
+                                                      : 'border-[var(--accent)]/30 border-l-[var(--accent)] bg-[var(--accent-soft)]/45',
+                                            )}
+                                        >
+                                            <div className="flex items-center gap-2 font-bold text-foreground">
+                                                <Icon
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
+                                                <span>{cl.title}</span>
                                             </div>
-                                        );
-                                    })}
+                                            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-foreground/90">
+                                                {cl.points.map((pt) => (
+                                                    <li key={pt}>{pt}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    );
+                                })}
 
                                 {/* Interactive Checklist */}
                                 {chap.checklist &&
@@ -796,7 +819,7 @@ export function PanduanView({
 
                                 {/* Direct CTA */}
                                 {chap.cta && (
-                                    <div className="print:hidden flex justify-end pt-1">
+                                    <div className="flex justify-end pt-1 print:hidden">
                                         <Link
                                             href={chap.cta.href}
                                             className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 text-xs font-semibold text-[var(--accent)] transition-opacity hover:opacity-90"
@@ -824,7 +847,8 @@ export function PanduanView({
                                     Kamus Istilah Penting untuk Pemula
                                 </h2>
                                 <p className="text-xs text-muted-foreground">
-                                    Singkatan yang sering muncul di layar VEKTORIS beserta artinya.
+                                    Singkatan yang sering muncul di layar
+                                    VEKTORIS beserta artinya.
                                 </p>
                             </div>
                             <div className="grid gap-3 p-5 sm:grid-cols-2">
@@ -859,7 +883,8 @@ export function PanduanView({
                                     Tanya Jawab Kendala Pemula (FAQ)
                                 </h2>
                                 <p className="text-xs text-muted-foreground">
-                                    Klik pertanyaan di bawah untuk melihat penyebab dan cara mengatasinya.
+                                    Klik pertanyaan di bawah untuk melihat
+                                    penyebab dan cara mengatasinya.
                                 </p>
                             </div>
                             <div className="divide-y divide-[var(--border)]">
@@ -870,7 +895,9 @@ export function PanduanView({
                                             <button
                                                 type="button"
                                                 aria-expanded={isOpen}
-                                                onClick={() => toggleFaq(faq.id)}
+                                                onClick={() =>
+                                                    toggleFaq(faq.id)
+                                                }
                                                 className="flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left text-sm font-semibold text-foreground hover:text-[var(--accent)]"
                                             >
                                                 <span>{faq.question}</span>

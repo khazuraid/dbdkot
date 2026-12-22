@@ -1,5 +1,5 @@
-import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
+import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { buildWaPaghbtbMessage } from '../domain/wa-templates';
 import { PaghbtbFormPdfDocument } from '../pdf/paghbtb-templates';
@@ -71,7 +71,8 @@ describe('PAGHBTB access, WA templates & PDF rendering', () => {
                     agentCategory: 'HEWAN_BERBISA',
                     agentType: 'ULAR_KOBRA',
                     agentDetail: 'Ular hitam ±1m',
-                    chronology: 'Terpatuk di halaman belakang saat membersihkan semak.',
+                    chronology:
+                        'Terpatuk di halaman belakang saat membersihkan semak.',
                     exposureMechanism: 'GIGITAN',
                     biteCount: 1,
                     affectedBodyAreas: ['KAKI_TUNGKAI'],
@@ -79,14 +80,18 @@ describe('PAGHBTB access, WA templates & PDF rendering', () => {
                     envenomationGrade: 'SISTEMIK_NEUROTOKSIK',
                     symptomTags: ['PTOSIS_OFTALMOPLEGI'],
                     firstAidTags: ['IMOBILISASI_BIDAI', 'OBSERVASI_20WBCT'],
-                    igdInitialTreatment: 'Bidai imobilisasi, infus NaCl 0,9%, 20WBCT',
+                    igdInitialTreatment:
+                        'Bidai imobilisasi, infus NaCl 0,9%, 20WBCT',
                     carePlan: 'RAWAT_INAP',
                     dpjpName: 'dr. Hendra, Sp.PD',
-                    dpjpFollowUpTreatment: 'Observasi ICU 24 jam, monitor saturasi & ptosis',
+                    dpjpFollowUpTreatment:
+                        'Observasi ICU 24 jam, monitor saturasi & ptosis',
                     antivenomGiven: true,
                     antivenomType: 'SABU_POLIVALEN',
                     antivenomVialCount: 2,
-                    antivenomAdministeredAt: new Date('2026-12-17T09:15:00+07:00'),
+                    antivenomAdministeredAt: new Date(
+                        '2026-12-17T09:15:00+07:00',
+                    ),
                     antivenomBrand: 'Biosave Bio Farma',
                     antivenomBatch: 'SB-2026-01',
                     antivenomRoute: 'IV_DRIP',

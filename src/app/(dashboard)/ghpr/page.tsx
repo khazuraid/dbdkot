@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import {
     AlertTriangle,
     ClipboardList,
@@ -10,10 +8,12 @@ import {
     ShieldAlert,
     Syringe,
 } from 'lucide-react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
-import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
+import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
@@ -32,9 +32,9 @@ import {
 } from '@/components/ui/input-group';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import {
+    type GhprWilayahFilter,
     getGhprStats,
     listGhprReports,
-    type GhprWilayahFilter,
 } from '@/lib/domain/ghpr';
 import {
     canEditOrDeleteGhprReport,
@@ -52,10 +52,7 @@ import {
     type GhprReportStatus,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import {
-    canViewGhprAnimalMonitoring,
-    isDkpppOnlyActor,
-} from '@/lib/permissions';
+import { isDkpppOnlyActor } from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +79,7 @@ export default async function GhprWorkspacePage({
         animal?: string;
         q?: string;
         page?: string;
+        error?: string;
     }>;
 }) {
     const actor = await requireProgram('GHPR');
@@ -91,8 +89,6 @@ export default async function GhprWorkspacePage({
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const canCreateGhpr = actorHasPermission(actor, 'ghpr:create');
-    const canViewRekap = actorHasPermission(actor, 'rekap:view');
-    const canViewPemantauan = canViewGhprAnimalMonitoring(actor);
     const canManageAnnouncements = actorHasPermission(
         actor,
         'pengumuman:create',
@@ -186,7 +182,9 @@ export default async function GhprWorkspacePage({
             : []),
     ];
 
-    const hasFilters = Boolean(search || exposureCategory || animalType || status);
+    const hasFilters = Boolean(
+        search || exposureCategory || animalType || status,
+    );
 
     return (
         <PageBody>
@@ -203,17 +201,10 @@ export default async function GhprWorkspacePage({
                         </Button>
                     ) : undefined
                 }
-            >
-                <GhprModuleNav
-                    active="kasus"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                    canViewRekap={canViewRekap}
-                    canViewPemantauan={canViewPemantauan}
-                />
-            </PageHeader>
+            />
 
             <PageContent className="space-y-5">
+                <AccessDeniedBanner code={sp.error} />
                 <AnnouncementBoard
                     announcements={activeAnnouncements}
                     role={actor.role}
@@ -287,7 +278,7 @@ export default async function GhprWorkspacePage({
                                             >
                                                 <span>{t.label}</span>
                                                 {t.count !== undefined && (
-                                                    <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                                    <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                                                         {formatNumber(t.count)}
                                                     </span>
                                                 )}
@@ -460,7 +451,9 @@ export default async function GhprWorkspacePage({
                                 cell: (r) => {
                                     const outside =
                                         !r.assignedPuskesmasName ||
-                                        Boolean(r.crossBorderTargetCity?.trim());
+                                        Boolean(
+                                            r.crossBorderTargetCity?.trim(),
+                                        );
                                     const locKel =
                                         r.incidentKelurahan ?? r.kelurahan;
                                     const locKec =
@@ -588,7 +581,8 @@ export default async function GhprWorkspacePage({
                                             actorRole: actor.role,
                                             actorInstitutionId:
                                                 actor.institutionId,
-                                            reportInstitutionId: r.institutionId,
+                                            reportInstitutionId:
+                                                r.institutionId,
                                             status: r.status,
                                         });
                                     return (

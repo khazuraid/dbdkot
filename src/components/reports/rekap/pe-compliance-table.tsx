@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
 import {
     createColumnHelper,
     FlexRender,
     useTable,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { useMemo } from 'react';
 import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     PeComplianceResult,
@@ -23,8 +23,10 @@ const helper = createColumnHelper<
 >();
 
 function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }) {
-    if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
-    if (sorted === 'desc') return <ArrowDown className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'asc')
+        return <ArrowUp className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'desc')
+        return <ArrowDown className="size-3 shrink-0" aria-hidden />;
     return <ArrowUpDown className="size-3 shrink-0 opacity-35" aria-hidden />;
 }
 
@@ -57,7 +59,9 @@ export function PeComplianceTable({
                     id: 'puskesmasName',
                     header: 'PUSKESMAS',
                     cell: (info) => (
-                        <span className="block truncate">{info.getValue()}</span>
+                        <span className="block truncate">
+                            {info.getValue()}
+                        </span>
                     ),
                 }),
                 helper.accessor('totalCases', {
@@ -105,7 +109,7 @@ export function PeComplianceTable({
                         return (
                             <span
                                 className={cn(
-                                    'inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap',
+                                    'inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums',
                                     rate >= 80
                                         ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
                                         : 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]',
@@ -160,7 +164,7 @@ export function PeComplianceTable({
     const thClassById: Record<string, string> = {
         no: 'sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center whitespace-nowrap',
         puskesmasName: cn(
-            'sticky left-[44px] z-40 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
+            'sticky left-[44px] z-40 w-[210px] max-w-[210px] min-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
             STICKY_RIGHT_SHADOW,
         ),
         totalCases:
@@ -224,7 +228,7 @@ export function PeComplianceTable({
                     </span>
                 </div>
             </div>
-            <div className="isolate relative max-h-[68vh] w-full overflow-auto">
+            <div className="relative isolate max-h-[68vh] w-full overflow-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
                     <thead className="sticky top-0 z-30 text-[11px] font-semibold text-foreground">
                         {table.getHeaderGroups().map((hg) => (
@@ -256,7 +260,9 @@ export function PeComplianceTable({
                                                         isCenter && 'mx-auto',
                                                     )}
                                                 >
-                                                    <FlexRender header={header} />
+                                                    <FlexRender
+                                                        header={header}
+                                                    />
                                                     <SortIcon sorted={sorted} />
                                                 </button>
                                             ) : (
@@ -300,14 +306,14 @@ export function PeComplianceTable({
                                                 'border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono tabular-nums whitespace-nowrap';
                                             if (cid === 'no') {
                                                 tdClass = cn(
-                                                    'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 text-center font-mono text-[11px] text-muted-foreground tabular-nums whitespace-nowrap',
+                                                    'sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 text-center font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums',
                                                     rowBg,
                                                 );
                                             } else if (
                                                 cid === 'puskesmasName'
                                             ) {
                                                 tdClass = cn(
-                                                    'sticky left-[44px] z-20 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] px-3 py-2 font-medium text-foreground',
+                                                    'sticky left-[44px] z-20 w-[210px] max-w-[210px] min-w-[210px] border-r border-b border-[var(--border)] px-3 py-2 font-medium text-foreground',
                                                     STICKY_RIGHT_SHADOW,
                                                     rowBg,
                                                 );
@@ -339,7 +345,9 @@ export function PeComplianceTable({
                                                     {cid === 'no' ? (
                                                         idx + 1
                                                     ) : (
-                                                        <FlexRender cell={cell} />
+                                                        <FlexRender
+                                                            cell={cell}
+                                                        />
                                                     )}
                                                 </td>
                                             );
@@ -351,36 +359,36 @@ export function PeComplianceTable({
                     </tbody>
                     <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
                         <tr>
-                            <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                            <td className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                                 Σ
                             </td>
                             <td
                                 className={cn(
-                                    'sticky left-[44px] z-40 w-[210px] min-w-[210px] max-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
+                                    'sticky left-[44px] z-40 w-[210px] max-w-[210px] min-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
                                     STICKY_RIGHT_SHADOW,
                                 )}
                             >
                                 TOTAL ({filteredRows.length} PUSKESMAS)
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                 {totals.totalCases}
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                 {totals.investigatedCount}
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono text-emerald-700 tabular-nums whitespace-nowrap dark:text-emerald-400">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-400">
                                 {totals.under24h}
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-400">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap text-sky-700 tabular-nums dark:text-sky-400">
                                 {totals.hours24to72}
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-400">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap text-rose-700 tabular-nums dark:text-rose-400">
                                 {totals.over72h}
                             </td>
-                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-400">
+                            <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-400">
                                 {totals.notInvestigated}
                             </td>
-                            <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                            <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                 {avgComplianceRate !== null
                                     ? `${avgComplianceRate}%`
                                     : '—'}

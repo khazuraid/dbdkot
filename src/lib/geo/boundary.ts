@@ -1,8 +1,5 @@
-import {
-    parseBoundaryGeoJson,
-    type BoundaryGeoJson,
-} from './boundary-schema';
 import { safeFetch } from '@/lib/security-server';
+import { type BoundaryGeoJson, parseBoundaryGeoJson } from './boundary-schema';
 
 export type BoundaryCandidate = {
     placeId: number;
@@ -149,10 +146,7 @@ export async function searchBoundaryCandidates(
 
     // Users often type just "Kesambi Cirebon" without "Kelurahan"; try a gentle
     // fallback if the bare query returned no polygon.
-    if (
-        candidates.length === 0 &&
-        !/\b(kelurahan|desa|kecamatan)\b/i.test(q)
-    ) {
+    if (candidates.length === 0 && !/\b(kelurahan|desa|kecamatan)\b/i.test(q)) {
         candidates = await fetchNominatim(`Kelurahan ${q}`);
     }
 

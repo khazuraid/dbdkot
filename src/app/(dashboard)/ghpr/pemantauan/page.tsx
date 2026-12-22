@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { eq } from 'drizzle-orm';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -8,13 +7,11 @@ import {
     Search,
     ShieldAlert,
 } from 'lucide-react';
-import { eq } from 'drizzle-orm';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { GhprAnimalMonitoringDialog } from '@/components/ghpr/ghpr-animal-monitoring-dialog';
-import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
-import { getDb } from '@/db';
-import { users } from '@/db/schema';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
@@ -31,10 +28,12 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { getDb } from '@/db';
+import { users } from '@/db/schema';
 import {
+    type GhprWilayahFilter,
     getGhprStats,
     listGhprReports,
-    type GhprWilayahFilter,
 } from '@/lib/domain/ghpr';
 import {
     formatGhprExposureLabel,
@@ -44,26 +43,22 @@ import {
     GHPR_EXPOSURE_LABEL,
     GHPR_OBSERVATION_LABEL,
     GHPR_OBSERVATION_TONE,
-    isGhprAnimalMonitoringCompleted,
     type GhprAnimalType,
     type GhprExposureCategory,
+    isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import {
     canInputGhprAnimalMonitoring,
     canViewGhprAnimalMonitoring,
-    isDkpppOnlyActor,
 } from '@/lib/permissions';
-import { actorHasPermission, requireProgram } from '@/lib/session';
+import { requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
 
 type TabKey =
-    | 'semua'
-    | 'pemantauan_belum'
-    | 'pemantauan_selesai'
-    | 'pemantauan_alert';
+    'semua' | 'pemantauan_belum' | 'pemantauan_selesai' | 'pemantauan_alert';
 
 const SELECT_CLS =
     'h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
@@ -124,10 +119,7 @@ export default async function GhprAnimalMonitoringPage({
 
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const isDkpppMode = isDkpppOnlyActor(actor);
     const canManageAnimalMonitoring = canInputGhprAnimalMonitoring(actor);
-    const canViewRekap = actorHasPermission(actor, 'rekap:view');
-    const canViewStock = actorHasPermission(actor, 'stok:view');
 
     const wilayah: GhprWilayahFilter | undefined = isCity
         ? sp.wilayah === 'dalam' ||
@@ -230,16 +222,7 @@ export default async function GhprAnimalMonitoringPage({
             <PageHeader
                 title="Pemantauan Hewan GHPR (DKPPP)"
                 context="Database pemantauan hewan penular rabies (HPR) 14 hari tingkat kota & tindak lanjut lintas sektor DKPPP."
-            >
-                <GhprModuleNav
-                    active="pemantauan"
-                    role={actor.role}
-                    canViewKasus={!isDkpppMode}
-                    canViewStock={canViewStock}
-                    canViewRekap={canViewRekap}
-                    canViewPemantauan
-                />
-            </PageHeader>
+            />
 
             <PageContent className="space-y-5">
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
@@ -309,7 +292,7 @@ export default async function GhprAnimalMonitoringPage({
                                                 )}
                                             >
                                                 <span>{t.label}</span>
-                                                <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                                <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                                                     {formatNumber(t.count)}
                                                 </span>
                                             </Link>
@@ -516,7 +499,9 @@ export default async function GhprAnimalMonitoringPage({
                                 cell: (r) => {
                                     const outside =
                                         !r.assignedPuskesmasName ||
-                                        Boolean(r.crossBorderTargetCity?.trim());
+                                        Boolean(
+                                            r.crossBorderTargetCity?.trim(),
+                                        );
                                     const locKel =
                                         r.incidentKelurahan ?? r.kelurahan;
                                     const locKec =
@@ -648,7 +633,7 @@ export default async function GhprAnimalMonitoringPage({
                                                     {r.observationNotes}
                                                 </p>
                                             ) : (
-                                                <p className="text-[11px] italic text-muted-foreground">
+                                                <p className="text-[11px] text-muted-foreground italic">
                                                     Belum ada catatan pemantauan
                                                 </p>
                                             )}
@@ -665,10 +650,10 @@ export default async function GhprAnimalMonitoringPage({
                                 cell: (r) => {
                                     const locationLabel =
                                         [
-                                            r.incidentKelurahan ?? r.kelurahan
+                                            (r.incidentKelurahan ?? r.kelurahan)
                                                 ? `Kel. ${r.incidentKelurahan ?? r.kelurahan}`
                                                 : null,
-                                            r.incidentKecamatan ?? r.kecamatan
+                                            (r.incidentKecamatan ?? r.kecamatan)
                                                 ? `Kec. ${r.incidentKecamatan ?? r.kecamatan}`
                                                 : null,
                                             r.crossBorderTargetCity ??
@@ -683,7 +668,9 @@ export default async function GhprAnimalMonitoringPage({
                                             {canManageAnimalMonitoring && (
                                                 <GhprAnimalMonitoringDialog
                                                     reportId={r.id}
-                                                    reportNumber={r.reportNumber}
+                                                    reportNumber={
+                                                        r.reportNumber
+                                                    }
                                                     incidentAt={r.incidentAt}
                                                     locationLabel={
                                                         locationLabel

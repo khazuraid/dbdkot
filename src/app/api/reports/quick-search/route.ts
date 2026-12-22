@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canAccessDbd } from '@/lib/roles';
-import { requireActor } from '@/lib/session';
+import { requireActor, type Actor } from '@/lib/session';
 import { listReports } from '@/lib/domain/reports';
 
 /**
@@ -8,7 +8,7 @@ import { listReports } from '@/lib/domain/reports';
  * Searches `reportNumber` and `kelurahan` strictly within the caller's tenant scope.
  */
 export async function GET(request: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {

@@ -1,12 +1,9 @@
 'use client';
 
-import { useEffect } from 'react';
 import { ArrowUpLeft, ChevronRight, MapPin } from 'lucide-react';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import type {
-    BreadcrumbItem,
-    DrillKey,
-} from '@/lib/domain/surveillance-types';
+import type { BreadcrumbItem, DrillKey } from '@/lib/domain/surveillance-types';
 import { cn } from '@/lib/utils';
 
 export function RekapBreadcrumb({
@@ -45,7 +42,7 @@ export function RekapBreadcrumb({
     if (items.length <= 1) return null;
 
     return (
-        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/65 px-3 py-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/65 px-3 py-1.5 print:hidden">
             <nav
                 aria-label="Jalur wilayah drill-down"
                 className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 text-xs"

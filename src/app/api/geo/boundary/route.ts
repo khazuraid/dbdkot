@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireActor } from '@/lib/session';
-import { consumeRateLimit } from '@/lib/rate-limit';
 import { searchBoundaryCandidates } from '@/lib/geo/boundary';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { requireActor, type Actor } from '@/lib/session';
 
 /**
  * Proxies administrative boundary polygon lookups to OpenStreetMap Nominatim.
@@ -9,7 +9,7 @@ import { searchBoundaryCandidates } from '@/lib/geo/boundary';
  * server as an open geocoder proxy.
  */
 export async function GET(request: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -19,10 +19,16 @@ export async function GET(request: Request) {
         );
     }
 
-    const limit = await consumeRateLimit(`api:geo:boundary:${actor.userId}`, 60, 20);
+    const limit = await consumeRateLimit(
+        `api:geo:boundary:${actor.userId}`,
+        60,
+        20,
+    );
     if (!limit.allowed) {
         return NextResponse.json(
-            { error: 'Terlalu banyak pencarian batas wilayah. Coba sebentar lagi.' },
+            {
+                error: 'Terlalu banyak pencarian batas wilayah. Coba sebentar lagi.',
+            },
             {
                 status: 429,
                 headers: { 'Retry-After': String(limit.retryAfter ?? 60) },
@@ -35,7 +41,9 @@ export async function GET(request: Request) {
 
     if (q.length < 2) {
         return NextResponse.json(
-            { error: 'Masukkan minimal 2 karakter nama kelurahan atau wilayah.' },
+            {
+                error: 'Masukkan minimal 2 karakter nama kelurahan atau wilayah.',
+            },
             { status: 400 },
         );
     }

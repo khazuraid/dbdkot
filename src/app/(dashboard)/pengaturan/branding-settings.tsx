@@ -1,6 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
 import {
     Globe,
     Image as ImageIcon,
@@ -9,14 +8,15 @@ import {
     Save,
     Sparkles,
 } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { Panel } from '@/components/shell/page';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Panel } from '@/components/shell/page';
-import { Badge } from '@/components/ui/badge';
-import { saveBrandingSettingsAction, type BrandingConfig } from './actions';
 import { isSafeBrandingUrl } from '@/lib/security';
+import { type BrandingConfig, saveBrandingSettingsAction } from './actions';
 import type { SettingRow } from './settings-editor';
 
 type Props = {
@@ -108,11 +108,12 @@ export function BrandingSettings({ settings, canManage }: Props) {
                             <div
                                 className={
                                     isSafeBrandingUrl(logoUrl) && logoUrl.trim()
-                                        ? 'flex h-14 w-auto min-w-14 max-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
+                                        ? 'flex h-14 w-auto max-w-[116px] min-w-14 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border)] bg-white p-1.5 shadow-xs'
                                         : 'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent)] text-lg font-bold text-[var(--accent-ink)] shadow-xs'
                                 }
                             >
-                                {isSafeBrandingUrl(logoUrl) && logoUrl.trim() ? (
+                                {isSafeBrandingUrl(logoUrl) &&
+                                logoUrl.trim() ? (
                                     /* eslint-disable-next-line @next/next/no-img-element */
                                     <img
                                         src={logoUrl.trim()}

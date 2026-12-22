@@ -8,6 +8,11 @@ export const instant = false;
  * Kept as a permanent redirect for existing bookmarks.
  */
 export default async function LogistikRedirectPage() {
-    await requirePermission('fogging_aset:view', 'ADMIN', 'DINKES', 'PUSKESMAS');
+    await requirePermission(
+        'fogging_aset:view',
+        'ADMIN',
+        'DINKES',
+        'PUSKESMAS',
+    );
     redirect('/aset');
 }

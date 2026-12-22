@@ -1,6 +1,7 @@
-import React from 'react';
-import JSZip from 'jszip';
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value
 import { renderToBuffer } from '@react-pdf/renderer';
+import JSZip from 'jszip';
+import React from 'react';
 import { describe, expect, it } from 'vitest';
 import {
     buildSuratCamatLurahDocx,
@@ -22,8 +23,8 @@ import {
     DEFAULT_SRIKANDI_TANGGAL,
     DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
     DEFAULT_SRIKANDI_TUJUAN,
-    SRIKANDI_TTE_VARIABLES,
     resolvePeDocumentMeta,
+    SRIKANDI_TTE_VARIABLES,
 } from '../domain/form-contracts';
 import type { ReportDetail } from '../domain/report-detail';
 import {
@@ -286,9 +287,7 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
             '<w:t xml:space="preserve">tidak terdapat</w:t>',
         );
         expect(docXml).toContain('Penyuluhan kepada masyarakat.');
-        expect(docXml).toContain(
-            'Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
-        );
+        expect(docXml).toContain('Pemberantasan Sarang Nyamuk (PSN 3M Plus).');
         expect(docXml).toContain('Larvasidasi.');
         expect(docXml).toContain('Pengasapan (fogging)');
         expect(docXml).toContain('*) Coret yang tidak perlu.');
@@ -299,7 +298,10 @@ describe('SRIKANDI TTE format & PDF/DOCX exports', () => {
         expect(docXml).toContain('Kesimpulan Tindak Lanjut');
         expect(docXml).toContain('Petugas Pelaksana PE');
 
-        const noLampiranMeta = { ...meta, srikandiIncludeLampiranJentik: false };
+        const noLampiranMeta = {
+            ...meta,
+            srikandiIncludeLampiranJentik: false,
+        };
         const noLampiranDocx = buildSuratSrikandiDocx({
             report: MOCK_REPORT,
             households: MOCK_HOUSEHOLDS,

@@ -15,7 +15,7 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessGhpr } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const VALID_TABS = new Set<GhprRekapTab>([
     'rekap',
@@ -27,7 +27,7 @@ const VALID_TABS = new Set<GhprRekapTab>([
 ]);
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -45,11 +45,18 @@ export async function GET(req: Request) {
         );
     }
 
-    const rate = await consumeRateLimit(`export:ghpr:excel:${actor.userId}`, 60, 15);
+    const rate = await consumeRateLimit(
+        `export:ghpr:excel:${actor.userId}`,
+        60,
+        15,
+    );
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan ekspor. Coba sebentar lagi.' },
-            { status: 429, headers: { 'Retry-After': String(rate.retryAfter ?? 60) } },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
         );
     }
 
@@ -57,14 +64,21 @@ export async function GET(req: Request) {
     const isRs = actor.role === 'RUMAH_SAKIT';
     const isDinkesOrAdmin = actor.role === 'DINKES' || actor.role === 'ADMIN';
 
-    const rawTab = (searchParams.get('type') || searchParams.get('tab') || 'rekap')
+    const rawTab = (
+        searchParams.get('type') ||
+        searchParams.get('tab') ||
+        'rekap'
+    )
         .trim()
         .toLowerCase();
     let tab: GhprRekapTab = VALID_TABS.has(rawTab as GhprRekapTab)
         ? (rawTab as GhprRekapTab)
         : 'rekap';
     if (isRs && tab === 'faskes') tab = 'rekap';
-    if (!isDinkesOrAdmin && (tab === 'stratification' || tab === 'compliance')) {
+    if (
+        !isDinkesOrAdmin &&
+        (tab === 'stratification' || tab === 'compliance')
+    ) {
         tab = 'rekap';
     }
 
@@ -101,9 +115,9 @@ export async function GET(req: Request) {
           };
 
     const rawCat = searchParams.get('cat')?.trim().toUpperCase();
-    const exposureCategory = (GHPR_EXPOSURE_CATEGORIES as readonly string[]).includes(
-        rawCat ?? '',
-    )
+    const exposureCategory = (
+        GHPR_EXPOSURE_CATEGORIES as readonly string[]
+    ).includes(rawCat ?? '')
         ? (rawCat as GhprExposureCategory)
         : undefined;
 

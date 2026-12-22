@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
     ExternalLink,
     FileText,
@@ -8,20 +7,15 @@ import {
     Search,
     ShieldCheck,
 } from 'lucide-react';
-import { requirePermission } from '@/lib/session';
-import {
-    listAllUploadedFiles,
-    type AdminUploadedFileRow,
-} from '@/lib/domain/attachments';
-import { formatDate, formatNumber, formatTime } from '@/lib/format';
+import Link from 'next/link';
+import { AutoFilterForm } from '@/components/shell/auto-filter-form';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { Stat } from '@/components/shell/stat';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +25,12 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import {
+    type AdminUploadedFileRow,
+    listAllUploadedFiles,
+} from '@/lib/domain/attachments';
+import { formatDate, formatNumber, formatTime } from '@/lib/format';
+import { requirePermission } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { UploadedFileRowActions } from './file-controls';
 
@@ -69,13 +69,15 @@ export default async function AdminUploadedFilesPage({
         sp.kind === 'image' || sp.kind === 'pdf' ? sp.kind : undefined;
     const currentPage = readPage(sp.page);
 
-    const { rows, page, perPage, total, summary } =
-        await listAllUploadedFiles(actor, {
+    const { rows, page, perPage, total, summary } = await listAllUploadedFiles(
+        actor,
+        {
             page: currentPage,
             perPage: 25,
             q,
             kind,
-        });
+        },
+    );
 
     const buildHref = (overrides: {
         page?: number;
@@ -198,7 +200,7 @@ export default async function AdminUploadedFilesPage({
             sortBy: (r: AdminUploadedFileRow) =>
                 (r.uploaderName ?? r.uploaderEmail ?? '').toLowerCase(),
             cell: (r: AdminUploadedFileRow) => (
-                <div className="min-w-0 max-w-[220px]">
+                <div className="max-w-[220px] min-w-0">
                     <p className="truncate text-[13px] font-medium text-foreground">
                         {r.uploaderName ?? 'Pengguna'}
                     </p>

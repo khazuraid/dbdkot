@@ -1,31 +1,19 @@
 'use client';
 
 import {
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useMemo,
-    useRef,
-    useState,
-    type KeyboardEvent,
-} from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'motion/react';
-import {
+    type CellData,
     createColumnHelper,
     createSortedRowModel,
     FlexRender,
+    type RowData,
     rowSortingFeature,
     sortFn_alphanumeric,
     sortFn_basic,
     sortFn_datetime,
     sortFn_text,
+    type TableFeatures,
     tableFeatures,
     useTable,
-    type CellData,
-    type RowData,
-    type TableFeatures,
 } from '@tanstack/react-table';
 import {
     AlertCircle,
@@ -45,10 +33,22 @@ import {
     Radar,
     Rows3,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+    type KeyboardEvent,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import { toast } from 'sonner';
+import { SlaCountdown } from '@/components/reports/sla-countdown';
 import { Dash } from '@/components/shell/data-table';
 import { Empty } from '@/components/shell/page';
-import { SlaCountdown } from '@/components/reports/sla-countdown';
 import { Button } from '@/components/ui/button';
 import { SpringSheet } from '@/components/ui/drawer';
 import {
@@ -64,14 +64,14 @@ import {
     isReportSlaOverdue,
     needActionStatusesFor,
     REPORT_STAGE_TABS,
-    STATUS_LABEL,
-    STATUS_TONE,
     type ReportListRow,
     type ReportStageKey,
     type ReportStatus,
+    STATUS_LABEL,
+    STATUS_TONE,
 } from '@/lib/domain/report-labels';
-import type { Role } from '@/lib/roles';
 import { formatDate, formatNumber } from '@/lib/format';
+import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -268,7 +268,7 @@ export function ReportTable({
                 counts.action += 1;
             }
             for (const tab of REPORT_STAGE_TABS) {
-                if (tab.statuses && tab.statuses.includes(row.status)) {
+                if (tab.statuses?.includes(row.status)) {
                     counts[tab.key] += 1;
                     break;
                 }
@@ -295,10 +295,7 @@ export function ReportTable({
         setClientStage(next);
     }
 
-    function handleTabKeyDown(
-        e: KeyboardEvent<HTMLElement>,
-        idx: number,
-    ) {
+    function handleTabKeyDown(e: KeyboardEvent<HTMLElement>, idx: number) {
         let nextIdx: number | null = null;
         if (e.key === 'ArrowRight') {
             nextIdx = (idx + 1) % REPORT_STAGE_TABS.length;
@@ -519,7 +516,7 @@ export function ReportTable({
                 header: 'Masuk',
                 meta: { align: 'right' },
                 cell: (c) => (
-                    <span className="font-mono text-[12px] text-muted-foreground whitespace-nowrap tabular-nums">
+                    <span className="font-mono text-[12px] whitespace-nowrap text-muted-foreground tabular-nums">
                         {formatDate(c.getValue())}
                     </span>
                 ),
@@ -590,10 +587,7 @@ export function ReportTable({
                                             else setPreviewRow(row);
                                         }}
                                     >
-                                        <Eye
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
+                                        <Eye className="size-3.5" aria-hidden />
                                         Pratinjau cepat
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
@@ -921,7 +915,7 @@ export function ReportTable({
                                                             : undefined
                                                     }
                                                     className={cn(
-                                                        'sticky top-0 z-10 h-10 border-b border-[var(--border)] bg-[var(--raised)]/80 px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-xs whitespace-nowrap first:pl-4 last:pr-4',
+                                                        'sticky top-0 z-10 h-10 border-b border-[var(--border)] bg-[var(--raised)]/80 px-2.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-muted-foreground uppercase backdrop-blur-xs first:pl-4 last:pr-4',
                                                         right && 'text-right',
                                                     )}
                                                 >
@@ -1060,9 +1054,9 @@ export function ReportTable({
                                     key={row.id}
                                     onClick={(e) => {
                                         if (
-                                            (
-                                                e.target as HTMLElement
-                                            ).closest('a, button')
+                                            (e.target as HTMLElement).closest(
+                                                'a, button',
+                                            )
                                         ) {
                                             return;
                                         }

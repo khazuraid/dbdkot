@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getNavForActor } from '../nav';
 import {
     accountNeedsInstitutionSelection,
     accountNeedsOnboarding,
@@ -17,10 +18,10 @@ import {
     roleProfilesInstitutionFilter,
     roleProfilesRequireInstitution,
 } from '../permissions';
-import { getNavForActor } from '../nav';
 import {
     canAccessDbd,
     canAccessGhpr,
+    canAccessLepto,
     canAccessPaghbtb,
     defaultHomeFor,
 } from '../roles';
@@ -49,7 +50,10 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
             expect(canAccessDbd(role, 'ARBOVIROSIS', perms)).toBe(true);
             expect(canAccessGhpr(role, 'ARBOVIROSIS', perms)).toBe(false);
             expect(canAccessPaghbtb(role, 'ARBOVIROSIS', perms)).toBe(false);
-            expect(deriveProgramScopeFromPermissions(role, perms)).toBe('ARBOVIROSIS');
+            expect(canAccessLepto(role, 'ARBOVIROSIS', perms)).toBe(false);
+            expect(deriveProgramScopeFromPermissions(role, perms)).toBe(
+                'ARBOVIROSIS',
+            );
         },
     );
 
@@ -57,6 +61,12 @@ describe('program scope on facility officers (Arbovirosis / Zoonosis)', () => {
         const perms = facilityPerms('SURVEILANS_PUSKESMAS', 'ZOONOSIS');
         expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', perms)).toBe(true);
         expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', perms)).toBe(false);
+        // Leptospirosis belongs to the zoonosis scope, so it survives when
+        // program scope is ZOONOSIS but is dropped under ARBOVIROSIS.
+        expect(canAccessLepto('PUSKESMAS', 'ZOONOSIS', perms)).toBe(true);
+        expect(canAccessLepto('PUSKESMAS', 'ZOONOSIS', ['lepto:view'])).toBe(
+            true,
+        );
         expect(hasPermission(perms, 'pe:update')).toBe(false);
         expect(hasPermission(perms, 'abj:update')).toBe(false);
         expect(hasPermission(perms, 'dasbor:view')).toBe(false);
@@ -131,9 +141,9 @@ describe('isFacilityOnlyProfiles', () => {
         expect(
             isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS', 'ZOONOSIS']),
         ).toBe(true);
-        expect(
-            isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS', 'DINKES']),
-        ).toBe(false);
+        expect(isFacilityOnlyProfiles(['SURVEILANS_PUSKESMAS', 'DINKES'])).toBe(
+            false,
+        );
     });
 });
 

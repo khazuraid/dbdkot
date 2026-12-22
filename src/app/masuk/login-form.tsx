@@ -1,8 +1,5 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
     ArrowRight,
     Eye,
@@ -11,17 +8,20 @@ import {
     Loader2,
     UserRound,
 } from 'lucide-react';
-import { authClient } from '@/lib/auth-client';
-import { loginSchema } from '@/lib/auth-schemas';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { AuthCardFooter, AuthErrorAlert } from '@/components/auth/auth-ui';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
     Field,
     FieldError,
     FieldGroup,
     FieldLabel,
 } from '@/components/ui/field';
-import { AuthCardFooter, AuthErrorAlert } from '@/components/auth/auth-ui';
+import { Input } from '@/components/ui/input';
+import { authClient } from '@/lib/auth-client';
+import { loginSchema } from '@/lib/auth-schemas';
 
 export function LoginForm({
     initialError,
@@ -120,7 +120,9 @@ export function LoginForm({
             router.refresh();
         } catch (err: unknown) {
             console.error('Sign-in unexpected exception:', err);
-            setError('Terjadi kendala jaringan saat menghubungi server autentikasi.');
+            setError(
+                'Terjadi kendala jaringan saat menghubungi server autentikasi.',
+            );
             setPending(false);
         }
     }

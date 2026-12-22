@@ -1,7 +1,5 @@
 'use client';
 
-import { useCallback, useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     Building2,
     Download,
@@ -13,6 +11,8 @@ import {
     Stethoscope,
     X,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { GhprOfficialTable } from '@/components/ghpr/ghpr-official-table';
 import { RekapBreadcrumb } from '@/components/reports/rekap/rekap-breadcrumb';
@@ -29,20 +29,20 @@ import {
     type GhprExposureCategory,
 } from '@/lib/domain/ghpr-labels';
 import {
-    sumGhprMetricsBlocks,
     type GhprAgeGroupFilter,
     type GhprGroupBy,
     type GhprOfficialTableId,
     type GhprSurveillanceRekapResult,
+    sumGhprMetricsBlocks,
 } from '@/lib/domain/ghpr-rekap-types';
 import {
     getIsoWeeksInYear,
     MONTH_NAMES_ID,
     PERIOD_LABEL,
     PERIOD_TYPES,
-    todayJakartaParts,
     type PeriodSpec,
     type PeriodType,
+    todayJakartaParts,
 } from '@/lib/domain/report-period';
 import type {
     DrillKey,
@@ -127,9 +127,9 @@ export function GhprRekapView({
 
     const kecamatanOptions = useMemo(
         () =>
-            Array.from(
-                new Set(kelurahanOptions.map((k) => k.kecamatan)),
-            ).sort((a, b) => a.localeCompare(b, 'id')),
+            Array.from(new Set(kelurahanOptions.map((k) => k.kecamatan))).sort(
+                (a, b) => a.localeCompare(b, 'id'),
+            ),
         [kelurahanOptions],
     );
 
@@ -257,7 +257,7 @@ export function GhprRekapView({
             a.href = url;
             const cd = res.headers.get('Content-Disposition');
             let filename = `REKAP_GHPR_${data.periodFileSlug}.xlsx`;
-            if (cd && cd.includes('filename=')) {
+            if (cd?.includes('filename=')) {
                 const m = cd.match(/filename="?([^"]+)"?/);
                 if (m?.[1]) filename = m[1];
             }
@@ -443,7 +443,8 @@ export function GhprRekapView({
         navigate,
     ]);
 
-    const hasActiveFilter = activeFilterChips.length > 0 || Boolean(searchQuery);
+    const hasActiveFilter =
+        activeFilterChips.length > 0 || Boolean(searchQuery);
 
     return (
         <div
@@ -453,7 +454,7 @@ export function GhprRekapView({
             )}
         >
             {/* Primary 3-Table Rekap Switcher + GroupBy */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <div
                     role="tablist"
                     aria-label="Kategori rekapitulasi GHPR"
@@ -642,18 +643,10 @@ export function GhprRekapView({
                                     }
                                     className={SELECT_CLS}
                                 >
-                                    <option value="1">
-                                        TW 1 (Jan–Mar)
-                                    </option>
-                                    <option value="2">
-                                        TW 2 (Apr–Jun)
-                                    </option>
-                                    <option value="3">
-                                        TW 3 (Jul–Sep)
-                                    </option>
-                                    <option value="4">
-                                        TW 4 (Okt–Des)
-                                    </option>
+                                    <option value="1">TW 1 (Jan–Mar)</option>
+                                    <option value="2">TW 2 (Apr–Jun)</option>
+                                    <option value="3">TW 3 (Jul–Sep)</option>
+                                    <option value="4">TW 4 (Okt–Des)</option>
                                 </select>
                             )}
 
@@ -794,10 +787,7 @@ export function GhprRekapView({
                                         });
                                     }}
                                 >
-                                    <RotateCcw
-                                        className="size-3"
-                                        aria-hidden
-                                    />
+                                    <RotateCcw className="size-3" aria-hidden />
                                     Reset semua
                                 </Button>
                             )}
@@ -849,7 +839,9 @@ export function GhprRekapView({
                                         }
                                         className={SELECT_CLS}
                                     >
-                                        <option value="">Semua Kecamatan</option>
+                                        <option value="">
+                                            Semua Kecamatan
+                                        </option>
                                         {kecamatanOptions.map((k) => (
                                             <option key={k} value={k}>
                                                 Kec. {k}
@@ -890,8 +882,7 @@ export function GhprRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         cat: e.target.value as
-                                            | GhprExposureCategory
-                                            | '',
+                                            GhprExposureCategory | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -910,8 +901,7 @@ export function GhprRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         animal: e.target.value as
-                                            | GhprAnimalType
-                                            | '',
+                                            GhprAnimalType | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -945,8 +935,7 @@ export function GhprRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         umur: e.target.value as
-                                            | GhprAgeGroupFilter
-                                            | '',
+                                            GhprAgeGroupFilter | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -1017,7 +1006,7 @@ export function GhprRekapView({
                         <div
                             role="group"
                             aria-label="Filter wilayah asal"
-                            className="print:hidden inline-flex items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11.5px]"
+                            className="inline-flex items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--ground)] p-0.5 text-[11.5px] print:hidden"
                         >
                             {(
                                 [

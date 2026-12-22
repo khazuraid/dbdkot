@@ -3,8 +3,8 @@ import { CONTAINER_TYPE_KEYS } from '../abj-calculator';
 import { isNonResidentialCategory } from './abj-labels';
 import {
     normalizeRtRw,
-    todayJakartaIso,
     toDateIsoJakarta,
+    todayJakartaIso,
 } from './form-contracts';
 
 const intField = (min: number, max: number, label: string) =>
@@ -115,9 +115,17 @@ export const abjPremiseSchema = z
             .transform((v) => normalizeRtRw(v)),
         latitude: optionalNumberField(-90, 90, 'Latitude'),
         longitude: optionalNumberField(-180, 180, 'Longitude'),
-        insideContainersInspected: intField(0, 500, 'Kontainer dalam diperiksa'),
+        insideContainersInspected: intField(
+            0,
+            500,
+            'Kontainer dalam diperiksa',
+        ),
         insideContainersPositive: intField(0, 500, 'Kontainer dalam positif'),
-        outsideContainersInspected: intField(0, 500, 'Kontainer luar diperiksa'),
+        outsideContainersInspected: intField(
+            0,
+            500,
+            'Kontainer luar diperiksa',
+        ),
         outsideContainersPositive: intField(0, 500, 'Kontainer luar positif'),
         containerDetails: z
             .array(premiseContainerDetailSchema)
@@ -211,9 +219,11 @@ export const abjSurveyInputSchema = z
 
         // Field interventions
         abateDistributed: z.boolean().optional().default(false),
-        abateGram: optionalNumberField(0, 100_000, 'Jumlah abate (gram)').default(
+        abateGram: optionalNumberField(
             0,
-        ),
+            100_000,
+            'Jumlah abate (gram)',
+        ).default(0),
         psnDone: z.boolean().optional().default(false),
         notes: z.string().trim().max(2000).optional().default(''),
         submitImmediately: z.boolean().optional().default(false),

@@ -27,7 +27,11 @@ describe('report-period (WIB / Asia/Jakarta)', () => {
         expect(daysInMonth(2024, 2)).toBe(29);
         expect(daysInMonth(2026, 2)).toBe(28);
 
-        const feb2024 = resolvePeriod({ type: 'bulanan', year: 2024, value: 2 });
+        const feb2024 = resolvePeriod({
+            type: 'bulanan',
+            year: 2024,
+            value: 2,
+        });
         expect(feb2024.start.toISOString()).toBe('2024-01-31T17:00:00.000Z');
         expect(feb2024.end.toISOString()).toBe('2024-02-29T17:00:00.000Z');
     });

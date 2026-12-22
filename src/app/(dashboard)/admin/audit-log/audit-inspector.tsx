@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import { Eye, Globe, User } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { useState } from 'react';
 import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -42,9 +42,7 @@ export function AuditInspectorModal({
 }) {
     if (!log) return null;
 
-    const changesEntries = log.changes
-        ? Object.entries(log.changes)
-        : [];
+    const changesEntries = log.changes ? Object.entries(log.changes) : [];
 
     const isSensitive = log.action === 'READ_PII';
     const isDestructive = log.action === 'DELETE';
@@ -52,7 +50,7 @@ export function AuditInspectorModal({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader className="min-w-0 border-b border-[var(--border)] pb-3 pr-10">
+                <DialogHeader className="min-w-0 border-b border-[var(--border)] pr-10 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge
                             variant={
@@ -70,7 +68,7 @@ export function AuditInspectorModal({
                         >
                             {log.action}
                         </Badge>
-                        <span className="break-all font-mono text-xs text-muted-foreground">
+                        <span className="font-mono text-xs break-all text-muted-foreground">
                             ID: {log.id}
                         </span>
                     </div>
@@ -78,8 +76,8 @@ export function AuditInspectorModal({
                         Inspeksi Keamanan & Forensik Audit
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
-                        Direkam secara otomatis pada {formatDate(log.createdAt)} pukul{' '}
-                        {formatTime(log.createdAt)} WIB
+                        Direkam secara otomatis pada {formatDate(log.createdAt)}{' '}
+                        pukul {formatTime(log.createdAt)} WIB
                     </DialogDescription>
                 </DialogHeader>
 
@@ -91,14 +89,17 @@ export function AuditInspectorModal({
                                 <User className="size-3.5 shrink-0 text-[var(--accent)]" />
                                 Aktor / Operator
                             </div>
-                            <div className="break-words font-semibold text-foreground">
+                            <div className="font-semibold break-words text-foreground">
                                 {log.userName ?? 'Sistem / Anonim'}
                             </div>
-                            <div className="break-all font-mono text-[11px] text-muted-foreground">
+                            <div className="font-mono text-[11px] break-all text-muted-foreground">
                                 {log.userEmail ?? '-'}
                             </div>
                             {log.userRole && (
-                                <Badge variant="outline" className="mt-1 text-[10px]">
+                                <Badge
+                                    variant="outline"
+                                    className="mt-1 text-[10px]"
+                                >
                                     {ROLE_LABEL[log.userRole] ?? log.userRole}
                                 </Badge>
                             )}
@@ -109,11 +110,12 @@ export function AuditInspectorModal({
                                 <Globe className="size-3.5 shrink-0 text-[var(--accent)]" />
                                 Jaringan & Klien
                             </div>
-                            <div className="break-all font-mono font-semibold text-foreground">
+                            <div className="font-mono font-semibold break-all text-foreground">
                                 {log.ipAddress ?? '127.0.0.1 (Internal Proxy)'}
                             </div>
-                            <div className="break-words text-[11px] text-muted-foreground line-clamp-2">
-                                {log.userAgent ?? 'Koneksi Internal / Server Session'}
+                            <div className="line-clamp-2 text-[11px] break-words text-muted-foreground">
+                                {log.userAgent ??
+                                    'Koneksi Internal / Server Session'}
                             </div>
                         </div>
                     </div>
@@ -123,17 +125,20 @@ export function AuditInspectorModal({
                             Entitas Sasaran:
                         </span>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            <Badge variant="outline" className="font-mono text-xs">
+                            <Badge
+                                variant="outline"
+                                className="font-mono text-xs"
+                            >
                                 {log.entityType}
                             </Badge>
-                            <span className="break-all font-mono text-[12px] font-medium text-foreground">
+                            <span className="font-mono text-[12px] font-medium break-all text-foreground">
                                 {log.entityId}
                             </span>
                         </div>
                     </div>
 
                     {/* Changes & Payload View */}
-                    <Tabs defaultValue="diff" className="min-w-0 w-full">
+                    <Tabs defaultValue="diff" className="w-full min-w-0">
                         <TabsList className="h-8">
                             <TabsTrigger value="diff" className="text-xs">
                                 Perubahan Nilai ({changesEntries.length})
@@ -146,29 +151,38 @@ export function AuditInspectorModal({
                         <TabsContent value="diff" className="min-w-0 pt-2">
                             {changesEntries.length === 0 ? (
                                 <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--border)] p-6 text-center text-xs text-muted-foreground">
-                                    Aksi ini tidak menyertakan mutasi field bertahap (operasi baca atau penandaan status langsung).
+                                    Aksi ini tidak menyertakan mutasi field
+                                    bertahap (operasi baca atau penandaan status
+                                    langsung).
                                 </div>
                             ) : (
                                 <TanStackDataTable
-                                    rows={changesEntries.map(([field, delta]) => {
-                                        const fmt = (val: unknown) => {
-                                            if (val === undefined || val === null)
-                                                return '<kosong>';
-                                            if (typeof val === 'object') {
-                                                try {
-                                                    return JSON.stringify(val);
-                                                } catch {
-                                                    return String(val);
+                                    rows={changesEntries.map(
+                                        ([field, delta]) => {
+                                            const fmt = (val: unknown) => {
+                                                if (
+                                                    val === undefined ||
+                                                    val === null
+                                                )
+                                                    return '<kosong>';
+                                                if (typeof val === 'object') {
+                                                    try {
+                                                        return JSON.stringify(
+                                                            val,
+                                                        );
+                                                    } catch {
+                                                        return String(val);
+                                                    }
                                                 }
-                                            }
-                                            return String(val);
-                                        };
-                                        return {
-                                            field,
-                                            from: fmt(delta?.from),
-                                            to: fmt(delta?.to),
-                                        };
-                                    })}
+                                                return String(val);
+                                            };
+                                            return {
+                                                field,
+                                                from: fmt(delta?.from),
+                                                to: fmt(delta?.to),
+                                            };
+                                        },
+                                    )}
                                     getRowId={(r) => r.field}
                                     compact
                                     minWidth={420}
@@ -204,7 +218,7 @@ export function AuditInspectorModal({
                         </TabsContent>
 
                         <TabsContent value="raw" className="min-w-0 pt-2">
-                            <pre className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-3 text-[11px] font-mono text-foreground overflow-x-auto max-h-60">
+                            <pre className="max-h-60 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)] p-3 font-mono text-[11px] text-foreground">
                                 {JSON.stringify(
                                     {
                                         id: log.id,
@@ -237,16 +251,12 @@ export function AuditLogRowAction({ log }: { log: AuditLogEntry }) {
                 variant="ghost"
                 size="sm"
                 onClick={() => setOpen(true)}
-                className="h-7 px-2 text-[11.5px] font-medium gap-1 text-[var(--accent)] hover:bg-[var(--accent)]/10"
+                className="h-7 gap-1 px-2 text-[11.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10"
             >
                 <Eye className="size-3" />
                 <span>Detail</span>
             </Button>
-            <AuditInspectorModal
-                log={log}
-                open={open}
-                onOpenChange={setOpen}
-            />
+            <AuditInspectorModal log={log} open={open} onOpenChange={setOpen} />
         </>
     );
 }

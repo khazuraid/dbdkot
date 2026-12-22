@@ -4,6 +4,7 @@
  * the exact same data contracts.
  */
 
+import type { GhprAnimalType, GhprExposureCategory } from './ghpr-labels';
 import type { PeriodSpec } from './report-period';
 import type {
     BreadcrumbItem,
@@ -12,25 +13,16 @@ import type {
     FaskesCategory,
     WilayahScope,
 } from './surveillance-types';
-import type { GhprAnimalType, GhprExposureCategory } from './ghpr-labels';
 
 export type GhprRekapTab =
-    | 'rekap'
-    | 'faskes'
-    | 'epiweek'
-    | 'daily'
-    | 'stratification'
-    | 'compliance';
+    'rekap' | 'faskes' | 'epiweek' | 'daily' | 'stratification' | 'compliance';
 
 export type GhprGroupBy = 'wilayah' | 'puskesmas' | 'kelurahan';
 
 export type GhprAgeGroupFilter = 'under15' | '15plus';
 
 export type GhprStratificationStatus =
-    | 'SIAGA_RABIES'
-    | 'RAWAN_BERULANG'
-    | 'SPORADIS'
-    | 'BEBAS';
+    'SIAGA_RABIES' | 'RAWAN_BERULANG' | 'SPORADIS' | 'BEBAS';
 
 export type GhprOfficialAgeCounts = {
     u5: number;
@@ -599,7 +591,8 @@ export function classifyGhprStratification(input: {
         return 'SIAGA_RABIES';
     }
     const yearsWithCases = input.yearCounts.filter((c) => c > 0).length;
-    const total = input.yearCounts[0] + input.yearCounts[1] + input.yearCounts[2];
+    const total =
+        input.yearCounts[0] + input.yearCounts[1] + input.yearCounts[2];
     if (total === 0) return 'BEBAS';
     if (yearsWithCases >= 2 || total >= 3) return 'RAWAN_BERULANG';
     return 'SPORADIS';

@@ -1,8 +1,5 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
-import { useTheme } from 'next-themes';
 import {
     Activity,
     ArrowRight,
@@ -12,12 +9,15 @@ import {
     PhoneCall,
     Sun,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import Link from 'next/link';
+import { useTheme } from 'next-themes';
+import { useState, useSyncExternalStore } from 'react';
 import { SpringSheet } from '@/components/ui/drawer';
+import { cn } from '@/lib/utils';
 import {
     NAV_LINKS,
-    sanitizeTelHref,
     type PublicPortalBranding,
+    sanitizeTelHref,
 } from './landing-content';
 
 const emptySubscribe = () => () => {};
@@ -38,8 +38,7 @@ export function LandingHeader({
 
     const title = branding.title || 'VEKTORIS';
     const tagline =
-        branding.tagline ||
-        'Vektor dan Zoonosis Reporting Information System';
+        branding.tagline || 'Vektor dan Zoonosis Reporting Information System';
     const institutionName = branding.institutionName || 'Dinas Kesehatan Kota';
     const hotline = branding.emergencyHotline || '119';
     const hotlineHref = sanitizeTelHref(hotline);
@@ -59,7 +58,7 @@ export function LandingHeader({
                         className={cn(
                             'flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)]',
                             showLogo && branding.logoUrl
-                                ? 'h-9 w-auto min-w-9 max-w-[56px] border border-[var(--border)] bg-white p-0.5 sm:h-10 sm:min-w-10 sm:max-w-[76px]'
+                                ? 'h-9 w-auto max-w-[56px] min-w-9 border border-[var(--border)] bg-white p-0.5 sm:h-10 sm:max-w-[76px] sm:min-w-10'
                                 : 'size-9 bg-[var(--accent)] text-[var(--accent-ink)]',
                         )}
                     >
@@ -160,7 +159,10 @@ export function LandingHeader({
                     >
                         <span className="sm:hidden">Masuk</span>
                         <span className="hidden sm:inline">Masuk Portal</span>
-                        <ArrowRight className="cta-arrow size-3.5" aria-hidden />
+                        <ArrowRight
+                            className="cta-arrow size-3.5"
+                            aria-hidden
+                        />
                     </Link>
 
                     <button

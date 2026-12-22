@@ -49,6 +49,10 @@ export type WaEventKind =
     | 'GHPR_ASSIGNMENT'
     | 'GHPR_CROSS_BORDER'
     | 'GHPR_REJECTED'
+    | 'GHPR_SLA_BREACH'
+    | 'GHPR_RC_REFERRAL'
+    | 'GHPR_UNMAPPED'
+    | 'GHPR_VERIFIED'
     | 'GHPR_VAR_REMINDER_H1'
     | 'GHPR_VAR_DAY0'
     | 'GHPR_OBS_14D_REMINDER'
@@ -60,7 +64,16 @@ export type WaEventKind =
     | 'PAGHBTB_CROSS_BORDER'
     | 'PAGHBTB_VERIFIED'
     | 'PAGHBTB_CLOSED'
-    | 'PAGHBTB_SEVERE_ALERT';
+    | 'PAGHBTB_SEVERE_ALERT'
+    | 'LEPTO_NEW_REPORT'
+    | 'LEPTO_ASSIGNMENT'
+    | 'LEPTO_CROSS_BORDER'
+    | 'LEPTO_REJECTED'
+    | 'LEPTO_PE_COMPLETED'
+    | 'LEPTO_PE_VERIFIED'
+    | 'LEPTO_PE_REJECTED'
+    | 'LEPTO_KLB_ALERT'
+    | 'LEPTO_WEEKLY_REMINDER';
 
 export type DispatchWhatsAppInput = {
     recipientPhone: string;
@@ -69,6 +82,7 @@ export type DispatchWhatsAppInput = {
     reportRSId?: string | null;
     ghprReportId?: string | null;
     paghbtbReportId?: string | null;
+    leptoReportId?: string | null;
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;
@@ -120,7 +134,8 @@ export function getCooldownMs(eventKind: WaEventKind): number {
         eventKind === 'TEST' ||
         eventKind === 'MANUAL_ALERT' ||
         eventKind === 'GHPR_LYSSA_KLB_ALERT' ||
-        eventKind === 'PAGHBTB_SEVERE_ALERT'
+        eventKind === 'PAGHBTB_SEVERE_ALERT' ||
+        eventKind === 'LEPTO_KLB_ALERT'
     ) {
         return 0;
     }
@@ -130,10 +145,16 @@ export function getCooldownMs(eventKind: WaEventKind): number {
     if (
         eventKind === 'SLA_WARNING_6H' ||
         eventKind === 'SLA_ESCALATION_24H' ||
+        eventKind === 'GHPR_SLA_BREACH' ||
         eventKind === 'PE_SLA_WARNING' ||
         eventKind === 'PE_SLA_WARNING_12H'
     ) {
         return 6 * 60 * 60 * 1000;
+    }
+    // Referral and unmapped notices are one-shot per case: they are already
+    // guarded by status checks at the call site, so no extra suppression.
+    if (eventKind === 'GHPR_RC_REFERRAL' || eventKind === 'GHPR_UNMAPPED') {
+        return 0;
     }
     return 10 * 60 * 1000;
 }
@@ -492,6 +513,7 @@ export async function dispatchWhatsApp(
                 reportRSId: input.reportRSId ?? null,
                 ghprReportId: input.ghprReportId ?? null,
                 paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -520,6 +542,7 @@ export async function dispatchWhatsApp(
                 reportRSId: input.reportRSId ?? null,
                 ghprReportId: input.ghprReportId ?? null,
                 paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -566,11 +589,17 @@ export async function dispatchWhatsApp(
                                   waDispatches.paghbtbReportId,
                                   input.paghbtbReportId,
                               )
-                            : and(
-                                  isNull(waDispatches.reportRSId),
-                                  isNull(waDispatches.ghprReportId),
-                                  isNull(waDispatches.paghbtbReportId),
-                              ),
+                            : input.leptoReportId
+                              ? eq(
+                                    waDispatches.leptoReportId,
+                                    input.leptoReportId,
+                                )
+                              : and(
+                                    isNull(waDispatches.reportRSId),
+                                    isNull(waDispatches.ghprReportId),
+                                    isNull(waDispatches.paghbtbReportId),
+                                    isNull(waDispatches.leptoReportId),
+                                ),
                 ),
             )
             .limit(1);
@@ -585,6 +614,7 @@ export async function dispatchWhatsApp(
                     reportRSId: input.reportRSId ?? null,
                     ghprReportId: input.ghprReportId ?? null,
                     paghbtbReportId: input.paghbtbReportId ?? null,
+                    leptoReportId: input.leptoReportId ?? null,
                     eventKind: input.eventKind,
                     message: input.message,
                     providerMode: 'LOCAL_FALLBACK',
@@ -636,6 +666,7 @@ export async function dispatchWhatsApp(
                 reportRSId: input.reportRSId ?? null,
                 ghprReportId: input.ghprReportId ?? null,
                 paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'LOCAL_FALLBACK',
@@ -697,6 +728,7 @@ export async function dispatchWhatsApp(
                 reportRSId: input.reportRSId ?? null,
                 ghprReportId: input.ghprReportId ?? null,
                 paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'WEBHOOK',
@@ -790,6 +822,7 @@ export async function dispatchWhatsApp(
                 reportRSId: input.reportRSId ?? null,
                 ghprReportId: input.ghprReportId ?? null,
                 paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
                 eventKind: input.eventKind,
                 message: input.message,
                 providerMode: 'WEBHOOK',

@@ -1,4 +1,4 @@
-import { actorHasPermission, requirePermission } from '@/lib/session';
+import { readPage } from '@/components/shell/pager-view';
 import {
     getAbjAnalytics,
     getAbjFormOptions,
@@ -10,7 +10,7 @@ import type {
     AbjSurveyStatus,
 } from '@/lib/domain/abj-labels';
 import { parsePeriodParams } from '@/lib/domain/report-period';
-import { readPage } from '@/components/shell/pager-view';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { AbjWorkspace } from './abj-workspace';
 
 export const instant = false;
@@ -86,11 +86,7 @@ export default async function AbjPage({
         VALID_TABS.has(sp.tab) &&
         (sp.tab !== 'verifikasi' || isCityVerifier)
             ? (sp.tab as
-                  | 'daftar'
-                  | 'peta'
-                  | 'analitik'
-                  | 'komparasi'
-                  | 'verifikasi')
+                  'daftar' | 'peta' | 'analitik' | 'komparasi' | 'verifikasi')
             : 'daftar';
 
     const commonFilters = {

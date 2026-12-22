@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
 import { Building2, MapPin, PhoneCall } from 'lucide-react';
+import { useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
     ABJ_ZONE_META,
-    sanitizeTelHref,
     type PublicSurveillanceSummary,
+    sanitizeTelHref,
 } from './landing-content';
 
 export function ProgramOverviewSection({
@@ -143,8 +143,7 @@ export function ProgramOverviewSection({
                                                             }
                                                             className="truncate text-[13.5px] font-medium text-foreground"
                                                         >
-                                                            Kec.{' '}
-                                                            {row.kecamatan}
+                                                            Kec. {row.kecamatan}
                                                         </span>
                                                     </div>
 

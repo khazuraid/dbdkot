@@ -10,10 +10,10 @@
  * - Kelurahan / Desa
  */
 
+import { and, asc, count, eq, ilike, isNull, max, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { kelurahan, systemSettings, wilayahMaster } from '@/db/schema';
-import { and, asc, count, eq, ilike, isNull, max, or, sql } from 'drizzle-orm';
 import { escapeLike, isValidWilayahCode, MASKED_SECRET } from '@/lib/security';
 import { decryptSettingValue, safeFetch } from '@/lib/security-server';
 import {
@@ -216,7 +216,10 @@ async function fetchFromWilayahId(
             return parsed.length > 0 ? parsed : null;
         } catch (error) {
             if (attempt === retries - 1) {
-                console.error(`Failed to fetch from wilayah.id (${targetUrl}):`, error);
+                console.error(
+                    `Failed to fetch from wilayah.id (${targetUrl}):`,
+                    error,
+                );
                 return null;
             }
             await new Promise((r) => setTimeout(r, 250));
@@ -276,7 +279,9 @@ async function fetchFromSumopod<T>(
 
             if (!response.ok) {
                 let detail = response.statusText || '';
-                const errJson: unknown = await response.json().catch(() => null);
+                const errJson: unknown = await response
+                    .json()
+                    .catch(() => null);
                 if (errJson && typeof errJson === 'object') {
                     const msg =
                         (errJson as { message?: unknown }).message ??
@@ -286,7 +291,9 @@ async function fetchFromSumopod<T>(
                     }
                 }
                 const errorMsg = `Sumopod HTTP ${response.status}${detail ? `: ${detail}` : ''}`;
-                console.warn(`Sumopod API returned ${errorMsg} for ${endpoint}`);
+                console.warn(
+                    `Sumopod API returned ${errorMsg} for ${endpoint}`,
+                );
                 return { ok: false, status: response.status, error: errorMsg };
             }
 
@@ -297,13 +304,19 @@ async function fetchFromSumopod<T>(
             if (attempt === retries - 1) {
                 const msg =
                     error instanceof Error ? error.message : 'Koneksi gagal';
-                console.error(`Failed to fetch from Sumopod (${endpoint}):`, error);
+                console.error(
+                    `Failed to fetch from Sumopod (${endpoint}):`,
+                    error,
+                );
                 return { ok: false, error: msg };
             }
             await new Promise((r) => setTimeout(r, 300));
         }
     }
-    return { ok: false, error: 'Gagal menghubungi API Sumopod setelah beberapa percobaan.' };
+    return {
+        ok: false,
+        error: 'Gagal menghubungi API Sumopod setelah beberapa percobaan.',
+    };
 }
 
 async function fetchAllSumopodPages<T>(
@@ -620,7 +633,10 @@ export async function getProvinces(q?: string): Promise<SumopodProvince[]> {
 /**
  * Mengambil daftar kota/kabupaten berdasarkan kode provinsi (DB-first, auto-simpan saat fetch pertama).
  */
-export async function getCities(provinceCode: string, q?: string): Promise<SumopodRegencyCity[]> {
+export async function getCities(
+    provinceCode: string,
+    q?: string,
+): Promise<SumopodRegencyCity[]> {
     if (!isValidWilayahCode(provinceCode)) return [];
     const cfg = await getSumopodConfig();
     const useWilayahId = isWilayahIdProvider(cfg.provider, cfg.baseUrl);
@@ -665,12 +681,42 @@ export async function getCities(provinceCode: string, q?: string): Promise<Sumop
     if (normCode === '32') {
         return filterByQuery(
             [
-                { kode: '32.74', kode_provinsi: '32', nama: 'Kota Cirebon', tipe: 'kota' },
-                { kode: '32.09', kode_provinsi: '32', nama: 'Kabupaten Cirebon', tipe: 'kabupaten' },
-                { kode: '32.10', kode_provinsi: '32', nama: 'Kabupaten Majalengka', tipe: 'kabupaten' },
-                { kode: '32.12', kode_provinsi: '32', nama: 'Kabupaten Indramayu', tipe: 'kabupaten' },
-                { kode: '32.08', kode_provinsi: '32', nama: 'Kabupaten Kuningan', tipe: 'kabupaten' },
-                { kode: '32.73', kode_provinsi: '32', nama: 'Kota Bandung', tipe: 'kota' },
+                {
+                    kode: '32.74',
+                    kode_provinsi: '32',
+                    nama: 'Kota Cirebon',
+                    tipe: 'kota',
+                },
+                {
+                    kode: '32.09',
+                    kode_provinsi: '32',
+                    nama: 'Kabupaten Cirebon',
+                    tipe: 'kabupaten',
+                },
+                {
+                    kode: '32.10',
+                    kode_provinsi: '32',
+                    nama: 'Kabupaten Majalengka',
+                    tipe: 'kabupaten',
+                },
+                {
+                    kode: '32.12',
+                    kode_provinsi: '32',
+                    nama: 'Kabupaten Indramayu',
+                    tipe: 'kabupaten',
+                },
+                {
+                    kode: '32.08',
+                    kode_provinsi: '32',
+                    nama: 'Kabupaten Kuningan',
+                    tipe: 'kabupaten',
+                },
+                {
+                    kode: '32.73',
+                    kode_provinsi: '32',
+                    nama: 'Kota Bandung',
+                    tipe: 'kota',
+                },
             ],
             q,
         );
@@ -682,7 +728,10 @@ export async function getCities(provinceCode: string, q?: string): Promise<Sumop
 /**
  * Mengambil daftar kecamatan berdasarkan kode kota/kabupaten (DB-first, auto-simpan saat fetch pertama).
  */
-export async function getDistricts(cityCode: string, q?: string): Promise<SumopodDistrict[]> {
+export async function getDistricts(
+    cityCode: string,
+    q?: string,
+): Promise<SumopodDistrict[]> {
     if (!isValidWilayahCode(cityCode)) return [];
     const cfg = await getSumopodConfig();
     const useWilayahId = isWilayahIdProvider(cfg.provider, cfg.baseUrl);
@@ -723,7 +772,10 @@ export async function getDistricts(cityCode: string, q?: string): Promise<Sumopo
     }
 
     // Fallback ke database lokal WALI-EPI HANYA jika kode kota cocok dengan kota instansi (Kota Cirebon)
-    const configuredCity = normalizeKemendagriCode(cfg.cityCode || '32.74', 'regency');
+    const configuredCity = normalizeKemendagriCode(
+        cfg.cityCode || '32.74',
+        'regency',
+    );
     if (normCode !== configuredCity) {
         return [];
     }
@@ -733,7 +785,11 @@ export async function getDistricts(cityCode: string, q?: string): Promise<Sumopo
         const results = await db
             .select({ kecamatan: kelurahan.kecamatan })
             .from(kelurahan)
-            .where(q ? ilike(kelurahan.kecamatan, `%${escapeLike(q)}%`) : sql`true`)
+            .where(
+                q
+                    ? ilike(kelurahan.kecamatan, `%${escapeLike(q)}%`)
+                    : sql`true`,
+            )
             .groupBy(kelurahan.kecamatan)
             .orderBy(kelurahan.kecamatan);
 
@@ -750,11 +806,17 @@ export async function getDistricts(cityCode: string, q?: string): Promise<Sumopo
 /**
  * Mengambil daftar kelurahan/desa berdasarkan kode kecamatan (DB-first, auto-simpan saat fetch pertama).
  */
-export async function getVillages(districtCode: string, districtName?: string, q?: string): Promise<SumopodVillage[]> {
+export async function getVillages(
+    districtCode: string,
+    districtName?: string,
+    q?: string,
+): Promise<SumopodVillage[]> {
     if (districtCode && !isValidWilayahCode(districtCode)) return [];
     const cfg = await getSumopodConfig();
     const useWilayahId = isWilayahIdProvider(cfg.provider, cfg.baseUrl);
-    const normCode = districtCode ? normalizeKemendagriCode(districtCode, 'district') : '';
+    const normCode = districtCode
+        ? normalizeKemendagriCode(districtCode, 'district')
+        : '';
     const safeCode = encodeURIComponent(normCode);
     const cacheKey = `${useWilayahId ? 'wid' : 'sp'}:villages:${cfg.baseUrl}:${safeCode}:${districtName ?? ''}:${q ?? ''}`;
     const cached = getFromCache<SumopodVillage[]>(cacheKey);
@@ -803,7 +865,9 @@ export async function getVillages(districtCode: string, districtName?: string, q
 
     try {
         const db = getDb();
-        const conditions = [ilike(kelurahan.kecamatan, escapeLike(districtName))];
+        const conditions = [
+            ilike(kelurahan.kecamatan, escapeLike(districtName)),
+        ];
         if (q) {
             conditions.push(ilike(kelurahan.name, `%${escapeLike(q)}%`));
         }
@@ -975,7 +1039,10 @@ export async function syncAllWilayahKotaToDb(override?: {
         const totalCities = await upsertWilayahToDb(
             cityRes.data.map((c) => ({
                 code: normalizeKemendagriCode(c.kode, 'regency'),
-                parentCode: normalizeKemendagriCode(c.kode_provinsi, 'province'),
+                parentCode: normalizeKemendagriCode(
+                    c.kode_provinsi,
+                    'province',
+                ),
                 level: 'REGENCY',
                 name: c.nama,
                 type: c.tipe ?? classifyRegencyType(c.nama),

@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { AlertTriangle, Loader2, Save } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { updatePaghbtbClinicalAction } from '@/app/(dashboard)/paghbtb/actions';
-import { updatePaghbtbClinicalSchema } from '@/lib/domain/paghbtb-contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,15 +17,16 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { PaghbtbReportDetail } from '@/lib/domain/paghbtb';
+import { updatePaghbtbClinicalSchema } from '@/lib/domain/paghbtb-contracts';
 import {
     PAGHBTB_ANTIVENOM_LABEL,
     PAGHBTB_ANTIVENOM_TYPES,
-    PAGHBTB_CARE_PLANS,
     PAGHBTB_CARE_PLAN_LABEL,
+    PAGHBTB_CARE_PLANS,
     PAGHBTB_ENVENOMATION_GRADES,
     PAGHBTB_ENVENOMATION_LABEL,
-    PAGHBTB_OUTCOMES,
     PAGHBTB_OUTCOME_LABEL,
+    PAGHBTB_OUTCOMES,
     PAGHBTB_SYMPTOM_TAGS,
     type PaghbtbAntivenomType,
     type PaghbtbCarePlan,
@@ -135,9 +135,7 @@ export function PaghbtbClinicalTab({
             antivenomBatch:
                 antivenomGiven && antivenomBatch ? antivenomBatch : undefined,
             antivenomRoute: antivenomGiven ? antivenomRoute : undefined,
-            antivenomRepeatGiven: antivenomGiven
-                ? antivenomRepeatGiven
-                : false,
+            antivenomRepeatGiven: antivenomGiven ? antivenomRepeatGiven : false,
             antivenomAdverseReaction: antivenomGiven
                 ? antivenomAdverseReaction
                 : false,
@@ -172,7 +170,9 @@ export function PaghbtbClinicalTab({
                 toast.error(res.error);
                 return;
             }
-            toast.success('Pembaruan tatalaksana DPJP, SABU & outcome tersimpan');
+            toast.success(
+                'Pembaruan tatalaksana DPJP, SABU & outcome tersimpan',
+            );
             router.refresh();
         });
     };
@@ -194,7 +194,10 @@ export function PaghbtbClinicalTab({
                     className="rounded-[var(--radius-sm)] border border-[var(--negative)]/40 bg-[var(--pill-negative-bg)] px-3 py-2 text-[12px] text-[var(--pill-negative-ink)]"
                 >
                     <p className="flex items-center gap-1.5 font-semibold">
-                        <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                        <AlertTriangle
+                            className="size-3.5 shrink-0"
+                            aria-hidden
+                        />
                         Periksa kembali isian berikut:
                     </p>
                     <ul className="mt-1 list-disc pl-5">
@@ -377,9 +380,7 @@ export function PaghbtbClinicalTab({
                             </Select>
                         </div>
                         <div className="min-w-0 space-y-1">
-                            <Label className="text-[11.5px]">
-                                Vial Awal
-                            </Label>
+                            <Label className="text-[11.5px]">Vial Awal</Label>
                             <Input
                                 type="number"
                                 min={1}
@@ -396,9 +397,7 @@ export function PaghbtbClinicalTab({
                             )}
                         </div>
                         <div className="min-w-0 space-y-1">
-                            <Label className="text-[11.5px]">
-                                Total Vial
-                            </Label>
+                            <Label className="text-[11.5px]">Total Vial</Label>
                             <Input
                                 type="number"
                                 min={1}
@@ -428,7 +427,9 @@ export function PaghbtbClinicalTab({
                             />
                         </div>
                         <div className="min-w-0 space-y-1">
-                            <Label className="text-[11.5px]">Merek / Batch</Label>
+                            <Label className="text-[11.5px]">
+                                Merek / Batch
+                            </Label>
                             <Input
                                 value={antivenomBatch || antivenomBrand}
                                 onChange={(e) => {

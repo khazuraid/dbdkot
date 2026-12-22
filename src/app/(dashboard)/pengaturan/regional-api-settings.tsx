@@ -1,6 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
 import {
     AlertCircle,
     CheckCircle2,
@@ -9,11 +8,13 @@ import {
     Save,
     Wifi,
 } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { Panel } from '@/components/shell/page';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import {
     Select,
     SelectContent,
@@ -21,15 +22,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { Panel } from '@/components/shell/page';
+import { Switch } from '@/components/ui/switch';
+import type { WilayahDbStats } from '@/lib/services/sumopod';
 import {
+    type RegionalApiConfig,
     saveRegionalApiSettingsAction,
     syncWilayahKotaAction,
     testRegionalApiConnectionAction,
-    type RegionalApiConfig,
 } from './actions';
-import type { WilayahDbStats } from '@/lib/services/sumopod';
 import type { SettingRow } from './settings-editor';
 
 type Props = {
@@ -66,7 +66,11 @@ const PROVIDER_OPTIONS = [
     },
 ];
 
-export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: Props) {
+export function RegionalApiSettings({
+    settings,
+    canManage,
+    wilayahKotaStats,
+}: Props) {
     const [isSaving, startSave] = useTransition();
     const [isTesting, startTest] = useTransition();
     const [isSyncingKota, startSyncKota] = useTransition();
@@ -151,7 +155,9 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                     message: res.message,
                     latency: res.latency,
                 });
-                toast.success('Koneksi endpoint API Wilayah berhasil terverifikasi');
+                toast.success(
+                    'Koneksi endpoint API Wilayah berhasil terverifikasi',
+                );
             } else {
                 setTestResult({
                     ok: false,
@@ -226,15 +232,19 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                     </Badge>
                 }
             >
-                <div className="p-5 space-y-5">
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                        Konfigurasi endpoint API wilayah resmi untuk sinkronisasi otomatis nama
-                        kecamatan, kelurahan, dan batas wilayah administratif di Kota Cirebon.
+                <div className="space-y-5 p-5">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                        Konfigurasi endpoint API wilayah resmi untuk
+                        sinkronisasi otomatis nama kecamatan, kelurahan, dan
+                        batas wilayah administratif di Kota Cirebon.
                     </p>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-2">
-                            <Label htmlFor="provider-select" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="provider-select"
+                                className="text-xs font-semibold"
+                            >
                                 Penyedia Data Wilayah (Provider)
                             </Label>
                             <Select
@@ -256,7 +266,10 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="city-code" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="city-code"
+                                className="text-xs font-semibold"
+                            >
                                 Kode Wilayah Kota (Kemendagri / BPS)
                             </Label>
                             <Input
@@ -268,18 +281,24 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 disabled={!canManage}
                             />
                             <p className="text-[11px] text-muted-foreground">
-                                32.74 adalah kode resmi Kemendagri untuk Kota Cirebon, Jawa Barat.
+                                32.74 adalah kode resmi Kemendagri untuk Kota
+                                Cirebon, Jawa Barat.
                             </p>
                         </div>
                     </div>
 
                     <div className="space-y-2">
-                        <Label htmlFor="base-url" className="text-xs font-semibold flex items-center justify-between">
+                        <Label
+                            htmlFor="base-url"
+                            className="flex items-center justify-between text-xs font-semibold"
+                        >
                             <span>Base URL Endpoint API</span>
                             {testResult && (
                                 <span
-                                    className={`text-[11px] font-mono flex items-center gap-1 ${
-                                        testResult.ok ? 'text-emerald-600' : 'text-rose-600'
+                                    className={`flex items-center gap-1 font-mono text-[11px] ${
+                                        testResult.ok
+                                            ? 'text-emerald-600'
+                                            : 'text-rose-600'
                                     }`}
                                 >
                                     {testResult.ok ? (
@@ -287,11 +306,13 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                     ) : (
                                         <AlertCircle className="size-3" />
                                     )}
-                                    {testResult.latency ? `${testResult.latency}ms` : 'Gagal'}
+                                    {testResult.latency
+                                        ? `${testResult.latency}ms`
+                                        : 'Gagal'}
                                 </span>
                             )}
                         </Label>
-                        <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row">
                             <Input
                                 id="base-url"
                                 value={baseUrl}
@@ -308,7 +329,7 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                     }
                                 }}
                                 placeholder="https://wilayah.id/api"
-                                className="font-mono text-sm flex-1"
+                                className="flex-1 font-mono text-sm"
                                 disabled={!canManage}
                             />
                             <Button
@@ -319,14 +340,18 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 disabled={isTesting || !baseUrl}
                                 className="shrink-0 gap-1.5"
                             >
-                                <Wifi className={`size-3.5 ${isTesting ? 'animate-pulse text-[var(--accent)]' : ''}`} />
+                                <Wifi
+                                    className={`size-3.5 ${isTesting ? 'animate-pulse text-[var(--accent)]' : ''}`}
+                                />
                                 {isTesting ? 'Menguji...' : 'Uji Koneksi'}
                             </Button>
                         </div>
                         {testResult && (
                             <p
-                                className={`text-[11.5px] mt-1 ${
-                                    testResult.ok ? 'text-emerald-600' : 'text-rose-600'
+                                className={`mt-1 text-[11.5px] ${
+                                    testResult.ok
+                                        ? 'text-emerald-600'
+                                        : 'text-rose-600'
                                 }`}
                             >
                                 {testResult.message}
@@ -335,7 +360,10 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                     </div>
 
                     <div className="space-y-2">
-                        <Label htmlFor="api-key" className="text-xs font-semibold">
+                        <Label
+                            htmlFor="api-key"
+                            className="text-xs font-semibold"
+                        >
                             Token / API Key (Header x-api-key)
                         </Label>
                         <Input
@@ -348,17 +376,28 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                             disabled={!canManage}
                         />
                         <p className="text-[11px] text-muted-foreground">
-                            Untuk Sumopod API Services (<code className="font-mono">api-services.sumopod.com</code>), tempel compact JWT mentah tanpa awalan <code className="font-mono">Bearer </code> (dikirim via header <code className="font-mono">x-api-key</code>).
+                            Untuk Sumopod API Services (
+                            <code className="font-mono">
+                                api-services.sumopod.com
+                            </code>
+                            ), tempel compact JWT mentah tanpa awalan{' '}
+                            <code className="font-mono">Bearer </code> (dikirim
+                            via header{' '}
+                            <code className="font-mono">x-api-key</code>).
                         </p>
                     </div>
 
                     <div className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
                         <div className="space-y-0.5">
-                            <Label htmlFor="auto-sync" className="text-xs font-semibold cursor-pointer">
+                            <Label
+                                htmlFor="auto-sync"
+                                className="cursor-pointer text-xs font-semibold"
+                            >
                                 Sinkronisasi Otomatis Batas Kelurahan
                             </Label>
                             <p className="text-[11px] text-muted-foreground">
-                                Perbarui daftar kelurahan dan koordinat dari API setiap kali ada pembaruan regional.
+                                Perbarui daftar kelurahan dan koordinat dari API
+                                setiap kali ada pembaruan regional.
                             </p>
                         </div>
                         <Switch
@@ -369,18 +408,26 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                         />
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5">
+                    <div className="flex flex-col justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/30 p-3.5 sm:flex-row sm:items-center">
                         <div className="space-y-1">
-                            <div className="text-xs font-semibold flex flex-wrap items-center gap-2">
-                                <span>Cache Database Wilayah (Provinsi &amp; Kota/Kab)</span>
-                                <Badge variant="outline" className="font-mono text-[11px]">
-                                    {dbStats.cities} Kota/Kab · {dbStats.provinces} Provinsi
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                                <span>
+                                    Cache Database Wilayah (Provinsi &amp;
+                                    Kota/Kab)
+                                </span>
+                                <Badge
+                                    variant="outline"
+                                    className="font-mono text-[11px]"
+                                >
+                                    {dbStats.cities} Kota/Kab ·{' '}
+                                    {dbStats.provinces} Provinsi
                                 </Badge>
                             </div>
                             <p className="text-[11px] text-muted-foreground">
                                 {dbStats.cities > 0
                                     ? `Tersimpan permanen di PostgreSQL${
-                                          dbStats.districts > 0 || dbStats.villages > 0
+                                          dbStats.districts > 0 ||
+                                          dbStats.villages > 0
                                               ? ` (+ ${dbStats.districts} kec, ${dbStats.villages} kel/desa otomatis)`
                                               : ''
                                       }.${
@@ -420,15 +467,19 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
             </Panel>
 
             <Panel title="Pusat Peta & Parameter Klaster Epidemiologi">
-                <div className="p-5 space-y-5">
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                        Koordinat titik tengah peta operasional, tingkat pembesaran (zoom) default,
-                        dan batas radius lingkaran klaster transmisi DBD saat penyelidikan PE.
+                <div className="space-y-5 p-5">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                        Koordinat titik tengah peta operasional, tingkat
+                        pembesaran (zoom) default, dan batas radius lingkaran
+                        klaster transmisi DBD saat penyelidikan PE.
                     </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
                         <div className="space-y-2">
-                            <Label htmlFor="center-lat" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="center-lat"
+                                className="text-xs font-semibold"
+                            >
                                 Titik Tengah Lat
                             </Label>
                             <Input
@@ -436,14 +487,21 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 type="number"
                                 step="any"
                                 value={centerLat}
-                                onChange={(e) => setCenterLat(parseFloat(e.target.value) || 0)}
+                                onChange={(e) =>
+                                    setCenterLat(
+                                        parseFloat(e.target.value) || 0,
+                                    )
+                                }
                                 className="font-mono text-sm"
                                 disabled={!canManage}
                             />
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="center-lng" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="center-lng"
+                                className="text-xs font-semibold"
+                            >
                                 Titik Tengah Lng
                             </Label>
                             <Input
@@ -451,14 +509,21 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 type="number"
                                 step="any"
                                 value={centerLng}
-                                onChange={(e) => setCenterLng(parseFloat(e.target.value) || 0)}
+                                onChange={(e) =>
+                                    setCenterLng(
+                                        parseFloat(e.target.value) || 0,
+                                    )
+                                }
                                 className="font-mono text-sm"
                                 disabled={!canManage}
                             />
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="default-zoom" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="default-zoom"
+                                className="text-xs font-semibold"
+                            >
                                 Zoom Default
                             </Label>
                             <Input
@@ -467,14 +532,21 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 min={5}
                                 max={19}
                                 value={defaultZoom}
-                                onChange={(e) => setDefaultZoom(parseInt(e.target.value, 10) || 13)}
+                                onChange={(e) =>
+                                    setDefaultZoom(
+                                        parseInt(e.target.value, 10) || 13,
+                                    )
+                                }
                                 className="font-mono text-sm"
                                 disabled={!canManage}
                             />
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="cluster-radius" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="cluster-radius"
+                                className="text-xs font-semibold"
+                            >
                                 Radius Klaster PE
                             </Label>
                             <div className="flex items-center gap-2">
@@ -486,20 +558,27 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                     step={10}
                                     value={clusterRadius}
                                     onChange={(e) =>
-                                        setClusterRadius(parseInt(e.target.value, 10) || 100)
+                                        setClusterRadius(
+                                            parseInt(e.target.value, 10) || 100,
+                                        )
                                     }
                                     className="font-mono text-sm"
                                     disabled={!canManage}
                                 />
-                                <span className="text-xs text-muted-foreground font-mono">meter</span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    meter
+                                </span>
                             </div>
                         </div>
                     </div>
 
-                    <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
+                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 text-xs text-muted-foreground">
                         <Compass className="size-4 shrink-0 text-[var(--accent)]" />
                         <span>
-                            Standar Kemenkes RI: radius buffer penyelidikan epidemiologi adalah <strong>100 meter</strong> (sekitar 20 rumah di sekeliling penderita) untuk deteksi jentik dan potensi penularan Aedes aegypti.
+                            Standar Kemenkes RI: radius buffer penyelidikan
+                            epidemiologi adalah <strong>100 meter</strong>{' '}
+                            (sekitar 20 rumah di sekeliling penderita) untuk
+                            deteksi jentik dan potensi penularan Aedes aegypti.
                         </span>
                     </div>
 
@@ -511,7 +590,9 @@ export function RegionalApiSettings({ settings, canManage, wilayahKotaStats }: P
                                 className="gap-2 bg-[var(--accent)] text-[var(--accent-ink)] hover:opacity-90"
                             >
                                 <Save className="size-4" />
-                                {isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi Wilayah'}
+                                {isSaving
+                                    ? 'Menyimpan...'
+                                    : 'Simpan Konfigurasi Wilayah'}
                             </Button>
                         </div>
                     )}

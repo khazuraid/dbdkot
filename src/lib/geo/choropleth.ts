@@ -84,7 +84,9 @@ function formatRange(min: number, max: number | null, isTop: boolean): string {
  * Builds a 7-step sequential choropleth scale (`level 0` = 0 cases,
  * `levels 1..6` = positive case counts) calibrated to the dataset's maximum.
  */
-export function buildChoroplethScale(counts: readonly number[]): ChoroplethScale {
+export function buildChoroplethScale(
+    counts: readonly number[],
+): ChoroplethScale {
     let maxCount = 0;
     for (const raw of counts) {
         const n = Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;

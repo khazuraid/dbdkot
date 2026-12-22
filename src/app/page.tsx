@@ -1,12 +1,12 @@
 import { connection } from 'next/server';
-import { getCachedPublicLandingData } from '@/lib/domain/public-landing';
-import { getPortalBranding } from '@/lib/branding';
-import { PublicSurveillanceHero } from '@/components/landing/public-surveillance-hero';
 import {
     getLandingBreakFixture,
     parseLandingBreakMode,
 } from '@/components/landing/landing-break-fixtures';
 import { LandingBreakToggle } from '@/components/landing/landing-break-toggle';
+import { PublicSurveillanceHero } from '@/components/landing/public-surveillance-hero';
+import { getPortalBranding } from '@/lib/branding';
+import { getCachedPublicLandingData } from '@/lib/domain/public-landing';
 
 export default async function LandingPage({
     searchParams,
@@ -31,10 +31,7 @@ export default async function LandingPage({
             livePaghbtbSummary,
         },
         liveBranding,
-    ] = await Promise.all([
-        getCachedPublicLandingData(),
-        getPortalBranding(),
-    ]);
+    ] = await Promise.all([getCachedPublicLandingData(), getPortalBranding()]);
 
     const baseBranding = {
         title: liveBranding.title,

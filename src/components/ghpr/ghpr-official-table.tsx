@@ -3,9 +3,9 @@
 import { ChevronRight } from 'lucide-react';
 import {
     extractGhprOfficialMetricsCells,
-    sumGhprMetricsBlocks,
     type GhprMetricsBlock,
     type GhprSurveillanceRow,
+    sumGhprMetricsBlocks,
 } from '@/lib/domain/ghpr-rekap-types';
 import type { DrillKey } from '@/lib/domain/surveillance-types';
 import { formatNumber } from '@/lib/format';
@@ -231,15 +231,14 @@ export function GhprOfficialTable({
     const outRows = rows.filter((r) => Boolean(r.isOutsideWilayah));
 
     const computedInTotals = inRegionTotals ?? sumGhprMetricsBlocks(inRows);
-    const computedOutTotals = outsideRegionTotals ?? sumGhprMetricsBlocks(outRows);
+    const computedOutTotals =
+        outsideRegionTotals ?? sumGhprMetricsBlocks(outRows);
 
     const hasOutside = outRows.length > 0;
     const showInSection =
-        regionFilter !== 'out' &&
-        (inRows.length > 0 || regionFilter === 'in');
+        regionFilter !== 'out' && (inRows.length > 0 || regionFilter === 'in');
     const showOutSection =
-        regionFilter !== 'in' &&
-        (outRows.length > 0 || regionFilter === 'out');
+        regionFilter !== 'in' && (outRows.length > 0 || regionFilter === 'out');
     const splitSections = hasOutside || regionFilter !== 'all';
 
     const visibleRowsCount =
@@ -269,7 +268,7 @@ export function GhprOfficialTable({
                         <th
                             rowSpan={3}
                             className={cn(
-                                'sticky left-[44px] z-30 w-[240px] min-w-[230px] max-w-[260px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left',
+                                'sticky left-[44px] z-30 w-[240px] max-w-[260px] min-w-[230px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left',
                                 STICKY_RIGHT_SHADOW,
                             )}
                         >
@@ -506,8 +505,8 @@ export function GhprOfficialTable({
                                 colSpan={35}
                                 className="border-b border-[var(--rule)] px-4 py-10 text-center text-[13px] text-muted-foreground"
                             >
-                                Tidak ada data GHPR untuk kriteria tabel ini pada
-                                periode dan filter yang dipilih.
+                                Tidak ada data GHPR untuk kriteria tabel ini
+                                pada periode dan filter yang dipilih.
                             </td>
                         </tr>
                     ) : splitSections ? (
@@ -526,8 +525,8 @@ export function GhprOfficialTable({
                                                 colSpan={35}
                                                 className="border-b border-[var(--rule)] px-4 py-4 text-center text-[12px] text-muted-foreground"
                                             >
-                                                Belum ada kasus dalam wilayah pada
-                                                pilihan filter ini.
+                                                Belum ada kasus dalam wilayah
+                                                pada pilihan filter ini.
                                             </td>
                                         </tr>
                                     ) : (
@@ -562,8 +561,8 @@ export function GhprOfficialTable({
                                                 colSpan={35}
                                                 className="border-b border-[var(--rule)] px-4 py-4 text-center text-[12px] text-muted-foreground"
                                             >
-                                                Tidak ada kasus luar wilayah pada
-                                                pilihan filter ini.
+                                                Tidak ada kasus luar wilayah
+                                                pada pilihan filter ini.
                                             </td>
                                         </tr>
                                     ) : (

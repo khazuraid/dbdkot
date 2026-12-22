@@ -1,12 +1,12 @@
-import { Suspense } from 'react';
-import { connection } from 'next/server';
-import type { Metadata } from 'next';
 import { eq } from 'drizzle-orm';
+import type { Metadata } from 'next';
+import { connection } from 'next/server';
+import { Suspense } from 'react';
+import { FadeIn } from '@/components/shell/fade-in';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { getPortalBranding } from '@/lib/branding';
-import { FadeIn } from '@/components/shell/fade-in';
-import { Skeleton } from '@/components/ui/skeleton';
 import { RegisterForm } from './register-form';
 
 export const instant = false;
@@ -45,7 +45,7 @@ export default function DaftarPage() {
         <FadeIn className="w-full">
             <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]">
                 <header className="border-b border-[var(--rule)] px-6 pt-6 pb-5">
-                    <h1 className="text-[20px] md:text-[24px] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+                    <h1 className="text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground md:text-[24px]">
                         Ajukan akun instansi
                     </h1>
                     <p className="mt-1.5 max-w-[52ch] text-[13.5px] leading-relaxed text-muted-foreground">

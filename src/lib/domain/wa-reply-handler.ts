@@ -1,18 +1,18 @@
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getDb } from '../../db';
 import { ghprReports, reportsRS, users, waDispatches } from '../../db/schema';
-import type { Actor } from '../session';
 import { normalizeWaJidOrPhone } from '../openwa-webhook';
-import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
-import { STATUS_LABEL } from './report-labels';
-import { buildShortAppUrl } from '../short-links';
-import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
 import {
     isPuskesmasArbovirosisProfile,
     isPuskesmasZoonosisProfile,
     normalizeRoleProfile,
     sanitizeRoleProfiles,
 } from '../permissions';
+import { canAccessDbd, canAccessGhpr, effectiveProgramScope } from '../roles';
+import type { Actor } from '../session';
+import { buildShortAppUrl } from '../short-links';
+import { GHPR_STATUS_LABEL, type GhprReportStatus } from './ghpr-labels';
+import { STATUS_LABEL } from './report-labels';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
@@ -34,7 +34,9 @@ const REPORT_NUMBER_TOKEN =
     /^#?((?:GHPR-)?[A-Z]{2,8}-(?:\d{4}|\d{8})-\d{3,6})$/i;
 
 function getRecord(val: unknown): Record<string, unknown> | null {
-    return val && typeof val === 'object' ? (val as Record<string, unknown>) : null;
+    return val && typeof val === 'object'
+        ? (val as Record<string, unknown>)
+        : null;
 }
 
 /**
@@ -47,9 +49,13 @@ export function extractInboundWaMessage(
     const msgObj = getRecord(data.message);
     const dataMsgNested = getRecord(data.msg);
     const extText = getRecord(msgObj?.extendedTextMessage);
-    const ephemeralInner = getRecord(getRecord(msgObj?.ephemeralMessage)?.message);
+    const ephemeralInner = getRecord(
+        getRecord(msgObj?.ephemeralMessage)?.message,
+    );
     const ephemeralExt = getRecord(ephemeralInner?.extendedTextMessage);
-    const viewOnceInner = getRecord(getRecord(msgObj?.viewOnceMessage)?.message);
+    const viewOnceInner = getRecord(
+        getRecord(msgObj?.viewOnceMessage)?.message,
+    );
     const viewOnceExt = getRecord(viewOnceInner?.extendedTextMessage);
     const buttonsResp = getRecord(msgObj?.buttonsResponseMessage);
 
@@ -80,7 +86,8 @@ export function extractInboundWaMessage(
 
     const quotedMsg = getRecord(data.quotedMsg);
     const quotedMessage = getRecord(data.quotedMessage);
-    const ctxInfo = getRecord(data.contextInfo) ?? getRecord(extText?.contextInfo);
+    const ctxInfo =
+        getRecord(data.contextInfo) ?? getRecord(extText?.contextInfo);
     const ephemeralCtx = getRecord(ephemeralExt?.contextInfo);
 
     const quotedCandidates = [
@@ -275,7 +282,9 @@ export async function handleInboundWaReplyCommand(params: {
                     createdAt: ghprReports.createdAt,
                 })
                 .from(ghprReports)
-                .where(sql`upper(${ghprReports.reportNumber}) = ${cmd.reportNumber}`)
+                .where(
+                    sql`upper(${ghprReports.reportNumber}) = ${cmd.reportNumber}`,
+                )
                 .limit(1);
             if (found) {
                 target = {
@@ -298,7 +307,9 @@ export async function handleInboundWaReplyCommand(params: {
                     createdAt: reportsRS.createdAt,
                 })
                 .from(reportsRS)
-                .where(sql`upper(${reportsRS.reportNumber}) = ${cmd.reportNumber}`)
+                .where(
+                    sql`upper(${reportsRS.reportNumber}) = ${cmd.reportNumber}`,
+                )
                 .limit(1);
             if (found) {
                 target = {
@@ -320,10 +331,7 @@ export async function handleInboundWaReplyCommand(params: {
                 })
                 .from(waDispatches)
                 .where(
-                    eq(
-                        waDispatches.externalMessageId,
-                        params.quotedMessageId,
-                    ),
+                    eq(waDispatches.externalMessageId, params.quotedMessageId),
                 )
                 .orderBy(desc(waDispatches.createdAt))
                 .limit(1);
@@ -348,7 +356,9 @@ export async function handleInboundWaReplyCommand(params: {
                         reportNumber: found.reportNumber,
                         status: found.status,
                         assignedPuskesmasId: found.assignedPuskesmasId,
-                        sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                        sortAtMs: (
+                            found.assignedAt ?? found.createdAt
+                        ).getTime(),
                     };
                 }
             } else if (quotedDispatch?.reportRSId) {
@@ -371,7 +381,9 @@ export async function handleInboundWaReplyCommand(params: {
                         reportNumber: found.reportNumber,
                         status: found.status,
                         assignedPuskesmasId: found.assignedPuskesmasId,
-                        sortAtMs: (found.assignedAt ?? found.createdAt).getTime(),
+                        sortAtMs: (
+                            found.assignedAt ?? found.createdAt
+                        ).getTime(),
                     };
                 }
             }
@@ -386,15 +398,14 @@ export async function handleInboundWaReplyCommand(params: {
                         .filter((x): x is string => Boolean(x)),
                 ),
             );
-            const canAnyDbd = matchedUsers.some(
-                (u) =>
-                    (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
-                    canAccessDbd(u.role, u.programScope)
-                        ? true
-                        : isPuskesmasArbovirosisProfile(
-                              u.roleProfiles,
-                              u.roleProfile,
-                          ) && Boolean(u.institutionId),
+            const canAnyDbd = matchedUsers.some((u) =>
+                (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
+                canAccessDbd(u.role, u.programScope)
+                    ? true
+                    : isPuskesmasArbovirosisProfile(
+                          u.roleProfiles,
+                          u.roleProfile,
+                      ) && Boolean(u.institutionId),
             );
             const canAnyGhpr = matchedUsers.some((u) =>
                 (u.role === 'PUSKESMAS' || u.role === 'ADMIN') &&
@@ -540,8 +551,7 @@ export async function handleInboundWaReplyCommand(params: {
           matchedUsers.find((u) => u.role === 'ADMIN') ??
           matchedUsers[0])
         : (matchedUsers.find(
-              (u) =>
-                  isDbdPuskesmasResponder(u) || isGhprPuskesmasResponder(u),
+              (u) => isDbdPuskesmasResponder(u) || isGhprPuskesmasResponder(u),
           ) ??
           matchedUsers.find((u) => u.role === 'ADMIN') ??
           matchedUsers[0]);

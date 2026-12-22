@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
     buildWhatsAppRequest,
     extractGatewayErrorDetail,
@@ -102,6 +102,15 @@ describe('whatsapp OpenWA adapter & anti-ban helpers', () => {
         expect(getCooldownMs('PE_SLA_WARNING')).toBe(6 * 60 * 60 * 1000);
         expect(getCooldownMs('PE_SLA_WARNING_12H')).toBe(6 * 60 * 60 * 1000);
         expect(getCooldownMs('PE_STARTED')).toBe(10 * 60 * 1000);
+
+        // GHPR contexts are no longer collapsed into the assignment bucket:
+        // an SLA escalation must not be suppressed by an earlier assignment
+        // notice, and referral/unmapped notices are one-shot.
+        expect(getCooldownMs('GHPR_SLA_BREACH')).toBe(6 * 60 * 60 * 1000);
+        expect(getCooldownMs('GHPR_RC_REFERRAL')).toBe(0);
+        expect(getCooldownMs('GHPR_UNMAPPED')).toBe(0);
+        expect(getCooldownMs('GHPR_ASSIGNMENT')).toBe(10 * 60 * 1000);
+        expect(getCooldownMs('LEPTO_WEEKLY_REMINDER')).toBe(10 * 60 * 1000);
     });
 
     it('parses OpenWA HTTP 429 SEND_PACING_LIMITED metadata', () => {

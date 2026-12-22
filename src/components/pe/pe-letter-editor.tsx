@@ -1,8 +1,5 @@
 'use client';
 
-import * as React from 'react';
-import { useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlignCenter,
     AlignLeft,
@@ -16,14 +13,21 @@ import {
     Sparkles,
     Type,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import type * as React from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import {
+    savePuskesmasPeDefaultsAction,
+    updatePeDocumentMetaAction,
+} from '@/app/(dashboard)/pe/actions';
+import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { Panel } from '@/components/shell/page';
 import {
     DEFAULT_CAMAT_DUKUNGAN_BODY,
     DEFAULT_CAMAT_DUKUNGAN_TITLE,
@@ -74,10 +78,9 @@ import {
     DEFAULT_SRIKANDI_TTD_PLACEHOLDER,
     DEFAULT_SRIKANDI_TUJUAN,
     DEFAULT_TEMBUSAN_TITLE,
+    interpolatePeLetterTemplate,
     PE_BANNER_MAX_LENGTH,
     PE_LETTER_VARIABLES,
-    SRIKANDI_TTE_VARIABLES,
-    interpolatePeLetterTemplate,
     type PeBodyFontSize,
     type PeDocFontFamily,
     type PeKopAlign,
@@ -87,11 +90,8 @@ import {
     type PeKopMode,
     type PeKopWeight,
     type PeSignerMode,
+    SRIKANDI_TTE_VARIABLES,
 } from '@/lib/domain/form-contracts';
-import {
-    savePuskesmasPeDefaultsAction,
-    updatePeDocumentMetaAction,
-} from '@/app/(dashboard)/pe/actions';
 import { SignatureInput } from './signature-input';
 
 export interface PeLetterEditorValues {
@@ -301,8 +301,7 @@ export function PeLetterEditor({
         e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) {
         const key = e.currentTarget.dataset.fieldKey as
-            | TextFieldKey
-            | undefined;
+            TextFieldKey | undefined;
         if (key) {
             activeFieldRef.current = { key, el: e.currentTarget };
         }
@@ -325,8 +324,7 @@ export function PeLetterEditor({
         ) {
             const start = el.selectionStart;
             const end = el.selectionEnd;
-            const next =
-                current.slice(0, start) + token + current.slice(end);
+            const next = current.slice(0, start) + token + current.slice(end);
             setField(key, next as PeLetterEditorValues[typeof key]);
             requestAnimationFrame(() => {
                 el.focus();
@@ -630,18 +628,32 @@ export function PeLetterEditor({
         values.letterDateText.trim() || previewContext.tanggal_pe;
     const previewHeadPrefix =
         values.headPrefix.trim() || DEFAULT_PE_HEAD_PREFIX;
-    const previewHeadTitle =
-        values.headTitle.trim() || placeholders.headTitle;
+    const previewHeadTitle = values.headTitle.trim() || placeholders.headTitle;
     const previewOfficerTitle =
         values.officerTitle.trim() || placeholders.officerTitle;
     const previewFooter = values.footerText.trim() || DEFAULT_PE_FOOTER_TEXT;
 
     const kopScaleClass =
         values.kopFontScale === 'sm'
-            ? { l1: 'text-[9.5px]', l2: 'text-[11px]', l3: 'text-[10px]', sub: 'text-[8px]' }
+            ? {
+                  l1: 'text-[9.5px]',
+                  l2: 'text-[11px]',
+                  l3: 'text-[10px]',
+                  sub: 'text-[8px]',
+              }
             : values.kopFontScale === 'lg'
-              ? { l1: 'text-[11.5px]', l2: 'text-[13px]', l3: 'text-[12px]', sub: 'text-[9.5px]' }
-              : { l1: 'text-[10.5px]', l2: 'text-[12px]', l3: 'text-[11px]', sub: 'text-[8.5px]' };
+              ? {
+                    l1: 'text-[11.5px]',
+                    l2: 'text-[13px]',
+                    l3: 'text-[12px]',
+                    sub: 'text-[9.5px]',
+                }
+              : {
+                    l1: 'text-[10.5px]',
+                    l2: 'text-[12px]',
+                    l3: 'text-[11px]',
+                    sub: 'text-[8.5px]',
+                };
 
     const logoBoxClass =
         values.kopLogoSize === 'sm'
@@ -663,7 +675,10 @@ export function PeLetterEditor({
     const variableChipBar = (
         <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/60 p-3">
             <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-foreground">
-                <Sparkles className="size-3.5 text-[var(--accent)]" aria-hidden />
+                <Sparkles
+                    className="size-3.5 text-[var(--accent)]"
+                    aria-hidden
+                />
                 Sisipkan Variabel Otomatis (klik kolom teks lalu klik chip):
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -688,7 +703,8 @@ export function PeLetterEditor({
             <div className="rounded-[var(--radius-control)] border border-sky-500/30 bg-sky-500/5 p-3">
                 <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
                     <Sparkles className="size-3.5 text-sky-600" aria-hidden />
-                    Placeholder SRIKANDI TTE (otomatis diisi oleh sistem SRIKANDI saat unggah DOCX):
+                    Placeholder SRIKANDI TTE (otomatis diisi oleh sistem
+                    SRIKANDI saat unggah DOCX):
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                     {SRIKANDI_TTE_VARIABLES.map((v) => (
@@ -730,7 +746,8 @@ export function PeLetterEditor({
                 </p>
                 <p className="text-[9px] text-slate-600">
                     NIP.{' '}
-                    {values.headOfPuskesmasNip.trim() || '......................'}
+                    {values.headOfPuskesmasNip.trim() ||
+                        '......................'}
                 </p>
             </div>
             <div className="flex flex-col items-center">
@@ -779,7 +796,8 @@ export function PeLetterEditor({
                 </p>
                 <p className="text-[9px] text-slate-600">
                     NIP.{' '}
-                    {values.headOfPuskesmasNip.trim() || '......................'}
+                    {values.headOfPuskesmasNip.trim() ||
+                        '......................'}
                 </p>
             </div>
         </div>
@@ -842,7 +860,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-3.5 text-rose-600" aria-hidden />
+                                    <FileText
+                                        className="size-3.5 text-rose-600"
+                                        aria-hidden
+                                    />
                                     Pratinjau Blanko PDF
                                 </a>
                             </Button>
@@ -852,7 +873,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-3.5 text-sky-600" aria-hidden />
+                                    <FileText
+                                        className="size-3.5 text-sky-600"
+                                        aria-hidden
+                                    />
                                     PDF SRIKANDI TTE
                                 </a>
                             </Button>
@@ -861,7 +885,10 @@ export function PeLetterEditor({
                                     href={`/api/export/pe/template/docx${qs}`}
                                     download
                                 >
-                                    <FileDown className="size-3.5 text-sky-600" aria-hidden />
+                                    <FileDown
+                                        className="size-3.5 text-sky-600"
+                                        aria-hidden
+                                    />
                                     DOCX SRIKANDI (.docx)
                                 </a>
                             </Button>
@@ -870,7 +897,10 @@ export function PeLetterEditor({
                                     href={`/api/export/pe/template/excel${qs}`}
                                     download
                                 >
-                                    <FileSpreadsheet className="size-3.5 text-emerald-600" aria-hidden />
+                                    <FileSpreadsheet
+                                        className="size-3.5 text-emerald-600"
+                                        aria-hidden
+                                    />
                                     Template Excel
                                 </a>
                             </Button>
@@ -883,7 +913,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileDown className="size-3.5 text-[var(--accent)]" aria-hidden />
+                                    <FileDown
+                                        className="size-3.5 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
                                     Berkas Lengkap PDF
                                 </a>
                             </Button>
@@ -893,7 +926,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-3.5 text-sky-600" aria-hidden />
+                                    <FileText
+                                        className="size-3.5 text-sky-600"
+                                        aria-hidden
+                                    />
                                     PDF SRIKANDI TTE
                                 </a>
                             </Button>
@@ -902,7 +938,10 @@ export function PeLetterEditor({
                                     href={`/api/export/pe/${peId}/docx?kind=surat-srikandi`}
                                     download
                                 >
-                                    <FileDown className="size-3.5 text-sky-600" aria-hidden />
+                                    <FileDown
+                                        className="size-3.5 text-sky-600"
+                                        aria-hidden
+                                    />
                                     DOCX SRIKANDI
                                 </a>
                             </Button>
@@ -912,7 +951,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-3.5 text-rose-600" aria-hidden />
+                                    <FileText
+                                        className="size-3.5 text-rose-600"
+                                        aria-hidden
+                                    />
                                     PDF Kadinkes
                                 </a>
                             </Button>
@@ -921,7 +963,10 @@ export function PeLetterEditor({
                                     href={`/api/export/pe/${peId}/docx?kind=surat-kadinkes`}
                                     download
                                 >
-                                    <FileDown className="size-3.5 text-rose-600" aria-hidden />
+                                    <FileDown
+                                        className="size-3.5 text-rose-600"
+                                        aria-hidden
+                                    />
                                     DOCX Kadinkes
                                 </a>
                             </Button>
@@ -931,7 +976,10 @@ export function PeLetterEditor({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-3.5 text-amber-600" aria-hidden />
+                                    <FileText
+                                        className="size-3.5 text-amber-600"
+                                        aria-hidden
+                                    />
                                     PDF Camat
                                 </a>
                             </Button>
@@ -940,7 +988,10 @@ export function PeLetterEditor({
                                     href={`/api/export/pe/${peId}/docx?kind=surat-camat-lurah`}
                                     download
                                 >
-                                    <FileDown className="size-3.5 text-amber-600" aria-hidden />
+                                    <FileDown
+                                        className="size-3.5 text-amber-600"
+                                        aria-hidden
+                                    />
                                     DOCX Camat
                                 </a>
                             </Button>
@@ -959,22 +1010,40 @@ export function PeLetterEditor({
                             className="space-y-4"
                         >
                             <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
-                                <TabsTrigger value="kop" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="kop"
+                                    className="py-1.5 text-xs"
+                                >
                                     1. Kop &amp; Gaya
                                 </TabsTrigger>
-                                <TabsTrigger value="ttd" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="ttd"
+                                    className="py-1.5 text-xs"
+                                >
                                     2. Penandatangan
                                 </TabsTrigger>
-                                <TabsTrigger value="formulir" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="formulir"
+                                    className="py-1.5 text-xs"
+                                >
                                     3. Formulir PE
                                 </TabsTrigger>
-                                <TabsTrigger value="kadinkes" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="kadinkes"
+                                    className="py-1.5 text-xs"
+                                >
                                     4. Kadinkes
                                 </TabsTrigger>
-                                <TabsTrigger value="camat" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="camat"
+                                    className="py-1.5 text-xs"
+                                >
                                     5. Camat/Lurah
                                 </TabsTrigger>
-                                <TabsTrigger value="srikandi" className="py-1.5 text-xs">
+                                <TabsTrigger
+                                    value="srikandi"
+                                    className="py-1.5 text-xs"
+                                >
                                     6. SRIKANDI TTE
                                 </TabsTrigger>
                             </TabsList>
@@ -998,7 +1067,10 @@ export function PeLetterEditor({
                                                 setField('kopMode', 'text')
                                             }
                                         >
-                                            <Type className="size-3.5" aria-hidden />
+                                            <Type
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             Teks &amp; Logo Terpisah
                                         </Button>
                                         <Button
@@ -1013,12 +1085,17 @@ export function PeLetterEditor({
                                                 setField('kopMode', 'banner')
                                             }
                                         >
-                                            <ImageIcon className="size-3.5" aria-hidden />
+                                            <ImageIcon
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             Upload Gambar Kop Utuh
                                         </Button>
                                     </div>
                                     <p className="text-[11.5px] text-muted-foreground">
-                                        Pilih &quot;Upload Gambar Kop Utuh&quot; jika instansi sudah memiliki file gambar kop surat siap pakai.
+                                        Pilih &quot;Upload Gambar Kop Utuh&quot;
+                                        jika instansi sudah memiliki file gambar
+                                        kop surat siap pakai.
                                     </p>
                                 </div>
 
@@ -1029,7 +1106,10 @@ export function PeLetterEditor({
                                             label="Gambar Banner Kop Surat Utuh (PNG / JPG)"
                                             value={values.kopBannerDataUrl}
                                             onChange={(val) =>
-                                                setField('kopBannerDataUrl', val)
+                                                setField(
+                                                    'kopBannerDataUrl',
+                                                    val,
+                                                )
                                             }
                                             allowDraw={false}
                                             widePreview
@@ -1044,7 +1124,8 @@ export function PeLetterEditor({
                                         <div className="grid gap-3 sm:grid-cols-2">
                                             <div className="space-y-1.5">
                                                 <Label htmlFor="kopLine1">
-                                                    Baris 1 (Instansi Pemerintah)
+                                                    Baris 1 (Instansi
+                                                    Pemerintah)
                                                 </Label>
                                                 <Input
                                                     id="kopLine1"
@@ -1055,7 +1136,9 @@ export function PeLetterEditor({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder={placeholders.kopLine1}
+                                                    placeholder={
+                                                        placeholders.kopLine1
+                                                    }
                                                     maxLength={160}
                                                 />
                                             </div>
@@ -1072,13 +1155,16 @@ export function PeLetterEditor({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder={placeholders.kopLine2}
+                                                    placeholder={
+                                                        placeholders.kopLine2
+                                                    }
                                                     maxLength={160}
                                                 />
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
                                                 <Label htmlFor="kopLine3">
-                                                    Baris 3 (Nama UPTD / Puskesmas)
+                                                    Baris 3 (Nama UPTD /
+                                                    Puskesmas)
                                                 </Label>
                                                 <Input
                                                     id="kopLine3"
@@ -1089,13 +1175,17 @@ export function PeLetterEditor({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder={placeholders.kopLine3}
+                                                    placeholder={
+                                                        placeholders.kopLine3
+                                                    }
                                                     maxLength={160}
                                                 />
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
                                                 <Label htmlFor="kopSub">
-                                                    Baris 4+ (Alamat, Telepon, Email, Website — tekan Enter untuk baris baru)
+                                                    Baris 4+ (Alamat, Telepon,
+                                                    Email, Website — tekan Enter
+                                                    untuk baris baru)
                                                 </Label>
                                                 <Textarea
                                                     id="kopSub"
@@ -1170,7 +1260,10 @@ export function PeLetterEditor({
                                                             )
                                                         }
                                                     >
-                                                        <AlignCenter className="size-3.5" aria-hidden />
+                                                        <AlignCenter
+                                                            className="size-3.5"
+                                                            aria-hidden
+                                                        />
                                                         Tengah
                                                     </Button>
                                                     <Button
@@ -1189,7 +1282,10 @@ export function PeLetterEditor({
                                                             )
                                                         }
                                                     >
-                                                        <AlignLeft className="size-3.5" aria-hidden />
+                                                        <AlignLeft
+                                                            className="size-3.5"
+                                                            aria-hidden
+                                                        />
                                                         Kiri
                                                     </Button>
                                                 </div>
@@ -1205,7 +1301,8 @@ export function PeLetterEditor({
                                                     onChange={(e) =>
                                                         setField(
                                                             'kopLogoSize',
-                                                            e.target.value as PeKopLogoSize,
+                                                            e.target
+                                                                .value as PeKopLogoSize,
                                                         )
                                                     }
                                                     className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
@@ -1228,11 +1325,14 @@ export function PeLetterEditor({
                                                 </Label>
                                                 <select
                                                     id="kopLine12Weight"
-                                                    value={values.kopLine12Weight}
+                                                    value={
+                                                        values.kopLine12Weight
+                                                    }
                                                     onChange={(e) =>
                                                         setField(
                                                             'kopLine12Weight',
-                                                            e.target.value as PeKopWeight,
+                                                            e.target
+                                                                .value as PeKopWeight,
                                                         )
                                                     }
                                                     className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
@@ -1241,7 +1341,8 @@ export function PeLetterEditor({
                                                         Tebal (Bold)
                                                     </option>
                                                     <option value="normal">
-                                                        Normal (Baris 3 tetap Bold)
+                                                        Normal (Baris 3 tetap
+                                                        Bold)
                                                     </option>
                                                 </select>
                                             </div>
@@ -1261,7 +1362,8 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'kopBorderStyle',
-                                                    e.target.value as PeKopBorderStyle,
+                                                    e.target
+                                                        .value as PeKopBorderStyle,
                                                 )
                                             }
                                             className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
@@ -1291,7 +1393,8 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'kopFontScale',
-                                                    e.target.value as PeKopFontScale,
+                                                    e.target
+                                                        .value as PeKopFontScale,
                                                 )
                                             }
                                             className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
@@ -1312,7 +1415,8 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'docFontFamily',
-                                                    e.target.value as PeDocFontFamily,
+                                                    e.target
+                                                        .value as PeDocFontFamily,
                                                 )
                                             }
                                             className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
@@ -1336,14 +1440,21 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'bodyFontSize',
-                                                    e.target.value as PeBodyFontSize,
+                                                    e.target
+                                                        .value as PeBodyFontSize,
                                                 )
                                             }
                                             className="h-9 w-full rounded-[var(--radius-control)] border border-border bg-[var(--raised)] px-2.5 text-[13px] text-foreground"
                                         >
-                                            <option value="sm">Kecil (8.8pt)</option>
-                                            <option value="md">Standar (9.5pt)</option>
-                                            <option value="lg">Besar (10.5pt)</option>
+                                            <option value="sm">
+                                                Kecil (8.8pt)
+                                            </option>
+                                            <option value="md">
+                                                Standar (9.5pt)
+                                            </option>
+                                            <option value="lg">
+                                                Besar (10.5pt)
+                                            </option>
                                         </select>
                                     </div>
                                 </div>
@@ -1364,7 +1475,8 @@ export function PeLetterEditor({
                                             htmlFor="showFooter"
                                             className="cursor-pointer text-[13px]"
                                         >
-                                            Tampilkan Footer Halaman &amp; Nomor Halaman PDF
+                                            Tampilkan Footer Halaman &amp; Nomor
+                                            Halaman PDF
                                         </Label>
                                     </div>
                                     {values.showFooter && (
@@ -1381,7 +1493,9 @@ export function PeLetterEditor({
                                                         e.target.value,
                                                     )
                                                 }
-                                                placeholder={DEFAULT_PE_FOOTER_TEXT}
+                                                placeholder={
+                                                    DEFAULT_PE_FOOTER_TEXT
+                                                }
                                                 maxLength={180}
                                             />
                                         </div>
@@ -1405,7 +1519,9 @@ export function PeLetterEditor({
                                                     e.target.value,
                                                 )
                                             }
-                                            placeholder={placeholders.signatureCity}
+                                            placeholder={
+                                                placeholders.signatureCity
+                                            }
                                             maxLength={80}
                                         />
                                     </div>
@@ -1446,7 +1562,9 @@ export function PeLetterEditor({
                                                         e.target.value,
                                                     )
                                                 }
-                                                placeholder={DEFAULT_PE_HEAD_PREFIX}
+                                                placeholder={
+                                                    DEFAULT_PE_HEAD_PREFIX
+                                                }
                                                 maxLength={80}
                                             />
                                         </div>
@@ -1463,7 +1581,9 @@ export function PeLetterEditor({
                                                         e.target.value,
                                                     )
                                                 }
-                                                placeholder={placeholders.headTitle}
+                                                placeholder={
+                                                    placeholders.headTitle
+                                                }
                                                 maxLength={120}
                                             />
                                         </div>
@@ -1473,7 +1593,9 @@ export function PeLetterEditor({
                                             </Label>
                                             <Input
                                                 id="headOfPuskesmasName"
-                                                value={values.headOfPuskesmasName}
+                                                value={
+                                                    values.headOfPuskesmasName
+                                                }
                                                 onChange={(e) =>
                                                     setField(
                                                         'headOfPuskesmasName',
@@ -1490,7 +1612,9 @@ export function PeLetterEditor({
                                             </Label>
                                             <Input
                                                 id="headOfPuskesmasNip"
-                                                value={values.headOfPuskesmasNip}
+                                                value={
+                                                    values.headOfPuskesmasNip
+                                                }
                                                 onChange={(e) =>
                                                     setField(
                                                         'headOfPuskesmasNip',
@@ -1523,7 +1647,8 @@ export function PeLetterEditor({
                                         </p>
                                         <div className="space-y-1">
                                             <Label htmlFor="officerTitle">
-                                                Jabatan pada Formulir &amp; Surat
+                                                Jabatan pada Formulir &amp;
+                                                Surat
                                             </Label>
                                             <Input
                                                 id="officerTitle"
@@ -1534,17 +1659,22 @@ export function PeLetterEditor({
                                                         e.target.value,
                                                     )
                                                 }
-                                                placeholder={placeholders.officerTitle}
+                                                placeholder={
+                                                    placeholders.officerTitle
+                                                }
                                                 maxLength={120}
                                             />
                                         </div>
                                         <div className="space-y-1">
                                             <Label htmlFor="lampiranOfficerTitle">
-                                                Jabatan pada Lampiran 1 (40 Rumah)
+                                                Jabatan pada Lampiran 1 (40
+                                                Rumah)
                                             </Label>
                                             <Input
                                                 id="lampiranOfficerTitle"
-                                                value={values.lampiranOfficerTitle}
+                                                value={
+                                                    values.lampiranOfficerTitle
+                                                }
                                                 onChange={(e) =>
                                                     setField(
                                                         'lampiranOfficerTitle',
@@ -1598,7 +1728,9 @@ export function PeLetterEditor({
                                         <SignatureInput
                                             id="officerSignature"
                                             label="Gambar / Goresan TTD Petugas"
-                                            value={values.officerSignatureDataUrl}
+                                            value={
+                                                values.officerSignatureDataUrl
+                                            }
                                             onChange={(val) =>
                                                 setField(
                                                     'officerSignatureDataUrl',
@@ -1617,7 +1749,9 @@ export function PeLetterEditor({
                             <TabsContent value="formulir" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Ubah judul, sub-judul, catatan kaki, serta kotak catatan khusus pada Formulir PE, Blanko Offline, dan Lampiran 1.
+                                        Ubah judul, sub-judul, catatan kaki,
+                                        serta kotak catatan khusus pada Formulir
+                                        PE, Blanko Offline, dan Lampiran 1.
                                     </p>
                                     <Button
                                         type="button"
@@ -1625,7 +1759,10 @@ export function PeLetterEditor({
                                         size="xs"
                                         onClick={resetFormulirTemplates}
                                     >
-                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
                                         Reset Teks Formulir PE
                                     </Button>
                                 </div>
@@ -1747,7 +1884,8 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="peLampiranFootnote">
-                                            Catatan Kaki Kriteria Positif (**) pada Lampiran 1
+                                            Catatan Kaki Kriteria Positif (**)
+                                            pada Lampiran 1
                                         </Label>
                                         <Textarea
                                             id="peLampiranFootnote"
@@ -1768,7 +1906,9 @@ export function PeLetterEditor({
 
                                 <div className="space-y-1.5 border-t border-[var(--rule)] pt-4">
                                     <Label htmlFor="peCustomNotes">
-                                        Kotak Catatan Khusus / Tambahan (Opsional, tampil di Formulir PE sebelum TTD)
+                                        Kotak Catatan Khusus / Tambahan
+                                        (Opsional, tampil di Formulir PE sebelum
+                                        TTD)
                                     </Label>
                                     <Textarea
                                         id="peCustomNotes"
@@ -1792,7 +1932,9 @@ export function PeLetterEditor({
                             <TabsContent value="kadinkes" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Kustomisasi penuh redaksi, tabel, kotak tindak lanjut, paragraf tambahan, &amp; penandatangan Surat Kadinkes.
+                                        Kustomisasi penuh redaksi, tabel, kotak
+                                        tindak lanjut, paragraf tambahan, &amp;
+                                        penandatangan Surat Kadinkes.
                                     </p>
                                     <Button
                                         type="button"
@@ -1800,7 +1942,10 @@ export function PeLetterEditor({
                                         size="xs"
                                         onClick={resetKadinkesTemplates}
                                     >
-                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
                                         Reset Teks Kadinkes
                                     </Button>
                                 </div>
@@ -1850,7 +1995,8 @@ export function PeLetterEditor({
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <Label htmlFor="kadinkesLampiran">
-                                            Lampiran (kosongkan untuk sembunyikan)
+                                            Lampiran (kosongkan untuk
+                                            sembunyikan)
                                         </Label>
                                         <Input
                                             id="kadinkesLampiran"
@@ -2018,7 +2164,8 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'kadinkesSignerMode',
-                                                    e.target.value as PeSignerMode,
+                                                    e.target
+                                                        .value as PeSignerMode,
                                                 )
                                             }
                                             className="h-8 w-full rounded-[var(--radius-control)] border border-border bg-[var(--surface)] px-2 text-xs text-foreground"
@@ -2057,7 +2204,9 @@ export function PeLetterEditor({
                                         </div>
                                         <div className="space-y-1.5">
                                             <Label htmlFor="kadinkesTindakLanjutBody">
-                                                Isi Tindak Lanjut Khusus (kosongkan untuk rekomendasi otomatis PE)
+                                                Isi Tindak Lanjut Khusus
+                                                (kosongkan untuk rekomendasi
+                                                otomatis PE)
                                             </Label>
                                             <Textarea
                                                 id="kadinkesTindakLanjutBody"
@@ -2082,7 +2231,9 @@ export function PeLetterEditor({
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="kadinkesIsiTambahan">
-                                        Paragraf Isi Bebas / Tambahan (Opsional, cocok jika tabel disembunyikan atau butuh penjelasan ekstra)
+                                        Paragraf Isi Bebas / Tambahan (Opsional,
+                                        cocok jika tabel disembunyikan atau
+                                        butuh penjelasan ekstra)
                                     </Label>
                                     <Textarea
                                         id="kadinkesIsiTambahan"
@@ -2142,7 +2293,8 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="kadinkesTembusan">
-                                            Daftar Tembusan (Opsional, 1 baris per tujuan)
+                                            Daftar Tembusan (Opsional, 1 baris
+                                            per tujuan)
                                         </Label>
                                         <Textarea
                                             id="kadinkesTembusan"
@@ -2167,7 +2319,9 @@ export function PeLetterEditor({
                             <TabsContent value="camat" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Kustomisasi penuh redaksi, tabel, kotak dukungan, paragraf tambahan, &amp; penandatangan Surat Camat &amp; Lurah.
+                                        Kustomisasi penuh redaksi, tabel, kotak
+                                        dukungan, paragraf tambahan, &amp;
+                                        penandatangan Surat Camat &amp; Lurah.
                                     </p>
                                     <Button
                                         type="button"
@@ -2175,7 +2329,10 @@ export function PeLetterEditor({
                                         size="xs"
                                         onClick={resetCamatTemplates}
                                     >
-                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
                                         Reset Teks Camat &amp; Lurah
                                     </Button>
                                 </div>
@@ -2363,7 +2520,9 @@ export function PeLetterEditor({
                                     <div className="flex items-center gap-2">
                                         <Checkbox
                                             id="camatShowDukunganBox"
-                                            checked={values.camatShowDukunganBox}
+                                            checked={
+                                                values.camatShowDukunganBox
+                                            }
                                             onCheckedChange={(checked) =>
                                                 setField(
                                                     'camatShowDukunganBox',
@@ -2391,7 +2550,8 @@ export function PeLetterEditor({
                                             onChange={(e) =>
                                                 setField(
                                                     'camatSignerMode',
-                                                    e.target.value as PeSignerMode,
+                                                    e.target
+                                                        .value as PeSignerMode,
                                                 )
                                             }
                                             className="h-8 w-full rounded-[var(--radius-control)] border border-border bg-[var(--surface)] px-2 text-xs text-foreground"
@@ -2415,7 +2575,9 @@ export function PeLetterEditor({
                                             <Input
                                                 id="camatDukunganTitle"
                                                 data-field-key="camatDukunganTitle"
-                                                value={values.camatDukunganTitle}
+                                                value={
+                                                    values.camatDukunganTitle
+                                                }
                                                 onFocus={handleFieldFocus}
                                                 onChange={(e) =>
                                                     setField(
@@ -2510,7 +2672,8 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="camatTembusan">
-                                            Daftar Tembusan (Opsional, 1 baris per tujuan)
+                                            Daftar Tembusan (Opsional, 1 baris
+                                            per tujuan)
                                         </Label>
                                         <Textarea
                                             id="camatTembusan"
@@ -2535,11 +2698,15 @@ export function PeLetterEditor({
                             <TabsContent value="srikandi" className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-[12.5px] text-muted-foreground">
-                                        Format naskah dinas siap unggah ke aplikasi SRIKANDI (ANRI) — placeholder{' '}
+                                        Format naskah dinas siap unggah ke
+                                        aplikasi SRIKANDI (ANRI) — placeholder{' '}
                                         <span className="font-mono font-semibold text-foreground">
+                                            {/* biome-ignore lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value */}
                                             {'${...}'}
                                         </span>{' '}
-                                        dipertahankan utuh pada file PDF &amp; DOCX agar otomatis diisi TTE oleh SRIKANDI.
+                                        dipertahankan utuh pada file PDF &amp;
+                                        DOCX agar otomatis diisi TTE oleh
+                                        SRIKANDI.
                                     </p>
                                     <Button
                                         type="button"
@@ -2547,7 +2714,10 @@ export function PeLetterEditor({
                                         variant="outline"
                                         onClick={resetSrikandiTemplates}
                                     >
-                                        <RotateCcw className="size-3.5" aria-hidden />
+                                        <RotateCcw
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
                                         Reset Format SRIKANDI
                                     </Button>
                                 </div>
@@ -2595,7 +2765,8 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="srikandiSifat">
-                                            Sifat Surat (kosongkan untuk sembunyi)
+                                            Sifat Surat (kosongkan untuk
+                                            sembunyi)
                                         </Label>
                                         <Input
                                             id="srikandiSifat"
@@ -2614,7 +2785,9 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="srikandiLampiran">
-                                            Lampiran (contoh: - atau {'${lampiran}'})
+                                            Lampiran (contoh: - atau{' '}
+                                            {/* biome-ignore lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value */}
+                                            {'${lampiran}'})
                                         </Label>
                                         <Input
                                             id="srikandiLampiran"
@@ -2671,7 +2844,8 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="srikandiTujuanKota">
-                                            Kota Tujuan di Bawah &quot;di&quot; (opsional)
+                                            Kota Tujuan di Bawah &quot;di&quot;
+                                            (opsional)
                                         </Label>
                                         <Input
                                             id="srikandiTujuanKota"
@@ -2767,7 +2941,8 @@ export function PeLetterEditor({
                                                 htmlFor="srikandiIncludeLampiranJentik"
                                                 className="cursor-pointer text-[12.5px]"
                                             >
-                                                Sertakan Lampiran 1: Formulir Pemeriksaan Jentik (Halaman 2)
+                                                Sertakan Lampiran 1: Formulir
+                                                Pemeriksaan Jentik (Halaman 2)
                                             </Label>
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -2787,13 +2962,17 @@ export function PeLetterEditor({
                                                 htmlFor="srikandiShowCaseDetails"
                                                 className="cursor-pointer text-[12.5px]"
                                             >
-                                                Sertakan Blok Identitas Penderita, Kesimpulan &amp; Ceklis 4 Tindakan Dinas
+                                                Sertakan Blok Identitas
+                                                Penderita, Kesimpulan &amp;
+                                                Ceklis 4 Tindakan Dinas
                                             </Label>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <Checkbox
                                                 id="srikandiShowTable"
-                                                checked={values.srikandiShowTable}
+                                                checked={
+                                                    values.srikandiShowTable
+                                                }
                                                 onCheckedChange={(c) =>
                                                     setField(
                                                         'srikandiShowTable',
@@ -2805,7 +2984,9 @@ export function PeLetterEditor({
                                                 htmlFor="srikandiShowTable"
                                                 className="cursor-pointer text-[12.5px]"
                                             >
-                                                Sertakan Tabel Indikator Entomologi (saat ekspor kasus PE)
+                                                Sertakan Tabel Indikator
+                                                Entomologi (saat ekspor kasus
+                                                PE)
                                             </Label>
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -2825,14 +3006,18 @@ export function PeLetterEditor({
                                                 htmlFor="srikandiShowTindakLanjutBox"
                                                 className="cursor-pointer text-[12.5px]"
                                             >
-                                                Sertakan Kotak Kesimpulan &amp; Tindak Lanjut
+                                                Sertakan Kotak Kesimpulan &amp;
+                                                Tindak Lanjut
                                             </Label>
                                         </div>
                                     </div>
                                     {values.srikandiShowCaseDetails && (
                                         <div className="space-y-1.5 pt-1">
                                             <Label htmlFor="srikandiFoggingDateText">
-                                                Tanggal Rencana Fogging (opsional, kosong = otomatis dari jadwal fogging / titik-titik)
+                                                Tanggal Rencana Fogging
+                                                (opsional, kosong = otomatis
+                                                dari jadwal fogging /
+                                                titik-titik)
                                             </Label>
                                             <Input
                                                 id="srikandiFoggingDateText"
@@ -2876,7 +3061,9 @@ export function PeLetterEditor({
                                             </div>
                                             <div className="space-y-1.5">
                                                 <Label htmlFor="srikandiTindakLanjutBody">
-                                                    Isi Tindak Lanjut Khusus (kosongkan = ikuti rekomendasi PE)
+                                                    Isi Tindak Lanjut Khusus
+                                                    (kosongkan = ikuti
+                                                    rekomendasi PE)
                                                 </Label>
                                                 <Textarea
                                                     id="srikandiTindakLanjutBody"
@@ -2902,7 +3089,8 @@ export function PeLetterEditor({
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="srikandiIsiTambahan">
-                                        Paragraf Tambahan / Uraian Bebas (opsional)
+                                        Paragraf Tambahan / Uraian Bebas
+                                        (opsional)
                                     </Label>
                                     <Textarea
                                         id="srikandiIsiTambahan"
@@ -2944,7 +3132,8 @@ export function PeLetterEditor({
                                 {/* Blok TTE SRIKANDI */}
                                 <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3.5">
                                     <p className="text-[12.5px] font-semibold text-foreground">
-                                        Blok Tanda Tangan Elektronik (TTE) SRIKANDI
+                                        Blok Tanda Tangan Elektronik (TTE)
+                                        SRIKANDI
                                     </p>
                                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                         <div className="space-y-1.5">
@@ -3012,7 +3201,8 @@ export function PeLetterEditor({
                                         </div>
                                         <div className="space-y-1.5">
                                             <Label htmlFor="srikandiPangkatPengirim">
-                                                Pangkat / Golongan (kosongkan jika tidak perlu)
+                                                Pangkat / Golongan (kosongkan
+                                                jika tidak perlu)
                                             </Label>
                                             <Input
                                                 id="srikandiPangkatPengirim"
@@ -3033,7 +3223,8 @@ export function PeLetterEditor({
                                         </div>
                                         <div className="space-y-1.5 sm:col-span-2">
                                             <Label htmlFor="srikandiNipPengirim">
-                                                NIP Pengirim (kosongkan untuk sembunyi)
+                                                NIP Pengirim (kosongkan untuk
+                                                sembunyi)
                                             </Label>
                                             <Input
                                                 id="srikandiNipPengirim"
@@ -3077,7 +3268,9 @@ export function PeLetterEditor({
                                     </div>
                                     <div className="space-y-1.5 sm:col-span-2">
                                         <Label htmlFor="srikandiTembusan">
-                                            Daftar Tembusan (opsional, contoh: {'${tembusan}'})
+                                            Daftar Tembusan (opsional, contoh:{' '}
+                                            {/* biome-ignore lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value */}
+                                            {'${tembusan}'})
                                         </Label>
                                         <Textarea
                                             id="srikandiTembusan"
@@ -3115,7 +3308,8 @@ export function PeLetterEditor({
                                             htmlFor="srikandiShowElectronicFooter"
                                             className="cursor-pointer text-[12.5px]"
                                         >
-                                            Tampilkan catatan kaki sertifikat elektronik BSrE (BSSN)
+                                            Tampilkan catatan kaki sertifikat
+                                            elektronik BSrE (BSSN)
                                         </Label>
                                     </div>
                                     {values.srikandiShowElectronicFooter && (
@@ -3152,7 +3346,10 @@ export function PeLetterEditor({
                             <div className="flex items-center gap-1">
                                 {(
                                     [
-                                        { id: 'formulir', label: 'Formulir PE' },
+                                        {
+                                            id: 'formulir',
+                                            label: 'Formulir PE',
+                                        },
                                         { id: 'kadinkes', label: 'Kadinkes' },
                                         { id: 'camat', label: 'Camat/Lurah' },
                                         { id: 'srikandi', label: 'SRIKANDI' },
@@ -3182,12 +3379,12 @@ export function PeLetterEditor({
                             <div
                                 className={`${
                                     values.kopBorderStyle === 'none'
-                                        ? 'pb-1 mb-3'
+                                        ? 'mb-3 pb-1'
                                         : values.kopBorderStyle === 'thick'
-                                          ? 'pb-2 border-b-[2.5px] border-slate-900 mb-3'
+                                          ? 'mb-3 border-b-[2.5px] border-slate-900 pb-2'
                                           : values.kopBorderStyle === 'single'
-                                            ? 'pb-2 border-b border-slate-900 mb-3'
-                                            : 'pb-2 border-b-2 border-slate-900'
+                                            ? 'mb-3 border-b border-slate-900 pb-2'
+                                            : 'border-b-2 border-slate-900 pb-2'
                                 }`}
                             >
                                 {values.kopMode === 'banner' &&
@@ -3247,14 +3444,18 @@ export function PeLetterEditor({
                                                 {previewLine3}
                                             </p>
                                             <div className="mt-0.5 space-y-0.5 text-slate-700">
-                                                {previewSubLines.map((line, idx) => (
-                                                    <p
-                                                        key={idx}
-                                                        className={kopScaleClass.sub}
-                                                    >
-                                                        {line}
-                                                    </p>
-                                                ))}
+                                                {previewSubLines.map(
+                                                    (line, idx) => (
+                                                        <p
+                                                            key={idx}
+                                                            className={
+                                                                kopScaleClass.sub
+                                                            }
+                                                        >
+                                                            {line}
+                                                        </p>
+                                                    ),
+                                                )}
                                             </div>
                                         </div>
 
@@ -3290,9 +3491,11 @@ export function PeLetterEditor({
                                         </p>
                                     </div>
                                     <div className="rounded border border-dashed border-slate-300 bg-slate-50/70 p-2.5 text-center text-[9.5px] text-slate-600">
-                                        Bagian I–VI (Identitas Responden, Pasien, Klinis, Lab, Rekap Jentik) &amp;{' '}
+                                        Bagian I–VI (Identitas Responden,
+                                        Pasien, Klinis, Lab, Rekap Jentik) &amp;{' '}
                                         <span className="font-semibold">
-                                            {interp(values.peLampiranTag)}: {interp(values.peLampiranTitle)}
+                                            {interp(values.peLampiranTag)}:{' '}
+                                            {interp(values.peLampiranTitle)}
                                         </span>
                                     </div>
                                     {values.peCustomNotes.trim() && (
@@ -3306,7 +3509,7 @@ export function PeLetterEditor({
                                         </div>
                                     )}
                                     {renderDualSigners()}
-                                    <p className="text-[8.5px] italic text-slate-500">
+                                    <p className="text-[8.5px] text-slate-500 italic">
                                         {interp(values.peLampiranFootnote)}
                                     </p>
                                 </div>
@@ -3317,7 +3520,8 @@ export function PeLetterEditor({
                                     <div className="space-y-0.5 text-[10px]">
                                         <div className="flex justify-between gap-2">
                                             <span>
-                                                Nomor : {interp(values.kadinkesNomor)}
+                                                Nomor :{' '}
+                                                {interp(values.kadinkesNomor)}
                                             </span>
                                             <span className="shrink-0">
                                                 {previewCity}, {previewDate}
@@ -3327,14 +3531,18 @@ export function PeLetterEditor({
                                             <p>
                                                 Sifat :{' '}
                                                 <span className="font-bold">
-                                                    {interp(values.kadinkesSifat)}
+                                                    {interp(
+                                                        values.kadinkesSifat,
+                                                    )}
                                                 </span>
                                             </p>
                                         )}
                                         {values.kadinkesLampiran.trim() && (
                                             <p>
                                                 Lampiran :{' '}
-                                                {interp(values.kadinkesLampiran)}
+                                                {interp(
+                                                    values.kadinkesLampiran,
+                                                )}
                                             </p>
                                         )}
                                         <p>
@@ -3347,7 +3555,11 @@ export function PeLetterEditor({
 
                                     <div className="text-[10px]">
                                         {values.kadinkesKepadaPrefix.trim() && (
-                                            <p>{interp(values.kadinkesKepadaPrefix)}</p>
+                                            <p>
+                                                {interp(
+                                                    values.kadinkesKepadaPrefix,
+                                                )}
+                                            </p>
                                         )}
                                         {interp(values.kadinkesKepada)
                                             .split('\n')
@@ -3377,7 +3589,11 @@ export function PeLetterEditor({
 
                                     {values.kadinkesShowTable && (
                                         <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
-                                            Tabel Ringkasan: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
+                                            Tabel Ringkasan: ABJ{' '}
+                                            {previewContext.abj}% · HI{' '}
+                                            {previewContext.hi}% · CI{' '}
+                                            {previewContext.ci}% · BI{' '}
+                                            {previewContext.bi}% ·{' '}
                                             <span className="font-bold">
                                                 {previewContext.status_risiko}
                                             </span>
@@ -3424,7 +3640,9 @@ export function PeLetterEditor({
                                                 )}
                                             </p>
                                             <p className="whitespace-pre-line">
-                                                {interp(values.kadinkesTembusan)}
+                                                {interp(
+                                                    values.kadinkesTembusan,
+                                                )}
                                             </p>
                                         </div>
                                     )}
@@ -3436,7 +3654,8 @@ export function PeLetterEditor({
                                     <div className="space-y-0.5 text-[10px]">
                                         <div className="flex justify-between gap-2">
                                             <span>
-                                                Nomor : {interp(values.camatNomor)}
+                                                Nomor :{' '}
+                                                {interp(values.camatNomor)}
                                             </span>
                                             <span className="shrink-0">
                                                 {previewCity}, {previewDate}
@@ -3466,7 +3685,11 @@ export function PeLetterEditor({
 
                                     <div className="text-[10px]">
                                         {values.camatKepadaPrefix.trim() && (
-                                            <p>{interp(values.camatKepadaPrefix)}</p>
+                                            <p>
+                                                {interp(
+                                                    values.camatKepadaPrefix,
+                                                )}
+                                            </p>
                                         )}
                                         {interp(values.camatKepada)
                                             .split('\n')
@@ -3496,17 +3719,24 @@ export function PeLetterEditor({
 
                                     {values.camatShowTable && (
                                         <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
-                                            Parameter Lapangan: {previewContext.status_risiko} · ABJ {previewContext.abj}% · HI {previewContext.hi}%
+                                            Parameter Lapangan:{' '}
+                                            {previewContext.status_risiko} · ABJ{' '}
+                                            {previewContext.abj}% · HI{' '}
+                                            {previewContext.hi}%
                                         </div>
                                     )}
 
                                     {values.camatShowDukunganBox && (
                                         <div className="border border-slate-900 p-2">
                                             <p className="font-bold">
-                                                {interp(values.camatDukunganTitle)}
+                                                {interp(
+                                                    values.camatDukunganTitle,
+                                                )}
                                             </p>
                                             <p className="mt-0.5 whitespace-pre-line">
-                                                {interp(values.camatDukunganBody)}
+                                                {interp(
+                                                    values.camatDukunganBody,
+                                                )}
                                             </p>
                                         </div>
                                     )}
@@ -3528,7 +3758,9 @@ export function PeLetterEditor({
                                     {values.camatTembusan.trim() && (
                                         <div className="pt-1 text-[9.5px]">
                                             <p className="font-bold">
-                                                {interp(values.camatTembusanTitle)}
+                                                {interp(
+                                                    values.camatTembusanTitle,
+                                                )}
                                             </p>
                                             <p className="whitespace-pre-line">
                                                 {interp(values.camatTembusan)}
@@ -3547,33 +3779,53 @@ export function PeLetterEditor({
 
                                     <div className="space-y-0.5 text-[10px]">
                                         <div className="flex">
-                                            <span className="w-16 shrink-0">Nomor</span>
-                                            <span className="w-3 shrink-0">:</span>
+                                            <span className="w-16 shrink-0">
+                                                Nomor
+                                            </span>
+                                            <span className="w-3 shrink-0">
+                                                :
+                                            </span>
                                             <span className="font-mono text-[9.5px] text-sky-700">
                                                 {interp(values.srikandiNomor)}
                                             </span>
                                         </div>
                                         {values.srikandiSifat.trim() && (
                                             <div className="flex">
-                                                <span className="w-16 shrink-0">Sifat</span>
-                                                <span className="w-3 shrink-0">:</span>
+                                                <span className="w-16 shrink-0">
+                                                    Sifat
+                                                </span>
+                                                <span className="w-3 shrink-0">
+                                                    :
+                                                </span>
                                                 <span className="font-mono text-[9.5px] text-sky-700">
-                                                    {interp(values.srikandiSifat)}
+                                                    {interp(
+                                                        values.srikandiSifat,
+                                                    )}
                                                 </span>
                                             </div>
                                         )}
                                         {values.srikandiLampiran.trim() && (
                                             <div className="flex">
-                                                <span className="w-16 shrink-0">Lampiran</span>
-                                                <span className="w-3 shrink-0">:</span>
+                                                <span className="w-16 shrink-0">
+                                                    Lampiran
+                                                </span>
+                                                <span className="w-3 shrink-0">
+                                                    :
+                                                </span>
                                                 <span>
-                                                    {interp(values.srikandiLampiran)}
+                                                    {interp(
+                                                        values.srikandiLampiran,
+                                                    )}
                                                 </span>
                                             </div>
                                         )}
                                         <div className="flex">
-                                            <span className="w-16 shrink-0">Hal</span>
-                                            <span className="w-3 shrink-0">:</span>
+                                            <span className="w-16 shrink-0">
+                                                Hal
+                                            </span>
+                                            <span className="w-3 shrink-0">
+                                                :
+                                            </span>
                                             <span className="font-mono text-[9.5px] text-sky-700">
                                                 {interp(values.srikandiHal)}
                                             </span>
@@ -3594,8 +3846,9 @@ export function PeLetterEditor({
                                             ))}
                                         <p className="pl-5">di</p>
                                         <p className="pl-5">
-                                            {interp(values.srikandiTujuanKota).trim() ||
-                                                previewCity}
+                                            {interp(
+                                                values.srikandiTujuanKota,
+                                            ).trim() || previewCity}
                                         </p>
                                     </div>
 
@@ -3617,185 +3870,200 @@ export function PeLetterEditor({
                                             ))}
                                     </div>
 
-                                    {values.srikandiShowCaseDetails && (() => {
-                                        const isPrevPositif =
-                                            previewContext.status_risiko ===
-                                            'POSITIF PENULARAN';
-                                        const prevFoggingDate =
-                                            values.srikandiFoggingDateText.trim() ||
-                                            previewContext.tanggal_fogging ||
-                                            '........................................';
-                                        const prevHasPosLarva =
-                                            !isDefaultsMode &&
-                                            (Number(
-                                                previewContext.rumah_positif ??
-                                                    0,
-                                            ) > 0 ||
-                                                isPrevPositif ||
-                                                Boolean(
-                                                    previewContext.fogging_recommended,
-                                                ));
-                                        const prevHasFogging =
-                                            !isDefaultsMode &&
-                                            (isPrevPositif ||
-                                                Boolean(
-                                                    previewContext.fogging_recommended,
-                                                ));
-                                        return (
-                                            <div className="space-y-2 text-[10px]">
-                                                <div className="space-y-0.5 pl-7">
-                                                    <div className="flex">
-                                                        <span className="w-28 shrink-0">
-                                                            Nama Penderita
-                                                        </span>
-                                                        <span className="w-3 shrink-0">
-                                                            :
-                                                        </span>
-                                                        <span className="font-semibold">
-                                                            {isDefaultsMode
-                                                                ? '........................................................'
-                                                                : previewContext.nama_pasien}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex">
-                                                        <span className="w-28 shrink-0">
-                                                            Umur
-                                                        </span>
-                                                        <span className="w-3 shrink-0">
-                                                            :
-                                                        </span>
-                                                        <span>
-                                                            {isDefaultsMode
-                                                                ? '........................................................'
-                                                                : `${previewContext.umur} tahun`}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex">
-                                                        <span className="w-28 shrink-0">
-                                                            Nama KK
-                                                        </span>
-                                                        <span className="w-3 shrink-0">
-                                                            :
-                                                        </span>
-                                                        <span>
-                                                            {isDefaultsMode
-                                                                ? '........................................................'
-                                                                : previewContext.nama_kk ||
-                                                                  '-'}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex">
-                                                        <span className="w-28 shrink-0">
-                                                            Alamat
-                                                        </span>
-                                                        <span className="w-3 shrink-0">
-                                                            :
-                                                        </span>
-                                                        <span>
-                                                            {isDefaultsMode
-                                                                ? '........................................................'
-                                                                : previewContext.alamat}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex">
-                                                        <span className="w-31 shrink-0" />
-                                                        <span>
-                                                            {isDefaultsMode
-                                                                ? 'RT : .......  RW : .......  Kel/Desa : ....................'
-                                                                : `RT : ${previewContext.rt || '....'}  RW : ${previewContext.rw || '....'}  Kel/Desa : ${previewContext.kelurahan}`}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                <p className="text-justify">
-                                                    dapat disimpulkan bahwa{' '}
-                                                    {isDefaultsMode ? (
-                                                        <strong>
-                                                            terdapat / tidak
-                                                            terdapat
-                                                        </strong>
-                                                    ) : isPrevPositif ? (
-                                                        <>
-                                                            <strong>
-                                                                terdapat
-                                                            </strong>{' '}
-                                                            /{' '}
-                                                            <span className="line-through">
-                                                                tidak terdapat
+                                    {values.srikandiShowCaseDetails &&
+                                        (() => {
+                                            const isPrevPositif =
+                                                previewContext.status_risiko ===
+                                                'POSITIF PENULARAN';
+                                            const prevFoggingDate =
+                                                values.srikandiFoggingDateText.trim() ||
+                                                previewContext.tanggal_fogging ||
+                                                '........................................';
+                                            const prevHasPosLarva =
+                                                !isDefaultsMode &&
+                                                (Number(
+                                                    previewContext.rumah_positif ??
+                                                        0,
+                                                ) > 0 ||
+                                                    isPrevPositif ||
+                                                    Boolean(
+                                                        previewContext.fogging_recommended,
+                                                    ));
+                                            const prevHasFogging =
+                                                !isDefaultsMode &&
+                                                (isPrevPositif ||
+                                                    Boolean(
+                                                        previewContext.fogging_recommended,
+                                                    ));
+                                            return (
+                                                <div className="space-y-2 text-[10px]">
+                                                    <div className="space-y-0.5 pl-7">
+                                                        <div className="flex">
+                                                            <span className="w-28 shrink-0">
+                                                                Nama Penderita
                                                             </span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <span className="line-through">
-                                                                terdapat
-                                                            </span>{' '}
-                                                            /{' '}
-                                                            <strong>
-                                                                tidak terdapat
-                                                            </strong>
-                                                        </>
-                                                    )}
-                                                    *) tanda-tanda penularan
-                                                    demam berdarah di wilayah
-                                                    tersebut.
-                                                </p>
-
-                                                <p className="text-justify">
-                                                    {isDefaultsMode
-                                                        ? 'Oleh karena itu di wilayah RT/RW ............... Kel/Desa .................... perlu dilakukan:'
-                                                        : `Oleh karena itu di wilayah RT/RW ${previewContext.rt || '....'}/${previewContext.rw || '....'} Kel/Desa ${previewContext.kelurahan} perlu dilakukan:`}
-                                                </p>
-
-                                                <div className="space-y-1 pl-7">
-                                                    {[
-                                                        {
-                                                            checked: !isDefaultsMode,
-                                                            text: 'Penyuluhan kepada masyarakat.',
-                                                        },
-                                                        {
-                                                            checked: !isDefaultsMode,
-                                                            text: 'Penggerakan masyarakat untuk melakukan Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
-                                                        },
-                                                        {
-                                                            checked: prevHasPosLarva,
-                                                            text: 'Larvasidasi.',
-                                                        },
-                                                        {
-                                                            checked: prevHasFogging,
-                                                            text: `Pengasapan (fogging), rencananya akan kami lakukan pada tanggal ${prevFoggingDate}.`,
-                                                        },
-                                                    ].map((act, idx) => (
-                                                        <div
-                                                            key={idx}
-                                                            className="flex items-start gap-2"
-                                                        >
-                                                            <span className="mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center border border-slate-900 text-[9px] font-bold leading-none">
-                                                                {act.checked
-                                                                    ? '✓'
-                                                                    : ''}
+                                                            <span className="w-3 shrink-0">
+                                                                :
                                                             </span>
-                                                            <span>
-                                                                {act.text}
+                                                            <span className="font-semibold">
+                                                                {isDefaultsMode
+                                                                    ? '........................................................'
+                                                                    : previewContext.nama_pasien}
                                                             </span>
                                                         </div>
-                                                    ))}
+                                                        <div className="flex">
+                                                            <span className="w-28 shrink-0">
+                                                                Umur
+                                                            </span>
+                                                            <span className="w-3 shrink-0">
+                                                                :
+                                                            </span>
+                                                            <span>
+                                                                {isDefaultsMode
+                                                                    ? '........................................................'
+                                                                    : `${previewContext.umur} tahun`}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex">
+                                                            <span className="w-28 shrink-0">
+                                                                Nama KK
+                                                            </span>
+                                                            <span className="w-3 shrink-0">
+                                                                :
+                                                            </span>
+                                                            <span>
+                                                                {isDefaultsMode
+                                                                    ? '........................................................'
+                                                                    : previewContext.nama_kk ||
+                                                                      '-'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex">
+                                                            <span className="w-28 shrink-0">
+                                                                Alamat
+                                                            </span>
+                                                            <span className="w-3 shrink-0">
+                                                                :
+                                                            </span>
+                                                            <span>
+                                                                {isDefaultsMode
+                                                                    ? '........................................................'
+                                                                    : previewContext.alamat}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex">
+                                                            <span className="w-31 shrink-0" />
+                                                            <span>
+                                                                {isDefaultsMode
+                                                                    ? 'RT : .......  RW : .......  Kel/Desa : ....................'
+                                                                    : `RT : ${previewContext.rt || '....'}  RW : ${previewContext.rw || '....'}  Kel/Desa : ${previewContext.kelurahan}`}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <p className="text-justify">
+                                                        dapat disimpulkan bahwa{' '}
+                                                        {isDefaultsMode ? (
+                                                            <strong>
+                                                                terdapat / tidak
+                                                                terdapat
+                                                            </strong>
+                                                        ) : isPrevPositif ? (
+                                                            <>
+                                                                <strong>
+                                                                    terdapat
+                                                                </strong>{' '}
+                                                                /{' '}
+                                                                <span className="line-through">
+                                                                    tidak
+                                                                    terdapat
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <span className="line-through">
+                                                                    terdapat
+                                                                </span>{' '}
+                                                                /{' '}
+                                                                <strong>
+                                                                    tidak
+                                                                    terdapat
+                                                                </strong>
+                                                            </>
+                                                        )}
+                                                        *) tanda-tanda penularan
+                                                        demam berdarah di
+                                                        wilayah tersebut.
+                                                    </p>
+
+                                                    <p className="text-justify">
+                                                        {isDefaultsMode
+                                                            ? 'Oleh karena itu di wilayah RT/RW ............... Kel/Desa .................... perlu dilakukan:'
+                                                            : `Oleh karena itu di wilayah RT/RW ${previewContext.rt || '....'}/${previewContext.rw || '....'} Kel/Desa ${previewContext.kelurahan} perlu dilakukan:`}
+                                                    </p>
+
+                                                    <div className="space-y-1 pl-7">
+                                                        {[
+                                                            {
+                                                                checked:
+                                                                    !isDefaultsMode,
+                                                                text: 'Penyuluhan kepada masyarakat.',
+                                                            },
+                                                            {
+                                                                checked:
+                                                                    !isDefaultsMode,
+                                                                text: 'Penggerakan masyarakat untuk melakukan Pemberantasan Sarang Nyamuk (PSN 3M Plus).',
+                                                            },
+                                                            {
+                                                                checked:
+                                                                    prevHasPosLarva,
+                                                                text: 'Larvasidasi.',
+                                                            },
+                                                            {
+                                                                checked:
+                                                                    prevHasFogging,
+                                                                text: `Pengasapan (fogging), rencananya akan kami lakukan pada tanggal ${prevFoggingDate}.`,
+                                                            },
+                                                        ].map((act, idx) => (
+                                                            <div
+                                                                key={idx}
+                                                                className="flex items-start gap-2"
+                                                            >
+                                                                <span className="mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center border border-slate-900 text-[9px] leading-none font-bold">
+                                                                    {act.checked
+                                                                        ? '✓'
+                                                                        : ''}
+                                                                </span>
+                                                                <span>
+                                                                    {act.text}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+
+                                                    <p className="text-[8.5px] text-slate-600 italic">
+                                                        *) Coret yang tidak
+                                                        perlu.
+                                                    </p>
                                                 </div>
+                                            );
+                                        })()}
 
-                                                <p className="text-[8.5px] italic text-slate-600">
-                                                    *) Coret yang tidak perlu.
-                                                </p>
+                                    {!isDefaultsMode &&
+                                        values.srikandiShowTable && (
+                                            <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
+                                                Tabel Indikator PE: ABJ{' '}
+                                                {previewContext.abj}% · HI{' '}
+                                                {previewContext.hi}% · CI{' '}
+                                                {previewContext.ci}% · BI{' '}
+                                                {previewContext.bi}% ·{' '}
+                                                <span className="font-bold">
+                                                    {
+                                                        previewContext.status_risiko
+                                                    }
+                                                </span>
                                             </div>
-                                        );
-                                    })()}
-
-                                    {!isDefaultsMode && values.srikandiShowTable && (
-                                        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
-                                            Tabel Indikator PE: ABJ {previewContext.abj}% · HI {previewContext.hi}% · CI {previewContext.ci}% · BI {previewContext.bi}% ·{' '}
-                                            <span className="font-bold">
-                                                {previewContext.status_risiko}
-                                            </span>
-                                        </div>
-                                    )}
+                                        )}
 
                                     {values.srikandiShowTindakLanjutBox &&
                                         (values.srikandiTindakLanjutBody.trim() ||
@@ -3893,14 +4161,16 @@ export function PeLetterEditor({
                                                 )}
                                             </p>
                                             <p className="whitespace-pre-line">
-                                                {interp(values.srikandiTembusan)}
+                                                {interp(
+                                                    values.srikandiTembusan,
+                                                )}
                                             </p>
                                         </div>
                                     )}
 
                                     {values.srikandiShowElectronicFooter &&
                                         values.srikandiElectronicFooterText.trim() && (
-                                            <div className="mt-3 border-t border-slate-300 pt-1.5 text-center text-[8px] italic text-slate-500">
+                                            <div className="mt-3 border-t border-slate-300 pt-1.5 text-center text-[8px] text-slate-500 italic">
                                                 {interp(
                                                     values.srikandiElectronicFooterText,
                                                 )}
@@ -3910,78 +4180,116 @@ export function PeLetterEditor({
                                     {values.srikandiIncludeLampiranJentik && (
                                         <div className="mt-5 border-t-2 border-dashed border-slate-300 pt-4">
                                             <div className="mb-2 flex items-center justify-between">
-                                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-slate-600">
-                                                    Halaman 2 — Lampiran 1: Formulir Pemeriksaan Jentik
+                                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-semibold tracking-wide text-slate-600 uppercase">
+                                                    Halaman 2 — Lampiran 1:
+                                                    Formulir Pemeriksaan Jentik
                                                 </span>
-                                                <span className="text-[8.5px] italic text-slate-500">
-                                                    {interp(values.peLampiranTag)}
+                                                <span className="text-[8.5px] text-slate-500 italic">
+                                                    {interp(
+                                                        values.peLampiranTag,
+                                                    )}
                                                 </span>
                                             </div>
                                             <div className="text-center">
                                                 <p className="text-[10.5px] font-bold uppercase">
-                                                    {interp(values.peLampiranTitle)}
+                                                    {interp(
+                                                        values.peLampiranTitle,
+                                                    )}
                                                 </p>
                                                 <p className="text-[8.5px] text-slate-600">
-                                                    {interp(values.peLampiranSubtitle)}
+                                                    {interp(
+                                                        values.peLampiranSubtitle,
+                                                    )}
                                                 </p>
                                             </div>
                                             <div className="mt-2 overflow-hidden rounded border border-slate-300 text-[8.5px]">
                                                 <div className="grid grid-cols-12 border-b border-slate-300 bg-slate-100 px-1.5 py-1 font-bold">
-                                                    <span className="col-span-1 text-center">No</span>
-                                                    <span className="col-span-5">Nama KK / Alamat Rumah</span>
-                                                    <span className="col-span-2 text-right">Jiwa</span>
-                                                    <span className="col-span-2 text-center">TPA (P/+)</span>
-                                                    <span className="col-span-2 text-center">Jentik / Abate</span>
+                                                    <span className="col-span-1 text-center">
+                                                        No
+                                                    </span>
+                                                    <span className="col-span-5">
+                                                        Nama KK / Alamat Rumah
+                                                    </span>
+                                                    <span className="col-span-2 text-right">
+                                                        Jiwa
+                                                    </span>
+                                                    <span className="col-span-2 text-center">
+                                                        TPA (P/+)
+                                                    </span>
+                                                    <span className="col-span-2 text-center">
+                                                        Jentik / Abate
+                                                    </span>
                                                 </div>
                                                 {isDefaultsMode ? (
-                                                    Array.from({ length: 5 }, (_, idx) => (
-                                                        <div
-                                                            key={idx}
-                                                            className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 text-slate-500 last:border-b-0"
-                                                        >
-                                                            <span className="col-span-1 text-center">
-                                                                {idx + 1}
-                                                            </span>
-                                                            <span className="col-span-5">
-                                                                .................................
-                                                            </span>
-                                                            <span className="col-span-2 text-right">
-                                                                ....
-                                                            </span>
-                                                            <span className="col-span-2 text-center">
-                                                                .... / ....
-                                                            </span>
-                                                            <span className="col-span-2 text-center">
-                                                                .... / ....
-                                                            </span>
-                                                        </div>
-                                                    ))
-                                                ) : (previewContext.lampiran_sample_rows?.length ?? 0) > 0 ? (
-                                                    previewContext.lampiran_sample_rows!.map((row, idx) => (
-                                                        <div
-                                                            key={idx}
-                                                            className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 last:border-b-0"
-                                                        >
-                                                            <span className="col-span-1 text-center">
-                                                                {idx + 1}
-                                                            </span>
-                                                            <span className="col-span-5 truncate">
-                                                                {row.address}
-                                                            </span>
-                                                            <span className="col-span-2 text-right">
-                                                                {row.population}
-                                                            </span>
-                                                            <span className="col-span-2 text-center">
-                                                                {row.tpaLabel}
-                                                            </span>
-                                                            <span className="col-span-2 text-center font-medium">
-                                                                {row.positive ? '+' : '-'} / {row.abateUsed ? 'Ya' : 'Tdk'}
-                                                            </span>
-                                                        </div>
-                                                    ))
+                                                    Array.from(
+                                                        { length: 5 },
+                                                        (_, idx) => (
+                                                            <div
+                                                                key={idx}
+                                                                className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 text-slate-500 last:border-b-0"
+                                                            >
+                                                                <span className="col-span-1 text-center">
+                                                                    {idx + 1}
+                                                                </span>
+                                                                <span className="col-span-5">
+                                                                    .................................
+                                                                </span>
+                                                                <span className="col-span-2 text-right">
+                                                                    ....
+                                                                </span>
+                                                                <span className="col-span-2 text-center">
+                                                                    .... / ....
+                                                                </span>
+                                                                <span className="col-span-2 text-center">
+                                                                    .... / ....
+                                                                </span>
+                                                            </div>
+                                                        ),
+                                                    )
+                                                ) : (previewContext
+                                                      .lampiran_sample_rows
+                                                      ?.length ?? 0) > 0 ? (
+                                                    previewContext.lampiran_sample_rows!.map(
+                                                        (row, idx) => (
+                                                            <div
+                                                                key={idx}
+                                                                className="grid grid-cols-12 border-b border-slate-200 px-1.5 py-1 last:border-b-0"
+                                                            >
+                                                                <span className="col-span-1 text-center">
+                                                                    {idx + 1}
+                                                                </span>
+                                                                <span className="col-span-5 truncate">
+                                                                    {
+                                                                        row.address
+                                                                    }
+                                                                </span>
+                                                                <span className="col-span-2 text-right">
+                                                                    {
+                                                                        row.population
+                                                                    }
+                                                                </span>
+                                                                <span className="col-span-2 text-center">
+                                                                    {
+                                                                        row.tpaLabel
+                                                                    }
+                                                                </span>
+                                                                <span className="col-span-2 text-center font-medium">
+                                                                    {row.positive
+                                                                        ? '+'
+                                                                        : '-'}{' '}
+                                                                    /{' '}
+                                                                    {row.abateUsed
+                                                                        ? 'Ya'
+                                                                        : 'Tdk'}
+                                                                </span>
+                                                            </div>
+                                                        ),
+                                                    )
                                                 ) : (
-                                                    <div className="px-2 py-2 text-center italic text-slate-500">
-                                                        Belum ada baris rumah pemeriksaan jentik tercatat.
+                                                    <div className="px-2 py-2 text-center text-slate-500 italic">
+                                                        Belum ada baris rumah
+                                                        pemeriksaan jentik
+                                                        tercatat.
                                                     </div>
                                                 )}
                                             </div>
@@ -3992,9 +4300,13 @@ export function PeLetterEditor({
                                                         : `Total tercatat: ${previewContext.lampiran_households_count ?? 0} rumah · Hasil PE: ${previewContext.status_risiko}`}
                                                 </span>
                                                 <span>
-                                                    {values.lampiranOfficerTitle}:{' '}
+                                                    {
+                                                        values.lampiranOfficerTitle
+                                                    }
+                                                    :{' '}
                                                     <strong>
-                                                        {values.officerName || 'Petugas PE'}
+                                                        {values.officerName ||
+                                                            'Petugas PE'}
                                                     </strong>
                                                 </span>
                                             </div>
@@ -4009,16 +4321,18 @@ export function PeLetterEditor({
                                     previewTab === 'srikandi' &&
                                     values.srikandiShowElectronicFooter
                                 ) && (
-                                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
-                                    <span className="truncate">{previewFooter}</span>
-                                    <span className="shrink-0">
-                                        {previewTab === 'srikandi' &&
-                                        values.srikandiIncludeLampiranJentik
-                                            ? 'Halaman 1 dari 2'
-                                            : 'Halaman 1 dari 1'}
-                                    </span>
-                                </div>
-                            )}
+                                    <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-slate-500">
+                                        <span className="truncate">
+                                            {previewFooter}
+                                        </span>
+                                        <span className="shrink-0">
+                                            {previewTab === 'srikandi' &&
+                                            values.srikandiIncludeLampiranJentik
+                                                ? 'Halaman 1 dari 2'
+                                                : 'Halaman 1 dari 1'}
+                                        </span>
+                                    </div>
+                                )}
                         </div>
                     </div>
                 </div>
@@ -4047,15 +4361,20 @@ export function PeLetterEditor({
                                 </Label>
                                 <p className="text-[11.5px] text-muted-foreground">
                                     Kop surat, gaya, redaksi surat, TTD, dan NIP
-                                    akan otomatis dipakai untuk PE &amp; format offline berikutnya.
+                                    akan otomatis dipakai untuk PE &amp; format
+                                    offline berikutnya.
                                 </p>
                             </div>
                         </div>
                     )}
                     {isDefaultsMode && (
                         <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-                            <CheckCircle2 className="size-4 text-[var(--accent)]" aria-hidden />
-                            Berlaku otomatis untuk Blanko PDF/Excel offline dan seluruh laporan PE baru.
+                            <CheckCircle2
+                                className="size-4 text-[var(--accent)]"
+                                aria-hidden
+                            />
+                            Berlaku otomatis untuk Blanko PDF/Excel offline dan
+                            seluruh laporan PE baru.
                         </p>
                     )}
                 </div>

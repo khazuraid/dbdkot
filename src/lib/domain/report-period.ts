@@ -197,7 +197,8 @@ export function resolvePeriod(
 ): ResolvedPeriod {
     const today = todayJakartaParts(now);
     const type: PeriodType =
-        rawSpec.type && (PERIOD_TYPES as readonly string[]).includes(rawSpec.type)
+        rawSpec.type &&
+        (PERIOD_TYPES as readonly string[]).includes(rawSpec.type)
             ? rawSpec.type
             : 'bulanan';
 
@@ -297,9 +298,7 @@ export function resolvePeriod(
         const endMonth = sem === 1 ? 6 : 12;
         const start = wibMidnight(year, startMonth, 1);
         const end =
-            sem === 1
-                ? wibMidnight(year, 7, 1)
-                : wibMidnight(year + 1, 1, 1);
+            sem === 1 ? wibMidnight(year, 7, 1) : wibMidnight(year + 1, 1, 1);
         return {
             spec: { type: 'semester', year, value: sem },
             start,
@@ -400,7 +399,11 @@ export function parsePeriodParams(
 }
 
 /** Helper to check if a WIB day-of-week for `(year, month, day)` is Saturday/Sunday. */
-export function isWeekendWib(year: number, month: number, day: number): boolean {
+export function isWeekendWib(
+    year: number,
+    month: number,
+    day: number,
+): boolean {
     const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
     return dow === 0 || dow === 6;
 }

@@ -192,17 +192,15 @@ export const PAGHBTB_EXPOSURE_MECHANISMS = [
 export type PaghbtbExposureMechanism =
     (typeof PAGHBTB_EXPOSURE_MECHANISMS)[number];
 
-export const PAGHBTB_MECHANISM_LABEL: Record<
-    PaghbtbExposureMechanism,
-    string
-> = {
-    GIGITAN: 'Gigitan',
-    SENGATAN: 'Sengatan',
-    SEMBURAN_BISA: 'Semburan Bisa (Spitting)',
-    TERTELAN_KONSUMSI: 'Tertelan / Konsumsi',
-    KONTAK_KULIT_MUKOSA: 'Kontak Kulit / Mukosa',
-    LAINNYA: 'Lainnya',
-};
+export const PAGHBTB_MECHANISM_LABEL: Record<PaghbtbExposureMechanism, string> =
+    {
+        GIGITAN: 'Gigitan',
+        SENGATAN: 'Sengatan',
+        SEMBURAN_BISA: 'Semburan Bisa (Spitting)',
+        TERTELAN_KONSUMSI: 'Tertelan / Konsumsi',
+        KONTAK_KULIT_MUKOSA: 'Kontak Kulit / Mukosa',
+        LAINNYA: 'Lainnya',
+    };
 
 export const PAGHBTB_BODY_AREA_TAGS = [
     { key: 'KEPALA_MUKA', label: 'Kepala / Muka' },
@@ -238,7 +236,11 @@ export const PAGHBTB_ENVENOMATION_LABEL: Record<
 };
 
 export const PAGHBTB_SYMPTOM_TAGS = [
-    { key: 'FANG_MARKS', label: 'Tanda bekas taring / sengatan', severe: false },
+    {
+        key: 'FANG_MARKS',
+        label: 'Tanda bekas taring / sengatan',
+        severe: false,
+    },
     {
         key: 'BENGKAK_NYERI_LOKAL',
         label: 'Nyeri & bengkak lokal ringan–sedang',
@@ -522,7 +524,8 @@ export function buildPaghbtbManualNotifyTargets(params: {
         out.push({
             value: 'PUSKESMAS',
             label: params.puskesmasName ?? 'Puskesmas Domisili',
-            description: 'Kirim WA & notifikasi ke petugas Zoonosis Puskesmas domisili',
+            description:
+                'Kirim WA & notifikasi ke petugas Zoonosis Puskesmas domisili',
         });
     }
 
@@ -530,7 +533,8 @@ export function buildPaghbtbManualNotifyTargets(params: {
         out.push({
             value: 'DINKES',
             label: 'Dinas Kesehatan Kota',
-            description: 'Kirim WA & notifikasi ke tim surveilans Dinas Kesehatan',
+            description:
+                'Kirim WA & notifikasi ke tim surveilans Dinas Kesehatan',
         });
     }
 
@@ -538,7 +542,8 @@ export function buildPaghbtbManualNotifyTargets(params: {
         out.push({
             value: 'PUSKESMAS_AND_DINKES',
             label: 'Puskesmas & Dinas Kesehatan',
-            description: 'Kirim WA & notifikasi ke Puskesmas domisili sekaligus Dinkes',
+            description:
+                'Kirim WA & notifikasi ke Puskesmas domisili sekaligus Dinkes',
         });
     }
 
@@ -565,7 +570,8 @@ export function buildPaghbtbManualNotifyTargets(params: {
     out.push({
         value: 'CUSTOM_PHONE',
         label: 'Nomor WA Tujuan Manual',
-        description: 'Push pesan WhatsApp langsung ke nomor HP/WA tertentu (08xx / 628xx)',
+        description:
+            'Push pesan WhatsApp langsung ke nomor HP/WA tertentu (08xx / 628xx)',
     });
 
     return out;

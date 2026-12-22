@@ -1,4 +1,3 @@
-import React from 'react';
 import {
     Document,
     Image,
@@ -274,7 +273,9 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
 
     const domicileParts = [
         t(data.patientAddress),
-        data.rt || data.rw ? `RT ${t(data.rt) || '-'}/RW ${t(data.rw) || '-'}` : null,
+        data.rt || data.rw
+            ? `RT ${t(data.rt) || '-'}/RW ${t(data.rw) || '-'}`
+            : null,
         data.kelurahan ? `Kel. ${t(data.kelurahan)}` : null,
         data.kecamatan ? `Kec. ${t(data.kecamatan)}` : null,
         t(data.kota),
@@ -284,8 +285,12 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
         ? `Sama dengan alamat domisili (${[data.kelurahan ? `Kel. ${t(data.kelurahan)}` : null, data.kecamatan ? `Kec. ${t(data.kecamatan)}` : null].filter(Boolean).join(', ') || '-'})`
         : [
               t(data.incidentAddress),
-              data.incidentKelurahan ? `Kel. ${t(data.incidentKelurahan)}` : null,
-              data.incidentKecamatan ? `Kec. ${t(data.incidentKecamatan)}` : null,
+              data.incidentKelurahan
+                  ? `Kel. ${t(data.incidentKelurahan)}`
+                  : null,
+              data.incidentKecamatan
+                  ? `Kec. ${t(data.incidentKecamatan)}`
+                  : null,
               t(data.incidentKota),
           ]
               .filter(Boolean)
@@ -296,7 +301,9 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
 
     const bodyText = [
         mapTags(data.affectedBodyAreas, BODY_AREA_LABEL_MAP),
-        data.affectedBodyDetail ? `Detail: ${t(data.affectedBodyDetail)}` : null,
+        data.affectedBodyDetail
+            ? `Detail: ${t(data.affectedBodyDetail)}`
+            : null,
     ]
         .filter((s) => s && s !== '-')
         .join(' — ');
@@ -311,7 +318,7 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
         .join('\n');
 
     const antivenomStatus = data.antivenomGiven
-        ? `YA — ${data.antivenomType ? t(PAGHBTB_ANTIVENOM_LABEL[data.antivenomType]) : 'SABU Polivalen'}${data.antivenomTotalVials ?? data.antivenomVialCount ? ` (Total ${data.antivenomTotalVials ?? data.antivenomVialCount} vial)` : ''}`
+        ? `YA — ${data.antivenomType ? t(PAGHBTB_ANTIVENOM_LABEL[data.antivenomType]) : 'SABU Polivalen'}${(data.antivenomTotalVials ?? data.antivenomVialCount) ? ` (Total ${data.antivenomTotalVials ?? data.antivenomVialCount} vial)` : ''}`
         : 'TIDAK DIBERIKAN';
 
     const sabuDetailParts = data.antivenomGiven
@@ -324,7 +331,9 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
                   ? `Waktu: ${formatDateId(data.antivenomAdministeredAt, true)}`
                   : null,
               data.antivenomBrand ? `Merek: ${t(data.antivenomBrand)}` : null,
-              data.antivenomBatch ? `No. Batch: ${t(data.antivenomBatch)}` : null,
+              data.antivenomBatch
+                  ? `No. Batch: ${t(data.antivenomBatch)}`
+                  : null,
               data.antivenomRepeatGiven ? 'Mendapat Dosis Ulang: Ya' : null,
               data.antivenomAdverseReaction
                   ? `Reaksi Alergi/KIPI: Ya (${t(data.antivenomAdverseNotes) || '-'})`
@@ -461,7 +470,9 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
                             <View style={styles.cellLabel}>
                                 <Text>{row.label}</Text>
                                 {row.sub ? (
-                                    <Text style={styles.subText}>{row.sub}</Text>
+                                    <Text style={styles.subText}>
+                                        {row.sub}
+                                    </Text>
                                 ) : null}
                             </View>
                             <View style={styles.cellValue}>
@@ -509,8 +520,11 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
                             <Text style={styles.signTextCenter}>
                                 Petugas Zoonosis Puskesmas Wilayah,
                             </Text>
-                            <Text style={[styles.subText, styles.signTextCenter]}>
-                                {t(data.assignedPuskesmasName) || 'Puskesmas Domisili'}
+                            <Text
+                                style={[styles.subText, styles.signTextCenter]}
+                            >
+                                {t(data.assignedPuskesmasName) ||
+                                    'Puskesmas Domisili'}
                             </Text>
                         </View>
                         <Text style={styles.signTextCenter}>
@@ -522,8 +536,11 @@ export function PaghbtbFormPdfDocument({ data }: { data: PaghbtbPdfData }) {
                             <Text style={styles.signTextCenter}>
                                 Petugas Pelapor / DPJP Faskes,
                             </Text>
-                            <Text style={[styles.subText, styles.signTextCenter]}>
-                                {t(data.sourceFacilityName) || 'Fasilitas Kesehatan'}
+                            <Text
+                                style={[styles.subText, styles.signTextCenter]}
+                            >
+                                {t(data.sourceFacilityName) ||
+                                    'Fasilitas Kesehatan'}
                             </Text>
                         </View>
                         <Text style={styles.signTextCenter}>

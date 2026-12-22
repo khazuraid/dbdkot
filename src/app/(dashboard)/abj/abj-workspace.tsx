@@ -1,8 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     BarChart3,
@@ -19,8 +16,42 @@ import {
     Send,
     Trash2,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import {
+    deleteAbjSurveyAction,
+    submitAbjSurveyAction,
+} from '@/app/(dashboard)/abj/actions';
+import {
+    AbjContainerChart,
+    AbjMonthlyTrendChart,
+    AbjPeComparisonChart,
+} from '@/components/abj/abj-analytics-charts';
+import { AbjChoroplethMapPanel } from '@/components/abj/abj-choropleth-map-panel';
+import {
+    PageBody,
+    PageContent,
+    PageHeader,
+    Panel,
+} from '@/components/shell/page';
+import { Pager } from '@/components/shell/pager-view';
+import { Stat, StatRow } from '@/components/shell/stat';
+import { StatusText } from '@/components/shell/status-text';
 import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ABJ_TARGET_PERCENT } from '@/lib/abj-calculator';
 import type {
     AbjAnalyticsData,
@@ -35,14 +66,14 @@ import {
     ABJ_STATUS_TONE,
     ABJ_ZONE_LABEL,
     ABJ_ZONE_TONE,
+    type AbjSurveyCategory,
+    type AbjSurveyStatus,
     canCreateAbjSurvey,
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
     getSubtypeLabel,
     isNonResidentialCategory,
-    type AbjSurveyCategory,
-    type AbjSurveyStatus,
 } from '@/lib/domain/abj-labels';
 import {
     MONTH_NAMES_ID,
@@ -50,48 +81,12 @@ import {
     type PeriodType,
     type ResolvedPeriod,
 } from '@/lib/domain/report-period';
-import type { Role } from '@/lib/roles';
 import { formatDate, formatNumber } from '@/lib/format';
+import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
-import {
-    deleteAbjSurveyAction,
-    submitAbjSurveyAction,
-} from '@/app/(dashboard)/abj/actions';
-import {
-    AbjContainerChart,
-    AbjMonthlyTrendChart,
-    AbjPeComparisonChart,
-} from '@/components/abj/abj-analytics-charts';
-import { AbjChoroplethMapPanel } from '@/components/abj/abj-choropleth-map-panel';
 import { AbjVerifyQueue } from './verifikasi/abj-verify-queue';
-import {
-    PageBody,
-    PageContent,
-    PageHeader,
-    Panel,
-} from '@/components/shell/page';
-import { Pager } from '@/components/shell/pager-view';
-import { Stat, StatRow } from '@/components/shell/stat';
-import { StatusText } from '@/components/shell/status-text';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
-type WorkspaceTab =
-    | 'daftar'
-    | 'peta'
-    | 'analitik'
-    | 'komparasi'
-    | 'verifikasi';
+type WorkspaceTab = 'daftar' | 'peta' | 'analitik' | 'komparasi' | 'verifikasi';
 
 const SELECT_CLS =
     'h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/15';
@@ -602,8 +597,7 @@ export function AbjWorkspace({
                                     value={filters.status}
                                     onChange={(e) =>
                                         navigateWith({
-                                            status:
-                                                e.target.value || undefined,
+                                            status: e.target.value || undefined,
                                             page: '1',
                                         })
                                     }
@@ -668,8 +662,9 @@ export function AbjWorkspace({
                                     key: 'wilayah',
                                     header: 'Wilayah',
                                     sortBy: (row) =>
-                                        isNonResidentialCategory(row.category) &&
-                                        row.locationName
+                                        isNonResidentialCategory(
+                                            row.category,
+                                        ) && row.locationName
                                             ? row.locationName
                                             : row.kelurahanName,
                                     cell: (row) => (

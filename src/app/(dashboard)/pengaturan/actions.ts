@@ -9,8 +9,20 @@ import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import { systemSettings, users } from '@/db/schema';
 import { audit } from '@/lib/audit';
-import { requireActor, requireRole } from '@/lib/session';
 import { auth } from '@/lib/auth';
+import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
+import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
+import { handleInboundWaReplyCommand } from '@/lib/domain/wa-reply-handler';
+import {
+    clearGatewayCooldown,
+    OPENWA_RECOMMENDED_EVENTS,
+    readWebhookSecret,
+    registerOpenWaWebhookWithGateway,
+    resetSuppressedContact,
+    saveAntiBanConfig,
+    saveWebhookSecret,
+    type WaAntiBanConfig,
+} from '@/lib/openwa-webhook';
 import {
     isValidIndonesianWhatsAppPhone,
     normalizeWhatsAppPhoneInput,
@@ -30,25 +42,6 @@ import {
     safeFetch,
 } from '@/lib/security-server';
 import {
-    dispatchWhatsApp,
-    normalizeIndonesianPhone,
-    resolveConfiguredGatewayForAdmin,
-    resolveOpenWaSessionId,
-} from '@/lib/whatsapp';
-import { handleInboundWaReplyCommand } from '@/lib/domain/wa-reply-handler';
-import {
-    clearGatewayCooldown,
-    OPENWA_RECOMMENDED_EVENTS,
-    readWebhookSecret,
-    registerOpenWaWebhookWithGateway,
-    resetSuppressedContact,
-    saveAntiBanConfig,
-    saveWebhookSecret,
-    type WaAntiBanConfig,
-} from '@/lib/openwa-webhook';
-import { puskesmasKelurahanRtRwSchema } from '@/lib/domain/form-contracts';
-import { savePuskesmasRtRwConfig } from '@/lib/domain/master';
-import {
     getSumopodConfig,
     isSumopodProvider,
     normalizeSumopodApiKey,
@@ -56,6 +49,13 @@ import {
     parseSumopodListResponse,
     syncAllWilayahKotaToDb,
 } from '@/lib/services/sumopod';
+import { requireActor, requireRole } from '@/lib/session';
+import {
+    dispatchWhatsApp,
+    normalizeIndonesianPhone,
+    resolveConfiguredGatewayForAdmin,
+    resolveOpenWaSessionId,
+} from '@/lib/whatsapp';
 
 const profileUpdateSchema = z.object({
     name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100),
@@ -914,7 +914,7 @@ export async function testSmtpConnectionAction(targetEmail?: string) {
             to = u?.email || '';
         }
 
-        if (to && to.includes('@')) {
+        if (to?.includes('@')) {
             await sendEmail({
                 to,
                 subject:
@@ -933,8 +933,7 @@ export async function testSmtpConnectionAction(targetEmail?: string) {
 
         return { ok: true as const, recipient: to };
     } catch (err: unknown) {
-        const message =
-            err instanceof Error ? err.message : '';
+        const message = err instanceof Error ? err.message : '';
         const isSafeValidationMsg =
             message.includes('Host SMTP') ||
             message.includes('Host server SMTP') ||

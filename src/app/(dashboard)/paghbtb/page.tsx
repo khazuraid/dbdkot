@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
     AlertTriangle,
     ClipboardList,
@@ -9,8 +8,10 @@ import {
     Skull,
     Syringe,
 } from 'lucide-react';
+import Link from 'next/link';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
+import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
 import {
@@ -41,9 +42,9 @@ import {
     PAGHBTB_CARE_PLAN_LABEL,
     PAGHBTB_ENVENOMATION_LABEL,
     PAGHBTB_OUTCOME_LABEL,
-    PAGHBTB_STATUSES,
     PAGHBTB_STATUS_LABEL,
     PAGHBTB_STATUS_TONE,
+    PAGHBTB_STATUSES,
     type PaghbtbAgentCategory,
     type PaghbtbAgentType,
     type PaghbtbReportStatus,
@@ -54,7 +55,8 @@ import { cn } from '@/lib/utils';
 
 export const instant = false;
 
-type TabKey = 'all' | 'need_action' | 'cross_border' | 'severe' | 'antivenom' | 'draft';
+type TabKey =
+    'all' | 'need_action' | 'cross_border' | 'severe' | 'antivenom' | 'draft';
 
 const SELECT_CLS =
     'h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20';
@@ -69,6 +71,7 @@ export default async function PaghbtbWorkspacePage({
         agent?: string;
         q?: string;
         page?: string;
+        error?: string;
     }>;
 }) {
     const actor = await requireProgram('PAGHBTB');
@@ -150,7 +153,11 @@ export default async function PaghbtbWorkspacePage({
               ]
             : []),
         { key: 'severe', label: 'Envenomasi Berat', count: stats.severeCases },
-        { key: 'antivenom', label: 'Diberikan SABU', count: stats.antivenomGiven },
+        {
+            key: 'antivenom',
+            label: 'Diberikan SABU',
+            count: stats.antivenomGiven,
+        },
         { key: 'draft', label: 'Draf' },
     ];
 
@@ -180,6 +187,7 @@ export default async function PaghbtbWorkspacePage({
             </PageHeader>
 
             <PageContent className="space-y-5">
+                <AccessDeniedBanner code={sp.error} />
                 <AnnouncementBoard
                     announcements={activeAnnouncements}
                     role={actor.role}
@@ -213,7 +221,13 @@ export default async function PaghbtbWorkspacePage({
                                 ? 'bad'
                                 : 'neutral'
                         }
-                        icon={stats.deaths > 0 ? Skull : stats.severeCases > 0 ? AlertTriangle : ShieldAlert}
+                        icon={
+                            stats.deaths > 0
+                                ? Skull
+                                : stats.severeCases > 0
+                                  ? AlertTriangle
+                                  : ShieldAlert
+                        }
                         hint={
                             stats.deaths > 0
                                 ? `${stats.deaths} pasien meninggal dunia`
@@ -251,7 +265,7 @@ export default async function PaghbtbWorkspacePage({
                                         >
                                             <span>{t.label}</span>
                                             {t.count !== undefined && (
-                                                <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                                                     {formatNumber(t.count)}
                                                 </span>
                                             )}

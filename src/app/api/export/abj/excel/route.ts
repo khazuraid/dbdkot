@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { audit } from '@/lib/audit';
-import { canAccessAbjModule } from '@/lib/domain/abj-labels';
-import type { AbjSurveyCategory, AbjSurveyStatus } from '@/lib/domain/abj-labels';
 import { generateAbjRekapWorkbook } from '@/lib/domain/abj-export';
+import type {
+    AbjSurveyCategory,
+    AbjSurveyStatus,
+} from '@/lib/domain/abj-labels';
+import { canAccessAbjModule } from '@/lib/domain/abj-labels';
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const VALID_CATEGORIES = new Set<AbjSurveyCategory>([
     'PJB_RUTIN',
@@ -25,7 +28,7 @@ const VALID_STATUSES = new Set<AbjSurveyStatus>([
 ]);
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -44,7 +47,11 @@ export async function GET(req: Request) {
         );
     }
 
-    const rate = await consumeRateLimit(`export:abj:excel:${actor.userId}`, 60, 15);
+    const rate = await consumeRateLimit(
+        `export:abj:excel:${actor.userId}`,
+        60,
+        15,
+    );
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan ekspor. Coba sebentar lagi.' },
@@ -74,7 +81,8 @@ export async function GET(req: Request) {
         kelurahanId: searchParams.get('kel') || undefined,
         puskesmasId: searchParams.get('pk') || undefined,
         category: rawCat && VALID_CATEGORIES.has(rawCat) ? rawCat : undefined,
-        status: rawStatus && VALID_STATUSES.has(rawStatus) ? rawStatus : undefined,
+        status:
+            rawStatus && VALID_STATUSES.has(rawStatus) ? rawStatus : undefined,
         verifiedOnly: searchParams.get('verifiedOnly') === '1',
     });
 

@@ -1,12 +1,10 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
-import { PatternFormat } from 'react-number-format';
 import { AlertTriangle, Loader2, Save, Send } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState, useTransition } from 'react';
+import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
-import { createPaghbtbReportSchema } from '@/lib/domain/paghbtb-contracts';
-import { cn } from '@/lib/utils';
 import {
     createPaghbtbAction,
     updatePaghbtbAction,
@@ -25,6 +23,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { createPaghbtbReportSchema } from '@/lib/domain/paghbtb-contracts';
 import {
     evaluatePaghbtbClinicalGuidance,
     PAGHBTB_AGENT_CATEGORIES,
@@ -34,15 +33,15 @@ import {
     PAGHBTB_ANTIVENOM_LABEL,
     PAGHBTB_ANTIVENOM_TYPES,
     PAGHBTB_BODY_AREA_TAGS,
-    PAGHBTB_CARE_PLANS,
     PAGHBTB_CARE_PLAN_LABEL,
+    PAGHBTB_CARE_PLANS,
     PAGHBTB_ENVENOMATION_GRADES,
     PAGHBTB_ENVENOMATION_LABEL,
     PAGHBTB_EXPOSURE_MECHANISMS,
     PAGHBTB_FIRST_AID_TAGS,
     PAGHBTB_MECHANISM_LABEL,
-    PAGHBTB_OUTCOMES,
     PAGHBTB_OUTCOME_LABEL,
+    PAGHBTB_OUTCOMES,
     PAGHBTB_SYMPTOM_TAGS,
     type PaghbtbAgentCategory,
     type PaghbtbAgentType,
@@ -53,6 +52,7 @@ import {
     type PaghbtbOutcome,
 } from '@/lib/domain/paghbtb-labels';
 import type { Role } from '@/lib/roles';
+import { cn } from '@/lib/utils';
 import {
     PaghbtbFormRow,
     PaghbtbFormSection,
@@ -72,6 +72,7 @@ export type PaghbtbFormInitialData = {
     phonePrimary: string | null;
     phoneSecondary: string | null;
     patientAddress: string;
+    patientOccupation: string | null;
     provinsi: string | null;
     kota: string | null;
     kecamatan: string | null;
@@ -89,6 +90,7 @@ export type PaghbtbFormInitialData = {
     agentType: string;
     agentDetail: string | null;
     chronology: string | null;
+    activityAtIncident: string | null;
     exposureMechanism: PaghbtbExposureMechanism;
     biteCount: number;
     affectedBodyAreas: string[];
@@ -158,9 +160,7 @@ export function PaghbtbForm({
     const [patientName, setPatientName] = useState(
         initialData?.patientName ?? '',
     );
-    const [patientNik, setPatientNik] = useState(
-        initialData?.patientNik ?? '',
-    );
+    const [patientNik, setPatientNik] = useState(initialData?.patientNik ?? '');
     const [patientBirthPlace, setPatientBirthPlace] = useState(
         initialData?.patientBirthPlace ?? '',
     );
@@ -181,6 +181,9 @@ export function PaghbtbForm({
     );
     const [patientAddress, setPatientAddress] = useState(
         initialData?.patientAddress ?? '',
+    );
+    const [patientOccupation, setPatientOccupation] = useState(
+        initialData?.patientOccupation ?? '',
     );
     const [provinsi, setProvinsi] = useState(
         initialData?.provinsi ?? 'Jawa Barat',
@@ -229,8 +232,9 @@ export function PaghbtbForm({
         useState<PaghbtbExposureMechanism>(
             initialData?.exposureMechanism ?? 'GIGITAN',
         );
-    const [chronology, setChronology] = useState(
-        initialData?.chronology ?? '',
+    const [chronology, setChronology] = useState(initialData?.chronology ?? '');
+    const [activityAtIncident, setActivityAtIncident] = useState(
+        initialData?.activityAtIncident ?? '',
     );
     const [biteCount, setBiteCount] = useState(
         String(initialData?.biteCount ?? 1),
@@ -436,6 +440,7 @@ export function PaghbtbForm({
             phonePrimary: phonePrimary || undefined,
             phoneSecondary: phoneSecondary || undefined,
             patientAddress: patientAddress || undefined,
+            patientOccupation: patientOccupation || undefined,
             provinsi: provinsi || undefined,
             kota: kota || undefined,
             kecamatan: kecamatan || undefined,
@@ -461,6 +466,7 @@ export function PaghbtbForm({
             agentType,
             agentDetail: agentDetail || undefined,
             chronology: chronology || undefined,
+            activityAtIncident: activityAtIncident || undefined,
             exposureMechanism,
             biteCount: biteCount === '' ? 0 : Number(biteCount),
             affectedBodyAreas,
@@ -487,9 +493,7 @@ export function PaghbtbForm({
             antivenomBatch:
                 antivenomGiven && antivenomBatch ? antivenomBatch : undefined,
             antivenomRoute: antivenomGiven ? antivenomRoute : undefined,
-            antivenomRepeatGiven: antivenomGiven
-                ? antivenomRepeatGiven
-                : false,
+            antivenomRepeatGiven: antivenomGiven ? antivenomRepeatGiven : false,
             antivenomTotalVials:
                 antivenomGiven && antivenomTotalVials
                     ? Number(antivenomTotalVials)
@@ -547,9 +551,7 @@ export function PaghbtbForm({
                 clientCheck.error.issues[0]?.message ??
                 'Periksa kembali kolom yang wajib diisi.';
             toast.error(firstMsg);
-            const firstKey = String(
-                clientCheck.error.issues[0]?.path[0] ?? '',
-            );
+            const firstKey = String(clientCheck.error.issues[0]?.path[0] ?? '');
             if (
                 [
                     'treatmentDate',
@@ -609,7 +611,10 @@ export function PaghbtbForm({
                         className="rounded-[var(--radius-md)] border border-[var(--negative)]/40 bg-[var(--pill-negative-bg)] px-4 py-3 text-[12.5px] text-[var(--pill-negative-ink)]"
                     >
                         <div className="flex items-center gap-2 font-semibold">
-                            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                            <AlertTriangle
+                                className="size-4 shrink-0"
+                                aria-hidden
+                            />
                             <span>
                                 Terdapat {errorEntries.length} isian yang perlu
                                 diperbaiki:
@@ -644,7 +649,9 @@ export function PaghbtbForm({
                                                 (f) => f.id === v,
                                             );
                                             if (found)
-                                                setSourceFacilityName(found.name);
+                                                setSourceFacilityName(
+                                                    found.name,
+                                                );
                                         }
                                     }}
                                 >
@@ -702,7 +709,9 @@ export function PaghbtbForm({
                                         });
                                     }
                                 }}
-                                onBlur={() => validateSingleField('patientName')}
+                                onBlur={() =>
+                                    validateSingleField('patientName')
+                                }
                                 placeholder="Nama lengkap pasien"
                             />
                         </PaghbtbFormRow>
@@ -764,7 +773,7 @@ export function PaghbtbForm({
                         </PaghbtbFormRow>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow label="3. Tempat Lahir (TTL)">
                             <Input
                                 value={patientBirthPlace}
@@ -812,6 +821,15 @@ export function PaghbtbForm({
                                     clearFieldError('patientAge');
                                 }}
                                 onBlur={() => validateSingleField('patientAge')}
+                            />
+                        </PaghbtbFormRow>
+                        <PaghbtbFormRow label="Pekerjaan (Opsional)">
+                            <Input
+                                value={patientOccupation}
+                                onChange={(e) =>
+                                    setPatientOccupation(e.target.value)
+                                }
+                                placeholder="Contoh: Petani, Pelajar, Buruh"
                             />
                         </PaghbtbFormRow>
                     </div>
@@ -998,6 +1016,15 @@ export function PaghbtbForm({
                                     clearFieldError('biteCount');
                                 }}
                                 onBlur={() => validateSingleField('biteCount')}
+                            />
+                        </PaghbtbFormRow>
+                        <PaghbtbFormRow label="Aktivitas Saat Kejadian (Opsional)">
+                            <Input
+                                value={activityAtIncident}
+                                onChange={(e) =>
+                                    setActivityAtIncident(e.target.value)
+                                }
+                                placeholder="Contoh: Menyadap karet, berkebun"
                             />
                         </PaghbtbFormRow>
                     </div>

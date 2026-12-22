@@ -1,25 +1,6 @@
 'use client';
 
-import {
-    Controller,
-    useFieldArray,
-    useForm,
-    useWatch,
-} from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-    Fragment,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    useSyncExternalStore,
-    useTransition,
-} from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
-import { z } from 'zod';
 import {
     CheckCircle2,
     ChevronDown,
@@ -33,10 +14,26 @@ import {
     UserPlus,
     X,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+    Fragment,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    useTransition,
+} from 'react';
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { toast } from 'sonner';
+import type { z } from 'zod';
+import { updatePeAction } from '@/app/(dashboard)/pe/actions';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { Button } from '@/components/ui/button';
+import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
     SelectContent,
@@ -45,22 +42,20 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { useEntomologyCalculator } from '@/hooks/use-entomology-calculator';
 import {
     createPeSchema,
     normalizeHouseholdSuspects,
-    summarizePeHouseholdContacts,
     type PeDocumentDefaults,
     type PeHouseholdSuspect,
     type ResolvedPeDocumentMeta,
+    summarizePeHouseholdContacts,
 } from '@/lib/domain/form-contracts';
 import type { PeCandidateDetail } from '@/lib/domain/pe';
-import { DateField } from '@/components/ui/date-field';
-import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { buildEntomologySurveyRows } from '@/lib/entomology-calculator';
-import { useEntomologyCalculator } from '@/hooks/use-entomology-calculator';
 import { cn } from '@/lib/utils';
 import { submitPe } from './actions';
-import { updatePeAction } from '@/app/(dashboard)/pe/actions';
 
 export type InitialPeData = {
     id: string;
@@ -244,7 +239,9 @@ export function PeForm({
     const [submitting, start] = useTransition();
     const [step, setStep] = useState(0);
     const [customSymptom, setCustomSymptom] = useState('');
-    const [houseFilter, setHouseFilter] = useState<'ALL' | 'POS' | 'NEG' | 'FEVER'>('ALL');
+    const [houseFilter, setHouseFilter] = useState<
+        'ALL' | 'POS' | 'NEG' | 'FEVER'
+    >('ALL');
     const [expandedSuspectRows, setExpandedSuspectRows] = useState<
         Record<string, boolean>
     >({});
@@ -258,7 +255,8 @@ export function PeForm({
     const effectiveReportId = initialPe?.reportRSId ?? initialReportId;
     const initialCandidate =
         candidates.find((c) => c.id === effectiveReportId) ?? candidates[0];
-    const initialFormData = (initialPe?.formData as Record<string, unknown>) ?? {};
+    const initialFormData =
+        (initialPe?.formData as Record<string, unknown>) ?? {};
 
     const {
         register,
@@ -295,12 +293,31 @@ export function PeForm({
                 '',
             respondentName: (initialPe?.respondentName as string) ?? '',
             respondentRelation: (initialPe?.respondentRelation as string) ?? '',
-            rt: initialPe?.rt || initialCandidate?.rt || extractRt(initialCandidate?.patientAddress) || '',
-            rw: initialPe?.rw || initialCandidate?.rw || extractRw(initialCandidate?.patientAddress) || '',
-            respondentAddress: (initialFormData.respondentAddress as string) || initialCandidate?.patientAddress || '',
-            symptomOnsetDate: toIsoDate((initialFormData.symptomOnsetDate as Date) || initialCandidate?.symptomOnsetDate),
-            clinicalSymptoms: (initialFormData.clinicalSymptoms as string[]) || (initialCandidate?.diagnosis ? ['Demam'] : []),
-            dengueAttackOrder: (initialFormData.dengueAttackOrder as 'Kesatu' | 'Kedua' | 'Ketiga' | 'Lebih dari 3x') || 'Kesatu',
+            rt:
+                initialPe?.rt ||
+                initialCandidate?.rt ||
+                extractRt(initialCandidate?.patientAddress) ||
+                '',
+            rw:
+                initialPe?.rw ||
+                initialCandidate?.rw ||
+                extractRw(initialCandidate?.patientAddress) ||
+                '',
+            respondentAddress:
+                (initialFormData.respondentAddress as string) ||
+                initialCandidate?.patientAddress ||
+                '',
+            symptomOnsetDate: toIsoDate(
+                (initialFormData.symptomOnsetDate as Date) ||
+                    initialCandidate?.symptomOnsetDate,
+            ),
+            clinicalSymptoms:
+                (initialFormData.clinicalSymptoms as string[]) ||
+                (initialCandidate?.diagnosis ? ['Demam'] : []),
+            dengueAttackOrder:
+                (initialFormData.dengueAttackOrder as
+                    'Kesatu' | 'Kedua' | 'Ketiga' | 'Lebih dari 3x') ||
+                'Kesatu',
             labRdtNs1: normalizeLabResult(
                 (initialFormData.labRdtNs1 as string | undefined) ??
                     initialCandidate?.dengueBlot,
@@ -313,61 +330,96 @@ export function PeForm({
                 (initialFormData.labIgg as string | undefined) ??
                     initialCandidate?.igg,
             ),
-            labPlatelet: (initialFormData.labPlatelet as number) ?? initialCandidate?.plateletCount ?? undefined,
-            labHematocrit: (initialFormData.labHematocrit as number) ?? initialCandidate?.hematocrit ?? undefined,
-            hasOtherDenguePatients: Boolean(initialFormData.hasOtherDenguePatients),
+            labPlatelet:
+                (initialFormData.labPlatelet as number) ??
+                initialCandidate?.plateletCount ??
+                undefined,
+            labHematocrit:
+                (initialFormData.labHematocrit as number) ??
+                initialCandidate?.hematocrit ??
+                undefined,
+            hasOtherDenguePatients: Boolean(
+                initialFormData.hasOtherDenguePatients,
+            ),
             otherFeverCasesCount: initialPe?.otherFeverCasesCount ?? 0,
             travelHistory14d: initialPe?.travelHistory14d ?? '',
-            respondentAge: (initialFormData.respondentAge as number) ?? undefined,
+            respondentAge:
+                (initialFormData.respondentAge as number) ?? undefined,
             respondentJob: (initialFormData.respondentJob as string) ?? '',
             patientJob: (initialFormData.patientJob as string) ?? '',
             mainComplaint: (initialFormData.mainComplaint as string) ?? '',
-            firstActionTaken: (initialFormData.firstActionTaken as string) ?? '',
+            firstActionTaken:
+                (initialFormData.firstActionTaken as string) ?? '',
             comorbidity: (initialFormData.comorbidity as string) ?? '',
             treatmentGiven: (initialFormData.treatmentGiven as string) ?? '',
-            currentPatientCondition: (initialFormData.currentPatientCondition as string) || 'Masih dalam perawatan',
+            currentPatientCondition:
+                (initialFormData.currentPatientCondition as string) ||
+                'Masih dalam perawatan',
             sourceLocation: initialPe?.sourceLocation ?? '',
             conclusion: initialPe?.conclusion ?? '',
             recommendation: initialPe?.recommendation ?? '',
             additionalNotes: (initialFormData.additionalNotes as string) ?? '',
-            households: initialPe?.households && initialPe.households.length > 0
-                ? initialPe.households.map((h, idx) => {
-                    const suspects = normalizeHouseholdSuspects(h);
-                    const hasExplicitLarvaMeta =
-                        h.insidePositive !== undefined ||
-                        h.outsidePositive !== undefined ||
-                        h.positiveContainers !== undefined;
-                    const posContainers =
-                        h.positiveContainers ??
-                        (hasExplicitLarvaMeta ? 0 : (h.larvaCount ?? 0));
-                    const insidePos =
-                        h.insidePositive ??
-                        (!hasExplicitLarvaMeta && (h.larvaCount ?? 0) > 0);
-                    const outsidePos = h.outsidePositive ?? false;
-                    const derivedLarva =
-                        insidePos || outsidePos || posContainers > 0 ? 1 : 0;
-                    return {
-                        address: h.address || `Rumah #${idx + 1}`,
-                        houseCount: h.houseCount ?? 1,
-                        population: h.population ?? 4,
-                        larvaCount: derivedLarva,
-                        larvaType: (h.larvaType as 'AEDES_AEGYPTI' | 'AEDES_ALBOPICTUS' | 'CAMPURAN' | 'LAINNYA') ?? undefined,
-                        abateUsed: h.abateUsed ?? false,
-                        insidePositive: insidePos,
-                        outsidePositive: outsidePos,
-                        containersChecked: h.containersChecked ?? 2,
-                        positiveContainers: posContainers,
-                        hasFeverContact: h.hasFeverContact ?? suspects.some((s) => Boolean(s.hasFever)),
-                        hasBleedingContact: h.hasBleedingContact ?? suspects.some((s) => Boolean(s.hasBleedingOrTourniquet)),
-                        tourniquetPositive: h.tourniquetPositive ?? suspects.some((s) => Boolean(s.hasBleedingOrTourniquet)),
-                        rdtNs1Positive: h.rdtNs1Positive ?? suspects.some((s) => Boolean(s.rdtNs1Positive)),
-                        suspectName: h.suspectName ?? '',
-                        suspectAge: h.suspectAge ?? undefined,
-                        suspects,
-                        notes: h.notes ?? '',
-                    };
-                })
-                : buildInitialHouses(40),
+            households:
+                initialPe?.households && initialPe.households.length > 0
+                    ? initialPe.households.map((h, idx) => {
+                          const suspects = normalizeHouseholdSuspects(h);
+                          const hasExplicitLarvaMeta =
+                              h.insidePositive !== undefined ||
+                              h.outsidePositive !== undefined ||
+                              h.positiveContainers !== undefined;
+                          const posContainers =
+                              h.positiveContainers ??
+                              (hasExplicitLarvaMeta ? 0 : (h.larvaCount ?? 0));
+                          const insidePos =
+                              h.insidePositive ??
+                              (!hasExplicitLarvaMeta &&
+                                  (h.larvaCount ?? 0) > 0);
+                          const outsidePos = h.outsidePositive ?? false;
+                          const derivedLarva =
+                              insidePos || outsidePos || posContainers > 0
+                                  ? 1
+                                  : 0;
+                          return {
+                              address: h.address || `Rumah #${idx + 1}`,
+                              houseCount: h.houseCount ?? 1,
+                              population: h.population ?? 4,
+                              larvaCount: derivedLarva,
+                              larvaType:
+                                  (h.larvaType as
+                                      | 'AEDES_AEGYPTI'
+                                      | 'AEDES_ALBOPICTUS'
+                                      | 'CAMPURAN'
+                                      | 'LAINNYA') ?? undefined,
+                              abateUsed: h.abateUsed ?? false,
+                              insidePositive: insidePos,
+                              outsidePositive: outsidePos,
+                              containersChecked: h.containersChecked ?? 2,
+                              positiveContainers: posContainers,
+                              hasFeverContact:
+                                  h.hasFeverContact ??
+                                  suspects.some((s) => Boolean(s.hasFever)),
+                              hasBleedingContact:
+                                  h.hasBleedingContact ??
+                                  suspects.some((s) =>
+                                      Boolean(s.hasBleedingOrTourniquet),
+                                  ),
+                              tourniquetPositive:
+                                  h.tourniquetPositive ??
+                                  suspects.some((s) =>
+                                      Boolean(s.hasBleedingOrTourniquet),
+                                  ),
+                              rdtNs1Positive:
+                                  h.rdtNs1Positive ??
+                                  suspects.some((s) =>
+                                      Boolean(s.rdtNs1Positive),
+                                  ),
+                              suspectName: h.suspectName ?? '',
+                              suspectAge: h.suspectAge ?? undefined,
+                              suspects,
+                              notes: h.notes ?? '',
+                          };
+                      })
+                    : buildInitialHouses(40),
         },
     });
 
@@ -383,9 +435,12 @@ export function PeForm({
         () => rawWatchedSymptoms ?? [],
         [rawWatchedSymptoms],
     );
-    const watchedRelation = useWatch({ control, name: 'respondentRelation' }) ?? '';
-    const watchedFirstAction = useWatch({ control, name: 'firstActionTaken' }) ?? '';
-    const watchedCondition = useWatch({ control, name: 'currentPatientCondition' }) ?? '';
+    const watchedRelation =
+        useWatch({ control, name: 'respondentRelation' }) ?? '';
+    const watchedFirstAction =
+        useWatch({ control, name: 'firstActionTaken' }) ?? '';
+    const watchedCondition =
+        useWatch({ control, name: 'currentPatientCondition' }) ?? '';
     const hasOtherDengue = Boolean(
         useWatch({ control, name: 'hasOtherDenguePatients' }),
     );
@@ -395,11 +450,15 @@ export function PeForm({
 
     const watchedOfficerName = useWatch({ control, name: 'officerName' }) ?? '';
     const watchedOfficerNip = useWatch({ control, name: 'officerNip' }) ?? '';
-    const watchedHeadName = useWatch({ control, name: 'headOfPuskesmasName' }) ?? '';
-    const watchedHeadNip = useWatch({ control, name: 'headOfPuskesmasNip' }) ?? '';
+    const watchedHeadName =
+        useWatch({ control, name: 'headOfPuskesmasName' }) ?? '';
+    const watchedHeadNip =
+        useWatch({ control, name: 'headOfPuskesmasNip' }) ?? '';
 
     const activeReport = useMemo(
-        () => candidates.find((c) => c.id === selectedReportId) ?? initialCandidate,
+        () =>
+            candidates.find((c) => c.id === selectedReportId) ??
+            initialCandidate,
         [candidates, selectedReportId, initialCandidate],
     );
 
@@ -420,8 +479,10 @@ export function PeForm({
         setValue('respondentAddress', activeReport.patientAddress ?? '');
 
         // Pre-populate RT & RW from report or fallback address extraction
-        const autoRt = activeReport.rt || extractRt(activeReport.patientAddress) || '';
-        const autoRw = activeReport.rw || extractRw(activeReport.patientAddress) || '';
+        const autoRt =
+            activeReport.rt || extractRt(activeReport.patientAddress) || '';
+        const autoRw =
+            activeReport.rw || extractRw(activeReport.patientAddress) || '';
         if (autoRt) setValue('rt', autoRt);
         if (autoRw) setValue('rw', autoRw);
     }, [activeReport, initialPe, setValue]);
@@ -464,7 +525,9 @@ export function PeForm({
     function addManualSymptom() {
         const clean = customSymptom.trim();
         if (!clean) return;
-        if (watchedSymptoms.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+        if (
+            watchedSymptoms.some((s) => s.toLowerCase() === clean.toLowerCase())
+        ) {
             setCustomSymptom('');
             return;
         }
@@ -482,8 +545,12 @@ export function PeForm({
 
     function handlePositiveContainersChange(idx: number, rawVal: string) {
         const parsed = Number(rawVal || 0);
-        const pos = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
-        const curChecked = Number(getValues(`households.${idx}.containersChecked`) ?? 0);
+        const pos = Number.isFinite(parsed)
+            ? Math.max(0, Math.round(parsed))
+            : 0;
+        const curChecked = Number(
+            getValues(`households.${idx}.containersChecked`) ?? 0,
+        );
         if (pos === 0) {
             setValue(`households.${idx}.larvaCount`, 0, { shouldDirty: true });
             setValue(`households.${idx}.insidePositive`, false, {
@@ -535,8 +602,13 @@ export function PeForm({
         }
     }
 
-    function applySuspectsToHouse(idx: number, nextSuspects: PeHouseholdSuspect[]) {
-        setValue(`households.${idx}.suspects`, nextSuspects, { shouldDirty: true });
+    function applySuspectsToHouse(
+        idx: number,
+        nextSuspects: PeHouseholdSuspect[],
+    ) {
+        setValue(`households.${idx}.suspects`, nextSuspects, {
+            shouldDirty: true,
+        });
         setValue(
             `households.${idx}.hasFeverContact`,
             nextSuspects.some((s) => Boolean(s.hasFever)),
@@ -618,7 +690,8 @@ export function PeForm({
             fd.set('officerNip', data.officerNip ?? '');
             fd.set('headOfPuskesmasName', data.headOfPuskesmasName ?? '');
             fd.set('headOfPuskesmasNip', data.headOfPuskesmasNip ?? '');
-            if (data.respondentName) fd.set('respondentName', data.respondentName);
+            if (data.respondentName)
+                fd.set('respondentName', data.respondentName);
             if (data.respondentRelation)
                 fd.set('respondentRelation', data.respondentRelation);
             if (data.respondentAge !== undefined)
@@ -655,7 +728,10 @@ export function PeForm({
                 data.hasOtherDenguePatients ? 'true' : 'false',
             );
             if (data.otherFeverCasesCount !== undefined)
-                fd.set('otherFeverCasesCount', String(data.otherFeverCasesCount));
+                fd.set(
+                    'otherFeverCasesCount',
+                    String(data.otherFeverCasesCount),
+                );
             if (data.treatmentGiven)
                 fd.set('treatmentGiven', data.treatmentGiven);
             if (data.currentPatientCondition)
@@ -685,7 +761,9 @@ export function PeForm({
                     toast.success(
                         `PE berhasil diperbarui (${metrics.transmissionRisk === 'POSITIF_PENULARAN' ? 'Positif Penularan' : 'Negatif Penularan'}).`,
                     );
-                    router.push(data.reportRSId ? `/laporan/${data.reportRSId}` : '/pe');
+                    router.push(
+                        data.reportRSId ? `/laporan/${data.reportRSId}` : '/pe',
+                    );
                 } else {
                     const res = await submitPe({}, fd);
                     if (!res.ok) {
@@ -748,7 +826,10 @@ export function PeForm({
 
             const firstVal = Object.values(fieldErrors)[0] as
                 | { message?: string }
-                | Array<{ message?: string } | Record<string, { message?: string }>>
+                | Array<
+                      | { message?: string }
+                      | Record<string, { message?: string }>
+                  >
                 | undefined;
             let detailMsg: string | undefined =
                 firstVal && !Array.isArray(firstVal)
@@ -812,11 +893,12 @@ export function PeForm({
 
     const hasCaseLabData = Boolean(
         activeReport &&
-            ((activeReport.dengueBlot && activeReport.dengueBlot !== 'TIDAK_DIPERIKSA') ||
-                (activeReport.igm && activeReport.igm !== 'TIDAK_DIPERIKSA') ||
-                (activeReport.igg && activeReport.igg !== 'TIDAK_DIPERIKSA') ||
-                activeReport.plateletCount !== null ||
-                activeReport.hematocrit !== null),
+        ((activeReport.dengueBlot &&
+            activeReport.dengueBlot !== 'TIDAK_DIPERIKSA') ||
+            (activeReport.igm && activeReport.igm !== 'TIDAK_DIPERIKSA') ||
+            (activeReport.igg && activeReport.igg !== 'TIDAK_DIPERIKSA') ||
+            activeReport.plateletCount !== null ||
+            activeReport.hematocrit !== null),
     );
 
     return (
@@ -890,10 +972,12 @@ export function PeForm({
                 <div className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
                     <div className="border-b border-[var(--border)] pb-3">
                         <h2 className="text-[15px] font-semibold">
-                            Identitas Kasus, Penderita &amp; Kepala Keluarga (Responden)
+                            Identitas Kasus, Penderita &amp; Kepala Keluarga
+                            (Responden)
                         </h2>
                         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                            Data penderita otomatis diambil dari Laporan Kasus terpilih agar tidak perlu diisi ulang.
+                            Data penderita otomatis diambil dari Laporan Kasus
+                            terpilih agar tidak perlu diisi ulang.
                         </p>
                     </div>
 
@@ -915,8 +999,12 @@ export function PeForm({
                                         <SelectContent>
                                             <SelectGroup>
                                                 {candidates.map((c) => (
-                                                    <SelectItem key={c.id} value={c.id}>
-                                                        {c.reportNumber} · {c.kelurahan}
+                                                    <SelectItem
+                                                        key={c.id}
+                                                        value={c.id}
+                                                    >
+                                                        {c.reportNumber} ·{' '}
+                                                        {c.kelurahan}
                                                     </SelectItem>
                                                 ))}
                                             </SelectGroup>
@@ -938,11 +1026,15 @@ export function PeForm({
                                         onChange={(val) =>
                                             field.onChange(
                                                 val
-                                                    ? new Date(`${val}T00:00:00`)
+                                                    ? new Date(
+                                                          `${val}T00:00:00`,
+                                                      )
                                                     : undefined,
                                             )
                                         }
-                                        aria-invalid={errors.peDate ? true : undefined}
+                                        aria-invalid={
+                                            errors.peDate ? true : undefined
+                                        }
                                     />
                                 )}
                             />
@@ -974,7 +1066,8 @@ export function PeForm({
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
                                     <UserCheck className="size-3.5 text-[var(--accent)]" />
-                                    Identitas Penderita (Otomatis dari Laporan Kasus)
+                                    Identitas Penderita (Otomatis dari Laporan
+                                    Kasus)
                                 </span>
                                 <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--accent)]">
                                     <Database className="size-3" />
@@ -984,20 +1077,26 @@ export function PeForm({
 
                             <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 text-[12.5px] sm:grid-cols-2 lg:grid-cols-4">
                                 <div>
-                                    <dt className="text-muted-foreground">Nama Penderita</dt>
+                                    <dt className="text-muted-foreground">
+                                        Nama Penderita
+                                    </dt>
                                     <dd className="font-medium text-foreground">
                                         {activeReport.patientName || '—'}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-muted-foreground">NIK</dt>
-                                    <dd className="font-mono tabular-nums text-foreground">
+                                    <dt className="text-muted-foreground">
+                                        NIK
+                                    </dt>
+                                    <dd className="font-mono text-foreground tabular-nums">
                                         {activeReport.patientNik || '—'}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-muted-foreground">Umur / JK</dt>
-                                    <dd className="tabular-nums text-foreground">
+                                    <dt className="text-muted-foreground">
+                                        Umur / JK
+                                    </dt>
+                                    <dd className="text-foreground tabular-nums">
                                         {activeReport.patientAge} th ·{' '}
                                         {activeReport.patientGender === 'L'
                                             ? 'Laki-laki'
@@ -1005,21 +1104,29 @@ export function PeForm({
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-muted-foreground">No. HP Kontak</dt>
-                                    <dd className="font-mono tabular-nums text-foreground">
+                                    <dt className="text-muted-foreground">
+                                        No. HP Kontak
+                                    </dt>
+                                    <dd className="font-mono text-foreground tabular-nums">
                                         {activeReport.phoneNumber || '—'}
                                     </dd>
                                 </div>
                                 <div className="sm:col-span-2 lg:col-span-3">
-                                    <dt className="text-muted-foreground">Alamat Domisili</dt>
+                                    <dt className="text-muted-foreground">
+                                        Alamat Domisili
+                                    </dt>
                                     <dd className="text-foreground">
-                                        {activeReport.patientAddress || '—'}, Kel.{' '}
-                                        {activeReport.kelurahan || '—'}, Kec.{' '}
-                                        {activeReport.kecamatan || '—'}, {activeReport.kota || '—'}
+                                        {activeReport.patientAddress || '—'},
+                                        Kel. {activeReport.kelurahan || '—'},
+                                        Kec. {activeReport.kecamatan || '—'},{' '}
+                                        {activeReport.kota || '—'}
                                     </dd>
                                 </div>
                                 <div>
-                                    <Label htmlFor="patientJob" className="text-[12px] text-muted-foreground">
+                                    <Label
+                                        htmlFor="patientJob"
+                                        className="text-[12px] text-muted-foreground"
+                                    >
                                         Pekerjaan / Sekolah Penderita
                                     </Label>
                                     <Input
@@ -1041,7 +1148,9 @@ export function PeForm({
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="respondentName">Nama Kepala Keluarga / Responden</Label>
+                                <Label htmlFor="respondentName">
+                                    Nama Kepala Keluarga / Responden
+                                </Label>
                                 <Input
                                     id="respondentName"
                                     placeholder="Contoh: Bpk. Hendra"
@@ -1049,7 +1158,9 @@ export function PeForm({
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="respondentAge">Umur Responden (th)</Label>
+                                <Label htmlFor="respondentAge">
+                                    Umur Responden (th)
+                                </Label>
                                 <Input
                                     id="respondentAge"
                                     type="number"
@@ -1060,7 +1171,9 @@ export function PeForm({
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="respondentJob">Pekerjaan Responden</Label>
+                                <Label htmlFor="respondentJob">
+                                    Pekerjaan Responden
+                                </Label>
                                 <Input
                                     id="respondentJob"
                                     placeholder="Wiraswasta / ASN / dll"
@@ -1071,7 +1184,9 @@ export function PeForm({
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="respondentRelation">Hubungan dengan Penderita</Label>
+                                <Label htmlFor="respondentRelation">
+                                    Hubungan dengan Penderita
+                                </Label>
                                 <Input
                                     id="respondentRelation"
                                     placeholder="Pilih di bawah atau ketik hubungan"
@@ -1082,7 +1197,12 @@ export function PeForm({
                                         <button
                                             key={rel}
                                             type="button"
-                                            onClick={() => setValue('respondentRelation', rel)}
+                                            onClick={() =>
+                                                setValue(
+                                                    'respondentRelation',
+                                                    rel,
+                                                )
+                                            }
                                             className={cn(
                                                 'rounded-md border px-2 py-0.5 text-[11px] transition-colors',
                                                 watchedRelation === rel
@@ -1098,7 +1218,9 @@ export function PeForm({
 
                             <div className="flex flex-col gap-1.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <Label htmlFor="respondentAddress">Alamat Responden</Label>
+                                    <Label htmlFor="respondentAddress">
+                                        Alamat Responden
+                                    </Label>
                                     {activeReport?.patientAddress && (
                                         <button
                                             type="button"
@@ -1123,7 +1245,9 @@ export function PeForm({
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor="rw">RW (Fokus Kasus / Investigasi PE)</Label>
+                                    <Label htmlFor="rw">
+                                        RW (Fokus Kasus / Investigasi PE)
+                                    </Label>
                                     <Input
                                         id="rw"
                                         placeholder="Contoh: 05"
@@ -1131,11 +1255,14 @@ export function PeForm({
                                         className="font-mono text-xs"
                                     />
                                     <span className="text-[10px] text-muted-foreground">
-                                        Nomor RW untuk sinkronisasi rekap Puskesmas
+                                        Nomor RW untuk sinkronisasi rekap
+                                        Puskesmas
                                     </span>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor="rt">RT (Fokus Kasus / Investigasi PE)</Label>
+                                    <Label htmlFor="rt">
+                                        RT (Fokus Kasus / Investigasi PE)
+                                    </Label>
                                     <Input
                                         id="rt"
                                         placeholder="Contoh: 02"
@@ -1143,7 +1270,8 @@ export function PeForm({
                                         className="font-mono text-xs"
                                     />
                                     <span className="text-[10px] text-muted-foreground">
-                                        Nomor RT untuk sinkronisasi rekap Puskesmas
+                                        Nomor RT untuk sinkronisasi rekap
+                                        Puskesmas
                                     </span>
                                 </div>
                             </div>
@@ -1157,17 +1285,22 @@ export function PeForm({
                 <div className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
                     <div className="border-b border-[var(--border)] pb-3">
                         <h2 className="text-[15px] font-semibold">
-                            Identitas Penyakit, Gejala Klinis &amp; Pemeriksaan Spesimen
+                            Identitas Penyakit, Gejala Klinis &amp; Pemeriksaan
+                            Spesimen
                         </h2>
                         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                            Hasil lab (NS1, IgM, IgG, Trombosit, Hematokrit) dan tanggal mulai gejala otomatis ditarik dari Laporan Kasus.
+                            Hasil lab (NS1, IgM, IgG, Trombosit, Hematokrit) dan
+                            tanggal mulai gejala otomatis ditarik dari Laporan
+                            Kasus.
                         </p>
                     </div>
 
                     {/* Disease History */}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="flex flex-col gap-1.5 sm:col-span-2">
-                            <Label htmlFor="mainComplaint">Keluhan / Gejala Utama</Label>
+                            <Label htmlFor="mainComplaint">
+                                Keluhan / Gejala Utama
+                            </Label>
                             <Input
                                 id="mainComplaint"
                                 placeholder="Contoh: Demam tinggi mendadak sejak 3 hari lalu"
@@ -1177,7 +1310,9 @@ export function PeForm({
 
                         <div className="flex flex-col gap-1.5">
                             <div className="flex items-center justify-between gap-2">
-                                <Label htmlFor="symptomOnsetDate">Tgl Muncul Gejala</Label>
+                                <Label htmlFor="symptomOnsetDate">
+                                    Tgl Muncul Gejala
+                                </Label>
                                 {activeReport?.symptomOnsetDate && (
                                     <span className="text-[10.5px] font-medium text-[var(--accent)]">
                                         Dari laporan
@@ -1194,7 +1329,9 @@ export function PeForm({
                                         onChange={(val) =>
                                             field.onChange(
                                                 val
-                                                    ? new Date(`${val}T00:00:00`)
+                                                    ? new Date(
+                                                          `${val}T00:00:00`,
+                                                      )
                                                     : undefined,
                                             )
                                         }
@@ -1219,7 +1356,9 @@ export function PeForm({
                                     <button
                                         key={act}
                                         type="button"
-                                        onClick={() => setValue('firstActionTaken', act)}
+                                        onClick={() =>
+                                            setValue('firstActionTaken', act)
+                                        }
                                         className={cn(
                                             'rounded-md border px-2 py-0.5 text-[11px] transition-colors',
                                             watchedFirstAction === act
@@ -1235,7 +1374,9 @@ export function PeForm({
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="dengueAttackOrder">Serangan DBD ke-</Label>
+                                <Label htmlFor="dengueAttackOrder">
+                                    Serangan DBD ke-
+                                </Label>
                                 <Controller
                                     control={control}
                                     name="dengueAttackOrder"
@@ -1249,8 +1390,12 @@ export function PeForm({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectGroup>
-                                                    <SelectItem value="Kesatu">Kesatu</SelectItem>
-                                                    <SelectItem value="Kedua">Kedua</SelectItem>
+                                                    <SelectItem value="Kesatu">
+                                                        Kesatu
+                                                    </SelectItem>
+                                                    <SelectItem value="Kedua">
+                                                        Kedua
+                                                    </SelectItem>
                                                     <SelectItem value="Ketiga / Lebih">
                                                         Ketiga / Lebih
                                                     </SelectItem>
@@ -1261,7 +1406,9 @@ export function PeForm({
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="comorbidity">Penyakit Lain / Komorbid</Label>
+                                <Label htmlFor="comorbidity">
+                                    Penyakit Lain / Komorbid
+                                </Label>
                                 <Input
                                     id="comorbidity"
                                     placeholder="Tidak ada / sebutkan..."
@@ -1333,7 +1480,9 @@ export function PeForm({
                             <Input
                                 value={customSymptom}
                                 aria-label="Tambah gejala lain secara manual"
-                                onChange={(e) => setCustomSymptom(e.target.value)}
+                                onChange={(e) =>
+                                    setCustomSymptom(e.target.value)
+                                }
                                 onKeyDown={(e) => {
                                     if (
                                         e.key === 'Enter' &&
@@ -1374,10 +1523,14 @@ export function PeForm({
                                         )
                                     }
                                 />
-                                Ada anggota serumah / tetangga radius 100m dengan gejala serupa
+                                Ada anggota serumah / tetangga radius 100m
+                                dengan gejala serupa
                             </label>
                             <div className="flex flex-col gap-1">
-                                <Label htmlFor="travelHistory14d" className="text-[12px]">
+                                <Label
+                                    htmlFor="travelHistory14d"
+                                    className="text-[12px]"
+                                >
                                     Riwayat bepergian 7–14 hari terakhir
                                 </Label>
                                 <Input
@@ -1391,7 +1544,8 @@ export function PeForm({
 
                         <div className="flex flex-col gap-1.5">
                             <Label htmlFor="otherFeverCasesCount">
-                                Jumlah penderita demam lain (serumah / radius 100m)
+                                Jumlah penderita demam lain (serumah / radius
+                                100m)
                             </Label>
                             <Input
                                 id="otherFeverCasesCount"
@@ -1401,7 +1555,8 @@ export function PeForm({
                                 {...register('otherFeverCasesCount')}
                             />
                             <p className="text-[11.5px] text-muted-foreground">
-                                ≥ 3 penderita demam tanpa sebab memicu status Positif Penularan.
+                                ≥ 3 penderita demam tanpa sebab memicu status
+                                Positif Penularan.
                             </p>
                         </div>
                     </div>
@@ -1411,10 +1566,13 @@ export function PeForm({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 className="text-[13.5px] font-semibold">
-                                    Spesimen Diperiksa &amp; Parameter Lab (NS1, IgM, IgG)
+                                    Spesimen Diperiksa &amp; Parameter Lab (NS1,
+                                    IgM, IgG)
                                 </h3>
                                 <p className="text-[11.5px] text-muted-foreground">
-                                    Otomatis terisi dari hasil lab Laporan Kasus RS/Puskesmas. Ubah hanya bila ada pemeriksaan ulang di lapangan.
+                                    Otomatis terisi dari hasil lab Laporan Kasus
+                                    RS/Puskesmas. Ubah hanya bila ada
+                                    pemeriksaan ulang di lapangan.
                                 </p>
                             </div>
                             {hasCaseLabData && (
@@ -1433,8 +1591,14 @@ export function PeForm({
                                     ['labIgg', 'IgG Anti-Dengue'],
                                 ] as const
                             ).map(([name, label]) => (
-                                <div key={name} className="flex flex-col gap-1.5">
-                                    <Label htmlFor={name} className="text-[12.5px]">
+                                <div
+                                    key={name}
+                                    className="flex flex-col gap-1.5"
+                                >
+                                    <Label
+                                        htmlFor={name}
+                                        className="text-[12.5px]"
+                                    >
                                         {label}
                                     </Label>
                                     <Controller
@@ -1442,7 +1606,10 @@ export function PeForm({
                                         name={name}
                                         render={({ field }) => (
                                             <Select
-                                                value={field.value ?? 'TIDAK_DIPERIKSA'}
+                                                value={
+                                                    field.value ??
+                                                    'TIDAK_DIPERIKSA'
+                                                }
                                                 onValueChange={field.onChange}
                                             >
                                                 <SelectTrigger id={name}>
@@ -1470,7 +1637,10 @@ export function PeForm({
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="labPlatelet" className="text-[12.5px]">
+                                <Label
+                                    htmlFor="labPlatelet"
+                                    className="text-[12.5px]"
+                                >
                                     Trombosit (/µL)
                                 </Label>
                                 <Input
@@ -1482,7 +1652,10 @@ export function PeForm({
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="labHematocrit" className="text-[12.5px]">
+                                <Label
+                                    htmlFor="labHematocrit"
+                                    className="text-[12.5px]"
+                                >
                                     Hematokrit (%)
                                 </Label>
                                 <Input
@@ -1506,10 +1679,13 @@ export function PeForm({
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 className="text-[15px] font-semibold">
-                                Lampiran 1 Formulir PE Kemenkes RI — Radius 100m ({fields.length} Rumah)
+                                Lampiran 1 Formulir PE Kemenkes RI — Radius 100m
+                                ({fields.length} Rumah)
                             </h2>
                             <p className="text-[12.5px] text-muted-foreground">
-                                Pemeriksaan penderita/suspek demam &amp; pemeriksaan jentik nyamuk per rumah tangga (standar minimal 40 rumah sekitar kasus indeks).
+                                Pemeriksaan penderita/suspek demam &amp;
+                                pemeriksaan jentik nyamuk per rumah tangga
+                                (standar minimal 40 rumah sekitar kasus indeks).
                             </p>
                         </div>
 
@@ -1547,13 +1723,20 @@ export function PeForm({
                     {/* Panduan Pengisian Format Kemenkes RI */}
                     <div className="grid grid-cols-1 gap-2.5 rounded-[var(--radius-control)] border border-sky-500/25 bg-sky-500/5 p-3 text-[12px] md:grid-cols-3">
                         <div className="flex gap-2">
-                            <Info className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
+                            <Info
+                                className="mt-0.5 size-4 shrink-0 text-sky-600"
+                                aria-hidden
+                            />
                             <div>
                                 <p className="font-semibold text-foreground">
                                     1. Pemantauan Kontak / Suspek*
                                 </p>
                                 <p className="text-muted-foreground">
-                                    Centang <strong>Panas/Demam*</strong> (termasuk demam ± 1 mgg lalu), <strong>Torniket/Perdarahan (+)</strong>, atau <strong>RDT/DBD (+)</strong> bila ada kasus/suspek di rumah.
+                                    Centang <strong>Panas/Demam*</strong>{' '}
+                                    (termasuk demam ± 1 mgg lalu),{' '}
+                                    <strong>Torniket/Perdarahan (+)</strong>,
+                                    atau <strong>RDT/DBD (+)</strong> bila ada
+                                    kasus/suspek di rumah.
                                 </p>
                             </div>
                         </div>
@@ -1562,7 +1745,10 @@ export function PeForm({
                                 2. Pemeriksaan Jentik (TPA)
                             </p>
                             <p className="text-muted-foreground">
-                                <strong>TPA</strong> = Tempat Penampungan Air. <strong>Dalam (+)</strong> = bak mandi, tempayan, dispenser; <strong>Luar (+)</strong> = pot, talang air, ban bekas, drum.
+                                <strong>TPA</strong> = Tempat Penampungan Air.{' '}
+                                <strong>Dalam (+)</strong> = bak mandi,
+                                tempayan, dispenser; <strong>Luar (+)</strong> =
+                                pot, talang air, ban bekas, drum.
                             </p>
                         </div>
                         <div>
@@ -1570,7 +1756,11 @@ export function PeForm({
                                 3. Kriteria Hasil PE Positif (**)
                             </p>
                             <p className="text-muted-foreground">
-                                Positif penularan jika ada <strong>≥1 penderita DBD lain</strong> dan/atau <strong>≥3 suspek demam</strong>, <strong>DAN</strong> jentik <strong>HI ≥ 5% (ABJ &lt; 95%)</strong>.
+                                Positif penularan jika ada{' '}
+                                <strong>≥1 penderita DBD lain</strong> dan/atau{' '}
+                                <strong>≥3 suspek demam</strong>,{' '}
+                                <strong>DAN</strong> jentik{' '}
+                                <strong>HI ≥ 5% (ABJ &lt; 95%)</strong>.
                             </p>
                         </div>
                     </div>
@@ -1580,8 +1770,14 @@ export function PeForm({
                         {(
                             [
                                 ['ALL', `Semua (${fields.length})`],
-                                ['POS', `Positif Jentik (${metrics.positiveHousesCount})`],
-                                ['NEG', `Bebas Jentik (${metrics.negativeHousesCount})`],
+                                [
+                                    'POS',
+                                    `Positif Jentik (${metrics.positiveHousesCount})`,
+                                ],
+                                [
+                                    'NEG',
+                                    `Bebas Jentik (${metrics.negativeHousesCount})`,
+                                ],
                                 [
                                     'FEVER',
                                     `Ada Suspek (${tableContacts.housesWithSuspectsCount} rmh · ${tableContacts.totalSuspectsCount} org)`,
@@ -1607,680 +1803,1010 @@ export function PeForm({
                     {isDesktop ? (
                         /* Desktop Lampiran 1 Kemenkes Grouped Table (compact, no clipping, supports >1 suspect per house) */
                         <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)]">
-                        <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
-                            <thead>
-                                <tr className="border-b border-[var(--border)] bg-[var(--raised)]/85 text-[11px] font-semibold text-foreground">
-                                    <th colSpan={3} className="border-r border-[var(--border)] px-2 py-1.5 text-center">
-                                        Identitas Rumah (Radius 100m)
-                                    </th>
-                                    <th colSpan={1} className="border-r border-[var(--border)] bg-amber-500/8 px-2 py-1.5 text-center">
-                                        Penderita / Suspek*
-                                    </th>
-                                    <th colSpan={4} className="border-r border-[var(--border)] bg-sky-500/8 px-2 py-1.5 text-center">
-                                        Pemeriksaan Jentik Nyamuk (TPA / Kontainer)
-                                    </th>
-                                    <th colSpan={3} className="px-2 py-1.5 text-center">
-                                        Tindakan &amp; Keterangan
-                                    </th>
-                                </tr>
-                                <tr className="border-b border-[var(--border)] bg-[var(--raised)]/60 text-[11px] font-semibold text-muted-foreground">
-                                    <th className="w-9 px-2 py-2 text-center">No</th>
-                                    <th className="min-w-[165px] px-2 py-2 text-left">Nama KK / Alamat Rumah</th>
-                                    <th className="w-[64px] border-r border-[var(--border)] px-2 py-2 text-center" title="Jumlah penghuni rumah">
-                                        Jiwa
-                                    </th>
-                                    <th className="w-[165px] border-r border-[var(--border)] bg-amber-500/5 px-2 py-2 text-center" title="Tambah 1 atau lebih suspek/penderita di rumah ini">
-                                        Suspek di Rumah*
-                                    </th>
-                                    <th className="w-[68px] bg-sky-500/5 px-2 py-2 text-center" title="Jumlah TPA diperiksa">
-                                        TPA Prks
-                                    </th>
-                                    <th className="w-[64px] bg-sky-500/5 px-2 py-2 text-center" title="Jumlah TPA positif jentik">
-                                        TPA (+)
-                                    </th>
-                                    <th className="w-[116px] bg-sky-500/5 px-2 py-2 text-center" title="Lokasi TPA positif: Dalam atau Luar rumah">
-                                        Dalam / Luar (+)
-                                    </th>
-                                    <th className="w-[78px] border-r border-[var(--border)] bg-sky-500/5 px-2 py-2 text-center">
-                                        Status
-                                    </th>
-                                    <th className="w-[52px] px-2 py-2 text-center" title="Diberikan bubuk abate">
-                                        Abate
-                                    </th>
-                                    <th className="min-w-[125px] px-2 py-2 text-left">
-                                        Keterangan / TPA
-                                    </th>
-                                    <th className="w-8 px-1 py-2" />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredIndices.map(({ idx, isPos, hasContact }) => {
-                                    const item = fields[idx];
-                                    const row = watchedHouseholds?.[idx];
-                                    const suspects = normalizeHouseholdSuspects(row ?? {}, {
-                                        preserveDraftStrings: true,
-                                    });
-                                    const isExpanded =
-                                        suspects.length > 0 &&
-                                        expandedSuspectRows[item.id] !== false;
-                                    const feverCnt = suspects.filter((s) => s.hasFever).length;
-                                    const dbdCnt = suspects.filter((s) => s.rdtNs1Positive).length;
-                                    return (
-                                        <Fragment key={item.id}>
-                                        <tr
-                                            className={cn(
-                                                'border-b border-[var(--rule)] transition-colors hover:bg-[var(--raised)]/40',
-                                                isPos && 'bg-[var(--pill-negative-bg)]/45',
-                                                !isPos && hasContact && 'bg-amber-500/5',
-                                            )}
+                            <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
+                                <thead>
+                                    <tr className="border-b border-[var(--border)] bg-[var(--raised)]/85 text-[11px] font-semibold text-foreground">
+                                        <th
+                                            colSpan={3}
+                                            className="border-r border-[var(--border)] px-2 py-1.5 text-center"
                                         >
-                                            <td className="px-2 py-1.5 text-center font-mono text-[12px] text-muted-foreground tabular-nums">
-                                                {idx + 1}
-                                            </td>
-                                            <td className="px-2 py-1.5">
-                                                <Input
-                                                    aria-label={`Alamat rumah ${idx + 1}`}
-                                                    className="h-8 text-[12.5px]"
-                                                    {...register(`households.${idx}.address`)}
-                                                />
-                                            </td>
-                                            <td className="border-r border-[var(--border)] px-1.5 py-1.5 text-center">
-                                                <Input
-                                                    aria-label={`Penghuni rumah ${idx + 1}`}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    className={COMPACT_NUM_INPUT}
-                                                    {...register(`households.${idx}.population`)}
-                                                />
-                                            </td>
-                                            <td className="border-r border-[var(--border)] px-2 py-1.5 text-center">
-                                                {suspects.length === 0 ? (
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => addSuspectToHouse(idx, item.id)}
-                                                        className="h-7 w-full border-dashed px-2 text-[11.5px] text-muted-foreground hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-700"
+                                            Identitas Rumah (Radius 100m)
+                                        </th>
+                                        <th
+                                            colSpan={1}
+                                            className="border-r border-[var(--border)] bg-amber-500/8 px-2 py-1.5 text-center"
+                                        >
+                                            Penderita / Suspek*
+                                        </th>
+                                        <th
+                                            colSpan={4}
+                                            className="border-r border-[var(--border)] bg-sky-500/8 px-2 py-1.5 text-center"
+                                        >
+                                            Pemeriksaan Jentik Nyamuk (TPA /
+                                            Kontainer)
+                                        </th>
+                                        <th
+                                            colSpan={3}
+                                            className="px-2 py-1.5 text-center"
+                                        >
+                                            Tindakan &amp; Keterangan
+                                        </th>
+                                    </tr>
+                                    <tr className="border-b border-[var(--border)] bg-[var(--raised)]/60 text-[11px] font-semibold text-muted-foreground">
+                                        <th className="w-9 px-2 py-2 text-center">
+                                            No
+                                        </th>
+                                        <th className="min-w-[165px] px-2 py-2 text-left">
+                                            Nama KK / Alamat Rumah
+                                        </th>
+                                        <th
+                                            className="w-[64px] border-r border-[var(--border)] px-2 py-2 text-center"
+                                            title="Jumlah penghuni rumah"
+                                        >
+                                            Jiwa
+                                        </th>
+                                        <th
+                                            className="w-[165px] border-r border-[var(--border)] bg-amber-500/5 px-2 py-2 text-center"
+                                            title="Tambah 1 atau lebih suspek/penderita di rumah ini"
+                                        >
+                                            Suspek di Rumah*
+                                        </th>
+                                        <th
+                                            className="w-[68px] bg-sky-500/5 px-2 py-2 text-center"
+                                            title="Jumlah TPA diperiksa"
+                                        >
+                                            TPA Prks
+                                        </th>
+                                        <th
+                                            className="w-[64px] bg-sky-500/5 px-2 py-2 text-center"
+                                            title="Jumlah TPA positif jentik"
+                                        >
+                                            TPA (+)
+                                        </th>
+                                        <th
+                                            className="w-[116px] bg-sky-500/5 px-2 py-2 text-center"
+                                            title="Lokasi TPA positif: Dalam atau Luar rumah"
+                                        >
+                                            Dalam / Luar (+)
+                                        </th>
+                                        <th className="w-[78px] border-r border-[var(--border)] bg-sky-500/5 px-2 py-2 text-center">
+                                            Status
+                                        </th>
+                                        <th
+                                            className="w-[52px] px-2 py-2 text-center"
+                                            title="Diberikan bubuk abate"
+                                        >
+                                            Abate
+                                        </th>
+                                        <th className="min-w-[125px] px-2 py-2 text-left">
+                                            Keterangan / TPA
+                                        </th>
+                                        <th className="w-8 px-1 py-2" />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredIndices.map(
+                                        ({ idx, isPos, hasContact }) => {
+                                            const item = fields[idx];
+                                            const row =
+                                                watchedHouseholds?.[idx];
+                                            const suspects =
+                                                normalizeHouseholdSuspects(
+                                                    row ?? {},
+                                                    {
+                                                        preserveDraftStrings: true,
+                                                    },
+                                                );
+                                            const isExpanded =
+                                                suspects.length > 0 &&
+                                                expandedSuspectRows[item.id] !==
+                                                    false;
+                                            const feverCnt = suspects.filter(
+                                                (s) => s.hasFever,
+                                            ).length;
+                                            const dbdCnt = suspects.filter(
+                                                (s) => s.rdtNs1Positive,
+                                            ).length;
+                                            return (
+                                                <Fragment key={item.id}>
+                                                    <tr
+                                                        className={cn(
+                                                            'border-b border-[var(--rule)] transition-colors hover:bg-[var(--raised)]/40',
+                                                            isPos &&
+                                                                'bg-[var(--pill-negative-bg)]/45',
+                                                            !isPos &&
+                                                                hasContact &&
+                                                                'bg-amber-500/5',
+                                                        )}
                                                     >
-                                                        <UserPlus className="size-3.5" aria-hidden />
-                                                        + Suspek
-                                                    </Button>
-                                                ) : (
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleSuspectRow(item.id)}
-                                                            className="inline-flex h-7 items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
-                                                            title="Klik untuk buka / tutup daftar suspek di rumah ini"
-                                                        >
-                                                            {isExpanded ? (
-                                                                <ChevronDown className="size-3" aria-hidden />
+                                                        <td className="px-2 py-1.5 text-center font-mono text-[12px] text-muted-foreground tabular-nums">
+                                                            {idx + 1}
+                                                        </td>
+                                                        <td className="px-2 py-1.5">
+                                                            <Input
+                                                                aria-label={`Alamat rumah ${idx + 1}`}
+                                                                className="h-8 text-[12.5px]"
+                                                                {...register(
+                                                                    `households.${idx}.address`,
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="border-r border-[var(--border)] px-1.5 py-1.5 text-center">
+                                                            <Input
+                                                                aria-label={`Penghuni rumah ${idx + 1}`}
+                                                                type="number"
+                                                                inputMode="numeric"
+                                                                min={0}
+                                                                className={
+                                                                    COMPACT_NUM_INPUT
+                                                                }
+                                                                {...register(
+                                                                    `households.${idx}.population`,
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="border-r border-[var(--border)] px-2 py-1.5 text-center">
+                                                            {suspects.length ===
+                                                            0 ? (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        addSuspectToHouse(
+                                                                            idx,
+                                                                            item.id,
+                                                                        )
+                                                                    }
+                                                                    className="h-7 w-full border-dashed px-2 text-[11.5px] text-muted-foreground hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-700"
+                                                                >
+                                                                    <UserPlus
+                                                                        className="size-3.5"
+                                                                        aria-hidden
+                                                                    />
+                                                                    + Suspek
+                                                                </Button>
                                                             ) : (
-                                                                <ChevronRight className="size-3" aria-hidden />
+                                                                <div className="flex items-center justify-center gap-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            toggleSuspectRow(
+                                                                                item.id,
+                                                                            )
+                                                                        }
+                                                                        className="inline-flex h-7 items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                                                                        title="Klik untuk buka / tutup daftar suspek di rumah ini"
+                                                                    >
+                                                                        {isExpanded ? (
+                                                                            <ChevronDown
+                                                                                className="size-3"
+                                                                                aria-hidden
+                                                                            />
+                                                                        ) : (
+                                                                            <ChevronRight
+                                                                                className="size-3"
+                                                                                aria-hidden
+                                                                            />
+                                                                        )}
+                                                                        <span>
+                                                                            {
+                                                                                suspects.length
+                                                                            }{' '}
+                                                                            org
+                                                                        </span>
+                                                                        {(feverCnt >
+                                                                            0 ||
+                                                                            dbdCnt >
+                                                                                0) && (
+                                                                            <span className="font-normal opacity-80">
+                                                                                (
+                                                                                {[
+                                                                                    feverCnt >
+                                                                                    0
+                                                                                        ? `D:${feverCnt}`
+                                                                                        : '',
+                                                                                    dbdCnt >
+                                                                                    0
+                                                                                        ? `DBD:${dbdCnt}`
+                                                                                        : '',
+                                                                                ]
+                                                                                    .filter(
+                                                                                        Boolean,
+                                                                                    )
+                                                                                    .join(
+                                                                                        ',',
+                                                                                    )}
+
+                                                                                )
+                                                                            </span>
+                                                                        )}
+                                                                    </button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="outline"
+                                                                        size="icon-sm"
+                                                                        onClick={() =>
+                                                                            addSuspectToHouse(
+                                                                                idx,
+                                                                                item.id,
+                                                                            )
+                                                                        }
+                                                                        title="Tambah suspek lagi di rumah yang sama"
+                                                                        aria-label={`Tambah suspek lagi rumah ${idx + 1}`}
+                                                                        className="size-7 border-amber-500/40 text-amber-700 hover:bg-amber-500/15"
+                                                                    >
+                                                                        <Plus className="size-3.5" />
+                                                                    </Button>
+                                                                </div>
                                                             )}
-                                                            <span>{suspects.length} org</span>
-                                                            {(feverCnt > 0 || dbdCnt > 0) && (
-                                                                <span className="font-normal opacity-80">
-                                                                    ({[feverCnt > 0 ? `D:${feverCnt}` : '', dbdCnt > 0 ? `DBD:${dbdCnt}` : ''].filter(Boolean).join(',')})
-                                                                </span>
+                                                        </td>
+                                                        <td className="px-1.5 py-1.5 text-center">
+                                                            <Input
+                                                                aria-label={`TPA diperiksa rumah ${idx + 1}`}
+                                                                type="number"
+                                                                inputMode="numeric"
+                                                                min={0}
+                                                                className={
+                                                                    COMPACT_NUM_INPUT
+                                                                }
+                                                                {...register(
+                                                                    `households.${idx}.containersChecked`,
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="px-1.5 py-1.5 text-center">
+                                                            <Input
+                                                                aria-label={`TPA positif rumah ${idx + 1}`}
+                                                                type="number"
+                                                                inputMode="numeric"
+                                                                min={0}
+                                                                className={
+                                                                    COMPACT_NUM_INPUT
+                                                                }
+                                                                {...register(
+                                                                    `households.${idx}.positiveContainers`,
+                                                                    {
+                                                                        onChange:
+                                                                            (
+                                                                                e,
+                                                                            ) =>
+                                                                                handlePositiveContainersChange(
+                                                                                    idx,
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                                ),
+                                                                    },
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="px-2 py-1.5">
+                                                            <div className="flex items-center justify-center gap-2.5 text-[11px]">
+                                                                <label className="inline-flex cursor-pointer items-center gap-1">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        aria-label={`Jentik dalam rumah ${idx + 1}`}
+                                                                        className="size-3.5 accent-[var(--accent)]"
+                                                                        {...register(
+                                                                            `households.${idx}.insidePositive`,
+                                                                            {
+                                                                                onChange:
+                                                                                    (
+                                                                                        e,
+                                                                                    ) =>
+                                                                                        handleLocationToggle(
+                                                                                            idx,
+                                                                                            'inside',
+                                                                                            e
+                                                                                                .target
+                                                                                                .checked,
+                                                                                        ),
+                                                                            },
+                                                                        )}
+                                                                    />
+                                                                    <span>
+                                                                        Dlm
+                                                                    </span>
+                                                                </label>
+                                                                <label className="inline-flex cursor-pointer items-center gap-1">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        aria-label={`Jentik luar rumah ${idx + 1}`}
+                                                                        className="size-3.5 accent-[var(--accent)]"
+                                                                        {...register(
+                                                                            `households.${idx}.outsidePositive`,
+                                                                            {
+                                                                                onChange:
+                                                                                    (
+                                                                                        e,
+                                                                                    ) =>
+                                                                                        handleLocationToggle(
+                                                                                            idx,
+                                                                                            'outside',
+                                                                                            e
+                                                                                                .target
+                                                                                                .checked,
+                                                                                        ),
+                                                                            },
+                                                                        )}
+                                                                    />
+                                                                    <span>
+                                                                        Luar
+                                                                    </span>
+                                                                </label>
+                                                            </div>
+                                                        </td>
+                                                        <td className="border-r border-[var(--border)] px-1.5 py-1.5 text-center">
+                                                            <span
+                                                                className={cn(
+                                                                    'inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap',
+                                                                    isPos
+                                                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                                                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+                                                                )}
+                                                            >
+                                                                {isPos
+                                                                    ? 'Pos (+)'
+                                                                    : 'Bebas (-)'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-1.5 py-1.5 text-center">
+                                                            <input
+                                                                type="checkbox"
+                                                                aria-label={`Abatisasi rumah ${idx + 1}`}
+                                                                className="size-4 accent-[var(--accent)]"
+                                                                {...register(
+                                                                    `households.${idx}.abateUsed`,
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="px-2 py-1.5">
+                                                            <Input
+                                                                aria-label={`Keterangan rumah ${idx + 1}`}
+                                                                placeholder="Bak mandi / ban"
+                                                                className="h-8 text-[12px]"
+                                                                {...register(
+                                                                    `households.${idx}.notes`,
+                                                                )}
+                                                            />
+                                                        </td>
+                                                        <td className="px-1 py-1.5 text-center">
+                                                            {fields.length >
+                                                                1 && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon-sm"
+                                                                    aria-label={`Hapus rumah ${idx + 1}`}
+                                                                    onClick={() =>
+                                                                        remove(
+                                                                            idx,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Trash2 className="size-3.5 text-muted-foreground" />
+                                                                </Button>
                                                             )}
-                                                        </button>
+                                                        </td>
+                                                    </tr>
+
+                                                    {isExpanded && (
+                                                        <tr className="border-b border-amber-500/25 bg-amber-50/70 dark:bg-amber-950/20">
+                                                            <td
+                                                                colSpan={11}
+                                                                className="border-l-4 border-l-amber-500 px-4 py-2.5"
+                                                            >
+                                                                <div className="space-y-2">
+                                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                        <span className="text-[11.5px] font-semibold text-amber-900 dark:text-amber-200">
+                                                                            Daftar
+                                                                            Suspek
+                                                                            /
+                                                                            Penderita
+                                                                            di{' '}
+                                                                            {row?.address ||
+                                                                                `Rumah #${idx + 1}`}{' '}
+                                                                            (
+                                                                            {
+                                                                                suspects.length
+                                                                            }{' '}
+                                                                            orang)
+                                                                        </span>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="outline"
+                                                                            size="sm"
+                                                                            onClick={() =>
+                                                                                addSuspectToHouse(
+                                                                                    idx,
+                                                                                    item.id,
+                                                                                )
+                                                                            }
+                                                                            className="h-7 border-amber-500/40 bg-[var(--surface)] px-2.5 text-[11.5px]"
+                                                                        >
+                                                                            <Plus
+                                                                                className="size-3.5"
+                                                                                aria-hidden
+                                                                            />
+                                                                            Tambah
+                                                                            Suspek
+                                                                            di
+                                                                            Rumah
+                                                                            Ini
+                                                                        </Button>
+                                                                    </div>
+                                                                    <div className="space-y-1.5">
+                                                                        {suspects.map(
+                                                                            (
+                                                                                sus,
+                                                                                sIdx,
+                                                                            ) => (
+                                                                                <div
+                                                                                    key={`${item.id}-sus-${sIdx}`}
+                                                                                    className="flex flex-wrap items-center gap-2 rounded border border-amber-500/25 bg-[var(--surface)] px-2.5 py-1.5"
+                                                                                >
+                                                                                    <span className="w-8 font-mono text-[11px] font-semibold text-muted-foreground">
+                                                                                        #
+                                                                                        {idx +
+                                                                                            1}
+
+                                                                                        .
+                                                                                        {sIdx +
+                                                                                            1}
+                                                                                    </span>
+                                                                                    <Input
+                                                                                        aria-label={`Nama suspek ${sIdx + 1} rumah ${idx + 1}`}
+                                                                                        placeholder="Nama penderita / suspek..."
+                                                                                        value={
+                                                                                            sus.name ??
+                                                                                            ''
+                                                                                        }
+                                                                                        onChange={(
+                                                                                            e,
+                                                                                        ) =>
+                                                                                            updateSuspectField(
+                                                                                                idx,
+                                                                                                sIdx,
+                                                                                                {
+                                                                                                    name: e
+                                                                                                        .target
+                                                                                                        .value,
+                                                                                                },
+                                                                                            )
+                                                                                        }
+                                                                                        className="h-7 min-w-[160px] flex-1 text-[12px]"
+                                                                                    />
+                                                                                    <Input
+                                                                                        aria-label={`Umur suspek ${sIdx + 1} rumah ${idx + 1}`}
+                                                                                        type="number"
+                                                                                        inputMode="numeric"
+                                                                                        min={
+                                                                                            0
+                                                                                        }
+                                                                                        max={
+                                                                                            130
+                                                                                        }
+                                                                                        placeholder="Umur"
+                                                                                        value={
+                                                                                            sus.age ??
+                                                                                            ''
+                                                                                        }
+                                                                                        onChange={(
+                                                                                            e,
+                                                                                        ) => {
+                                                                                            const val =
+                                                                                                e.target.value.trim();
+                                                                                            updateSuspectField(
+                                                                                                idx,
+                                                                                                sIdx,
+                                                                                                {
+                                                                                                    age:
+                                                                                                        val ===
+                                                                                                        ''
+                                                                                                            ? undefined
+                                                                                                            : Number(
+                                                                                                                  val,
+                                                                                                              ),
+                                                                                                },
+                                                                                            );
+                                                                                        }}
+                                                                                        className="h-7 w-16 [appearance:textfield] px-1.5 text-center font-mono text-[12px] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                                                    />
+                                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            className="size-3.5 accent-amber-600"
+                                                                                            checked={Boolean(
+                                                                                                sus.hasFever,
+                                                                                            )}
+                                                                                            onChange={(
+                                                                                                e,
+                                                                                            ) =>
+                                                                                                updateSuspectField(
+                                                                                                    idx,
+                                                                                                    sIdx,
+                                                                                                    {
+                                                                                                        hasFever:
+                                                                                                            e
+                                                                                                                .target
+                                                                                                                .checked,
+                                                                                                    },
+                                                                                                )
+                                                                                            }
+                                                                                        />
+                                                                                        Demam*
+                                                                                    </label>
+                                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            className="size-3.5 accent-amber-600"
+                                                                                            checked={Boolean(
+                                                                                                sus.hasBleedingOrTourniquet,
+                                                                                            )}
+                                                                                            onChange={(
+                                                                                                e,
+                                                                                            ) =>
+                                                                                                updateSuspectField(
+                                                                                                    idx,
+                                                                                                    sIdx,
+                                                                                                    {
+                                                                                                        hasBleedingOrTourniquet:
+                                                                                                            e
+                                                                                                                .target
+                                                                                                                .checked,
+                                                                                                    },
+                                                                                                )
+                                                                                            }
+                                                                                        />
+                                                                                        Torniket/Perdarahan
+                                                                                        (+)
+                                                                                    </label>
+                                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            className="size-3.5 accent-rose-600"
+                                                                                            checked={Boolean(
+                                                                                                sus.rdtNs1Positive,
+                                                                                            )}
+                                                                                            onChange={(
+                                                                                                e,
+                                                                                            ) =>
+                                                                                                updateSuspectField(
+                                                                                                    idx,
+                                                                                                    sIdx,
+                                                                                                    {
+                                                                                                        rdtNs1Positive:
+                                                                                                            e
+                                                                                                                .target
+                                                                                                                .checked,
+                                                                                                    },
+                                                                                                )
+                                                                                            }
+                                                                                        />
+                                                                                        RDT/DBD
+                                                                                        (+)
+                                                                                    </label>
+                                                                                    <Button
+                                                                                        type="button"
+                                                                                        variant="ghost"
+                                                                                        size="icon-sm"
+                                                                                        onClick={() =>
+                                                                                            removeSuspectFromHouse(
+                                                                                                idx,
+                                                                                                sIdx,
+                                                                                            )
+                                                                                        }
+                                                                                        aria-label={`Hapus suspek ${sIdx + 1} rumah ${idx + 1}`}
+                                                                                        className="size-7 text-muted-foreground hover:text-rose-600"
+                                                                                    >
+                                                                                        <X className="size-3.5" />
+                                                                                    </Button>
+                                                                                </div>
+                                                                            ),
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </Fragment>
+                                            );
+                                        },
+                                    )}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="border-t-2 border-[var(--border)] bg-[var(--raised)]/75 font-mono text-[11.5px] font-semibold text-foreground">
+                                        <td className="px-2 py-2 text-center">
+                                            Σ
+                                        </td>
+                                        <td className="px-2 py-2 font-sans">
+                                            TOTAL ({fields.length} Rumah)
+                                        </td>
+                                        <td className="border-r border-[var(--border)] px-2 py-2 text-center tabular-nums">
+                                            {tableTotals.population}
+                                        </td>
+                                        <td className="border-r border-[var(--border)] px-2 py-2 text-center font-sans text-[11px] tabular-nums">
+                                            {tableContacts.totalSuspectsCount}{' '}
+                                            org (
+                                            {tableContacts.feverSuspectsCount}{' '}
+                                            Demam ·{' '}
+                                            {tableContacts.otherDengueCount}{' '}
+                                            DBD+)
+                                        </td>
+                                        <td className="px-2 py-2 text-center tabular-nums">
+                                            {tableTotals.checked}
+                                        </td>
+                                        <td className="px-2 py-2 text-center tabular-nums">
+                                            {tableTotals.positive}
+                                        </td>
+                                        <td className="px-2 py-2 text-center tabular-nums">
+                                            D:
+                                            {
+                                                tableContacts.insidePositiveHouses
+                                            }{' '}
+                                            / L:
+                                            {
+                                                tableContacts.outsidePositiveHouses
+                                            }
+                                        </td>
+                                        <td className="border-r border-[var(--border)] px-2 py-2 text-center tabular-nums">
+                                            HI {metrics.hi}%
+                                        </td>
+                                        <td className="px-2 py-2 text-center tabular-nums">
+                                            {tableContacts.abateCount}
+                                        </td>
+                                        <td
+                                            colSpan={2}
+                                            className="px-2 py-2 font-sans text-[11px] font-medium"
+                                        >
+                                            {metrics.transmissionRisk ===
+                                            'POSITIF_PENULARAN'
+                                                ? 'PE POSITIF (Fogging)'
+                                                : 'PE NEGATIF (PSN 3M+)'}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    ) : (
+                        /* Mobile Lampiran 1 Kemenkes Cards */
+                        <div className="flex flex-col gap-2.5">
+                            {filteredIndices.map(({ idx, isPos }) => {
+                                const item = fields[idx];
+                                const row = watchedHouseholds?.[idx];
+                                const suspects = normalizeHouseholdSuspects(
+                                    row ?? {},
+                                    {
+                                        preserveDraftStrings: true,
+                                    },
+                                );
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className={cn(
+                                            'flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] p-3',
+                                            isPos &&
+                                                'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)]/40',
+                                        )}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-[12px] font-semibold text-muted-foreground">
+                                                #{idx + 1}
+                                            </span>
+                                            <Input
+                                                className="h-8 flex-1 text-[13px]"
+                                                {...register(
+                                                    `households.${idx}.address`,
+                                                )}
+                                            />
+                                            <span
+                                                className={cn(
+                                                    'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                                                    isPos
+                                                        ? 'bg-rose-100 text-rose-700'
+                                                        : 'bg-emerald-50 text-emerald-700',
+                                                )}
+                                            >
+                                                {isPos ? '(+)' : '(-)'}
+                                            </span>
+                                            {fields.length > 1 && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    onClick={() => remove(idx)}
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                        <div className="space-y-2 rounded border border-amber-500/25 bg-amber-500/5 p-2 text-[12px]">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="font-semibold text-amber-900 dark:text-amber-200">
+                                                    Suspek di Rumah (
+                                                    {suspects.length} orang)
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        addSuspectToHouse(
+                                                            idx,
+                                                            item.id,
+                                                        )
+                                                    }
+                                                    className="h-7 bg-[var(--surface)] px-2 text-[11px]"
+                                                >
+                                                    <Plus
+                                                        className="size-3"
+                                                        aria-hidden
+                                                    />
+                                                    Tambah Suspek
+                                                </Button>
+                                            </div>
+                                            {suspects.map((sus, sIdx) => (
+                                                <div
+                                                    key={`${item.id}-m-sus-${sIdx}`}
+                                                    className="space-y-1.5 rounded border border-amber-500/20 bg-[var(--surface)] p-2"
+                                                >
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="font-mono text-[11px] font-semibold text-muted-foreground">
+                                                            #{sIdx + 1}
+                                                        </span>
+                                                        <Input
+                                                            placeholder="Nama suspek..."
+                                                            value={
+                                                                sus.name ?? ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                updateSuspectField(
+                                                                    idx,
+                                                                    sIdx,
+                                                                    {
+                                                                        name: e
+                                                                            .target
+                                                                            .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                            className="h-7 flex-1 text-[12px]"
+                                                        />
+                                                        <Input
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            placeholder="Umur"
+                                                            value={
+                                                                sus.age ?? ''
+                                                            }
+                                                            onChange={(e) => {
+                                                                const val =
+                                                                    e.target.value.trim();
+                                                                updateSuspectField(
+                                                                    idx,
+                                                                    sIdx,
+                                                                    {
+                                                                        age:
+                                                                            val ===
+                                                                            ''
+                                                                                ? undefined
+                                                                                : Number(
+                                                                                      val,
+                                                                                  ),
+                                                                    },
+                                                                );
+                                                            }}
+                                                            className="h-7 w-14 [appearance:textfield] px-1 text-center font-mono text-[12px] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                        />
                                                         <Button
                                                             type="button"
-                                                            variant="outline"
+                                                            variant="ghost"
                                                             size="icon-sm"
-                                                            onClick={() => addSuspectToHouse(idx, item.id)}
-                                                            title="Tambah suspek lagi di rumah yang sama"
-                                                            aria-label={`Tambah suspek lagi rumah ${idx + 1}`}
-                                                            className="size-7 border-amber-500/40 text-amber-700 hover:bg-amber-500/15"
+                                                            onClick={() =>
+                                                                removeSuspectFromHouse(
+                                                                    idx,
+                                                                    sIdx,
+                                                                )
+                                                            }
+                                                            className="size-7 text-muted-foreground"
                                                         >
-                                                            <Plus className="size-3.5" />
+                                                            <X className="size-3.5" />
                                                         </Button>
                                                     </div>
-                                                )}
-                                            </td>
-                                            <td className="px-1.5 py-1.5 text-center">
+                                                    <div className="flex flex-wrap items-center gap-3 text-[11.5px]">
+                                                        <label className="inline-flex items-center gap-1">
+                                                            <input
+                                                                type="checkbox"
+                                                                className="size-3.5 accent-amber-600"
+                                                                checked={Boolean(
+                                                                    sus.hasFever,
+                                                                )}
+                                                                onChange={(e) =>
+                                                                    updateSuspectField(
+                                                                        idx,
+                                                                        sIdx,
+                                                                        {
+                                                                            hasFever:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            />
+                                                            Demam*
+                                                        </label>
+                                                        <label className="inline-flex items-center gap-1">
+                                                            <input
+                                                                type="checkbox"
+                                                                className="size-3.5 accent-amber-600"
+                                                                checked={Boolean(
+                                                                    sus.hasBleedingOrTourniquet,
+                                                                )}
+                                                                onChange={(e) =>
+                                                                    updateSuspectField(
+                                                                        idx,
+                                                                        sIdx,
+                                                                        {
+                                                                            hasBleedingOrTourniquet:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            />
+                                                            Torniket/Pdrh+
+                                                        </label>
+                                                        <label className="inline-flex items-center gap-1">
+                                                            <input
+                                                                type="checkbox"
+                                                                className="size-3.5 accent-rose-600"
+                                                                checked={Boolean(
+                                                                    sus.rdtNs1Positive,
+                                                                )}
+                                                                onChange={(e) =>
+                                                                    updateSuspectField(
+                                                                        idx,
+                                                                        sIdx,
+                                                                        {
+                                                                            rdtNs1Positive:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            />
+                                                            RDT/DBD+
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <Label className="text-[11px] text-muted-foreground">
+                                                    Jiwa
+                                                </Label>
                                                 <Input
-                                                    aria-label={`TPA diperiksa rumah ${idx + 1}`}
                                                     type="number"
                                                     inputMode="numeric"
                                                     min={0}
-                                                    className={COMPACT_NUM_INPUT}
+                                                    className={MOBILE_NUM_INPUT}
+                                                    {...register(
+                                                        `households.${idx}.population`,
+                                                    )}
+                                                />
+                                            </div>
+                                            <div>
+                                                <Label className="text-[11px] text-muted-foreground">
+                                                    TPA Periksa
+                                                </Label>
+                                                <Input
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min={0}
+                                                    className={MOBILE_NUM_INPUT}
                                                     {...register(
                                                         `households.${idx}.containersChecked`,
                                                     )}
                                                 />
-                                            </td>
-                                            <td className="px-1.5 py-1.5 text-center">
+                                            </div>
+                                            <div>
+                                                <Label className="text-[11px] text-muted-foreground">
+                                                    TPA (+)
+                                                </Label>
                                                 <Input
-                                                    aria-label={`TPA positif rumah ${idx + 1}`}
                                                     type="number"
                                                     inputMode="numeric"
                                                     min={0}
-                                                    className={COMPACT_NUM_INPUT}
+                                                    className={MOBILE_NUM_INPUT}
                                                     {...register(
                                                         `households.${idx}.positiveContainers`,
                                                         {
                                                             onChange: (e) =>
                                                                 handlePositiveContainersChange(
                                                                     idx,
-                                                                    e.target.value,
+                                                                    e.target
+                                                                        .value,
                                                                 ),
                                                         },
                                                     )}
                                                 />
-                                            </td>
-                                            <td className="px-2 py-1.5">
-                                                <div className="flex items-center justify-center gap-2.5 text-[11px]">
-                                                    <label className="inline-flex cursor-pointer items-center gap-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            aria-label={`Jentik dalam rumah ${idx + 1}`}
-                                                            className="size-3.5 accent-[var(--accent)]"
-                                                            {...register(
-                                                                `households.${idx}.insidePositive`,
-                                                                {
-                                                                    onChange: (e) =>
-                                                                        handleLocationToggle(
-                                                                            idx,
-                                                                            'inside',
-                                                                            e.target.checked,
-                                                                        ),
-                                                                },
-                                                            )}
-                                                        />
-                                                        <span>Dlm</span>
-                                                    </label>
-                                                    <label className="inline-flex cursor-pointer items-center gap-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            aria-label={`Jentik luar rumah ${idx + 1}`}
-                                                            className="size-3.5 accent-[var(--accent)]"
-                                                            {...register(
-                                                                `households.${idx}.outsidePositive`,
-                                                                {
-                                                                    onChange: (e) =>
-                                                                        handleLocationToggle(
-                                                                            idx,
-                                                                            'outside',
-                                                                            e.target.checked,
-                                                                        ),
-                                                                },
-                                                            )}
-                                                        />
-                                                        <span>Luar</span>
-                                                    </label>
-                                                </div>
-                                            </td>
-                                            <td className="border-r border-[var(--border)] px-1.5 py-1.5 text-center">
-                                                <span
-                                                    className={cn(
-                                                        'inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap',
-                                                        isPos
-                                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                                                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
-                                                    )}
-                                                >
-                                                    {isPos ? 'Pos (+)' : 'Bebas (-)'}
-                                                </span>
-                                            </td>
-                                            <td className="px-1.5 py-1.5 text-center">
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-4 pt-1 text-[12.5px]">
+                                            <label className="inline-flex min-h-8 items-center gap-1.5">
                                                 <input
                                                     type="checkbox"
-                                                    aria-label={`Abatisasi rumah ${idx + 1}`}
                                                     className="size-4 accent-[var(--accent)]"
-                                                    {...register(`households.${idx}.abateUsed`)}
+                                                    {...register(
+                                                        `households.${idx}.insidePositive`,
+                                                        {
+                                                            onChange: (e) =>
+                                                                handleLocationToggle(
+                                                                    idx,
+                                                                    'inside',
+                                                                    e.target
+                                                                        .checked,
+                                                                ),
+                                                        },
+                                                    )}
                                                 />
-                                            </td>
-                                            <td className="px-2 py-1.5">
-                                                <Input
-                                                    aria-label={`Keterangan rumah ${idx + 1}`}
-                                                    placeholder="Bak mandi / ban"
-                                                    className="h-8 text-[12px]"
-                                                    {...register(`households.${idx}.notes`)}
+                                                Dalam (+)
+                                            </label>
+                                            <label className="inline-flex min-h-8 items-center gap-1.5">
+                                                <input
+                                                    type="checkbox"
+                                                    className="size-4 accent-[var(--accent)]"
+                                                    {...register(
+                                                        `households.${idx}.outsidePositive`,
+                                                        {
+                                                            onChange: (e) =>
+                                                                handleLocationToggle(
+                                                                    idx,
+                                                                    'outside',
+                                                                    e.target
+                                                                        .checked,
+                                                                ),
+                                                        },
+                                                    )}
                                                 />
-                                            </td>
-                                            <td className="px-1 py-1.5 text-center">
-                                                {fields.length > 1 && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon-sm"
-                                                        aria-label={`Hapus rumah ${idx + 1}`}
-                                                        onClick={() => remove(idx)}
-                                                    >
-                                                        <Trash2 className="size-3.5 text-muted-foreground" />
-                                                    </Button>
-                                                )}
-                                            </td>
-                                        </tr>
-
-                                        {isExpanded && (
-                                            <tr className="border-b border-amber-500/25 bg-amber-50/70 dark:bg-amber-950/20">
-                                                <td colSpan={11} className="border-l-4 border-l-amber-500 px-4 py-2.5">
-                                                    <div className="space-y-2">
-                                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <span className="text-[11.5px] font-semibold text-amber-900 dark:text-amber-200">
-                                                                Daftar Suspek / Penderita di {row?.address || `Rumah #${idx + 1}`} ({suspects.length} orang)
-                                                            </span>
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="sm"
-                                                                onClick={() => addSuspectToHouse(idx, item.id)}
-                                                                className="h-7 border-amber-500/40 bg-[var(--surface)] px-2.5 text-[11.5px]"
-                                                            >
-                                                                <Plus className="size-3.5" aria-hidden />
-                                                                Tambah Suspek di Rumah Ini
-                                                            </Button>
-                                                        </div>
-                                                        <div className="space-y-1.5">
-                                                            {suspects.map((sus, sIdx) => (
-                                                                <div
-                                                                    key={`${item.id}-sus-${sIdx}`}
-                                                                    className="flex flex-wrap items-center gap-2 rounded border border-amber-500/25 bg-[var(--surface)] px-2.5 py-1.5"
-                                                                >
-                                                                    <span className="w-8 font-mono text-[11px] font-semibold text-muted-foreground">
-                                                                        #{idx + 1}.{sIdx + 1}
-                                                                    </span>
-                                                                    <Input
-                                                                        aria-label={`Nama suspek ${sIdx + 1} rumah ${idx + 1}`}
-                                                                        placeholder="Nama penderita / suspek..."
-                                                                        value={sus.name ?? ''}
-                                                                        onChange={(e) =>
-                                                                            updateSuspectField(idx, sIdx, {
-                                                                                name: e.target.value,
-                                                                            })
-                                                                        }
-                                                                        className="h-7 min-w-[160px] flex-1 text-[12px]"
-                                                                    />
-                                                                    <Input
-                                                                        aria-label={`Umur suspek ${sIdx + 1} rumah ${idx + 1}`}
-                                                                        type="number"
-                                                                        inputMode="numeric"
-                                                                        min={0}
-                                                                        max={130}
-                                                                        placeholder="Umur"
-                                                                        value={sus.age ?? ''}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value.trim();
-                                                                            updateSuspectField(idx, sIdx, {
-                                                                                age:
-                                                                                    val === ''
-                                                                                        ? undefined
-                                                                                        : Number(val),
-                                                                            });
-                                                                        }}
-                                                                        className="h-7 w-16 px-1.5 text-center font-mono text-[12px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                                                    />
-                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            className="size-3.5 accent-amber-600"
-                                                                            checked={Boolean(sus.hasFever)}
-                                                                            onChange={(e) =>
-                                                                                updateSuspectField(idx, sIdx, {
-                                                                                    hasFever: e.target.checked,
-                                                                                })
-                                                                            }
-                                                                        />
-                                                                        Demam*
-                                                                    </label>
-                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            className="size-3.5 accent-amber-600"
-                                                                            checked={Boolean(
-                                                                                sus.hasBleedingOrTourniquet,
-                                                                            )}
-                                                                            onChange={(e) =>
-                                                                                updateSuspectField(idx, sIdx, {
-                                                                                    hasBleedingOrTourniquet:
-                                                                                        e.target.checked,
-                                                                                })
-                                                                            }
-                                                                        />
-                                                                        Torniket/Perdarahan (+)
-                                                                    </label>
-                                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            className="size-3.5 accent-rose-600"
-                                                                            checked={Boolean(sus.rdtNs1Positive)}
-                                                                            onChange={(e) =>
-                                                                                updateSuspectField(idx, sIdx, {
-                                                                                    rdtNs1Positive:
-                                                                                        e.target.checked,
-                                                                                })
-                                                                            }
-                                                                        />
-                                                                        RDT/DBD (+)
-                                                                    </label>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon-sm"
-                                                                        onClick={() =>
-                                                                            removeSuspectFromHouse(idx, sIdx)
-                                                                        }
-                                                                        aria-label={`Hapus suspek ${sIdx + 1} rumah ${idx + 1}`}
-                                                                        className="size-7 text-muted-foreground hover:text-rose-600"
-                                                                    >
-                                                                        <X className="size-3.5" />
-                                                                    </Button>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        )}
-                                        </Fragment>
-                                    );
-                                })}
-                            </tbody>
-                            <tfoot>
-                                <tr className="border-t-2 border-[var(--border)] bg-[var(--raised)]/75 font-mono text-[11.5px] font-semibold text-foreground">
-                                    <td className="px-2 py-2 text-center">Σ</td>
-                                    <td className="px-2 py-2 font-sans">
-                                        TOTAL ({fields.length} Rumah)
-                                    </td>
-                                    <td className="border-r border-[var(--border)] px-2 py-2 text-center tabular-nums">
-                                        {tableTotals.population}
-                                    </td>
-                                    <td className="border-r border-[var(--border)] px-2 py-2 text-center font-sans text-[11px] tabular-nums">
-                                        {tableContacts.totalSuspectsCount} org ({tableContacts.feverSuspectsCount} Demam · {tableContacts.otherDengueCount} DBD+)
-                                    </td>
-                                    <td className="px-2 py-2 text-center tabular-nums">
-                                        {tableTotals.checked}
-                                    </td>
-                                    <td className="px-2 py-2 text-center tabular-nums">
-                                        {tableTotals.positive}
-                                    </td>
-                                    <td className="px-2 py-2 text-center tabular-nums">
-                                        D:{tableContacts.insidePositiveHouses} / L:{tableContacts.outsidePositiveHouses}
-                                    </td>
-                                    <td className="border-r border-[var(--border)] px-2 py-2 text-center tabular-nums">
-                                        HI {metrics.hi}%
-                                    </td>
-                                    <td className="px-2 py-2 text-center tabular-nums">
-                                        {tableContacts.abateCount}
-                                    </td>
-                                    <td colSpan={2} className="px-2 py-2 font-sans text-[11px] font-medium">
-                                        {metrics.transmissionRisk === 'POSITIF_PENULARAN'
-                                            ? 'PE POSITIF (Fogging)'
-                                            : 'PE NEGATIF (PSN 3M+)'}
-                                    </td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                        </div>
-                    ) : (
-                        /* Mobile Lampiran 1 Kemenkes Cards */
-                        <div className="flex flex-col gap-2.5">
-                        {filteredIndices.map(({ idx, isPos }) => {
-                            const item = fields[idx];
-                            const row = watchedHouseholds?.[idx];
-                            const suspects = normalizeHouseholdSuspects(row ?? {}, {
-                                preserveDraftStrings: true,
-                            });
-                            return (
-                                <div
-                                    key={item.id}
-                                    className={cn(
-                                        'flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-[var(--border)] p-3',
-                                        isPos && 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)]/40',
-                                    )}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <span className="font-mono text-[12px] font-semibold text-muted-foreground">
-                                            #{idx + 1}
-                                        </span>
-                                        <Input
-                                            className="h-8 flex-1 text-[13px]"
-                                            {...register(`households.${idx}.address`)}
-                                        />
-                                        <span
-                                            className={cn(
-                                                'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
-                                                isPos
-                                                    ? 'bg-rose-100 text-rose-700'
-                                                    : 'bg-emerald-50 text-emerald-700',
-                                            )}
-                                        >
-                                            {isPos ? '(+)' : '(-)'}
-                                        </span>
-                                        {fields.length > 1 && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                onClick={() => remove(idx)}
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="space-y-2 rounded border border-amber-500/25 bg-amber-500/5 p-2 text-[12px]">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-semibold text-amber-900 dark:text-amber-200">
-                                                Suspek di Rumah ({suspects.length} orang)
-                                            </span>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => addSuspectToHouse(idx, item.id)}
-                                                className="h-7 bg-[var(--surface)] px-2 text-[11px]"
-                                            >
-                                                <Plus className="size-3" aria-hidden />
-                                                Tambah Suspek
-                                            </Button>
-                                        </div>
-                                        {suspects.map((sus, sIdx) => (
-                                            <div
-                                                key={`${item.id}-m-sus-${sIdx}`}
-                                                className="space-y-1.5 rounded border border-amber-500/20 bg-[var(--surface)] p-2"
-                                            >
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className="font-mono text-[11px] font-semibold text-muted-foreground">
-                                                        #{sIdx + 1}
-                                                    </span>
-                                                    <Input
-                                                        placeholder="Nama suspek..."
-                                                        value={sus.name ?? ''}
-                                                        onChange={(e) =>
-                                                            updateSuspectField(idx, sIdx, {
-                                                                name: e.target.value,
-                                                            })
-                                                        }
-                                                        className="h-7 flex-1 text-[12px]"
-                                                    />
-                                                    <Input
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        placeholder="Umur"
-                                                        value={sus.age ?? ''}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value.trim();
-                                                            updateSuspectField(idx, sIdx, {
-                                                                age:
-                                                                    val === ''
-                                                                        ? undefined
-                                                                        : Number(val),
-                                                            });
-                                                        }}
-                                                        className="h-7 w-14 px-1 text-center font-mono text-[12px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                                    />
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon-sm"
-                                                        onClick={() =>
-                                                            removeSuspectFromHouse(idx, sIdx)
-                                                        }
-                                                        className="size-7 text-muted-foreground"
-                                                    >
-                                                        <X className="size-3.5" />
-                                                    </Button>
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-3 text-[11.5px]">
-                                                    <label className="inline-flex items-center gap-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            className="size-3.5 accent-amber-600"
-                                                            checked={Boolean(sus.hasFever)}
-                                                            onChange={(e) =>
-                                                                updateSuspectField(idx, sIdx, {
-                                                                    hasFever: e.target.checked,
-                                                                })
-                                                            }
-                                                        />
-                                                        Demam*
-                                                    </label>
-                                                    <label className="inline-flex items-center gap-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            className="size-3.5 accent-amber-600"
-                                                            checked={Boolean(
-                                                                sus.hasBleedingOrTourniquet,
-                                                            )}
-                                                            onChange={(e) =>
-                                                                updateSuspectField(idx, sIdx, {
-                                                                    hasBleedingOrTourniquet:
-                                                                        e.target.checked,
-                                                                })
-                                                            }
-                                                        />
-                                                        Torniket/Pdrh+
-                                                    </label>
-                                                    <label className="inline-flex items-center gap-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            className="size-3.5 accent-rose-600"
-                                                            checked={Boolean(sus.rdtNs1Positive)}
-                                                            onChange={(e) =>
-                                                                updateSuspectField(idx, sIdx, {
-                                                                    rdtNs1Positive:
-                                                                        e.target.checked,
-                                                                })
-                                                            }
-                                                        />
-                                                        RDT/DBD+
-                                                    </label>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        <div>
-                                            <Label className="text-[11px] text-muted-foreground">
-                                                Jiwa
-                                            </Label>
+                                                Luar (+)
+                                            </label>
+                                            <label className="inline-flex min-h-8 items-center gap-1.5">
+                                                <input
+                                                    type="checkbox"
+                                                    className="size-4 accent-[var(--accent)]"
+                                                    {...register(
+                                                        `households.${idx}.abateUsed`,
+                                                    )}
+                                                />
+                                                Abatisasi
+                                            </label>
                                             <Input
-                                                type="number"
-                                                inputMode="numeric"
-                                                min={0}
-                                                className={MOBILE_NUM_INPUT}
-                                                {...register(`households.${idx}.population`)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <Label className="text-[11px] text-muted-foreground">
-                                                TPA Periksa
-                                            </Label>
-                                            <Input
-                                                type="number"
-                                                inputMode="numeric"
-                                                min={0}
-                                                className={MOBILE_NUM_INPUT}
+                                                placeholder="Ket / lokasi TPA..."
+                                                className="h-7 min-w-[140px] flex-1 text-[12px]"
                                                 {...register(
-                                                    `households.${idx}.containersChecked`,
-                                                )}
-                                            />
-                                        </div>
-                                        <div>
-                                            <Label className="text-[11px] text-muted-foreground">
-                                                TPA (+)
-                                            </Label>
-                                            <Input
-                                                type="number"
-                                                inputMode="numeric"
-                                                min={0}
-                                                className={MOBILE_NUM_INPUT}
-                                                {...register(
-                                                    `households.${idx}.positiveContainers`,
-                                                    {
-                                                        onChange: (e) =>
-                                                            handlePositiveContainersChange(
-                                                                idx,
-                                                                e.target.value,
-                                                            ),
-                                                    },
+                                                    `households.${idx}.notes`,
                                                 )}
                                             />
                                         </div>
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-4 pt-1 text-[12.5px]">
-                                        <label className="inline-flex min-h-8 items-center gap-1.5">
-                                            <input
-                                                type="checkbox"
-                                                className="size-4 accent-[var(--accent)]"
-                                                {...register(
-                                                    `households.${idx}.insidePositive`,
-                                                    {
-                                                        onChange: (e) =>
-                                                            handleLocationToggle(
-                                                                idx,
-                                                                'inside',
-                                                                e.target.checked,
-                                                            ),
-                                                    },
-                                                )}
-                                            />
-                                            Dalam (+)
-                                        </label>
-                                        <label className="inline-flex min-h-8 items-center gap-1.5">
-                                            <input
-                                                type="checkbox"
-                                                className="size-4 accent-[var(--accent)]"
-                                                {...register(
-                                                    `households.${idx}.outsidePositive`,
-                                                    {
-                                                        onChange: (e) =>
-                                                            handleLocationToggle(
-                                                                idx,
-                                                                'outside',
-                                                                e.target.checked,
-                                                            ),
-                                                    },
-                                                )}
-                                            />
-                                            Luar (+)
-                                        </label>
-                                        <label className="inline-flex min-h-8 items-center gap-1.5">
-                                            <input
-                                                type="checkbox"
-                                                className="size-4 accent-[var(--accent)]"
-                                                {...register(`households.${idx}.abateUsed`)}
-                                            />
-                                            Abatisasi
-                                        </label>
-                                        <Input
-                                            placeholder="Ket / lokasi TPA..."
-                                            className="h-7 flex-1 min-w-[140px] text-[12px]"
-                                            {...register(`households.${idx}.notes`)}
-                                        />
-                                    </div>
-                                </div>
-                            );
-                        })}
+                                );
+                            })}
                         </div>
                     )}
 
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                        <strong>Keterangan Format Kemenkes RI:</strong> *) Termasuk penghuni yang menderita panas/demam ± 1 minggu yang lalu. · **) Hasil PE dinyatakan <strong>POSITIF</strong> apabila ditemukan ≥1 penderita DBD lain dan/atau ≥3 suspek demam tanpa sebab jelas, <strong>serta</strong> angka jentik ≥ 5% (ABJ &lt; 95%).
+                        <strong>Keterangan Format Kemenkes RI:</strong> *)
+                        Termasuk penghuni yang menderita panas/demam ± 1 minggu
+                        yang lalu. · **) Hasil PE dinyatakan{' '}
+                        <strong>POSITIF</strong> apabila ditemukan ≥1 penderita
+                        DBD lain dan/atau ≥3 suspek demam tanpa sebab jelas,{' '}
+                        <strong>serta</strong> angka jentik ≥ 5% (ABJ &lt; 95%).
                     </p>
                 </div>
             )}
@@ -2290,10 +2816,12 @@ export function PeForm({
                 <div className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
                     <div className="border-b border-[var(--border)] pb-3">
                         <h2 className="text-[15px] font-semibold">
-                            Pengobatan, Kondisi Penderita &amp; Pengesahan Puskesmas
+                            Pengobatan, Kondisi Penderita &amp; Pengesahan
+                            Puskesmas
                         </h2>
                         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                            Ringkasan otomatis entomologi dihitung dari {fields.length} rumah yang diperiksa.
+                            Ringkasan otomatis entomologi dihitung dari{' '}
+                            {fields.length} rumah yang diperiksa.
                         </p>
                     </div>
 
@@ -2302,14 +2830,17 @@ export function PeForm({
                             Rekomendasi Sistem: {metrics.actionPlan}
                         </p>
                         <p className="mt-1 font-mono text-[12px] text-muted-foreground tabular-nums">
-                            {fields.length} Rumah · ABJ {metrics.abj}% · HI {metrics.hi}% · CI {metrics.ci}% · BI {metrics.bi}%
+                            {fields.length} Rumah · ABJ {metrics.abj}% · HI{' '}
+                            {metrics.hi}% · CI {metrics.ci}% · BI {metrics.bi}%
                         </p>
                     </div>
 
                     {/* Treatment & Last Condition (Format PE DBD Revisi) */}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="treatmentGiven">Perawatan yang Diberikan</Label>
+                            <Label htmlFor="treatmentGiven">
+                                Perawatan yang Diberikan
+                            </Label>
                             <Input
                                 id="treatmentGiven"
                                 placeholder="Rawat inap RS / Rawat jalan / Infus RL"
@@ -2336,7 +2867,10 @@ export function PeForm({
                                         key={cond}
                                         type="button"
                                         onClick={() =>
-                                            setValue('currentPatientCondition', cond)
+                                            setValue(
+                                                'currentPatientCondition',
+                                                cond,
+                                            )
                                         }
                                         className={cn(
                                             'rounded-md border px-2 py-0.5 text-[11px] transition-colors',
@@ -2394,16 +2928,30 @@ export function PeForm({
                         <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <h3 className="text-[13.5px] font-semibold">
-                                    Kop Surat &amp; Penandatangan (Otomatis dari Custom Surat)
+                                    Kop Surat &amp; Penandatangan (Otomatis dari
+                                    Custom Surat)
                                 </h3>
                                 <p className="text-[12px] text-muted-foreground">
-                                    Kop surat, logo, TTD gambar, Kepala Puskesmas, dan NIP otomatis mengikuti pengaturan di halaman{' '}
-                                    <span className="font-medium text-foreground">Custom Surat &amp; Kop</span>.
+                                    Kop surat, logo, TTD gambar, Kepala
+                                    Puskesmas, dan NIP otomatis mengikuti
+                                    pengaturan di halaman{' '}
+                                    <span className="font-medium text-foreground">
+                                        Custom Surat &amp; Kop
+                                    </span>
+                                    .
                                 </p>
                             </div>
-                            <Button asChild type="button" variant="outline" size="sm">
+                            <Button
+                                asChild
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                            >
                                 <Link href={customSuratHref}>
-                                    <FileEdit className="size-3.5" aria-hidden />
+                                    <FileEdit
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
                                     Ubah di Custom Surat &amp; Kop
                                 </Link>
                             </Button>
@@ -2411,21 +2959,25 @@ export function PeForm({
 
                         {resolvedDocumentMeta && (
                             <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[12px]">
-                                <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                <span className="mb-1 block text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                     Pratinjau Kop Surat Aktif
                                 </span>
                                 {resolvedDocumentMeta.kopMode === 'banner' &&
                                 resolvedDocumentMeta.kopBannerDataUrl ? (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
-                                        src={resolvedDocumentMeta.kopBannerDataUrl}
+                                        src={
+                                            resolvedDocumentMeta.kopBannerDataUrl
+                                        }
                                         alt="Banner Kop Surat"
                                         className="max-h-16 object-contain"
                                     />
                                 ) : (
                                     <div className="space-y-0.5 leading-snug">
                                         <p className="font-semibold text-foreground">
-                                            {resolvedDocumentMeta.kopLine1} · {resolvedDocumentMeta.kopLine2} · {resolvedDocumentMeta.kopLine3}
+                                            {resolvedDocumentMeta.kopLine1} ·{' '}
+                                            {resolvedDocumentMeta.kopLine2} ·{' '}
+                                            {resolvedDocumentMeta.kopLine3}
                                         </p>
                                         <p className="text-muted-foreground">
                                             {resolvedDocumentMeta.kopSub}
@@ -2438,7 +2990,8 @@ export function PeForm({
                         <div className="grid grid-cols-1 gap-3 text-[12.5px] sm:grid-cols-2">
                             <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3">
                                 <span className="text-[11px] font-medium text-muted-foreground">
-                                    {resolvedDocumentMeta?.headTitle ?? 'Mengetahui Kepala UPTD Puskesmas'}
+                                    {resolvedDocumentMeta?.headTitle ??
+                                        'Mengetahui Kepala UPTD Puskesmas'}
                                 </span>
                                 <p className="mt-0.5 font-semibold text-foreground">
                                     {watchedHeadName.trim() ||
@@ -2454,7 +3007,8 @@ export function PeForm({
                             </div>
                             <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-3">
                                 <span className="text-[11px] font-medium text-muted-foreground">
-                                    {resolvedDocumentMeta?.officerTitle ?? 'Petugas Pelaksana PE'}
+                                    {resolvedDocumentMeta?.officerTitle ??
+                                        'Petugas Pelaksana PE'}
                                 </span>
                                 <p className="mt-0.5 font-semibold text-foreground">
                                     {watchedOfficerName.trim() ||
@@ -2477,16 +3031,25 @@ export function PeForm({
                                 className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
                             >
                                 {showSignerOverride ? (
-                                    <ChevronDown className="size-3.5" aria-hidden />
+                                    <ChevronDown
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
                                 ) : (
-                                    <ChevronRight className="size-3.5" aria-hidden />
+                                    <ChevronRight
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
                                 )}
-                                Sesuaikan NIP / Nama Kepala khusus untuk kasus ini (opsional)
+                                Sesuaikan NIP / Nama Kepala khusus untuk kasus
+                                ini (opsional)
                             </button>
                             {showSignerOverride && (
                                 <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
                                     <div className="flex flex-col gap-1.5">
-                                        <Label htmlFor="officerNip">NIP Petugas PE</Label>
+                                        <Label htmlFor="officerNip">
+                                            NIP Petugas PE
+                                        </Label>
                                         <Input
                                             id="officerNip"
                                             placeholder="19850101 201001 1 001"
@@ -2522,10 +3085,15 @@ export function PeForm({
                         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
                             <div>
                                 <h3 className="text-[13.5px] font-semibold">
-                                    Lampiran Manual &amp; Dokumentasi Lapangan PE
+                                    Lampiran Manual &amp; Dokumentasi Lapangan
+                                    PE
                                 </h3>
                                 <p className="text-[12px] text-muted-foreground">
-                                    Unggah hasil scan formulir PE manual (kertas), foto jentik/TPA positif, atau surat tugas lapangan (PDF, JPG, PNG, WEBP). Berkas otomatis tersimpan pada arsip laporan kasus {activeReport.reportNumber}.
+                                    Unggah hasil scan formulir PE manual
+                                    (kertas), foto jentik/TPA positif, atau
+                                    surat tugas lapangan (PDF, JPG, PNG, WEBP).
+                                    Berkas otomatis tersimpan pada arsip laporan
+                                    kasus {activeReport.reportNumber}.
                                 </p>
                             </div>
                             <AttachmentDropzone reportRSId={activeReport.id} />
@@ -2563,7 +3131,11 @@ export function PeForm({
                         Lanjut ke {STEPS[step + 1]?.label}
                     </Button>
                 ) : (
-                    <Button key="pe-submit-btn" type="submit" disabled={submitting}>
+                    <Button
+                        key="pe-submit-btn"
+                        type="submit"
+                        disabled={submitting}
+                    >
                         <CheckCircle2 data-icon="inline-start" />
                         {submitting
                             ? initialPe

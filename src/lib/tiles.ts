@@ -31,9 +31,9 @@ export type TileStyle = 'osm' | 'positron' | 'dark_matter';
 export function resolveTileUpstream(style: TileStyle = 'osm'): string {
     const raw =
         style === 'positron'
-            ? (process.env.TILE_UPSTREAM_POSITRON?.trim() || UPSTREAM_OSM)
+            ? process.env.TILE_UPSTREAM_POSITRON?.trim() || UPSTREAM_OSM
             : style === 'dark_matter'
-              ? (process.env.TILE_UPSTREAM_DARK_MATTER?.trim() || UPSTREAM_OSM)
+              ? process.env.TILE_UPSTREAM_DARK_MATTER?.trim() || UPSTREAM_OSM
               : UPSTREAM_OSM;
     return raw.replace(/\/+$/, '');
 }

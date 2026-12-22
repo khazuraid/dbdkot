@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import {
     Activity,
+    CalendarCheck,
+    Droplets,
     FilePlus2,
     FileText,
     LayoutDashboard,
@@ -14,10 +14,9 @@ import {
     ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
-import {
-    hasPermission,
-    type PermissionKey,
-} from '@/lib/permissions';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { hasPermission, type PermissionKey } from '@/lib/permissions';
 import {
     effectiveProgramScope,
     type ProgramScope,
@@ -56,11 +55,24 @@ const PAGHBTB_DOCK: DockItem[] = [
     { href: '/pesan', label: 'Pesan', icon: MessageSquare },
 ];
 
+const LEPTO_DOCK: DockItem[] = [
+    { href: '/lepto', label: 'Lepto', icon: Droplets },
+    {
+        href: '/lepto/baru',
+        label: 'Lapor Lepto',
+        icon: FilePlus2,
+        primary: true,
+    },
+    { href: '/lepto/pemantauan', label: 'Mingguan', icon: CalendarCheck },
+    { href: '/lepto/rekap', label: 'Rekap', icon: ScrollText },
+];
+
 const LINSEK_DOCK: DockItem[] = [
     { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
     { href: '/laporan', label: 'DBD', icon: FileText },
     { href: '/ghpr', label: 'GHPR', icon: ShieldAlert },
     { href: '/paghbtb', label: 'PAGHBTB', icon: ScrollText },
+    { href: '/lepto', label: 'Lepto', icon: Droplets },
 ];
 
 const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
@@ -123,12 +135,14 @@ export function MobileBottomDock({
             const hasDbd = hasPermission(permissions, 'dbd:view');
             const hasGhpr = hasPermission(permissions, 'ghpr:view');
             const hasPaghbtb = hasPermission(permissions, 'paghbtb:view');
+            const hasLepto = hasPermission(permissions, 'lepto:view');
             const hasWrite =
                 hasPermission(permissions, 'dbd:create') ||
                 hasPermission(permissions, 'dbd:update') ||
                 hasPermission(permissions, 'pe:create') ||
                 hasPermission(permissions, 'ghpr:create') ||
-                hasPermission(permissions, 'paghbtb:create');
+                hasPermission(permissions, 'paghbtb:create') ||
+                hasPermission(permissions, 'lepto:create');
             if (!hasDbd && hasGhpr) {
                 return GHPR_DOCK.filter(
                     (i) =>
@@ -143,10 +157,25 @@ export function MobileBottomDock({
                         hasPermission(permissions, 'paghbtb:create'),
                 );
             }
+            if (!hasDbd && !hasGhpr && !hasPaghbtb && hasLepto) {
+                return LEPTO_DOCK.filter((i) => {
+                    if (i.href === '/lepto/baru') {
+                        return hasPermission(permissions, 'lepto:create');
+                    }
+                    if (i.href === '/lepto/pemantauan') {
+                        return (
+                            hasPermission(permissions, 'lepto:update') ||
+                            hasPermission(permissions, 'lepto:create')
+                        );
+                    }
+                    return true;
+                });
+            }
             if (!hasWrite && hasDbd) {
                 return LINSEK_DOCK.filter((i) => {
                     if (i.href === '/ghpr') return hasGhpr;
                     if (i.href === '/paghbtb') return hasPaghbtb;
+                    if (i.href === '/lepto') return hasLepto;
                     return true;
                 });
             }

@@ -1,10 +1,10 @@
 import ExcelJS from 'exceljs';
 import { sanitizeWorkbookStrings } from '../security';
 import {
-    diagnosisLabel,
     type DailyCaseReportsResult,
     type DailyReportTable,
     type DailyTableId,
+    diagnosisLabel,
     type EndemicityResult,
     type EpiWeekReportResult,
     type FaskesDiscoveryGroupSummary,
@@ -173,20 +173,36 @@ async function generateDinasSurveillanceWorkbook(
     ws.getCell(4, 3).value = 'Golongan Umur';
     ws.getCell(4, 3).alignment = { horizontal: 'center', vertical: 'middle' };
 
-    const blocks = ['< 1 th', '1 - 4 th', '5 - 14 th', '15 - 44 th', '> 44 th', 'Total'];
+    const blocks = [
+        '< 1 th',
+        '1 - 4 th',
+        '5 - 14 th',
+        '15 - 44 th',
+        '> 44 th',
+        'Total',
+    ];
     let col = 3;
     for (const lbl of blocks) {
         ws.mergeCells(5, col, 5, col + 3);
         ws.getCell(5, col).value = lbl;
-        ws.getCell(5, col).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(5, col).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
 
         ws.mergeCells(6, col, 6, col + 1);
         ws.getCell(6, col).value = 'Laki';
-        ws.getCell(6, col).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(6, col).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
 
         ws.mergeCells(6, col + 2, 6, col + 3);
         ws.getCell(6, col + 2).value = 'Perempuan';
-        ws.getCell(6, col + 2).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(6, col + 2).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
 
         for (const [offsetIdx, sub] of ['P', 'M', 'P', 'M'].entries()) {
             ws.getCell(7, col + offsetIdx).value = sub;
@@ -238,17 +254,17 @@ async function generateDinasSurveillanceWorkbook(
     for (const r of data.rows) {
         ws.getRow(rIdx).height = 17;
         ws.getCell(rIdx, 1).value = r.no;
-        ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(rIdx, 1).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
         ws.getCell(rIdx, 2).value = r.name;
-        ws.getCell(rIdx, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+        ws.getCell(rIdx, 2).alignment = {
+            horizontal: 'left',
+            vertical: 'middle',
+        };
 
-        const ageGroups = [
-            r.under1,
-            r.age1_4,
-            r.age5_14,
-            r.age15_44,
-            r.over44,
-        ];
+        const ageGroups = [r.under1, r.age1_4, r.age5_14, r.age15_44, r.over44];
         let cPos = 3;
         for (const ag of ageGroups) {
             const vals = [ag.l_p, ag.l_m, ag.p_p, ag.p_m];
@@ -306,7 +322,10 @@ async function generateDinasSurveillanceWorkbook(
     ws.getRow(rIdx).height = 19;
     ws.mergeCells(rIdx, 1, rIdx, 2);
     ws.getCell(rIdx, 1).value = 'Jumlah';
-    ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rIdx, 1).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     const totAll = [
         data.totals.under1.l_p,
@@ -347,7 +366,10 @@ async function generateDinasSurveillanceWorkbook(
     ws.getCell(rIdx, 32).value = (data.totals.avgAbj ?? 0)
         .toFixed(1)
         .replace('.', ',');
-    ws.getCell(rIdx, 32).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rIdx, 32).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(rIdx, c);
@@ -380,7 +402,13 @@ export async function generateSurveillanceWorkbook(
     const locLabel = locationColumnLabel(data.level);
     const ws = wb.addWorksheet('Rekap Golongan Umur', {
         views: [{ state: 'frozen', xSplit: 2, ySplit: 6 }],
-        pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+        pageSetup: {
+            orientation: 'landscape',
+            paperSize: 9,
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+        },
     });
 
     // Columns: NO (1) + Location (1) + Age 5x4 (20) + Total L/P P/M (4) + Jumlah Kasus P/M (2) + Diagnosa (4) + DI PE + LARVASIDASI + DIFOGGING + ABJ = 36 cols
@@ -397,14 +425,24 @@ export async function generateSurveillanceWorkbook(
     ws.mergeCells(1, 1, 1, totalCols);
     const r1 = ws.getCell(1, 1);
     r1.value = data.title;
-    r1.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+    r1.font = {
+        name: 'Arial',
+        size: 13,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
     r1.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 24;
 
     ws.mergeCells(2, 1, 2, totalCols);
     const r2 = ws.getCell(2, 1);
     r2.value = data.subtitle;
-    r2.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    r2.font = {
+        name: 'Arial',
+        size: 10,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
     r2.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(2).height = 18;
     ws.getRow(3).height = 8;
@@ -433,19 +471,34 @@ export async function generateSurveillanceWorkbook(
     const ageEndCol = offset + 20;
     ws.mergeCells(4, ageStartCol, 4, ageEndCol);
     ws.getCell(4, ageStartCol).value = 'GOLONGAN UMUR';
-    ws.getCell(4, ageStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(4, ageStartCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
-    const ageBrackets = ['< 1 th', '1 - 4 th', '5 - 14 th', '15 - 44 th', '> 44 th'];
+    const ageBrackets = [
+        '< 1 th',
+        '1 - 4 th',
+        '5 - 14 th',
+        '15 - 44 th',
+        '> 44 th',
+    ];
     let currCol = ageStartCol;
     for (const label of ageBrackets) {
         ws.mergeCells(5, currCol, 5, currCol + 3);
         ws.getCell(5, currCol).value = label;
-        ws.getCell(5, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(5, currCol).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
 
         const subHeaders = ['L(P)', 'L(M)', 'P(P)', 'P(M)'];
         for (let i = 0; i < 4; i++) {
             ws.getCell(6, currCol + i).value = subHeaders[i];
-            ws.getCell(6, currCol + i).alignment = { horizontal: 'center', vertical: 'middle' };
+            ws.getCell(6, currCol + i).alignment = {
+                horizontal: 'center',
+                vertical: 'middle',
+            };
         }
         currCol += 4;
     }
@@ -454,43 +507,73 @@ export async function generateSurveillanceWorkbook(
     const totalStartCol = currCol;
     ws.mergeCells(4, totalStartCol, 4, totalStartCol + 3);
     ws.getCell(4, totalStartCol).value = 'TOTAL';
-    ws.getCell(4, totalStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(4, totalStartCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     ws.mergeCells(5, totalStartCol, 5, totalStartCol + 1);
     ws.getCell(5, totalStartCol).value = 'L';
-    ws.getCell(5, totalStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(5, totalStartCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     ws.mergeCells(5, totalStartCol + 2, 5, totalStartCol + 3);
     ws.getCell(5, totalStartCol + 2).value = 'P';
-    ws.getCell(5, totalStartCol + 2).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(5, totalStartCol + 2).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     for (const [idx, lbl] of ['P', 'M', 'P', 'M'].entries()) {
         ws.getCell(6, totalStartCol + idx).value = lbl;
-        ws.getCell(6, totalStartCol + idx).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(6, totalStartCol + idx).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
     }
     currCol += 4;
 
     // JUMLAH KASUS
     ws.mergeCells(4, currCol, 5, currCol + 1);
     ws.getCell(4, currCol).value = 'JUMLAH KASUS';
-    ws.getCell(4, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(4, currCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     ws.getCell(6, currCol).value = 'P';
-    ws.getCell(6, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(6, currCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     ws.getCell(6, currCol + 1).value = 'M';
-    ws.getCell(6, currCol + 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(6, currCol + 1).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     currCol += 2;
 
     // DIAGNOSA (DD, DBD, DSS, TOTAL)
     ws.mergeCells(4, currCol, 5, currCol + 3);
     ws.getCell(4, currCol).value = 'DIAGNOSA';
-    ws.getCell(4, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(4, currCol).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
     for (const [idx, dxLbl] of ['DD', 'DBD', 'DSS', 'TOTAL'].entries()) {
         ws.getCell(6, currCol + idx).value = dxLbl;
-        ws.getCell(6, currCol + idx).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(6, currCol + idx).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
     }
     currCol += 4;
 
     for (const metric of ['DI PE', 'LARVASIDASI', 'DIFOGGING', 'ABJ (%)']) {
         ws.mergeCells(4, currCol, 6, currCol);
         ws.getCell(4, currCol).value = metric;
-        ws.getCell(4, currCol).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(4, currCol).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
         currCol += 1;
     }
 
@@ -508,9 +591,15 @@ export async function generateSurveillanceWorkbook(
     for (const r of data.rows) {
         ws.getRow(rowIdx).height = 18;
         ws.getCell(rowIdx, 1).value = r.no;
-        ws.getCell(rowIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(rowIdx, 1).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
         ws.getCell(rowIdx, 2).value = r.name;
-        ws.getCell(rowIdx, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+        ws.getCell(rowIdx, 2).alignment = {
+            horizontal: 'left',
+            vertical: 'middle',
+        };
 
         const counts = [
             r.under1.l_p,
@@ -570,7 +659,10 @@ export async function generateSurveillanceWorkbook(
     ws.getRow(rowIdx).height = 20;
     ws.mergeCells(rowIdx, 1, rowIdx, offset);
     ws.getCell(rowIdx, 1).value = 'JUMLAH';
-    ws.getCell(rowIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rowIdx, 1).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     const totCounts = [
         data.totals.under1.l_p,
@@ -615,7 +707,10 @@ export async function generateSurveillanceWorkbook(
     }
     ws.getCell(rowIdx, totalCols).value =
         data.totals.avgAbj !== null ? `${data.totals.avgAbj}%` : '—';
-    ws.getCell(rowIdx, totalCols).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rowIdx, totalCols).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(rowIdx, c);
@@ -639,19 +734,35 @@ export async function generateEpiWeekWorkbook(
     const weekCount = data.weekCount;
     const ws = wb.addWorksheet(`SKDR Mingguan W1-W${weekCount}`, {
         views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }],
-        pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+        pageSetup: {
+            orientation: 'landscape',
+            paperSize: 9,
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+        },
     });
 
     const totalCols = 2 + weekCount + 1; // NO + Wilayah + W1..W52/53 + TOTAL
 
     ws.mergeCells(1, 1, 1, totalCols);
     ws.getCell(1, 1).value = data.title;
-    ws.getCell(1, 1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    ws.getCell(1, 1).font = {
+        name: 'Arial',
+        size: 12,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
     ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
     ws.mergeCells(2, 1, 2, totalCols);
     ws.getCell(2, 1).value = data.subtitle;
-    ws.getCell(2, 1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell(2, 1).font = {
+        name: 'Arial',
+        size: 10,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
     ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
     ws.getRow(4).height = 22;
@@ -670,7 +781,12 @@ export async function generateEpiWeekWorkbook(
     for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(4, c);
         cell.fill = HEADER_FILL_TEAL;
-        cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = {
+            name: 'Arial',
+            size: 8,
+            bold: true,
+            color: { argb: 'FFFFFFFF' },
+        };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = THIN_BORDER;
     }
@@ -678,9 +794,15 @@ export async function generateEpiWeekWorkbook(
     let rIdx = 5;
     for (const row of data.rows) {
         ws.getCell(rIdx, 1).value = row.no;
-        ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(rIdx, 1).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
         ws.getCell(rIdx, 2).value = row.name;
-        ws.getCell(rIdx, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+        ws.getCell(rIdx, 2).alignment = {
+            horizontal: 'left',
+            vertical: 'middle',
+        };
 
         for (let w = 0; w < weekCount; w++) {
             const cell = ws.getCell(rIdx, 3 + w);
@@ -688,7 +810,10 @@ export async function generateEpiWeekWorkbook(
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
         }
         ws.getCell(rIdx, totalCols).value = row.total;
-        ws.getCell(rIdx, totalCols).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(rIdx, totalCols).alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+        };
 
         for (let c = 1; c <= totalCols; c++) {
             const cell = ws.getCell(rIdx, c);
@@ -700,7 +825,10 @@ export async function generateEpiWeekWorkbook(
 
     ws.mergeCells(rIdx, 1, rIdx, 2);
     ws.getCell(rIdx, 1).value = 'TOTAL KASUS MINGGUAN';
-    ws.getCell(rIdx, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rIdx, 1).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let w = 0; w < weekCount; w++) {
         const cell = ws.getCell(rIdx, 3 + w);
@@ -708,7 +836,10 @@ export async function generateEpiWeekWorkbook(
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
     }
     ws.getCell(rIdx, totalCols).value = data.grandTotal;
-    ws.getCell(rIdx, totalCols).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rIdx, totalCols).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(rIdx, c);
@@ -727,7 +858,9 @@ function addDailyTableWorksheet(
     data: DailyCaseReportsResult,
     table: DailyReportTable,
 ) {
-    const safeSheetName = table.shortTitle.replace(/[\\/?*[\]:]/g, '').slice(0, 31);
+    const safeSheetName = table.shortTitle
+        .replace(/[\\/?*[\]:]/g, '')
+        .slice(0, 31);
     const ws = wb.addWorksheet(safeSheetName, {
         views: [{ state: 'frozen', xSplit: 1, ySplit: 5 }],
         pageSetup: {
@@ -746,7 +879,12 @@ function addDailyTableWorksheet(
     // Title
     ws.mergeCells(1, 1, 1, totalCols);
     ws.getCell(1, 1).value = table.title;
-    ws.getCell(1, 1).font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+    ws.getCell(1, 1).font = {
+        name: 'Arial',
+        size: 11,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+    };
     ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 22;
 
@@ -754,7 +892,12 @@ function addDailyTableWorksheet(
     ws.getCell(2, 1).value = data.diagnosisFilter
         ? `${data.locationName} — ${data.monthLabel} ${data.year} · Diagnosa: ${diagnosisLabel(data.diagnosisFilter)}`
         : `${data.locationName} — ${data.monthLabel} ${data.year}`;
-    ws.getCell(2, 1).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell(2, 1).font = {
+        name: 'Arial',
+        size: 9.5,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
     ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(2).height = 17;
     ws.getRow(3).height = 6;
@@ -776,7 +919,10 @@ function addDailyTableWorksheet(
 
     ws.mergeCells(4, totalCols, 5, totalCols);
     ws.getCell(4, totalCols).value = data.mmYyLabel;
-    ws.getCell(4, totalCols).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(4, totalCols).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let d = 1; d <= days; d++) {
         const cell = ws.getCell(5, 1 + d);
@@ -789,7 +935,12 @@ function addDailyTableWorksheet(
         for (let c = 1; c <= totalCols; c++) {
             const cell = ws.getCell(r, c);
             cell.fill = HEADER_FILL_SLATE;
-            cell.font = { name: 'Arial', size: 8.5, bold: true, color: { argb: 'FF0F172A' } };
+            cell.font = {
+                name: 'Arial',
+                size: 8.5,
+                bold: true,
+                color: { argb: 'FF0F172A' },
+            };
             cell.border = THIN_BORDER;
         }
     }
@@ -846,7 +997,10 @@ function addDailyTableWorksheet(
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
     }
     ws.getCell(rIdx, totalCols).value = table.grandTotal;
-    ws.getCell(rIdx, totalCols).alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell(rIdx, totalCols).alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+    };
 
     for (let c = 1; c <= totalCols; c++) {
         const cell = ws.getCell(rIdx, c);
@@ -875,27 +1029,41 @@ function addDailyTableWorksheet(
 
     ws.mergeCells(sigStart + 1, rightStartCol, sigStart + 1, totalCols);
     ws.getCell(sigStart + 1, rightStartCol).value = 'Pengelola Program';
-    ws.getCell(sigStart + 1, rightStartCol).alignment = { horizontal: 'center' };
-    ws.getCell(sigStart + 1, rightStartCol).font = { name: 'Arial', size: 9, bold: true };
+    ws.getCell(sigStart + 1, rightStartCol).alignment = {
+        horizontal: 'center',
+    };
+    ws.getCell(sigStart + 1, rightStartCol).font = {
+        name: 'Arial',
+        size: 9,
+        bold: true,
+    };
 
     ws.mergeCells(sigStart + 5, 1, sigStart + 5, 7);
-    ws.getCell(sigStart + 5, 1).value = '(............................................)';
+    ws.getCell(sigStart + 5, 1).value =
+        '(............................................)';
     ws.getCell(sigStart + 5, 1).alignment = { horizontal: 'center' };
     ws.getCell(sigStart + 5, 1).font = { name: 'Arial', size: 9 };
 
     ws.mergeCells(sigStart + 5, rightStartCol, sigStart + 5, totalCols);
-    ws.getCell(sigStart + 5, rightStartCol).value = '(............................................)';
-    ws.getCell(sigStart + 5, rightStartCol).alignment = { horizontal: 'center' };
+    ws.getCell(sigStart + 5, rightStartCol).value =
+        '(............................................)';
+    ws.getCell(sigStart + 5, rightStartCol).alignment = {
+        horizontal: 'center',
+    };
     ws.getCell(sigStart + 5, rightStartCol).font = { name: 'Arial', size: 9 };
 
     ws.mergeCells(sigStart + 6, 1, sigStart + 6, 7);
-    ws.getCell(sigStart + 6, 1).value = 'NIP. ....................................';
+    ws.getCell(sigStart + 6, 1).value =
+        'NIP. ....................................';
     ws.getCell(sigStart + 6, 1).alignment = { horizontal: 'center' };
     ws.getCell(sigStart + 6, 1).font = { name: 'Arial', size: 8.5 };
 
     ws.mergeCells(sigStart + 6, rightStartCol, sigStart + 6, totalCols);
-    ws.getCell(sigStart + 6, rightStartCol).value = 'NIP. ....................................';
-    ws.getCell(sigStart + 6, rightStartCol).alignment = { horizontal: 'center' };
+    ws.getCell(sigStart + 6, rightStartCol).value =
+        'NIP. ....................................';
+    ws.getCell(sigStart + 6, rightStartCol).alignment = {
+        horizontal: 'center',
+    };
     ws.getCell(sigStart + 6, rightStartCol).font = { name: 'Arial', size: 8.5 };
 }
 
@@ -911,7 +1079,9 @@ export async function generateDailyWorkbook(
         ? data.tables.filter((t) => t.id === singleTableId)
         : data.tables;
 
-    for (const table of selectedTables.length > 0 ? selectedTables : data.tables) {
+    for (const table of selectedTables.length > 0
+        ? selectedTables
+        : data.tables) {
         addDailyTableWorksheet(wb, data, table);
     }
 
@@ -938,7 +1108,12 @@ export async function generateEndemicityWorkbook(
 
     ws.mergeCells(2, 1, 2, totalCols);
     ws.getCell(2, 1).value = data.subtitle;
-    ws.getCell(2, 1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell(2, 1).font = {
+        name: 'Arial',
+        size: 10,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
     ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
     const headers = [
@@ -958,7 +1133,12 @@ export async function generateEndemicityWorkbook(
         const cell = ws.getCell(4, i + 1);
         cell.value = h;
         cell.fill = HEADER_FILL_TEAL;
-        cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = {
+            name: 'Arial',
+            size: 9,
+            bold: true,
+            color: { argb: 'FFFFFFFF' },
+        };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = THIN_BORDER;
     });
@@ -1019,7 +1199,12 @@ export async function generatePeComplianceWorkbook(
 
     ws.mergeCells(2, 1, 2, totalCols);
     ws.getCell(2, 1).value = data.subtitle;
-    ws.getCell(2, 1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell(2, 1).font = {
+        name: 'Arial',
+        size: 10,
+        bold: true,
+        color: { argb: 'FF334155' },
+    };
     ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
     const headers = [
@@ -1039,7 +1224,12 @@ export async function generatePeComplianceWorkbook(
         const cell = ws.getCell(4, i + 1);
         cell.value = h;
         cell.fill = HEADER_FILL_TEAL;
-        cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = {
+            name: 'Arial',
+            size: 9,
+            bold: true,
+            color: { argb: 'FFFFFFFF' },
+        };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = THIN_BORDER;
     });

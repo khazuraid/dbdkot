@@ -1,7 +1,3 @@
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { actorHasPermission, requireProgram } from '@/lib/session';
-import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
 import {
     Activity,
     AlertCircle,
@@ -20,6 +16,17 @@ import {
     Stethoscope,
     User,
 } from 'lucide-react';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ReassignControl } from '@/app/(dashboard)/admin/koreksi-wilayah/reassign-control';
+import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
+import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
+import { PatientMapPanel } from '@/components/reports/patient-map-panel';
+import { SlaCountdown } from '@/components/reports/sla-countdown';
+import { StatusStepper } from '@/components/reports/status-stepper';
+import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import {
     PageBody,
     PageContent,
@@ -28,39 +35,32 @@ import {
 } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
-import { getReport } from '@/lib/domain/report-detail';
-import {
-    buildManualNotifyTargets,
-    canManageFacilityReport,
-    canManagePeRow,
-    CASE_TYPE_LABEL,
-    formatEpisodeLabel,
-    STATUS_LABEL,
-    STATUS_TONE,
-} from '@/lib/domain/report-labels';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
-import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
-import { getOrCreateShortPath } from '@/lib/short-links';
-import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
-import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
-import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
-import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
-import { formatDate, formatNumber } from '@/lib/format';
-import { ReportAction } from './report-action';
-import { Field } from './field';
-import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
-import { StatusStepper } from '@/components/reports/status-stepper';
-import { SlaCountdown } from '@/components/reports/sla-countdown';
-import { PatientMapPanel } from '@/components/reports/patient-map-panel';
-import { DraftActionToolbar } from './draft-actions';
-import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
-import { institutionChoices } from '@/lib/domain/master';
-import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import {
     canEditPeDocumentMeta,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
-import { ReassignControl } from '@/app/(dashboard)/admin/koreksi-wilayah/reassign-control';
+import { institutionChoices } from '@/lib/domain/master';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
+import { getReport } from '@/lib/domain/report-detail';
+import {
+    buildManualNotifyTargets,
+    CASE_TYPE_LABEL,
+    canManageFacilityReport,
+    canManagePeRow,
+    formatEpisodeLabel,
+    STATUS_LABEL,
+    STATUS_TONE,
+} from '@/lib/domain/report-labels';
+import { formatDate, formatNumber } from '@/lib/format';
+import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
+import { actorHasPermission, requireProgram } from '@/lib/session';
+import { getOrCreateShortPath } from '@/lib/short-links';
+import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
+import { DraftActionToolbar } from './draft-actions';
+import { Field } from './field';
+import { ReportAction } from './report-action';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
 export const instant = false;
@@ -167,7 +167,12 @@ export default async function LaporanDetailPage({
     const [officersByPkm, waGateway, puskesmasDefaults] = await Promise.all([
         resolvedPuskesmasId
             ? listPuskesmasWaOfficers([resolvedPuskesmasId])
-            : Promise.resolve({} as Record<string, { id: string; name: string; phone: string }[]>),
+            : Promise.resolve(
+                  {} as Record<
+                      string,
+                      { id: string; name: string; phone: string }[]
+                  >,
+              ),
         getWhatsAppGatewaySummary(),
         report.pe
             ? getPuskesmasPeDefaults(
@@ -622,7 +627,8 @@ export default async function LaporanDetailPage({
                                         href="/admin/koreksi-wilayah?tab=cross_border"
                                         className="font-medium text-[var(--accent)] underline underline-offset-4"
                                     >
-                                        Buka panel Koreksi &amp; Lintas Wilayah →
+                                        Buka panel Koreksi &amp; Lintas Wilayah
+                                        →
                                     </Link>
                                 )}
                             </p>
@@ -895,7 +901,8 @@ export default async function LaporanDetailPage({
                                     </div>
                                     {recordedByOtherFacility && (
                                         <p className="text-[11.5px] font-normal text-muted-foreground">
-                                            Dicatat oleh {recordedByOtherFacility}
+                                            Dicatat oleh{' '}
+                                            {recordedByOtherFacility}
                                         </p>
                                     )}
                                 </dd>
@@ -1288,8 +1295,13 @@ export default async function LaporanDetailPage({
                                 </div>
                                 {canEditPeMeta && (
                                     <Button asChild variant="outline" size="sm">
-                                        <Link href={`/pe/${report.pe.id}/surat`}>
-                                            <FileEdit className="size-3.5" aria-hidden />
+                                        <Link
+                                            href={`/pe/${report.pe.id}/surat`}
+                                        >
+                                            <FileEdit
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             Custom Surat &amp; TTD
                                         </Link>
                                     </Button>
@@ -1357,7 +1369,10 @@ export default async function LaporanDetailPage({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    <FileText className="size-4 text-sky-600" aria-hidden />
+                                    <FileText
+                                        className="size-4 text-sky-600"
+                                        aria-hidden
+                                    />
                                     PDF SRIKANDI TTE
                                 </a>
                             </Button>
@@ -1366,7 +1381,10 @@ export default async function LaporanDetailPage({
                                     href={`/api/export/pe/${report.id}/docx?kind=surat-srikandi`}
                                     download
                                 >
-                                    <FileDown className="size-4 text-sky-600" aria-hidden />
+                                    <FileDown
+                                        className="size-4 text-sky-600"
+                                        aria-hidden
+                                    />
                                     DOCX SRIKANDI TTE (.docx)
                                 </a>
                             </Button>

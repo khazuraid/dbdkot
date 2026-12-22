@@ -1,17 +1,17 @@
 'use client';
 
-import * as React from 'react';
-import { CalendarIcon, X } from 'lucide-react';
-import { DayPicker, type DateRange } from 'react-day-picker';
-import { id } from 'date-fns/locale';
 import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { id } from 'date-fns/locale';
+import { CalendarIcon, X } from 'lucide-react';
+import * as React from 'react';
+import { type DateRange, DayPicker } from 'react-day-picker';
 import { Button } from '@/components/ui/button';
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import 'react-day-picker/style.css';
 
 export function DateRangePicker({
@@ -48,7 +48,10 @@ export function DateRangePicker({
                         )}
                         aria-label="Filter rentang tanggal surveilans"
                     >
-                        <CalendarIcon className="size-3.5" data-icon="inline-start" />
+                        <CalendarIcon
+                            className="size-3.5"
+                            data-icon="inline-start"
+                        />
                         <span className="truncate">
                             {formattedLabel ?? placeholder}
                         </span>
@@ -69,7 +72,7 @@ export function DateRangePicker({
                         className="text-[13px]"
                     />
                     {value && (
-                        <div className="flex items-center justify-end border-t border-[var(--border)] pt-2 mt-2">
+                        <div className="mt-2 flex items-center justify-end border-t border-[var(--border)] pt-2">
                             <Button
                                 variant="ghost"
                                 size="xs"

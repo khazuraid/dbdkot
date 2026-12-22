@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm';
-import { getDb, type DB } from '@/db';
+import { type DB, getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     ghprSerumMovements,
@@ -14,11 +14,11 @@ import type { Actor } from '@/lib/session';
 import {
     adjustGhprSerumStockSchema,
     createGhprSerumStockSchema,
+    type GhprSerumProductType,
     getSerumExpiryStatus,
     planFefoStockDeduction,
     transferGhprSerumStockSchema,
     updateGhprSerumStockSchema,
-    type GhprSerumProductType,
 } from './ghpr-serum-contracts';
 import { insertNotifications } from './notify';
 
@@ -29,10 +29,7 @@ export class InsufficientVarStockError extends Error {
     }
 }
 
-export type DbRunner = Pick<
-    DB,
-    'select' | 'insert' | 'update' | 'delete'
->;
+export type DbRunner = Pick<DB, 'select' | 'insert' | 'update' | 'delete'>;
 
 function canManageSerumStock(role: string): boolean {
     return role === 'ADMIN' || role === 'DINKES';
@@ -126,7 +123,9 @@ export async function listGhprSerumStocks(
         conditions.push(eq(ghprSerumStocks.productType, params.productType));
     }
     if (params?.institutionId && isValidUuid(params.institutionId)) {
-        conditions.push(eq(ghprSerumStocks.institutionId, params.institutionId));
+        conditions.push(
+            eq(ghprSerumStocks.institutionId, params.institutionId),
+        );
     }
     if (params?.q?.trim()) {
         const pattern = `%${escapeLike(params.q.trim())}%`;
@@ -268,12 +267,15 @@ export async function createGhprSerumStock(
         .from(institutions)
         .where(eq(institutions.id, data.institutionId))
         .limit(1);
-    if (!inst || !inst.isActive) {
+    if (!inst?.isActive) {
         return { ok: false, error: 'Institusi penyimpanan tidak ditemukan.' };
     }
 
-    const code = data.code?.toUpperCase() || generateStockCode(data.productType);
-    const expiryDate = new Date(`${data.expiryDate.slice(0, 10)}T23:59:59+07:00`);
+    const code =
+        data.code?.toUpperCase() || generateStockCode(data.productType);
+    const expiryDate = new Date(
+        `${data.expiryDate.slice(0, 10)}T23:59:59+07:00`,
+    );
 
     try {
         const createdId = await db.transaction(async (tx) => {
@@ -385,11 +387,13 @@ export async function updateGhprSerumStock(
     if (!existing) {
         return { ok: false, error: 'Item stok tidak ditemukan.' };
     }
-    if (!inst || !inst.isActive) {
+    if (!inst?.isActive) {
         return { ok: false, error: 'Institusi penyimpanan tidak ditemukan.' };
     }
 
-    const expiryDate = new Date(`${data.expiryDate.slice(0, 10)}T23:59:59+07:00`);
+    const expiryDate = new Date(
+        `${data.expiryDate.slice(0, 10)}T23:59:59+07:00`,
+    );
 
     try {
         await db
@@ -422,7 +426,10 @@ export async function updateGhprSerumStock(
             entityId: data.id,
             changes: {
                 name: { from: existing.name, to: data.name },
-                batchNumber: { from: existing.batchNumber, to: data.batchNumber },
+                batchNumber: {
+                    from: existing.batchNumber,
+                    to: data.batchNumber,
+                },
                 minimumStock: {
                     from: existing.minimumStock,
                     to: data.minimumStock,
@@ -453,8 +460,7 @@ export async function adjustGhprSerumStock(
     actor: Actor,
     raw: unknown,
 ): Promise<
-    | { ok: true; id: string; stockAfter: number }
-    | { ok: false; error: string }
+    { ok: true; id: string; stockAfter: number } | { ok: false; error: string }
 > {
     if (!canManageSerumStock(actor.role)) {
         return {
@@ -467,7 +473,8 @@ export async function adjustGhprSerumStock(
     if (!parsed.success) {
         return {
             ok: false,
-            error: parsed.error.issues[0]?.message ?? 'Data mutasi tidak valid.',
+            error:
+                parsed.error.issues[0]?.message ?? 'Data mutasi tidak valid.',
         };
     }
     const { id, direction, quantity, reason } = parsed.data;
@@ -707,7 +714,8 @@ export async function transferGhprSerumStock(
         };
     }
 
-    const { sourceStockId, targetInstitutionId, quantity, reason } = parsed.data;
+    const { sourceStockId, targetInstitutionId, quantity, reason } =
+        parsed.data;
     await ensureDatabaseSchema();
     const db = getDb();
 
@@ -738,14 +746,14 @@ export async function transferGhprSerumStock(
                 .limit(1),
         ]);
 
-        if (!source || !source.stock.isActive) {
+        if (!source?.stock.isActive) {
             return {
                 ok: false as const,
                 error: 'Batch stok asal tidak ditemukan atau sudah tidak aktif.',
             };
         }
 
-        if (!targetInst || !targetInst.isActive) {
+        if (!targetInst?.isActive) {
             return {
                 ok: false as const,
                 error: 'Faskes tujuan tidak ditemukan atau nonaktif.',
@@ -980,7 +988,7 @@ export async function deductVarStockForDoseStrict(
         : [
               params.administeredInstitutionId,
               params.rabiesCenterInstitutionId,
-          ].filter((v): v is string => Boolean(v && v.trim()));
+          ].filter((v): v is string => Boolean(v?.trim()));
 
     const plan = planFefoStockDeduction({
         candidates: rawVarRows,

@@ -1,17 +1,17 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { CheckCheck, Mail, MailOpen, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { dispatchNotificationsUpdated } from '@/components/shell/notification-bell';
-import { StatusText } from '@/components/shell/status-text';
 import {
     deleteNotificationAction,
     markAllReadAction,
     toggleNotificationAction,
 } from '@/app/(dashboard)/actions';
+import { dispatchNotificationsUpdated } from '@/components/shell/notification-bell';
+import { StatusText } from '@/components/shell/status-text';
+import { Button } from '@/components/ui/button';
 
 export type NotificationRow = {
     id: string;
@@ -46,6 +46,40 @@ const TYPE_LABEL: Record<string, string> = {
     MANUAL_ALERT: 'Notifikasi Manual',
     ANNOUNCEMENT: 'Pengumuman',
     SYSTEM: 'Sistem',
+    // GHPR (Rabies)
+    GHPR_ASSIGNMENT: 'Penugasan GHPR',
+    GHPR_CROSS_BORDER: 'GHPR Luar Wilayah',
+    GHPR_REJECTED: 'GHPR Ditolak',
+    GHPR_UNMAPPED: 'GHPR Belum Terpetakan',
+    GHPR_SLA_BREACH: 'SLA GHPR',
+    GHPR_OBS_14D: 'Observasi HPR H-14',
+    GHPR_LYSSA_KLB_ALERT: 'Alert KLB Rabies',
+    GHPR_ANIMAL_MONITORING_COMPLETED: 'Pemantauan HPR Selesai',
+    GHPR_RC_REFERRAL: 'Rujukan VAR Lanjutan',
+    GHPR_VERIFIED: 'GHPR Terverifikasi',
+    GHPR_VAR_REMINDER_H1: 'Pengingat VAR H-1',
+    GHPR_VAR_DAY0: 'Jadwal VAR Hari Ini',
+    GHPR_MANUAL: 'GHPR Manual',
+    // PAGHBTB
+    PAGHBTB_ASSIGNED: 'Penugasan PAGHBTB',
+    PAGHBTB_ACCEPTED: 'PAGHBTB Diterima',
+    PAGHBTB_REJECTED: 'PAGHBTB Ditolak',
+    PAGHBTB_REASSIGNED: 'Disposisi Ulang PAGHBTB',
+    PAGHBTB_CROSS_BORDER: 'PAGHBTB Luar Wilayah',
+    PAGHBTB_VERIFIED: 'PAGHBTB Terverifikasi',
+    PAGHBTB_CLOSED: 'PAGHBTB Tuntas',
+    PAGHBTB_SEVERE_ALERT: 'Alert Envenomasi Berat',
+    PAGHBTB_MANUAL: 'PAGHBTB Manual',
+    // Leptospirosis
+    LEPTO_NEW_REPORT: 'Lepto Baru',
+    LEPTO_ASSIGNMENT: 'Penugasan Lepto',
+    LEPTO_CROSS_BORDER: 'Lepto Luar Wilayah',
+    LEPTO_REJECTED: 'Lepto Ditolak',
+    LEPTO_PE_COMPLETED: 'PE Lepto Selesai',
+    LEPTO_PE_VERIFIED: 'PE Lepto Terverifikasi',
+    LEPTO_PE_REJECTED: 'PE Lepto Dikembalikan',
+    LEPTO_KLB_ALERT: 'Alert KLB Lepto',
+    LEPTO_WEEKLY_REMINDER: 'Pengingat Laporan Mingguan',
 };
 
 /**

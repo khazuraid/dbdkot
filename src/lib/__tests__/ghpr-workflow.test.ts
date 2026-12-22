@@ -1,5 +1,5 @@
-import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
+import React from 'react';
 import { describe, expect, it } from 'vitest';
 import type { GhprReportDetail } from '../domain/ghpr';
 import {
@@ -147,7 +147,9 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
         });
         expect(msg).toContain('GHPR-RS-20261214-0001');
         expect(msg).toContain('Kucing (Liar)');
-        expect(msg).toContain('https://vektoris.example.id/ghpr/11111111-1111-4111-8111-111111111111');
+        expect(msg).toContain(
+            'https://vektoris.example.id/ghpr/11111111-1111-4111-8111-111111111111',
+        );
     });
 
     it('renders GhprFormPdfDocument to a valid PDF buffer matching the 19-row layout', async () => {

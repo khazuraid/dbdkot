@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, RotateCcw, Search } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useMemo, useState, useTransition } from 'react';
 import {
     Popover,
     PopoverContent,
@@ -70,7 +70,7 @@ function SearchableFilterSelect({
         return options.filter(
             (o) =>
                 o.label.toLowerCase().includes(q) ||
-                (o.sub && o.sub.toLowerCase().includes(q)),
+                o.sub?.toLowerCase().includes(q),
         );
     }, [options, query]);
 
@@ -197,11 +197,11 @@ export function ChoroplethFilterBar({
 
     const hasActiveFilter = Boolean(
         activeCaseType ||
-            activeIndicator !== 'all' ||
-            activeKec ||
-            activeKel ||
-            activePeriodType !== 'all' ||
-            activeYear,
+        activeIndicator !== 'all' ||
+        activeKec ||
+        activeKel ||
+        activePeriodType !== 'all' ||
+        activeYear,
     );
 
     const navigate = useCallback(
@@ -229,7 +229,9 @@ export function ChoroplethFilterBar({
             startTransition(() => {
                 router.replace(
                     qs ? `/laporan/analitik?${qs}` : '/laporan/analitik',
-                    { scroll: false },
+                    {
+                        scroll: false,
+                    },
                 );
             });
         },
@@ -301,7 +303,10 @@ export function ChoroplethFilterBar({
                     options={CASE_TYPE_OPTIONS}
                     placeholder="Semua Kategori"
                     onChange={(caseType) =>
-                        navigate({ ...filters, caseType: caseType || undefined })
+                        navigate({
+                            ...filters,
+                            caseType: caseType || undefined,
+                        })
                     }
                 />
 

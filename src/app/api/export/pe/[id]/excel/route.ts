@@ -1,25 +1,25 @@
-import { NextResponse } from 'next/server';
-import ExcelJS from 'exceljs';
 import { asc, eq } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
+import { NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { peHouseholdSurveys } from '@/db/schema';
-import { getReport } from '@/lib/domain/report-detail';
-import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
+import { audit } from '@/lib/audit';
 import {
     mergePeHouseholdsWithDetails,
     resolvePeDocumentMeta,
 } from '@/lib/domain/form-contracts';
-import { audit } from '@/lib/audit';
+import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
+import { getReport } from '@/lib/domain/report-detail';
 import { consumeRateLimit } from '@/lib/rate-limit';
-import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 export async function GET(
     _req: Request,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -42,7 +42,10 @@ export async function GET(
     if (!rate.allowed) {
         return NextResponse.json(
             { error: 'Terlalu banyak permintaan ekspor. Coba sebentar lagi.' },
-            { status: 429, headers: { 'Retry-After': String(rate.retryAfter ?? 60) } },
+            {
+                status: 429,
+                headers: { 'Retry-After': String(rate.retryAfter ?? 60) },
+            },
         );
     }
 
@@ -172,9 +175,18 @@ export async function GET(
         ['Kontainer Diperiksa', report.pe?.containersInspected ?? 0],
         ['Kontainer Positif Jentik', report.pe?.containersPositive ?? 0],
         ['ABJ (%)', report.pe?.abj ? `${report.pe.abj}%` : '-'],
-        ['House Index / HI (%)', report.pe?.houseIndex ? `${report.pe.houseIndex}%` : '-'],
-        ['Container Index / CI (%)', report.pe?.containerIndex ? `${report.pe.containerIndex}%` : '-'],
-        ['Breteau Index / BI (%)', report.pe?.breteauIndex ? `${report.pe.breteauIndex}%` : '-'],
+        [
+            'House Index / HI (%)',
+            report.pe?.houseIndex ? `${report.pe.houseIndex}%` : '-',
+        ],
+        [
+            'Container Index / CI (%)',
+            report.pe?.containerIndex ? `${report.pe.containerIndex}%` : '-',
+        ],
+        [
+            'Breteau Index / BI (%)',
+            report.pe?.breteauIndex ? `${report.pe.breteauIndex}%` : '-',
+        ],
         [
             'Status Risiko Penularan',
             report.pe?.transmissionRisk === 'POSITIF_PENULARAN'
@@ -183,7 +195,9 @@ export async function GET(
         ],
         [
             'Rekomendasi Fogging',
-            report.pe?.foggingRecommended ? 'Ya (Fogging Fokus 2 Siklus)' : 'Tidak (PSN 3M Plus)',
+            report.pe?.foggingRecommended
+                ? 'Ya (Fogging Fokus 2 Siklus)'
+                : 'Tidak (PSN 3M Plus)',
         ],
         ['Kesimpulan', report.pe?.conclusion ?? '-'],
         ['Rekomendasi', report.pe?.recommendation ?? '-'],
@@ -200,7 +214,11 @@ export async function GET(
         { header: 'Nama KK / Alamat Rumah', key: 'address', width: 32 },
         { header: 'Penghuni (Jiwa)', key: 'population', width: 15 },
         { header: 'Jml Suspek', key: 'suspectCount', width: 12 },
-        { header: 'Daftar Suspek (Nama / Umur / Gejala)', key: 'suspectList', width: 36 },
+        {
+            header: 'Daftar Suspek (Nama / Umur / Gejala)',
+            key: 'suspectList',
+            width: 36,
+        },
         { header: 'Jml Demam*', key: 'feverCount', width: 12 },
         { header: 'Jml Torniket/Pdrh+', key: 'bleedCount', width: 18 },
         { header: 'Jml RDT/DBD+', key: 'dbdCount', width: 14 },

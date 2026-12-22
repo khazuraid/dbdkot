@@ -8,6 +8,11 @@ import {
     Syringe,
     X,
 } from 'lucide-react';
+import {
+    PublicCaseMap,
+    type PublicMapFocusMode,
+    type PublicMapProgramLayer,
+} from '@/components/landing/public-case-map';
 import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
@@ -17,11 +22,6 @@ import type {
 } from '@/lib/domain/map-data';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import {
-    PublicCaseMap,
-    type PublicMapFocusMode,
-    type PublicMapProgramLayer,
-} from '@/components/landing/public-case-map';
 import {
     ABJ_ZONE_META,
     type MetricKey,
@@ -151,7 +151,7 @@ export function CommandHero({
             <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
                 {/* Compact Command Header Strip */}
                 <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-                    <div className="min-w-0 max-w-3xl">
+                    <div className="max-w-3xl min-w-0">
                         <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 text-[12px] font-medium text-muted-foreground">
                             <span
                                 aria-hidden
@@ -506,7 +506,9 @@ export function CommandHero({
                                                                 : m.key;
                                                         onSelectMetric(next);
                                                         onMapLayerChange(
-                                                            next ? 'dbd' : 'all',
+                                                            next
+                                                                ? 'dbd'
+                                                                : 'all',
                                                         );
                                                     }}
                                                     className={cn(

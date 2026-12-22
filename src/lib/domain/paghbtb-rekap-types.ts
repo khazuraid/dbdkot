@@ -9,6 +9,7 @@ import type {
     PaghbtbAgentType,
     PaghbtbEnvenomationGrade,
 } from './paghbtb-labels';
+import type { PaghbtbSpecialReportRow } from './paghbtb-special-report';
 import type { PeriodSpec } from './report-period';
 import type {
     BreadcrumbItem,
@@ -23,6 +24,7 @@ export type PaghbtbRekapTab =
     | 'faskes'
     | 'epiweek'
     | 'daily'
+    | 'laporan-khusus'
     | 'stratification'
     | 'compliance';
 
@@ -31,10 +33,7 @@ export type PaghbtbGroupBy = 'wilayah' | 'puskesmas' | 'kelurahan';
 export type PaghbtbAgeGroupFilter = 'under15' | '15plus';
 
 export type PaghbtbStratificationStatus =
-    | 'SIAGA_PAGHBTB'
-    | 'RAWAN_BERULANG'
-    | 'SPORADIS'
-    | 'BEBAS';
+    'SIAGA_PAGHBTB' | 'RAWAN_BERULANG' | 'SPORADIS' | 'BEBAS';
 
 export type PaghbtbMetricsBlock = {
     totalCases: number;
@@ -238,6 +237,10 @@ export type PaghbtbSurveillanceRekapResult = {
             complianceScore: number | null;
         };
     };
+    /** Only populated when the page requests `includeSpecial` (Laporan Khusus). */
+    laporanKhusus: {
+        rows: PaghbtbSpecialReportRow[];
+    };
 };
 
 export function createEmptyPaghbtbMetrics(): PaghbtbMetricsBlock {
@@ -323,7 +326,8 @@ export function computePaghbtbComplianceScore(input: {
     const outcomeRatio = Math.min(input.outcomeRecordedCount, total) / total;
     const verifiedRatio = Math.min(input.verifiedOrClosedCount, total) / total;
 
-    const score = ((phoneRatio + sabuRatio + outcomeRatio + verifiedRatio) / 4) * 100;
+    const score =
+        ((phoneRatio + sabuRatio + outcomeRatio + verifiedRatio) / 4) * 100;
     return Math.round(score * 10) / 10;
 }
 

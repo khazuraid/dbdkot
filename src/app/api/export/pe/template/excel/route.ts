@@ -1,17 +1,17 @@
-import { NextResponse } from 'next/server';
-import ExcelJS from 'exceljs';
 import { eq } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
+import { NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
 import { resolvePeDocumentMeta } from '@/lib/domain/form-contracts';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { consumeRateLimit } from '@/lib/rate-limit';
-import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { isValidUuid, sanitizeWorkbookStrings } from '@/lib/security';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -115,7 +115,12 @@ export async function GET(req: Request) {
     wsForm.getCell('A6').alignment = { horizontal: 'center' };
 
     const headerRow = wsForm.getRow(8);
-    headerRow.values = ['Bagian', 'Parameter / Isian', 'Nilai Isian', 'Petunjuk Pengisian'];
+    headerRow.values = [
+        'Bagian',
+        'Parameter / Isian',
+        'Nilai Isian',
+        'Petunjuk Pengisian',
+    ];
     headerRow.font = { bold: true };
     headerRow.fill = {
         type: 'pattern',
@@ -124,43 +129,185 @@ export async function GET(req: Request) {
     };
 
     const formRows: Array<[string, string, ExcelJS.CellValue, string]> = [
-        ['Umum', 'Puskesmas / Wilayah Kerja', instRow?.name ?? docMeta.kopLine3, 'Nama UPTD Puskesmas'],
+        [
+            'Umum',
+            'Puskesmas / Wilayah Kerja',
+            instRow?.name ?? docMeta.kopLine3,
+            'Nama UPTD Puskesmas',
+        ],
         ['Umum', 'Nomor Laporan Kasus (jika ada)', '', 'Contoh: DBD-2026-001'],
         ['Umum', 'Tanggal Pelaksanaan PE', '', 'Format: DD/MM/YYYY'],
-        ['I. Responden', 'Nama KK / Responden', '', 'Diisi nama responden wawancara'],
+        [
+            'I. Responden',
+            'Nama KK / Responden',
+            '',
+            'Diisi nama responden wawancara',
+        ],
         ['I. Responden', 'Umur / Pekerjaan Responden', '', ''],
-        ['I. Responden', 'Hubungan dengan Penderita', '', 'Orang tua / Suami / Istri / Tetangga'],
+        [
+            'I. Responden',
+            'Hubungan dengan Penderita',
+            '',
+            'Orang tua / Suami / Istri / Tetangga',
+        ],
         ['I. Responden', 'Alamat Responden', '', ''],
-        ['II. Penderita', 'Nama Lengkap Penderita', '', 'Wajib diisi sesuai KTP/KK'],
+        [
+            'II. Penderita',
+            'Nama Lengkap Penderita',
+            '',
+            'Wajib diisi sesuai KTP/KK',
+        ],
         ['II. Penderita', 'NIK', '', '16 digit (jika tersedia)'],
-        ['II. Penderita', 'Umur (Tahun) / Jenis Kelamin (L/P)', '', 'Contoh: 14 tahun / L'],
-        ['II. Penderita', 'Alamat Domisili & RT/RW', '', 'Contoh: Jl. Melati No. 5 RT 02/RW 04'],
+        [
+            'II. Penderita',
+            'Umur (Tahun) / Jenis Kelamin (L/P)',
+            '',
+            'Contoh: 14 tahun / L',
+        ],
+        [
+            'II. Penderita',
+            'Alamat Domisili & RT/RW',
+            '',
+            'Contoh: Jl. Melati No. 5 RT 02/RW 04',
+        ],
         ['II. Penderita', 'Kelurahan / Kecamatan / Kota', '', ''],
-        ['II. Penderita', 'Tgl Mulai Demam / Tgl Masuk RS', '', 'Format: DD/MM/YYYY'],
-        ['II. Penderita', 'RS / Faskes Pelapor & Diagnosis', '', 'DBD / SSD / DD'],
+        [
+            'II. Penderita',
+            'Tgl Mulai Demam / Tgl Masuk RS',
+            '',
+            'Format: DD/MM/YYYY',
+        ],
+        [
+            'II. Penderita',
+            'RS / Faskes Pelapor & Diagnosis',
+            '',
+            'DBD / SSD / DD',
+        ],
         ['III. Klinis', 'Keluhan Utama', '', ''],
-        ['III. Klinis', 'Gejala Klinis yang Ditemukan', '', 'Demam, Mual, Muntah, Petekie, Torniket (+)'],
-        ['III. Klinis', 'Riwayat Perjalanan 14 Hari Terakhir', '', 'Ada / Tidak (sebutkan tujuan)'],
-        ['III. Klinis', 'Ada Penderita DBD Lain di Sekitar? (Ya/Tidak)', '', 'Ya / Tidak'],
-        ['III. Klinis', 'Jumlah Penderita Demam Lain Tanpa Sebab', '', 'Angka (orang)'],
-        ['IV. Lab', 'RDT NS1 / IgM / IgG', '', 'Positif / Negatif / Tidak Diperiksa'],
-        ['IV. Lab', 'Trombosit (/µL) & Hematokrit (%)', '', 'Contoh: 85000 / 42%'],
-        ['V. Entomologi', 'Total Rumah Diperiksa (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!C44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Rumah Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!M44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Total TPA Diperiksa (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!K44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'TPA Positif Jentik (Otomatis)', { formula: "'Lampiran 1 - 40 Rumah'!L44" }, 'Terhitung otomatis dari Sheet Lampiran 1'],
-        ['V. Entomologi', 'Angka Bebas Jentik — ABJ (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND((1-'Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, 'Target Nasional >= 95%'],
-        ['V. Entomologi', 'House Index — HI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
-        ['V. Entomologi', 'Container Index — CI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!K44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!K44)*100,2),0)" }, ''],
-        ['V. Entomologi', 'Breteau Index — BI (%)', { formula: "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)" }, ''],
-        ['VI. Kesimpulan', 'Kesimpulan Penularan PE', '', 'Positif Penularan / Negatif Penularan'],
-        ['VI. Kesimpulan', 'Rekomendasi Tindak Lanjut', '', 'Fogging Fokus / PSN 3M Plus / Abatisasi'],
+        [
+            'III. Klinis',
+            'Gejala Klinis yang Ditemukan',
+            '',
+            'Demam, Mual, Muntah, Petekie, Torniket (+)',
+        ],
+        [
+            'III. Klinis',
+            'Riwayat Perjalanan 14 Hari Terakhir',
+            '',
+            'Ada / Tidak (sebutkan tujuan)',
+        ],
+        [
+            'III. Klinis',
+            'Ada Penderita DBD Lain di Sekitar? (Ya/Tidak)',
+            '',
+            'Ya / Tidak',
+        ],
+        [
+            'III. Klinis',
+            'Jumlah Penderita Demam Lain Tanpa Sebab',
+            '',
+            'Angka (orang)',
+        ],
+        [
+            'IV. Lab',
+            'RDT NS1 / IgM / IgG',
+            '',
+            'Positif / Negatif / Tidak Diperiksa',
+        ],
+        [
+            'IV. Lab',
+            'Trombosit (/µL) & Hematokrit (%)',
+            '',
+            'Contoh: 85000 / 42%',
+        ],
+        [
+            'V. Entomologi',
+            'Total Rumah Diperiksa (Otomatis)',
+            { formula: "'Lampiran 1 - 40 Rumah'!C44" },
+            'Terhitung otomatis dari Sheet Lampiran 1',
+        ],
+        [
+            'V. Entomologi',
+            'Rumah Positif Jentik (Otomatis)',
+            { formula: "'Lampiran 1 - 40 Rumah'!M44" },
+            'Terhitung otomatis dari Sheet Lampiran 1',
+        ],
+        [
+            'V. Entomologi',
+            'Total TPA Diperiksa (Otomatis)',
+            { formula: "'Lampiran 1 - 40 Rumah'!K44" },
+            'Terhitung otomatis dari Sheet Lampiran 1',
+        ],
+        [
+            'V. Entomologi',
+            'TPA Positif Jentik (Otomatis)',
+            { formula: "'Lampiran 1 - 40 Rumah'!L44" },
+            'Terhitung otomatis dari Sheet Lampiran 1',
+        ],
+        [
+            'V. Entomologi',
+            'Angka Bebas Jentik — ABJ (%)',
+            {
+                formula:
+                    "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND((1-'Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)",
+            },
+            'Target Nasional >= 95%',
+        ],
+        [
+            'V. Entomologi',
+            'House Index — HI (%)',
+            {
+                formula:
+                    "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!M44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)",
+            },
+            '',
+        ],
+        [
+            'V. Entomologi',
+            'Container Index — CI (%)',
+            {
+                formula:
+                    "IF('Lampiran 1 - 40 Rumah'!K44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!K44)*100,2),0)",
+            },
+            '',
+        ],
+        [
+            'V. Entomologi',
+            'Breteau Index — BI (%)',
+            {
+                formula:
+                    "IF('Lampiran 1 - 40 Rumah'!C44>0,ROUND(('Lampiran 1 - 40 Rumah'!L44/'Lampiran 1 - 40 Rumah'!C44)*100,2),0)",
+            },
+            '',
+        ],
+        [
+            'VI. Kesimpulan',
+            'Kesimpulan Penularan PE',
+            '',
+            'Positif Penularan / Negatif Penularan',
+        ],
+        [
+            'VI. Kesimpulan',
+            'Rekomendasi Tindak Lanjut',
+            '',
+            'Fogging Fokus / PSN 3M Plus / Abatisasi',
+        ],
         ['Pengesahan', 'Kota / Tempat TTD', docMeta.signatureCity, ''],
         ['Pengesahan', 'Jabatan Penandatangan 1', docMeta.headTitle, ''],
-        ['Pengesahan', 'Nama Kepala Puskesmas', docMeta.headOfPuskesmasName, ''],
+        [
+            'Pengesahan',
+            'Nama Kepala Puskesmas',
+            docMeta.headOfPuskesmasName,
+            '',
+        ],
         ['Pengesahan', 'NIP Kepala Puskesmas', docMeta.headOfPuskesmasNip, ''],
         ['Pengesahan', 'Jabatan Penandatangan 2', docMeta.officerTitle, ''],
-        ['Pengesahan', 'Nama Petugas PE', docMeta.officerName === '—' ? '' : docMeta.officerName, ''],
+        [
+            'Pengesahan',
+            'Nama Petugas PE',
+            docMeta.officerName === '—' ? '' : docMeta.officerName,
+            '',
+        ],
         ['Pengesahan', 'NIP Petugas PE', docMeta.officerNip, ''],
     ];
 

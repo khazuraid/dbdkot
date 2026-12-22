@@ -1,14 +1,9 @@
-import type { Role } from '../roles';
 import type { AbjZoneOrEmpty } from '../abj-calculator';
+import type { Role } from '../roles';
 import type { StatusTone } from './account-labels';
 
 export type AbjSurveyCategory =
-    | 'PJB_RUTIN'
-    | 'G1R1J'
-    | 'TTU'
-    | 'PT'
-    | 'TPP'
-    | 'SURVEI_KHUSUS';
+    'PJB_RUTIN' | 'G1R1J' | 'TTU' | 'PT' | 'TPP' | 'SURVEI_KHUSUS';
 
 export type AbjInputMode = 'REKAP' | 'DETAIL';
 
@@ -92,9 +87,7 @@ export const ABJ_BUILDING_TYPE_LABEL: Record<AbjBuildingType, string> = {
  * True for non-residential Kesling categories (TTU/TFU, PT/Workplace, TPP/Food)
  * which identify locations by Place Name + Subtype instead of RW/RT.
  */
-export function isNonResidentialCategory(
-    category: AbjSurveyCategory,
-): boolean {
+export function isNonResidentialCategory(category: AbjSurveyCategory): boolean {
     return category === 'TTU' || category === 'PT' || category === 'TPP';
 }
 
@@ -165,11 +158,11 @@ export function defaultBuildingTypeForCategory(
     return ABJ_SUBTYPES_BY_CATEGORY[category][0] ?? 'RUMAH';
 }
 
-export function getSubtypeLabel(subtype: string | null | undefined): string | null {
+export function getSubtypeLabel(
+    subtype: string | null | undefined,
+): string | null {
     if (!subtype) return null;
-    return (
-        ABJ_BUILDING_TYPE_LABEL[subtype as AbjBuildingType] ?? subtype
-    );
+    return ABJ_BUILDING_TYPE_LABEL[subtype as AbjBuildingType] ?? subtype;
 }
 
 /** Formats concise location detail for tables, PDF, Excel, and headers. */

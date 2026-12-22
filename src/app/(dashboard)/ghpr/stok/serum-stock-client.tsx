@@ -1,8 +1,5 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     ArrowDownCircle,
@@ -18,6 +15,9 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Panel } from '@/components/shell/page';
 import { Stat, StatRow } from '@/components/shell/stat';
@@ -35,16 +35,16 @@ import type {
 import {
     adjustGhprSerumStockSchema,
     createGhprSerumStockSchema,
-    getSerumExpiryStatus,
     GHPR_SAR_SUBTYPE_LABEL,
     GHPR_SAR_SUBTYPES,
     GHPR_SERUM_MOVEMENT_LABEL,
     GHPR_SERUM_PRODUCT_LABEL,
     GHPR_SERUM_PRODUCT_TYPES,
-    transferGhprSerumStockSchema,
-    updateGhprSerumStockSchema,
     type GhprSarSubtype,
     type GhprSerumProductType,
+    getSerumExpiryStatus,
+    transferGhprSerumStockSchema,
+    updateGhprSerumStockSchema,
 } from '@/lib/domain/ghpr-serum-contracts';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -75,9 +75,7 @@ type AdjustMode =
     | { kind: 'closed' }
     | { kind: 'open'; item: SerumStockRow; direction: 'IN' | 'OUT' };
 
-type TransferMode =
-    | { kind: 'closed' }
-    | { kind: 'open'; item: SerumStockRow };
+type TransferMode = { kind: 'closed' } | { kind: 'open'; item: SerumStockRow };
 
 export function SerumStockClient({
     initialData,
@@ -116,7 +114,9 @@ export function SerumStockClient({
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
     // Quick +/- Adjustment State
-    const [adjustMode, setAdjustMode] = useState<AdjustMode>({ kind: 'closed' });
+    const [adjustMode, setAdjustMode] = useState<AdjustMode>({
+        kind: 'closed',
+    });
     const [adjQty, setAdjQty] = useState('1');
     const [adjReason, setAdjReason] = useState('');
     const [adjErrors, setAdjErrors] = useState<Record<string, string>>({});
@@ -173,9 +173,7 @@ export function SerumStockClient({
         setFCode(item.code);
         setFName(item.name);
         setFType(item.productType);
-        setFSarSubtype(
-            (item.sarSubtype as GhprSarSubtype) || 'HETEROLOG_KUDA',
-        );
+        setFSarSubtype((item.sarSubtype as GhprSarSubtype) || 'HETEROLOG_KUDA');
         setFBrand(item.brand ?? '');
         setFBatch(item.batchNumber);
         setFExpiry(toDateIsoJakarta(item.expiryDate));
@@ -502,7 +500,7 @@ export function SerumStockClient({
                         )}
                     >
                         <span>Daftar Stok</span>
-                        <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                             {initialData.rows.length}
                         </span>
                     </button>
@@ -519,7 +517,7 @@ export function SerumStockClient({
                         )}
                     >
                         <span>Riwayat Mutasi</span>
-                        <span className="rounded-full bg-[var(--raised)] px-1.5 py-0.2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="py-0.2 rounded-full bg-[var(--raised)] px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                             {initialData.recentMovements.length}
                         </span>
                     </button>
@@ -864,13 +862,16 @@ export function SerumStockClient({
 
                             {fType === 'SAR' ? (
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="ss-subtype">Subtipe SAR</Label>
+                                    <Label htmlFor="ss-subtype">
+                                        Subtipe SAR
+                                    </Label>
                                     <select
                                         id="ss-subtype"
                                         value={fSarSubtype}
                                         onChange={(e) =>
                                             setFSarSubtype(
-                                                e.target.value as GhprSarSubtype,
+                                                e.target
+                                                    .value as GhprSarSubtype,
                                             )
                                         }
                                         className={SELECT_CLS}
@@ -884,7 +885,9 @@ export function SerumStockClient({
                                 </div>
                             ) : (
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="ss-brand">Merek / Pabrikan</Label>
+                                    <Label htmlFor="ss-brand">
+                                        Merek / Pabrikan
+                                    </Label>
                                     <Input
                                         id="ss-brand"
                                         value={fBrand}
@@ -1082,414 +1085,447 @@ export function SerumStockClient({
 
             {/* Main Stock Table */}
             {activeTab === 'stok' && (
-            <Panel
-                title={`Daftar Stok Serum (SAR, VAR & SABU) — ${filteredRows.length} item`}
-            >
-                <div className="border-b border-[var(--rule)] px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
-                            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Cari nama, kode, batch, merek…"
-                                className="h-9 pl-8 text-[12.5px]"
-                            />
-                        </div>
-                        <select
-                            aria-label="Filter jenis produk"
-                            value={filterType}
-                            onChange={(e) =>
-                                setFilterType(
-                                    e.target.value as
-                                        | 'ALL'
-                                        | GhprSerumProductType,
-                                )
-                            }
-                            className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
-                        >
-                            <option value="ALL">Semua Jenis (SAR, VAR &amp; SABU)</option>
-                            <option value="SAR">Hanya SAR (Serum Rabies)</option>
-                            <option value="VAR">Hanya VAR (Vaksin Rabies)</option>
-                            <option value="SABU">Hanya SABU (Anti Bisa Ular)</option>
-                        </select>
-                        <select
-                            aria-label="Filter institusi"
-                            value={filterInst}
-                            onChange={(e) => setFilterInst(e.target.value)}
-                            className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
-                        >
-                            <option value="">Semua Fasilitas / Gudang</option>
-                            {institutions.map((i) => (
-                                <option key={i.id} value={i.id}>
-                                    {i.name}
+                <Panel
+                    title={`Daftar Stok Serum (SAR, VAR & SABU) — ${filteredRows.length} item`}
+                >
+                    <div className="border-b border-[var(--rule)] px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+                                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Cari nama, kode, batch, merek…"
+                                    className="h-9 pl-8 text-[12.5px]"
+                                />
+                            </div>
+                            <select
+                                aria-label="Filter jenis produk"
+                                value={filterType}
+                                onChange={(e) =>
+                                    setFilterType(
+                                        e.target.value as
+                                            'ALL' | GhprSerumProductType,
+                                    )
+                                }
+                                className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
+                            >
+                                <option value="ALL">
+                                    Semua Jenis (SAR, VAR &amp; SABU)
                                 </option>
-                            ))}
-                        </select>
+                                <option value="SAR">
+                                    Hanya SAR (Serum Rabies)
+                                </option>
+                                <option value="VAR">
+                                    Hanya VAR (Vaksin Rabies)
+                                </option>
+                                <option value="SABU">
+                                    Hanya SABU (Anti Bisa Ular)
+                                </option>
+                            </select>
+                            <select
+                                aria-label="Filter institusi"
+                                value={filterInst}
+                                onChange={(e) => setFilterInst(e.target.value)}
+                                className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
+                            >
+                                <option value="">
+                                    Semua Fasilitas / Gudang
+                                </option>
+                                {institutions.map((i) => (
+                                    <option key={i.id} value={i.id}>
+                                        {i.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
-                </div>
 
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[980px] border-collapse text-[12.5px]">
-                        <thead>
-                            <tr className="border-b border-[var(--border)] bg-[var(--raised)] text-left text-[11.5px] font-semibold text-muted-foreground">
-                                <th className="px-3.5 py-2.5">Kode &amp; Batch</th>
-                                <th className="px-3.5 py-2.5">Produk &amp; Merek</th>
-                                <th className="px-3.5 py-2.5">Jenis</th>
-                                <th className="px-3.5 py-2.5">Lokasi Gudang</th>
-                                <th className="px-3.5 py-2.5">Kedaluwarsa</th>
-                                <th className="px-3.5 py-2.5 text-right">
-                                    Stok / Min
-                                </th>
-                                <th className="px-3.5 py-2.5 text-right">
-                                    Mutasi &amp; CRUD
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--rule)]">
-                            {filteredRows.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={7}
-                                        className="px-4 py-8 text-center text-muted-foreground"
-                                    >
-                                        Belum ada data stok serum atau vaksin
-                                        rabies. Klik &ldquo;Tambah Item Serum /
-                                        Vaksin&rdquo; untuk mencatat stok awal.
-                                    </td>
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[980px] border-collapse text-[12.5px]">
+                            <thead>
+                                <tr className="border-b border-[var(--border)] bg-[var(--raised)] text-left text-[11.5px] font-semibold text-muted-foreground">
+                                    <th className="px-3.5 py-2.5">
+                                        Kode &amp; Batch
+                                    </th>
+                                    <th className="px-3.5 py-2.5">
+                                        Produk &amp; Merek
+                                    </th>
+                                    <th className="px-3.5 py-2.5">Jenis</th>
+                                    <th className="px-3.5 py-2.5">
+                                        Lokasi Gudang
+                                    </th>
+                                    <th className="px-3.5 py-2.5">
+                                        Kedaluwarsa
+                                    </th>
+                                    <th className="px-3.5 py-2.5 text-right">
+                                        Stok / Min
+                                    </th>
+                                    <th className="px-3.5 py-2.5 text-right">
+                                        Mutasi &amp; CRUD
+                                    </th>
                                 </tr>
-                            ) : (
-                                filteredRows.map((row) => {
-                                    const expStatus = getSerumExpiryStatus(
-                                        row.expiryDate,
-                                    );
-                                    const isLow =
-                                        row.currentStock <= row.minimumStock;
-                                    const isOut = row.currentStock <= 0;
-                                    return (
-                                        <tr
-                                            key={row.id}
-                                            className={cn(
-                                                'hover:bg-[var(--raised)]/60',
-                                                !row.isActive && 'opacity-60',
-                                            )}
+                            </thead>
+                            <tbody className="divide-y divide-[var(--rule)]">
+                                {filteredRows.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={7}
+                                            className="px-4 py-8 text-center text-muted-foreground"
                                         >
-                                            <td className="px-3.5 py-2.5">
-                                                <div className="font-mono text-[12px] font-semibold text-foreground">
-                                                    {row.code}
-                                                </div>
-                                                <div className="font-mono text-[11px] text-muted-foreground">
-                                                    Batch: {row.batchNumber}
-                                                </div>
-                                            </td>
-                                            <td className="px-3.5 py-2.5">
-                                                <div className="font-medium text-foreground">
-                                                    {row.name}
-                                                </div>
-                                                <div className="text-[11px] text-muted-foreground">
-                                                    {row.brand || 'Tanpa merek'}
-                                                    {row.productType === 'SAR' &&
-                                                    row.sarSubtype
-                                                        ? ` · ${GHPR_SAR_SUBTYPE_LABEL[row.sarSubtype as GhprSarSubtype] ?? row.sarSubtype}`
-                                                        : ''}
-                                                </div>
-                                            </td>
-                                            <td className="px-3.5 py-2.5">
-                                                <Badge
-                                                    variant={
-                                                        row.productType ===
-                                                        'SAR'
-                                                            ? 'destructive'
-                                                            : row.productType ===
-                                                                'SABU'
-                                                              ? 'secondary'
-                                                              : 'outline'
-                                                    }
-                                                >
-                                                    {row.productType}
-                                                </Badge>
-                                            </td>
-                                            <td className="px-3.5 py-2.5 text-foreground">
-                                                {row.institutionName}
-                                            </td>
-                                            <td className="px-3.5 py-2.5">
-                                                <div className="font-mono text-[12px]">
-                                                    {toDateIsoJakarta(
-                                                        row.expiryDate,
-                                                    )}
-                                                </div>
-                                                {expStatus === 'EXPIRED' ? (
-                                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
-                                                        <AlertTriangle className="size-3" />
-                                                        Kedaluwarsa
-                                                    </span>
-                                                ) : expStatus ===
-                                                  'EXPIRING_SOON' ? (
-                                                    <span className="text-[11px] font-medium text-amber-600">
-                                                        ≤ 90 hari lagi
-                                                    </span>
-                                                ) : (
-                                                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--positive)]">
-                                                        <CheckCircle2 className="size-3" />
-                                                        Aman
-                                                    </span>
+                                            Belum ada data stok serum atau
+                                            vaksin rabies. Klik &ldquo;Tambah
+                                            Item Serum / Vaksin&rdquo; untuk
+                                            mencatat stok awal.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredRows.map((row) => {
+                                        const expStatus = getSerumExpiryStatus(
+                                            row.expiryDate,
+                                        );
+                                        const isLow =
+                                            row.currentStock <=
+                                            row.minimumStock;
+                                        const isOut = row.currentStock <= 0;
+                                        return (
+                                            <tr
+                                                key={row.id}
+                                                className={cn(
+                                                    'hover:bg-[var(--raised)]/60',
+                                                    !row.isActive &&
+                                                        'opacity-60',
                                                 )}
-                                            </td>
-                                            <td className="px-3.5 py-2.5 text-right">
-                                                <div
-                                                    className={cn(
-                                                        'font-mono text-[13px] font-semibold tabular-nums',
-                                                        isOut
-                                                            ? 'text-rose-600'
-                                                            : isLow
-                                                              ? 'text-amber-600'
-                                                              : 'text-foreground',
-                                                    )}
-                                                >
-                                                    {formatNumber(
-                                                        row.currentStock,
-                                                    )}{' '}
-                                                    {row.unit}
-                                                </div>
-                                                <div className="text-[11px] text-muted-foreground">
-                                                    Min. {row.minimumStock}{' '}
-                                                    {row.unit}
-                                                </div>
-                                            </td>
-                                            <td className="px-3.5 py-2.5">
-                                                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                                    <Button
-                                                        type="button"
-                                                        size="xs"
-                                                        variant="outline"
-                                                        disabled={pending}
-                                                        onClick={() =>
-                                                            openAdjust(
-                                                                row,
-                                                                'IN',
-                                                            )
+                                            >
+                                                <td className="px-3.5 py-2.5">
+                                                    <div className="font-mono text-[12px] font-semibold text-foreground">
+                                                        {row.code}
+                                                    </div>
+                                                    <div className="font-mono text-[11px] text-muted-foreground">
+                                                        Batch: {row.batchNumber}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3.5 py-2.5">
+                                                    <div className="font-medium text-foreground">
+                                                        {row.name}
+                                                    </div>
+                                                    <div className="text-[11px] text-muted-foreground">
+                                                        {row.brand ||
+                                                            'Tanpa merek'}
+                                                        {row.productType ===
+                                                            'SAR' &&
+                                                        row.sarSubtype
+                                                            ? ` · ${GHPR_SAR_SUBTYPE_LABEL[row.sarSubtype as GhprSarSubtype] ?? row.sarSubtype}`
+                                                            : ''}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3.5 py-2.5">
+                                                    <Badge
+                                                        variant={
+                                                            row.productType ===
+                                                            'SAR'
+                                                                ? 'destructive'
+                                                                : row.productType ===
+                                                                    'SABU'
+                                                                  ? 'secondary'
+                                                                  : 'outline'
                                                         }
                                                     >
-                                                        <Plus className="size-3" />
-                                                        Tambah
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="xs"
-                                                        variant="outline"
-                                                        disabled={
-                                                            pending ||
-                                                            row.currentStock <= 0
-                                                        }
-                                                        onClick={() =>
-                                                            openAdjust(
-                                                                row,
-                                                                'OUT',
-                                                            )
-                                                        }
-                                                    >
-                                                        <Minus className="size-3" />
-                                                        Kurangi
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="xs"
-                                                        variant="secondary"
-                                                        disabled={
-                                                            pending ||
-                                                            !row.isActive ||
-                                                            row.currentStock <=
-                                                                0
-                                                        }
-                                                        onClick={() =>
-                                                            openTransfer(row)
-                                                        }
-                                                        title="Kirim stok ke Puskesmas Rabies Center atau RS Rabies Center"
-                                                    >
-                                                        <Send className="size-3" />
-                                                        Kirim
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="xs"
-                                                        variant="ghost"
-                                                        disabled={pending}
-                                                        onClick={() =>
-                                                            openEditForm(row)
-                                                        }
-                                                        aria-label={`Edit ${row.name}`}
-                                                    >
-                                                        <Pencil className="size-3.5" />
-                                                    </Button>
-                                                    {confirmDeleteId ===
-                                                    row.id ? (
-                                                        <div className="inline-flex items-center gap-1">
-                                                            <Button
-                                                                type="button"
-                                                                size="xs"
-                                                                variant="destructive"
-                                                                disabled={
-                                                                    pending
-                                                                }
-                                                                onClick={() =>
-                                                                    handleDelete(
-                                                                        row.id,
-                                                                    )
-                                                                }
-                                                            >
-                                                                Hapus?
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                size="xs"
-                                                                variant="ghost"
-                                                                onClick={() =>
-                                                                    setConfirmDeleteId(
-                                                                        null,
-                                                                    )
-                                                                }
-                                                            >
-                                                                Batal
-                                                            </Button>
-                                                        </div>
+                                                        {row.productType}
+                                                    </Badge>
+                                                </td>
+                                                <td className="px-3.5 py-2.5 text-foreground">
+                                                    {row.institutionName}
+                                                </td>
+                                                <td className="px-3.5 py-2.5">
+                                                    <div className="font-mono text-[12px]">
+                                                        {toDateIsoJakarta(
+                                                            row.expiryDate,
+                                                        )}
+                                                    </div>
+                                                    {expStatus === 'EXPIRED' ? (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
+                                                            <AlertTriangle className="size-3" />
+                                                            Kedaluwarsa
+                                                        </span>
+                                                    ) : expStatus ===
+                                                      'EXPIRING_SOON' ? (
+                                                        <span className="text-[11px] font-medium text-amber-600">
+                                                            ≤ 90 hari lagi
+                                                        </span>
                                                     ) : (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--positive)]">
+                                                            <CheckCircle2 className="size-3" />
+                                                            Aman
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3.5 py-2.5 text-right">
+                                                    <div
+                                                        className={cn(
+                                                            'font-mono text-[13px] font-semibold tabular-nums',
+                                                            isOut
+                                                                ? 'text-rose-600'
+                                                                : isLow
+                                                                  ? 'text-amber-600'
+                                                                  : 'text-foreground',
+                                                        )}
+                                                    >
+                                                        {formatNumber(
+                                                            row.currentStock,
+                                                        )}{' '}
+                                                        {row.unit}
+                                                    </div>
+                                                    <div className="text-[11px] text-muted-foreground">
+                                                        Min. {row.minimumStock}{' '}
+                                                        {row.unit}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3.5 py-2.5">
+                                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="xs"
+                                                            variant="outline"
+                                                            disabled={pending}
+                                                            onClick={() =>
+                                                                openAdjust(
+                                                                    row,
+                                                                    'IN',
+                                                                )
+                                                            }
+                                                        >
+                                                            <Plus className="size-3" />
+                                                            Tambah
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="xs"
+                                                            variant="outline"
+                                                            disabled={
+                                                                pending ||
+                                                                row.currentStock <=
+                                                                    0
+                                                            }
+                                                            onClick={() =>
+                                                                openAdjust(
+                                                                    row,
+                                                                    'OUT',
+                                                                )
+                                                            }
+                                                        >
+                                                            <Minus className="size-3" />
+                                                            Kurangi
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="xs"
+                                                            variant="secondary"
+                                                            disabled={
+                                                                pending ||
+                                                                !row.isActive ||
+                                                                row.currentStock <=
+                                                                    0
+                                                            }
+                                                            onClick={() =>
+                                                                openTransfer(
+                                                                    row,
+                                                                )
+                                                            }
+                                                            title="Kirim stok ke Puskesmas Rabies Center atau RS Rabies Center"
+                                                        >
+                                                            <Send className="size-3" />
+                                                            Kirim
+                                                        </Button>
                                                         <Button
                                                             type="button"
                                                             size="xs"
                                                             variant="ghost"
                                                             disabled={pending}
                                                             onClick={() =>
-                                                                setConfirmDeleteId(
-                                                                    row.id,
+                                                                openEditForm(
+                                                                    row,
                                                                 )
                                                             }
-                                                            aria-label={`Hapus ${row.name}`}
-                                                            className="text-rose-600 hover:text-rose-700"
+                                                            aria-label={`Edit ${row.name}`}
                                                         >
-                                                            <Trash2 className="size-3.5" />
+                                                            <Pencil className="size-3.5" />
                                                         </Button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </Panel>
+                                                        {confirmDeleteId ===
+                                                        row.id ? (
+                                                            <div className="inline-flex items-center gap-1">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="xs"
+                                                                    variant="destructive"
+                                                                    disabled={
+                                                                        pending
+                                                                    }
+                                                                    onClick={() =>
+                                                                        handleDelete(
+                                                                            row.id,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Hapus?
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="xs"
+                                                                    variant="ghost"
+                                                                    onClick={() =>
+                                                                        setConfirmDeleteId(
+                                                                            null,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Batal
+                                                                </Button>
+                                                            </div>
+                                                        ) : (
+                                                            <Button
+                                                                type="button"
+                                                                size="xs"
+                                                                variant="ghost"
+                                                                disabled={
+                                                                    pending
+                                                                }
+                                                                onClick={() =>
+                                                                    setConfirmDeleteId(
+                                                                        row.id,
+                                                                    )
+                                                                }
+                                                                aria-label={`Hapus ${row.name}`}
+                                                                className="text-rose-600 hover:text-rose-700"
+                                                            >
+                                                                <Trash2 className="size-3.5" />
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </Panel>
             )}
 
             {/* Recent Movement History */}
             {activeTab === 'mutasi' && (
-            <Panel
-                title="Riwayat Mutasi Stok SAR, VAR & SABU Terbaru"
-                subtitle="20 catatan penambahan (+) dan pengurangan (-) terakhir"
-            >
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[820px] border-collapse text-[12px]">
-                        <thead>
-                            <tr className="border-b border-[var(--border)] bg-[var(--raised)] text-left text-[11px] font-semibold text-muted-foreground">
-                                <th className="px-3.5 py-2">Waktu</th>
-                                <th className="px-3.5 py-2">Produk &amp; Batch</th>
-                                <th className="px-3.5 py-2">Mutasi</th>
-                                <th className="px-3.5 py-2 text-right">
-                                    Jumlah
-                                </th>
-                                <th className="px-3.5 py-2 text-right">
-                                    Stok (Sebelum → Sesudah)
-                                </th>
-                                <th className="px-3.5 py-2">Keterangan</th>
-                                <th className="px-3.5 py-2">Petugas</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--rule)]">
-                            {initialData.recentMovements.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={7}
-                                        className="px-4 py-6 text-center text-muted-foreground"
-                                    >
-                                        Belum ada riwayat mutasi stok.
-                                    </td>
+                <Panel
+                    title="Riwayat Mutasi Stok SAR, VAR & SABU Terbaru"
+                    subtitle="20 catatan penambahan (+) dan pengurangan (-) terakhir"
+                >
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[820px] border-collapse text-[12px]">
+                            <thead>
+                                <tr className="border-b border-[var(--border)] bg-[var(--raised)] text-left text-[11px] font-semibold text-muted-foreground">
+                                    <th className="px-3.5 py-2">Waktu</th>
+                                    <th className="px-3.5 py-2">
+                                        Produk &amp; Batch
+                                    </th>
+                                    <th className="px-3.5 py-2">Mutasi</th>
+                                    <th className="px-3.5 py-2 text-right">
+                                        Jumlah
+                                    </th>
+                                    <th className="px-3.5 py-2 text-right">
+                                        Stok (Sebelum → Sesudah)
+                                    </th>
+                                    <th className="px-3.5 py-2">Keterangan</th>
+                                    <th className="px-3.5 py-2">Petugas</th>
                                 </tr>
-                            ) : (
-                                initialData.recentMovements.map(
-                                    (m: SerumMovementRow) => (
-                                        <tr
-                                            key={m.id}
-                                            className="hover:bg-[var(--raised)]/50"
+                            </thead>
+                            <tbody className="divide-y divide-[var(--rule)]">
+                                {initialData.recentMovements.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={7}
+                                            className="px-4 py-6 text-center text-muted-foreground"
                                         >
-                                            <td className="px-3.5 py-2 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground">
-                                                {new Date(
-                                                    m.createdAt,
-                                                ).toLocaleString('id-ID', {
-                                                    timeZone: 'Asia/Jakarta',
-                                                    dateStyle: 'short',
-                                                    timeStyle: 'short',
-                                                })}
-                                            </td>
-                                            <td className="px-3.5 py-2">
-                                                <span className="font-medium text-foreground">
-                                                    {m.stockName}
-                                                </span>{' '}
-                                                <span className="font-mono text-[11px] text-muted-foreground">
-                                                    ({m.batchNumber})
-                                                </span>
-                                            </td>
-                                            <td className="px-3.5 py-2">
-                                                <Badge
-                                                    variant={
-                                                        m.movementType === 'OUT'
-                                                            ? 'destructive'
-                                                            : 'outline'
-                                                    }
-                                                >
-                                                    {
-                                                        GHPR_SERUM_MOVEMENT_LABEL[
-                                                            m.movementType
-                                                        ]
-                                                    }
-                                                </Badge>
-                                            </td>
-                                            <td className="px-3.5 py-2 text-right font-mono font-semibold tabular-nums">
-                                                {m.movementType === 'OUT'
-                                                    ? `-${m.quantity}`
-                                                    : `+${m.quantity}`}{' '}
-                                                {m.unit}
-                                            </td>
-                                            <td className="px-3.5 py-2 text-right font-mono tabular-nums text-muted-foreground">
-                                                {m.stockBefore} →{' '}
-                                                <strong className="text-foreground">
-                                                    {m.stockAfter}
-                                                </strong>
-                                            </td>
-                                            <td className="px-3.5 py-2 text-foreground">
-                                                <span>{m.reason}</span>
-                                                {m.ghprReportId && (
-                                                    <>
-                                                        {' · '}
-                                                        <Link
-                                                            href={`/ghpr/${m.ghprReportId}`}
-                                                            className="font-medium text-[var(--accent)] underline-offset-4 hover:underline"
-                                                        >
-                                                            Lihat Kasus
-                                                        </Link>
-                                                    </>
-                                                )}
-                                            </td>
-                                            <td className="px-3.5 py-2 text-muted-foreground">
-                                                {m.performedByName}
-                                            </td>
-                                        </tr>
-                                    ),
-                                )
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </Panel>
+                                            Belum ada riwayat mutasi stok.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    initialData.recentMovements.map(
+                                        (m: SerumMovementRow) => (
+                                            <tr
+                                                key={m.id}
+                                                className="hover:bg-[var(--raised)]/50"
+                                            >
+                                                <td className="px-3.5 py-2 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground">
+                                                    {new Date(
+                                                        m.createdAt,
+                                                    ).toLocaleString('id-ID', {
+                                                        timeZone:
+                                                            'Asia/Jakarta',
+                                                        dateStyle: 'short',
+                                                        timeStyle: 'short',
+                                                    })}
+                                                </td>
+                                                <td className="px-3.5 py-2">
+                                                    <span className="font-medium text-foreground">
+                                                        {m.stockName}
+                                                    </span>{' '}
+                                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                                        ({m.batchNumber})
+                                                    </span>
+                                                </td>
+                                                <td className="px-3.5 py-2">
+                                                    <Badge
+                                                        variant={
+                                                            m.movementType ===
+                                                            'OUT'
+                                                                ? 'destructive'
+                                                                : 'outline'
+                                                        }
+                                                    >
+                                                        {
+                                                            GHPR_SERUM_MOVEMENT_LABEL[
+                                                                m.movementType
+                                                            ]
+                                                        }
+                                                    </Badge>
+                                                </td>
+                                                <td className="px-3.5 py-2 text-right font-mono font-semibold tabular-nums">
+                                                    {m.movementType === 'OUT'
+                                                        ? `-${m.quantity}`
+                                                        : `+${m.quantity}`}{' '}
+                                                    {m.unit}
+                                                </td>
+                                                <td className="px-3.5 py-2 text-right font-mono text-muted-foreground tabular-nums">
+                                                    {m.stockBefore} →{' '}
+                                                    <strong className="text-foreground">
+                                                        {m.stockAfter}
+                                                    </strong>
+                                                </td>
+                                                <td className="px-3.5 py-2 text-foreground">
+                                                    <span>{m.reason}</span>
+                                                    {m.ghprReportId && (
+                                                        <>
+                                                            {' · '}
+                                                            <Link
+                                                                href={`/ghpr/${m.ghprReportId}`}
+                                                                className="font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+                                                            >
+                                                                Lihat Kasus
+                                                            </Link>
+                                                        </>
+                                                    )}
+                                                </td>
+                                                <td className="px-3.5 py-2 text-muted-foreground">
+                                                    {m.performedByName}
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </Panel>
             )}
         </div>
     );

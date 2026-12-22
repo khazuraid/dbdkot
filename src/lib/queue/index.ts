@@ -1,7 +1,7 @@
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 import type { WaEventKind } from '../whatsapp';
-import { QUEUE_NAMES, redisConnection, type QueueName } from './connection';
+import { QUEUE_NAMES, type QueueName, redisConnection } from './connection';
 
 export const WA_WORKER_HEARTBEAT_KEY = 'wali-epi:worker:wa:heartbeat';
 export const WA_WORKER_HEARTBEAT_TTL_SEC = 35;
@@ -124,7 +124,8 @@ export type SlaJob = {
         | 'GHPR_SLA_24H'
         | 'GHPR_VAR_H1'
         | 'GHPR_VAR_DAY0'
-        | 'GHPR_OBS_14D';
+        | 'GHPR_OBS_14D'
+        | 'LEPTO_WEEKLY_REMINDER';
 };
 export type WhatsAppDispatchJob = {
     recipientPhone: string;
@@ -133,6 +134,7 @@ export type WhatsAppDispatchJob = {
     reportRSId?: string | null;
     ghprReportId?: string | null;
     paghbtbReportId?: string | null;
+    leptoReportId?: string | null;
     eventKind: WaEventKind;
     message: string;
     bypassCooldown?: boolean;

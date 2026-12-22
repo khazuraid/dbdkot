@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     Building2,
     Check,
@@ -11,20 +9,22 @@ import {
     Save,
     Users,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
 import { Button } from '@/components/ui/button';
+import { formatNumber } from '@/lib/format';
 import {
     countActiveMenus,
     DEFAULT_ROLE_PERMISSIONS,
+    type PermissionKey,
     ROLE_PROFILE_DESC,
     ROLE_PROFILE_LABEL,
-    roleProfileNeedsInstitution,
     ROLE_PROFILES,
-    type PermissionKey,
     type RoleProfile,
+    roleProfileNeedsInstitution,
 } from '@/lib/permissions';
-import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
     resetRolePermissionsAction,
@@ -154,7 +154,7 @@ export function RoleMatrixEditor({
                             <div className="flex items-start justify-between gap-2">
                                 <span
                                     className={cn(
-                                        'text-[13px] font-semibold leading-snug',
+                                        'text-[13px] leading-snug font-semibold',
                                         active
                                             ? 'text-[var(--accent)]'
                                             : 'text-foreground',
@@ -229,7 +229,7 @@ export function RoleMatrixEditor({
                 </div>
 
                 {canEdit && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                         <Button
                             type="button"
                             variant="outline"

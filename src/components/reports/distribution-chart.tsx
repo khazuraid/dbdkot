@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import { BarChart3, Table2 } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 
 export type DistributionItem = {
     key: string;
@@ -93,7 +93,10 @@ export function DistributionChart({
                         const widthPct =
                             item.count === 0
                                 ? 0
-                                : Math.max(4, Math.round((item.count / max) * 100));
+                                : Math.max(
+                                      4,
+                                      Math.round((item.count / max) * 100),
+                                  );
                         const sharePct = Math.round((item.count / total) * 100);
                         const vizColor = `var(--viz-${(idx % 4) + 1})`;
 
@@ -103,11 +106,13 @@ export function DistributionChart({
                                 className="group rounded-[var(--radius-control)] px-1.5 py-1 transition-colors hover:bg-[var(--raised)]/60"
                             >
                                 <div className="mb-1 flex items-baseline justify-between gap-3 text-[13px]">
-                                    <div className="flex items-center gap-2 min-w-0">
+                                    <div className="flex min-w-0 items-center gap-2">
                                         <span
                                             aria-hidden
                                             className="size-2 shrink-0 rounded-full"
-                                            style={{ backgroundColor: vizColor }}
+                                            style={{
+                                                backgroundColor: vizColor,
+                                            }}
                                         />
                                         {item.href ? (
                                             <Link
@@ -134,7 +139,7 @@ export function DistributionChart({
                                         </span>
                                     </span>
                                 </div>
-                                <div className="h-3 w-full rounded-[3px] bg-[var(--raised)]/70 overflow-hidden">
+                                <div className="h-3 w-full overflow-hidden rounded-[3px] bg-[var(--raised)]/70">
                                     <div
                                         className="h-full rounded-r-[4px] transition-[width] duration-300"
                                         style={{

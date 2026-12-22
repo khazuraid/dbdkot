@@ -1,9 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
-import { useDropzone } from 'react-dropzone';
 import imageCompression from 'browser-image-compression';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
     AlertCircle,
     CheckCircle2,
@@ -15,6 +12,9 @@ import {
     UploadCloud,
     X,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
@@ -128,7 +128,9 @@ export function uploadStagedAttachment(
         xhr.open('POST', '/api/attachments');
         xhr.upload.onprogress = (ev) => {
             if (ev.lengthComputable && ev.total > 0) {
-                onProgress(Math.min(96, Math.round((ev.loaded / ev.total) * 100)));
+                onProgress(
+                    Math.min(96, Math.round((ev.loaded / ev.total) * 100)),
+                );
             }
         };
         xhr.onload = () => {
@@ -147,7 +149,10 @@ export function uploadStagedAttachment(
             resolve({ ok: false, error: message });
         };
         xhr.onerror = () => {
-            resolve({ ok: false, error: 'Kendala jaringan saat mengunggah lampiran.' });
+            resolve({
+                ok: false,
+                error: 'Kendala jaringan saat mengunggah lampiran.',
+            });
         };
         xhr.send(body);
     });
@@ -192,22 +197,29 @@ export function StagedAttachmentPicker({
 
             const remaining = MAX_STAGED_FILES - items.length;
             if (remaining <= 0) {
-                toast.warning(`Maksimal ${MAX_STAGED_FILES} berkas lampiran per laporan.`);
+                toast.warning(
+                    `Maksimal ${MAX_STAGED_FILES} berkas lampiran per laporan.`,
+                );
                 return;
             }
 
             const slice = accepted.slice(0, remaining);
             if (accepted.length > remaining) {
-                toast.info(`Hanya ${remaining} berkas pertama yang ditambahkan (batas ${MAX_STAGED_FILES}).`);
+                toast.info(
+                    `Hanya ${remaining} berkas pertama yang ditambahkan (batas ${MAX_STAGED_FILES}).`,
+                );
             }
 
             for (const rawFile of slice) {
                 const duplicate = items.some(
                     (existing) =>
-                        existing.file.name.toLowerCase() === rawFile.name.toLowerCase(),
+                        existing.file.name.toLowerCase() ===
+                        rawFile.name.toLowerCase(),
                 );
                 if (duplicate) {
-                    toast.warning(`Berkas "${rawFile.name}" sudah ada di daftar.`);
+                    toast.warning(
+                        `Berkas "${rawFile.name}" sudah ada di daftar.`,
+                    );
                     continue;
                 }
 
@@ -271,7 +283,9 @@ export function StagedAttachmentPicker({
 
                     if (finalFile.size > MAX_UPLOAD_BYTES) {
                         onChange((prev) => prev.filter((x) => x.id !== itemId));
-                        toast.error(`Ukuran berkas masih melebihi 10 MB: ${rawFile.name}`);
+                        toast.error(
+                            `Ukuran berkas masih melebihi 10 MB: ${rawFile.name}`,
+                        );
                         continue;
                     }
 
@@ -340,7 +354,10 @@ export function StagedAttachmentPicker({
                     disabled && 'pointer-events-none opacity-60',
                 )}
             >
-                <input {...getInputProps()} aria-label="Unggah berkas PDF atau gambar hasil lab" />
+                <input
+                    {...getInputProps()}
+                    aria-label="Unggah berkas PDF atau gambar hasil lab"
+                />
                 <div className="mx-auto flex max-w-md flex-col items-center gap-2">
                     <div
                         className={cn(
@@ -359,16 +376,26 @@ export function StagedAttachmentPicker({
                                 : 'Seret & lepas hasil lab (PDF) atau foto klinis (JPG/PNG)'}
                         </p>
                         <p className="text-[11.5px] text-muted-foreground">
-                            atau <span className="font-medium text-[var(--accent)] underline-offset-2 group-hover:underline">klik untuk memilih berkas</span> · Maks. {MAX_STAGED_FILES} berkas
+                            atau{' '}
+                            <span className="font-medium text-[var(--accent)] underline-offset-2 group-hover:underline">
+                                klik untuk memilih berkas
+                            </span>{' '}
+                            · Maks. {MAX_STAGED_FILES} berkas
                         </p>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground">
                         <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5">
-                            <Sparkles className="size-3 text-[var(--accent)]" aria-hidden />
+                            <Sparkles
+                                className="size-3 text-[var(--accent)]"
+                                aria-hidden
+                            />
                             JPG/PNG otomatis dikompresi ≤ 400 KB
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5">
-                            <ShieldCheck className="size-3 text-[var(--positive)]" aria-hidden />
+                            <ShieldCheck
+                                className="size-3 text-[var(--positive)]"
+                                aria-hidden
+                            />
                             Verifikasi Magic-Byte PDF & Gambar
                         </span>
                     </div>
@@ -387,7 +414,8 @@ export function StagedAttachmentPicker({
                             const savedPct =
                                 item.originalSize > item.compressedSize
                                     ? Math.round(
-                                          ((item.originalSize - item.compressedSize) /
+                                          ((item.originalSize -
+                                              item.compressedSize) /
                                               item.originalSize) *
                                               100,
                                       )
@@ -399,7 +427,8 @@ export function StagedAttachmentPicker({
                                     className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 shadow-2xs"
                                 >
                                     {/* Preview Thumbnail / PDF Badge */}
-                                    {item.kind === 'image' && item.previewUrl ? (
+                                    {item.kind === 'image' &&
+                                    item.previewUrl ? (
                                         // eslint-disable-next-line @next/next/no-img-element
                                         <img
                                             src={item.previewUrl}
@@ -409,9 +438,15 @@ export function StagedAttachmentPicker({
                                     ) : (
                                         <div className="grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--raised)] text-[var(--accent)]">
                                             {item.kind === 'pdf' ? (
-                                                <FileText className="size-5" aria-hidden />
+                                                <FileText
+                                                    className="size-5"
+                                                    aria-hidden
+                                                />
                                             ) : (
-                                                <ImageIcon className="size-5" aria-hidden />
+                                                <ImageIcon
+                                                    className="size-5"
+                                                    aria-hidden
+                                                />
                                             )}
                                         </div>
                                     )}
@@ -422,8 +457,10 @@ export function StagedAttachmentPicker({
                                             <p className="truncate text-[12.5px] font-medium text-foreground">
                                                 {item.file.name}
                                             </p>
-                                            <span className="shrink-0 rounded bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
-                                                {item.kind === 'pdf' ? 'PDF' : 'IMG'}
+                                            <span className="shrink-0 rounded bg-[var(--raised)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground uppercase">
+                                                {item.kind === 'pdf'
+                                                    ? 'PDF'
+                                                    : 'IMG'}
                                             </span>
                                         </div>
 
@@ -434,22 +471,32 @@ export function StagedAttachmentPicker({
                                                     Mengompresi gambar…
                                                 </span>
                                             ) : (
-                                                <span>{formatSize(item.compressedSize)}</span>
-                                            )}
-
-                                            {savedPct > 3 && item.status !== 'compressing' && (
-                                                <span className="rounded bg-[var(--pill-positive-bg)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--pill-positive-ink)]">
-                                                    dari {formatSize(item.originalSize)} (-{savedPct}%)
+                                                <span>
+                                                    {formatSize(
+                                                        item.compressedSize,
+                                                    )}
                                                 </span>
                                             )}
 
+                                            {savedPct > 3 &&
+                                                item.status !==
+                                                    'compressing' && (
+                                                    <span className="rounded bg-[var(--pill-positive-bg)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--pill-positive-ink)]">
+                                                        dari{' '}
+                                                        {formatSize(
+                                                            item.originalSize,
+                                                        )}{' '}
+                                                        (-{savedPct}%)
+                                                    </span>
+                                                )}
+
                                             {item.status === 'uploading' && (
-                                                <span className="text-[var(--accent)] font-medium">
+                                                <span className="font-medium text-[var(--accent)]">
                                                     Mengunggah {item.progress}%
                                                 </span>
                                             )}
                                             {item.status === 'done' && (
-                                                <span className="inline-flex items-center gap-1 text-[var(--positive)] font-medium">
+                                                <span className="inline-flex items-center gap-1 font-medium text-[var(--positive)]">
                                                     <CheckCircle2 className="size-3" />
                                                     Terunggah
                                                 </span>
@@ -466,23 +513,28 @@ export function StagedAttachmentPicker({
                                             <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--raised)]">
                                                 <div
                                                     className="h-full bg-[var(--accent)] transition-all duration-150"
-                                                    style={{ width: `${item.progress}%` }}
+                                                    style={{
+                                                        width: `${item.progress}%`,
+                                                    }}
                                                 />
                                             </div>
                                         )}
                                     </div>
 
-                                    {item.status !== 'uploading' && item.status !== 'done' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => removeItem(item.id)}
-                                            disabled={disabled}
-                                            aria-label={`Hapus ${item.file.name}`}
-                                            className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-[var(--raised)] hover:text-foreground"
-                                        >
-                                            <X className="size-4" />
-                                        </button>
-                                    )}
+                                    {item.status !== 'uploading' &&
+                                        item.status !== 'done' && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    removeItem(item.id)
+                                                }
+                                                disabled={disabled}
+                                                aria-label={`Hapus ${item.file.name}`}
+                                                className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-[var(--raised)] hover:text-foreground"
+                                            >
+                                                <X className="size-4" />
+                                            </button>
+                                        )}
                                 </li>
                             );
                         })}

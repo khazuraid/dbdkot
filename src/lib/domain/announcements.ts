@@ -8,11 +8,11 @@ import type { Actor } from '@/lib/session';
 import {
     ANNOUNCEMENT_PRIORITIES,
     ANNOUNCEMENT_PRIORITY_LABEL,
-    announcementInputSchema,
-    canManageAnnouncements,
     type AnnouncementItem,
     type AnnouncementPriority,
     type AnnouncementTargetRole,
+    announcementInputSchema,
+    canManageAnnouncements,
 } from './announcement-contracts';
 import { parseWibDateOnly } from './form-contracts';
 import { insertNotifications } from './notify';
@@ -20,11 +20,11 @@ import { insertNotifications } from './notify';
 export {
     ANNOUNCEMENT_PRIORITIES,
     ANNOUNCEMENT_PRIORITY_LABEL,
-    announcementInputSchema,
-    canManageAnnouncements,
     type AnnouncementItem,
     type AnnouncementPriority,
     type AnnouncementTargetRole,
+    announcementInputSchema,
+    canManageAnnouncements,
 };
 
 function toAnnouncementPriority(raw: string): AnnouncementPriority {
@@ -33,7 +33,7 @@ function toAnnouncementPriority(raw: string): AnnouncementPriority {
 }
 
 function parseAnnouncementExpiry(raw?: string): Date | null {
-    if (!raw || !raw.trim()) return null;
+    if (!raw?.trim()) return null;
     const trimmed = raw.trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
         const d = new Date(`${trimmed}T23:59:59+07:00`);
@@ -156,8 +156,7 @@ export async function listAllAnnouncements(
 }
 
 export type AnnouncementMutationResult =
-    | { ok: true; id: string }
-    | { ok: false; error: string };
+    { ok: true; id: string } | { ok: false; error: string };
 
 export async function createAnnouncement(
     actor: Actor,

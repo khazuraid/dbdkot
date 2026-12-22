@@ -1,12 +1,12 @@
 'use client';
 
 import { History } from 'lucide-react';
+import { Panel } from '@/components/shell/page';
+import { Badge } from '@/components/ui/badge';
 import type {
     CaseHandlingHistoryItem,
     CaseHandlingHistoryTone,
 } from '@/lib/domain/case-history';
-import { Panel } from '@/components/shell/page';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 const ROLE_DISPLAY: Record<string, string> = {
@@ -70,7 +70,7 @@ export function CaseHandlingTimeline({
             }
             subtitle={subtitle}
             aside={
-                <span className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                <span className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                     {entries.length} aktivitas
                 </span>
             }
@@ -85,13 +85,13 @@ export function CaseHandlingTimeline({
                         const tone: CaseHandlingHistoryTone =
                             entry.tone ?? (idx === 0 ? 'accent' : 'neutral');
                         const roleText = entry.actorRole
-                            ? ROLE_DISPLAY[entry.actorRole] ?? entry.actorRole
+                            ? (ROLE_DISPLAY[entry.actorRole] ?? entry.actorRole)
                             : null;
                         return (
                             <li key={entry.id} className="relative">
                                 <span
                                     className={cn(
-                                        'absolute -left-[25px] top-1.5 size-2.5 rounded-full ring-4 ring-[var(--surface)]',
+                                        'absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-[var(--surface)]',
                                         TONE_DOT[tone],
                                     )}
                                     aria-hidden

@@ -20,9 +20,7 @@ export function haversineMeters(
     const dLon = toRad(lon2 - lon1);
     const a =
         Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(lat1)) *
-            Math.cos(toRad(lat2)) *
-            Math.sin(dLon / 2) ** 2;
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
     return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
@@ -40,7 +38,12 @@ export type SpatialCandidate = {
  * (reusing an existing neighbor's clusterId when present).
  */
 export function findSpatialClusterMatches(
-    target: { id?: string; latitude: number; longitude: number; createdAt: Date },
+    target: {
+        id?: string;
+        latitude: number;
+        longitude: number;
+        createdAt: Date;
+    },
     candidates: SpatialCandidate[],
     radiusMeters = CLUSTER_RADIUS_METERS,
     windowDays = CLUSTER_WINDOW_DAYS,
@@ -63,7 +66,10 @@ export function findSpatialClusterMatches(
             c.longitude,
         );
         if (distanceMeters <= radiusMeters) {
-            neighbors.push({ ...c, distanceMeters: Math.round(distanceMeters) });
+            neighbors.push({
+                ...c,
+                distanceMeters: Math.round(distanceMeters),
+            });
             if (!existingClusterId && c.clusterId) {
                 existingClusterId = c.clusterId;
             }

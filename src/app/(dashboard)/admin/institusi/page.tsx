@@ -7,30 +7,22 @@ import {
     Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
-import { actorHasPermission, requirePermission } from '@/lib/session';
+import { MasterTable } from '@/components/admin/master-table';
 import {
-    getInstitutionRowById,
-    listInstitutionsPaged,
-    listKelurahanOptionsWithCoverage,
-    type InstitutionTypeFilter,
-} from '@/lib/domain/master';
-import { formatNumber } from '@/lib/format';
+    MasterTableView,
+    type TableColumn,
+} from '@/components/admin/master-table-view';
+import { AutoFilterForm } from '@/components/shell/auto-filter-form';
+import { Dash } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { Stat } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
-import { MasterTable } from '@/components/admin/master-table';
-import {
-    MasterTableView,
-    type TableColumn,
-} from '@/components/admin/master-table-view';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +30,14 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import {
+    getInstitutionRowById,
+    type InstitutionTypeFilter,
+    listInstitutionsPaged,
+    listKelurahanOptionsWithCoverage,
+} from '@/lib/domain/master';
+import { formatNumber } from '@/lib/format';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { deleteInstitutionAction, saveInstitutionAction } from './actions';
 
@@ -120,7 +120,11 @@ export default async function InstitusiPage({
     addParams.set('tambah', '1');
     const addHref = `/admin/institusi?${addParams.toString()}`;
 
-    const buildQuery = (overrides: { page?: number; type?: string; q?: string }) => {
+    const buildQuery = (overrides: {
+        page?: number;
+        type?: string;
+        q?: string;
+    }) => {
         const nextQ = overrides.q !== undefined ? overrides.q : q;
         const nextType =
             overrides.type !== undefined ? overrides.type : (type ?? '');
@@ -220,7 +224,7 @@ export default async function InstitusiPage({
                 isAdmin ? (
                     <Link
                         href={`/admin/pengguna?institusi=${i.id}`}
-                        className="inline-flex items-center gap-1 font-mono text-[12.5px] font-medium tabular-nums text-[var(--accent)] underline-offset-4 hover:underline"
+                        className="inline-flex items-center gap-1 font-mono text-[12.5px] font-medium text-[var(--accent)] tabular-nums underline-offset-4 hover:underline"
                         title={`Lihat daftar akun ${i.name}`}
                     >
                         {formatNumber(i.userCount)}
@@ -360,8 +364,8 @@ export default async function InstitusiPage({
                         empty={
                             q || type ? (
                                 <span className="text-[13px] normal-case">
-                                    Tidak ada institusi yang cocok dengan
-                                    filter saat ini.
+                                    Tidak ada institusi yang cocok dengan filter
+                                    saat ini.
                                 </span>
                             ) : (
                                 <span className="text-[13px] normal-case">

@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowLeft,
     Check,
@@ -15,11 +14,9 @@ import {
     Wifi,
     WifiOff,
 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
     Dialog,
     DialogContent,
@@ -28,6 +25,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
     Select,
     SelectContent,
@@ -35,6 +34,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import type { ChatRealtimeEvent } from '@/lib/realtime-chat';
 import { cn } from '@/lib/utils';
 
@@ -172,9 +172,9 @@ export function ChatWorkspace({
     const [inboxFilter, setInboxFilter] = useState<'all' | 'unread'>('all');
 
     // Composer & typing state
-    const [draftsByThread, setDraftsByThread] = useState<Record<string, string>>(
-        {},
-    );
+    const [draftsByThread, setDraftsByThread] = useState<
+        Record<string, string>
+    >({});
     const draft = activeId ? (draftsByThread[activeId] ?? '') : '';
     const setDraftFor = useCallback((convId: string | null, next: string) => {
         if (!convId) return;
@@ -184,9 +184,9 @@ export function ChatWorkspace({
     }, []);
     const [sending, setSending] = useState(false);
     const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
-    const [streamState, setStreamState] = useState<'connecting' | 'live' | 'offline'>(
-        'connecting',
-    );
+    const [streamState, setStreamState] = useState<
+        'connecting' | 'live' | 'offline'
+    >('connecting');
 
     // Modals
     const [newOpen, setNewOpen] = useState(false);
@@ -227,57 +227,60 @@ export function ChatWorkspace({
         }
     }, []);
 
-    const openConversation = useCallback(async (id: string) => {
-        openAbortRef.current?.abort();
-        const ctrl = new AbortController();
-        openAbortRef.current = ctrl;
+    const openConversation = useCallback(
+        async (id: string) => {
+            openAbortRef.current?.abort();
+            const ctrl = new AbortController();
+            openAbortRef.current = ctrl;
 
-        setActiveId(id);
-        if (typeof window !== 'undefined') {
-            try {
-                const saved = window.sessionStorage.getItem(
-                    `wali-epi:chat-draft:${id}`,
-                );
-                if (saved) setDraftFor(id, saved);
-            } catch {}
-        }
-        setLoadingThread(true);
-        setConversations((prev) =>
-            prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)),
-        );
-        if (typeof window !== 'undefined') {
-            window.history.replaceState(null, '', `/pesan/${id}`);
-        }
-        try {
-            const res = await fetch(
-                `/api/messages/conversations/${encodeURIComponent(id)}`,
-                { cache: 'no-store', signal: ctrl.signal },
+            setActiveId(id);
+            if (typeof window !== 'undefined') {
+                try {
+                    const saved = window.sessionStorage.getItem(
+                        `wali-epi:chat-draft:${id}`,
+                    );
+                    if (saved) setDraftFor(id, saved);
+                } catch {}
+            }
+            setLoadingThread(true);
+            setConversations((prev) =>
+                prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)),
             );
-            if (ctrl.signal.aborted) return;
-            if (!res.ok) {
-                toast.error('Gagal memuat percakapan.');
-                return;
+            if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', `/pesan/${id}`);
             }
-            const data = (await res.json()) as {
-                header: { title: string; subtitle: string };
-                messages: ChatThreadMessage[];
-                total: number;
-            };
-            if (ctrl.signal.aborted) return;
-            setActiveHeader(data.header);
-            setMessages(data.messages);
-            setActiveTotal(data.total);
-            setTimeout(() => composerRef.current?.focus(), 50);
-        } catch (err) {
-            if ((err as Error)?.name !== 'AbortError') {
-                toast.error('Gangguan jaringan saat memuat percakapan.');
+            try {
+                const res = await fetch(
+                    `/api/messages/conversations/${encodeURIComponent(id)}`,
+                    { cache: 'no-store', signal: ctrl.signal },
+                );
+                if (ctrl.signal.aborted) return;
+                if (!res.ok) {
+                    toast.error('Gagal memuat percakapan.');
+                    return;
+                }
+                const data = (await res.json()) as {
+                    header: { title: string; subtitle: string };
+                    messages: ChatThreadMessage[];
+                    total: number;
+                };
+                if (ctrl.signal.aborted) return;
+                setActiveHeader(data.header);
+                setMessages(data.messages);
+                setActiveTotal(data.total);
+                setTimeout(() => composerRef.current?.focus(), 50);
+            } catch (err) {
+                if ((err as Error)?.name !== 'AbortError') {
+                    toast.error('Gangguan jaringan saat memuat percakapan.');
+                }
+            } finally {
+                if (!ctrl.signal.aborted) {
+                    setLoadingThread(false);
+                }
             }
-        } finally {
-            if (!ctrl.signal.aborted) {
-                setLoadingThread(false);
-            }
-        }
-    }, [setDraftFor]);
+        },
+        [setDraftFor],
+    );
 
     // Auto-scroll to bottom when active messages change
     useEffect(() => {
@@ -307,7 +310,8 @@ export function ChatWorkspace({
             if (payload.type === 'message.new') {
                 const msg = payload.message;
                 const isMine = msg.senderId === currentUserId;
-                const isViewing = activeIdRef.current === payload.conversationId;
+                const isViewing =
+                    activeIdRef.current === payload.conversationId;
 
                 // Update sidebar immediately
                 setConversations((prev) => {
@@ -381,9 +385,7 @@ export function ChatWorkspace({
             } else if (payload.type === 'thread.read') {
                 if (activeIdRef.current === payload.conversationId) {
                     setMessages((prev) =>
-                        prev.map((m) =>
-                            m.mine ? { ...m, isRead: true } : m,
-                        ),
+                        prev.map((m) => (m.mine ? { ...m, isRead: true } : m)),
                     );
                 }
             } else if (payload.type === 'typing') {
@@ -1150,7 +1152,10 @@ export function ChatWorkspace({
                         )}
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="chat-peer" className="text-[12.5px]">
+                            <Label
+                                htmlFor="chat-peer"
+                                className="text-[12.5px]"
+                            >
                                 Kepada
                             </Label>
                             <Select
@@ -1206,9 +1211,7 @@ export function ChatWorkspace({
                         <Button
                             type="button"
                             disabled={
-                                creating ||
-                                !selectedPeerId ||
-                                !firstBody.trim()
+                                creating || !selectedPeerId || !firstBody.trim()
                             }
                             onClick={() => void handleCreateConversation()}
                             className="gap-1.5"

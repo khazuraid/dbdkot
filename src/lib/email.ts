@@ -1,5 +1,5 @@
-import nodemailer from 'nodemailer';
 import { inArray } from 'drizzle-orm';
+import nodemailer from 'nodemailer';
 import { getDb } from '@/db';
 import { systemSettings } from '@/db/schema';
 import { getPortalBranding } from './branding';
@@ -128,7 +128,10 @@ export async function sendEmail(
     const cfg = config ?? (await getSmtpConfig());
     const transporter = await createTransporter(cfg);
 
-    const safeFromName = sanitizeEmailHeaderValue(cfg.fromName).replace(/["<>]/g, '');
+    const safeFromName = sanitizeEmailHeaderValue(cfg.fromName).replace(
+        /["<>]/g,
+        '',
+    );
     const safeFromEmail = sanitizeEmailHeaderValue(cfg.fromEmail);
     const safeTo = sanitizeEmailHeaderValue(options.to);
     const safeSubject = sanitizeEmailHeaderValue(options.subject);

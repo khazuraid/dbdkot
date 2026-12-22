@@ -1,9 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 import {
     ArrowLeft,
     ArrowRight,
@@ -14,24 +10,10 @@ import {
     Mail,
     ShieldCheck,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-    Field,
-    FieldError,
-    FieldGroup,
-    FieldLabel,
-} from '@/components/ui/field';
-import { cn } from '@/lib/utils';
-import {
-    requestResetSchema,
-    resetPasswordSchema,
-    type ResetPasswordInput,
-} from '@/lib/auth-schemas';
-import {
-    sendResetPasswordOtpAction,
-    verifyAndResetPasswordAction,
-} from './actions';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import {
     AuthCardFooter,
     AuthErrorAlert,
@@ -39,6 +21,24 @@ import {
     OtpCodeInput,
     PasswordRequirements,
 } from '@/components/auth/auth-ui';
+import { Button } from '@/components/ui/button';
+import {
+    Field,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+    type ResetPasswordInput,
+    requestResetSchema,
+    resetPasswordSchema,
+} from '@/lib/auth-schemas';
+import { cn } from '@/lib/utils';
+import {
+    sendResetPasswordOtpAction,
+    verifyAndResetPasswordAction,
+} from './actions';
 
 const STEPS = ['Email Akun', 'Kode OTP & Sandi', 'Selesai'];
 
@@ -75,7 +75,9 @@ export function LupaPasswordForm() {
 
         const parsed = requestResetSchema.safeParse({ email });
         if (!parsed.success) {
-            setFieldErrors({ email: parsed.error.issues[0]?.message || 'Email tidak valid' });
+            setFieldErrors({
+                email: parsed.error.issues[0]?.message || 'Email tidak valid',
+            });
             return;
         }
 
@@ -161,7 +163,9 @@ export function LupaPasswordForm() {
             setStep('SUCCESS');
         } catch (err: unknown) {
             console.error('verifyAndResetPasswordAction exception:', err);
-            setError('Terjadi kendala jaringan saat mengatur ulang kata sandi.');
+            setError(
+                'Terjadi kendala jaringan saat mengatur ulang kata sandi.',
+            );
         } finally {
             setPending(false);
         }
@@ -183,8 +187,8 @@ export function LupaPasswordForm() {
                         Kata Sandi Berhasil Diperbarui
                     </h3>
                     <p className="mx-auto max-w-[34ch] text-[13px] leading-relaxed text-muted-foreground">
-                        Kata sandi akun Anda telah diperbarui dengan aman. Sesi login lama telah ditutup
-                        secara otomatis demi keamanan.
+                        Kata sandi akun Anda telah diperbarui dengan aman. Sesi
+                        login lama telah ditutup secara otomatis demi keamanan.
                     </p>
                 </div>
 
@@ -206,12 +210,17 @@ export function LupaPasswordForm() {
 
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--raised)]/60 px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
                     Kode verifikasi 6 digit dikirim ke{' '}
-                    <strong className="font-semibold text-foreground">{email}</strong>
+                    <strong className="font-semibold text-foreground">
+                        {email}
+                    </strong>
                 </div>
 
                 <FieldGroup className="space-y-3.5">
                     <Field className="space-y-1.5">
-                        <FieldLabel htmlFor="reset-otp" className="text-[12.5px] font-medium text-foreground">
+                        <FieldLabel
+                            htmlFor="reset-otp"
+                            className="text-[12.5px] font-medium text-foreground"
+                        >
                             Kode OTP 6 Digit
                         </FieldLabel>
                         <OtpCodeInput
@@ -222,7 +231,9 @@ export function LupaPasswordForm() {
                             invalid={Boolean(fieldErrors.otp)}
                         />
                         {fieldErrors.otp && (
-                            <FieldError className="text-[11.5px]">{fieldErrors.otp}</FieldError>
+                            <FieldError className="text-[11.5px]">
+                                {fieldErrors.otp}
+                            </FieldError>
                         )}
                         <p className="text-center text-[11.5px] text-muted-foreground">
                             Masa berlaku 10 menit. Sisa percobaan terbatas.
@@ -230,10 +241,16 @@ export function LupaPasswordForm() {
                     </Field>
 
                     <Field className="space-y-1">
-                        <FieldLabel htmlFor="new-password" className="text-[12.5px] font-medium text-foreground">
+                        <FieldLabel
+                            htmlFor="new-password"
+                            className="text-[12.5px] font-medium text-foreground"
+                        >
                             Kata Sandi Baru
                         </FieldLabel>
-                        <PasswordRequirements id="new-password-rules" password={password} />
+                        <PasswordRequirements
+                            id="new-password-rules"
+                            password={password}
+                        />
                         <div className="relative">
                             <Input
                                 id="new-password"
@@ -257,19 +274,35 @@ export function LupaPasswordForm() {
                                 disabled={pending}
                                 aria-controls="new-password"
                                 aria-pressed={showPassword}
-                                aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                                aria-label={
+                                    showPassword
+                                        ? 'Sembunyikan sandi'
+                                        : 'Lihat sandi'
+                                }
                                 className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
                             >
-                                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                {showPassword ? (
+                                    <EyeOff className="size-4" />
+                                ) : (
+                                    <Eye className="size-4" />
+                                )}
                             </button>
                         </div>
                         {fieldErrors.password && (
-                            <FieldError id="new-password-error" className="text-[11.5px]">{fieldErrors.password}</FieldError>
+                            <FieldError
+                                id="new-password-error"
+                                className="text-[11.5px]"
+                            >
+                                {fieldErrors.password}
+                            </FieldError>
                         )}
                     </Field>
 
                     <Field className="space-y-1">
-                        <FieldLabel htmlFor="confirm-password" className="text-[12.5px] font-medium text-foreground">
+                        <FieldLabel
+                            htmlFor="confirm-password"
+                            className="text-[12.5px] font-medium text-foreground"
+                        >
                             Konfirmasi Kata Sandi Baru
                         </FieldLabel>
                         <div className="relative">
@@ -287,14 +320,24 @@ export function LupaPasswordForm() {
                                 type="button"
                                 onClick={() => setShowConfirm((p) => !p)}
                                 disabled={pending}
-                                aria-label={showConfirm ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                                aria-label={
+                                    showConfirm
+                                        ? 'Sembunyikan sandi'
+                                        : 'Lihat sandi'
+                                }
                                 className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-hidden"
                             >
-                                {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                {showConfirm ? (
+                                    <EyeOff className="size-4" />
+                                ) : (
+                                    <Eye className="size-4" />
+                                )}
                             </button>
                         </div>
                         {fieldErrors.confirm && (
-                            <FieldError className="text-[11.5px]">{fieldErrors.confirm}</FieldError>
+                            <FieldError className="text-[11.5px]">
+                                {fieldErrors.confirm}
+                            </FieldError>
                         )}
                     </Field>
                 </FieldGroup>
@@ -343,7 +386,9 @@ export function LupaPasswordForm() {
                                     : 'text-[var(--accent)] hover:underline',
                             )}
                         >
-                            {resendTimer > 0 ? `Kirim ulang (${resendTimer}s)` : 'Kirim Ulang OTP'}
+                            {resendTimer > 0
+                                ? `Kirim ulang (${resendTimer}s)`
+                                : 'Kirim Ulang OTP'}
                         </button>
                     </div>
                 </div>
@@ -358,7 +403,10 @@ export function LupaPasswordForm() {
 
             <FieldGroup className="space-y-3.5">
                 <Field className="space-y-1.5">
-                    <FieldLabel htmlFor="reset-email" className="text-[13px] font-medium text-foreground">
+                    <FieldLabel
+                        htmlFor="reset-email"
+                        className="text-[13px] font-medium text-foreground"
+                    >
                         Alamat Email Dinas / Instansi
                     </FieldLabel>
                     <div className="relative">
@@ -377,7 +425,9 @@ export function LupaPasswordForm() {
                         <Mail className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground/60" />
                     </div>
                     {fieldErrors.email && (
-                        <FieldError className="text-[12px]">{fieldErrors.email}</FieldError>
+                        <FieldError className="text-[12px]">
+                            {fieldErrors.email}
+                        </FieldError>
                     )}
                 </Field>
             </FieldGroup>
@@ -404,8 +454,9 @@ export function LupaPasswordForm() {
                 <div className="flex items-start gap-2">
                     <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" />
                     <span>
-                        Kode OTP 6-digit dikirimkan melalui server SMTP terenkripsi. Demi keamanan,
-                        sistem tidak akan mengungkap apakah alamat email terdaftar atau tidak.
+                        Kode OTP 6-digit dikirimkan melalui server SMTP
+                        terenkripsi. Demi keamanan, sistem tidak akan mengungkap
+                        apakah alamat email terdaftar atau tidak.
                     </span>
                 </div>
             </div>

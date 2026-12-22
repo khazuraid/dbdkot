@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     Edit3,
@@ -12,13 +10,9 @@ import {
     Power,
     Trash2,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import {
-    createAnnouncementAction,
-    deleteAnnouncementAction,
-    toggleAnnouncementActiveAction,
-    updateAnnouncementAction,
-} from './actions';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,6 +39,12 @@ import {
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import {
+    createAnnouncementAction,
+    deleteAnnouncementAction,
+    toggleAnnouncementActiveAction,
+    updateAnnouncementAction,
+} from './actions';
 
 type FormState = {
     id?: string;
@@ -209,7 +209,7 @@ export function AnnouncementManager({
                     {items.map((item) => {
                         const isExpired = Boolean(
                             item.expiresAt &&
-                                new Date(item.expiresAt).getTime() < nowMs,
+                            new Date(item.expiresAt).getTime() < nowMs,
                         );
                         return (
                             <div
@@ -270,7 +270,7 @@ export function AnnouncementManager({
                                             ) : null}
                                         </div>
 
-                                        <p className="whitespace-pre-line text-[13px] leading-relaxed text-foreground/90">
+                                        <p className="text-[13px] leading-relaxed whitespace-pre-line text-foreground/90">
                                             {item.content}
                                         </p>
 

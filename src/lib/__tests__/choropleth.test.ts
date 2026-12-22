@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-    buildChoroplethScale,
-    getChoroplethBucket,
-} from '../geo/choropleth';
-import { resolveTileUpstream } from '../tiles';
 import { classifyCrossBorderCategory } from '../domain/report-labels';
+import { buildChoroplethScale, getChoroplethBucket } from '../geo/choropleth';
+import { resolveTileUpstream } from '../tiles';
 
 describe('Choropleth 7-step scale', () => {
     it('handles all-zero datasets cleanly', () => {
@@ -29,7 +26,12 @@ describe('Choropleth 7-step scale', () => {
 
     it('creates strictly increasing buckets for medium (max = 25) and large (max = 200) datasets', () => {
         for (const maxVal of [25, 200]) {
-            const scale = buildChoroplethScale([0, 1, Math.floor(maxVal / 2), maxVal]);
+            const scale = buildChoroplethScale([
+                0,
+                1,
+                Math.floor(maxVal / 2),
+                maxVal,
+            ]);
             expect(scale.maxCount).toBe(maxVal);
             expect(scale.steps).toHaveLength(7);
 
@@ -45,7 +47,9 @@ describe('Choropleth 7-step scale', () => {
 
             expect(getChoroplethBucket(1, scale).level).toBe(1);
             expect(getChoroplethBucket(maxVal, scale).level).toBe(6);
-            expect(getChoroplethBucket(maxVal, scale).label).toBe('Sangat tinggi');
+            expect(getChoroplethBucket(maxVal, scale).label).toBe(
+                'Sangat tinggi',
+            );
         }
     });
 });
@@ -65,7 +69,8 @@ describe('Tile upstream routing', () => {
 
     it('honors explicit TILE_UPSTREAM_POSITRON env override when configured', () => {
         const prev = process.env.TILE_UPSTREAM_POSITRON;
-        process.env.TILE_UPSTREAM_POSITRON = 'https://tiles.example.internal/light/';
+        process.env.TILE_UPSTREAM_POSITRON =
+            'https://tiles.example.internal/light/';
         try {
             expect(resolveTileUpstream('positron')).toBe(
                 'https://tiles.example.internal/light',

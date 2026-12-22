@@ -10,7 +10,7 @@ import { PaghbtbFormPdfDocument } from '@/lib/pdf/paghbtb-templates';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessPaghbtb } from '@/lib/roles';
 import { isSafeBrandingUrl, isValidUuid } from '@/lib/security';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 async function resolveSafePdfLogoDataUrl(
     logoUrl: string | null,
@@ -37,7 +37,7 @@ export async function GET(
     _req: Request,
     context: { params: Promise<{ id: string }> },
 ) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {

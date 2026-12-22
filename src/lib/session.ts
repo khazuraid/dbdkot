@@ -1,7 +1,7 @@
-import { connection } from 'next/server';
+import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { eq } from 'drizzle-orm';
+import { connection } from 'next/server';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
 import { auth } from './auth';
@@ -14,13 +14,14 @@ import {
     hasAnyWritePermission,
     hasPermission,
     inferRoleProfiles,
-    resolveEffectivePermissions,
     type PermissionKey,
     type RoleProfile,
+    resolveEffectivePermissions,
 } from './permissions';
 import {
     canAccessDbd,
     canAccessGhpr,
+    canAccessLepto,
     canAccessPaghbtb,
     defaultHomeFor,
     effectiveProgramScope,
@@ -50,10 +51,7 @@ export function getActorPermissions(actor: Actor): PermissionKey[] {
     });
 }
 
-export function actorHasPermission(
-    actor: Actor,
-    key: PermissionKey,
-): boolean {
+export function actorHasPermission(actor: Actor, key: PermissionKey): boolean {
     return hasPermission(getActorPermissions(actor), key);
 }
 
@@ -77,7 +75,7 @@ export async function requireActor(opts?: {
 }): Promise<Actor> {
     await connection();
 
-    let session;
+    let session: Awaited<ReturnType<typeof auth.api.getSession>>;
     try {
         session = await auth.api.getSession({ headers: await headers() });
     } catch {
@@ -138,7 +136,9 @@ export async function requireActor(opts?: {
     // Arbovirosis/Zoonosis still mapped to DINKES). Profiles are the source of
     // truth for faskes scoping, so the effective role follows them.
     const role: Role =
-        storedRole === 'ADMIN' ? 'ADMIN' : deriveBaseRoleFromProfiles(roleProfiles);
+        storedRole === 'ADMIN'
+            ? 'ADMIN'
+            : deriveBaseRoleFromProfiles(roleProfiles);
     const programScope = effectiveProgramScope(
         role,
         dbUser?.programScope ?? user.programScope,
@@ -194,7 +194,7 @@ export async function requireRole(...allowed: Role[]): Promise<Actor> {
         actorHasPermission(actor, 'admin:view') &&
         Boolean(
             actor.roleProfiles?.includes('SUPER_ADMIN') ||
-                actor.roleProfile === 'SUPER_ADMIN',
+            actor.roleProfile === 'SUPER_ADMIN',
         );
 
     if (!allowed.includes(actor.role) && !allowedViaAdminPerm) {
@@ -232,7 +232,7 @@ export async function requirePermission(
  * (`DBD`, `GHPR`, or `PAGHBTB`).
  */
 export async function requireProgram(
-    program: 'DBD' | 'GHPR' | 'PAGHBTB',
+    program: 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO',
     ...allowedRoles: Role[]
 ): Promise<Actor> {
     const actor = await requireActor();
@@ -248,11 +248,17 @@ export async function requireProgram(
             ? canAccessDbd(actor.role, actor.programScope, actor.permissions)
             : program === 'GHPR'
               ? canAccessGhpr(actor.role, actor.programScope, actor.permissions)
-              : canAccessPaghbtb(
-                    actor.role,
-                    actor.programScope,
-                    actor.permissions,
-                );
+              : program === 'LEPTO'
+                ? canAccessLepto(
+                      actor.role,
+                      actor.programScope,
+                      actor.permissions,
+                  )
+                : canAccessPaghbtb(
+                      actor.role,
+                      actor.programScope,
+                      actor.permissions,
+                  );
 
     if (!permitted) {
         redirect(

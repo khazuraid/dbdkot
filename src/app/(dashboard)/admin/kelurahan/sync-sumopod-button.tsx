@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
 import { CloudDownload, Globe2, Loader2, RefreshCw } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,7 +50,7 @@ export function SyncSumopodButton() {
                 <Button
                     variant="outline"
                     size="sm"
-                    className="gap-1.5 border-[var(--border)] hover:bg-[var(--raised)] text-xs font-medium"
+                    className="gap-1.5 border-[var(--border)] text-xs font-medium hover:bg-[var(--raised)]"
                 >
                     <Globe2 className="size-3.5 text-[var(--accent)]" />
                     <span>Tarik Data Sumopod</span>
@@ -62,31 +62,50 @@ export function SyncSumopodButton() {
                         <CloudDownload className="size-5 text-[var(--accent)]" />
                         Sinkronisasi Kelurahan (API Sumopod)
                     </DialogTitle>
-                    <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
-                        Menarik daftar resmi 22 kelurahan di 5 kecamatan Kota Cirebon langsung dari
-                        API Wilayah Sumopod (standar Kemendagri RI). Data yang sudah ada tidak akan diduplikasi.
+                    <DialogDescription className="pt-1 text-xs leading-relaxed text-muted-foreground">
+                        Menarik daftar resmi 22 kelurahan di 5 kecamatan Kota
+                        Cirebon langsung dari API Wilayah Sumopod (standar
+                        Kemendagri RI). Data yang sudah ada tidak akan
+                        diduplikasi.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="py-3 space-y-3">
-                    <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 text-xs space-y-1.5">
-                        <div className="font-semibold text-foreground flex items-center justify-between">
+                <div className="space-y-3 py-3">
+                    <div className="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-3 text-xs">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
                             <span>Cakupan Wilayah:</span>
-                            <span className="font-mono text-[11px] text-[var(--accent)]">Kota Cirebon (32.74)</span>
+                            <span className="font-mono text-[11px] text-[var(--accent)]">
+                                Kota Cirebon (32.74)
+                            </span>
                         </div>
                         <p className="text-[11.5px] text-muted-foreground">
-                            Meliputi Kecamatan Harjamukti, Kejaksan, Kesambi, Lemahwungkuk, dan Pekalipan.
+                            Meliputi Kecamatan Harjamukti, Kejaksan, Kesambi,
+                            Lemahwungkuk, dan Pekalipan.
                         </p>
                     </div>
 
                     {result && (
-                        <div className="rounded-[var(--radius-control)] border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
-                            <p className="font-semibold">Sinkronisasi Berhasil Selesai:</p>
-                            <ul className="list-disc pl-4 space-y-0.5 text-[11.5px]">
-                                <li>{result.totalDistricts} Kecamatan terverifikasi</li>
-                                <li>{result.totalVillages} Total kelurahan dari API</li>
-                                <li><strong>{result.created}</strong> Kelurahan baru disimpan ke database</li>
-                                <li>{result.existing} Kelurahan sudah ada sebelumnya</li>
+                        <div className="space-y-1 rounded-[var(--radius-control)] border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+                            <p className="font-semibold">
+                                Sinkronisasi Berhasil Selesai:
+                            </p>
+                            <ul className="list-disc space-y-0.5 pl-4 text-[11.5px]">
+                                <li>
+                                    {result.totalDistricts} Kecamatan
+                                    terverifikasi
+                                </li>
+                                <li>
+                                    {result.totalVillages} Total kelurahan dari
+                                    API
+                                </li>
+                                <li>
+                                    <strong>{result.created}</strong> Kelurahan
+                                    baru disimpan ke database
+                                </li>
+                                <li>
+                                    {result.existing} Kelurahan sudah ada
+                                    sebelumnya
+                                </li>
                             </ul>
                         </div>
                     )}

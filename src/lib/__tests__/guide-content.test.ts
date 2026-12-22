@@ -23,7 +23,9 @@ describe('beginner guide content & static assets', () => {
         expect(GUIDE_FAQS.length).toBeGreaterThanOrEqual(8);
 
         for (const role of ['RUMAH_SAKIT', 'PUSKESMAS', 'DINKES'] as const) {
-            const matched = GUIDE_CHAPTERS.filter((c) => c.roles.includes(role));
+            const matched = GUIDE_CHAPTERS.filter((c) =>
+                c.roles.includes(role),
+            );
             expect(matched.length).toBeGreaterThanOrEqual(4);
         }
     });
@@ -38,7 +40,10 @@ describe('beginner guide content & static assets', () => {
             }
         }
 
-        const pdfAbs = path.join(PUBLIC_DIR, PDF_PANDUAN_URL.replace(/^\//, ''));
+        const pdfAbs = path.join(
+            PUBLIC_DIR,
+            PDF_PANDUAN_URL.replace(/^\//, ''),
+        );
         expect(fs.existsSync(pdfAbs)).toBe(true);
         const head = fs.readFileSync(pdfAbs).subarray(0, 5).toString('ascii');
         expect(head).toBe('%PDF-');

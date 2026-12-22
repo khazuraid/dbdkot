@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+    extractInboundWaMessage,
+    parseWaReplyCommand,
+} from '../domain/wa-reply-handler';
+import {
     buildRecipientMessageVariant,
     DEFAULT_WA_ANTIBAN_CONFIG,
     evaluateAntiBanGuard,
@@ -12,10 +16,6 @@ import {
     shouldAdvanceDeliveryStatus,
     verifyOpenWaSignature,
 } from '../openwa-webhook';
-import {
-    extractInboundWaMessage,
-    parseWaReplyCommand,
-} from '../domain/wa-reply-handler';
 
 describe('OpenWA Webhook cryptographic verification & parsers', () => {
     const secret = 'super-secret-openwa-webhook-key-2026';
@@ -41,16 +41,20 @@ describe('OpenWA Webhook cryptographic verification & parsers', () => {
             verifyOpenWaSignature(`${rawBody} `, `sha256=${validHex}`, secret),
         ).toBe(false);
         expect(
-            verifyOpenWaSignature(rawBody, `sha256=${validHex}`, 'wrong-secret'),
+            verifyOpenWaSignature(
+                rawBody,
+                `sha256=${validHex}`,
+                'wrong-secret',
+            ),
         ).toBe(false);
         expect(verifyOpenWaSignature(rawBody, '', secret)).toBe(false);
         expect(verifyOpenWaSignature(rawBody, null, secret)).toBe(false);
         expect(verifyOpenWaSignature(rawBody, `sha256=${validHex}`, '')).toBe(
             false,
         );
-        expect(
-            verifyOpenWaSignature(rawBody, 'sha256=not-hex', secret),
-        ).toBe(false);
+        expect(verifyOpenWaSignature(rawBody, 'sha256=not-hex', secret)).toBe(
+            false,
+        );
     });
 
     it('normalizes OpenWA JIDs and Indonesian phone formats', () => {
@@ -108,11 +112,19 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
         expect(isWithinQuietHoursWib(nightWib, 21, 6)).toBe(true);
         // 05:59 WIB = 22:59 UTC previous day
         expect(
-            isWithinQuietHoursWib(new Date(Date.UTC(2026, 11, 1, 22, 59)), 21, 6),
+            isWithinQuietHoursWib(
+                new Date(Date.UTC(2026, 11, 1, 22, 59)),
+                21,
+                6,
+            ),
         ).toBe(true);
         // 06:00 WIB = 23:00 UTC previous day
         expect(
-            isWithinQuietHoursWib(new Date(Date.UTC(2026, 11, 1, 23, 0)), 21, 6),
+            isWithinQuietHoursWib(
+                new Date(Date.UTC(2026, 11, 1, 23, 0)),
+                21,
+                6,
+            ),
         ).toBe(false);
     });
 
@@ -174,7 +186,10 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
             eventKind: 'ASSIGNMENT',
             now: daytimeWib,
             config: DEFAULT_WA_ANTIBAN_CONFIG,
-            sessionState: { status: 'ready', updatedAt: daytimeWib.toISOString() },
+            sessionState: {
+                status: 'ready',
+                updatedAt: daytimeWib.toISOString(),
+            },
             isWarmContact: false,
             isContactSuppressed: true,
             suppressReason: 'Auto-suppress: 3x gagal',
@@ -190,20 +205,27 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
             eventKind: 'SLA_WARNING_6H',
             now: nightWib,
             config: DEFAULT_WA_ANTIBAN_CONFIG,
-            sessionState: { status: 'ready', updatedAt: nightWib.toISOString() },
+            sessionState: {
+                status: 'ready',
+                updatedAt: nightWib.toISOString(),
+            },
             isWarmContact: true,
             isContactSuppressed: false,
             todaySentTotal: 1,
             todaySentCold: 0,
         });
         expect(quietBlocked.allowed).toBe(false);
-        if (!quietBlocked.allowed) expect(quietBlocked.code).toBe('QUIET_HOURS');
+        if (!quietBlocked.allowed)
+            expect(quietBlocked.code).toBe('QUIET_HOURS');
 
         const urgentAllowed = evaluateAntiBanGuard({
             eventKind: 'CLUSTER_ALERT',
             now: nightWib,
             config: DEFAULT_WA_ANTIBAN_CONFIG,
-            sessionState: { status: 'ready', updatedAt: nightWib.toISOString() },
+            sessionState: {
+                status: 'ready',
+                updatedAt: nightWib.toISOString(),
+            },
             isWarmContact: false,
             isContactSuppressed: false,
             todaySentTotal: 1,
@@ -217,7 +239,10 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
             eventKind: 'ASSIGNMENT',
             now: daytimeWib,
             config: { ...DEFAULT_WA_ANTIBAN_CONFIG, dailyColdLimit: 10 },
-            sessionState: { status: 'ready', updatedAt: daytimeWib.toISOString() },
+            sessionState: {
+                status: 'ready',
+                updatedAt: daytimeWib.toISOString(),
+            },
             isWarmContact: false,
             isContactSuppressed: false,
             todaySentTotal: 20,
@@ -232,7 +257,10 @@ describe('6-Layer Anti-Ban Guard Policy', () => {
             eventKind: 'ASSIGNMENT',
             now: daytimeWib,
             config: { ...DEFAULT_WA_ANTIBAN_CONFIG, dailyColdLimit: 10 },
-            sessionState: { status: 'ready', updatedAt: daytimeWib.toISOString() },
+            sessionState: {
+                status: 'ready',
+                updatedAt: daytimeWib.toISOString(),
+            },
             isWarmContact: true,
             isContactSuppressed: false,
             todaySentTotal: 20,

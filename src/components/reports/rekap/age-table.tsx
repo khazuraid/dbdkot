@@ -1,7 +1,5 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { createColumnHelper, useTable } from '@tanstack/react-table';
 import {
     AlertTriangle,
@@ -15,22 +13,21 @@ import {
     MoveHorizontal,
     Table2,
 } from 'lucide-react';
+import Link from 'next/link';
+import React, { useMemo, useState } from 'react';
 import {
     TanStackDataTable,
     tanStackSortableTableFeatures,
 } from '@/components/shell/tanstack-table-client';
 import {
-    CASE_TYPE_LABEL,
-    STATUS_LABEL,
-} from '@/lib/domain/report-labels';
-import {
     DISCHARGE_STATUS_LABEL,
     type DischargeStatus,
 } from '@/lib/domain/form-contracts';
+import { CASE_TYPE_LABEL, STATUS_LABEL } from '@/lib/domain/report-labels';
 import {
-    computeSurveillanceTotals,
     type AgeGroupBy,
     type AgeGroupCounts,
+    computeSurveillanceTotals,
     type DrillKey,
     type SurveillanceReportResult,
     type SurveillanceRow,
@@ -81,8 +78,10 @@ const ageTableHelper = createColumnHelper<
 >();
 
 function SortGlyph({ sorted }: { sorted: false | 'asc' | 'desc' }) {
-    if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
-    if (sorted === 'desc') return <ArrowDown className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'asc')
+        return <ArrowUp className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'desc')
+        return <ArrowDown className="size-3 shrink-0" aria-hidden />;
     return <ArrowUpDown className="size-2.5 shrink-0 opacity-35" aria-hidden />;
 }
 
@@ -201,20 +200,20 @@ export function AgeTable({
                     </span>
                 </div>
 
-                <div className="isolate relative max-h-[68vh] w-full overflow-auto">
+                <div className="relative isolate max-h-[68vh] w-full overflow-auto">
                     <table className="w-max min-w-full border-separate border-spacing-0 text-center text-xs">
                         <thead className="sticky top-0 z-30 text-[11px] font-semibold text-foreground">
                             <tr>
                                 <th
                                     scope="col"
-                                    className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap"
+                                    className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap"
                                 >
                                     NO
                                 </th>
                                 <th
                                     scope="col"
                                     className={cn(
-                                        'sticky left-[44px] z-40 w-[168px] min-w-[168px] max-w-[168px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                        'sticky left-[44px] z-40 w-[168px] max-w-[168px] min-w-[168px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                                         STICKY_RIGHT_SHADOW,
                                     )}
                                 >
@@ -250,19 +249,19 @@ export function AgeTable({
                                 </th>
                                 <th
                                     scope="col"
-                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-sky-700 whitespace-nowrap dark:text-sky-300"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap text-sky-700 dark:text-sky-300"
                                 >
                                     DD
                                 </th>
                                 <th
                                     scope="col"
-                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-amber-700 whitespace-nowrap dark:text-amber-300"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap text-amber-700 dark:text-amber-300"
                                 >
                                     DBD
                                 </th>
                                 <th
                                     scope="col"
-                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-rose-700 whitespace-nowrap dark:text-rose-300"
+                                    className="min-w-[54px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap text-rose-700 dark:text-rose-300"
                                 >
                                     DSS
                                 </th>
@@ -310,7 +309,7 @@ export function AgeTable({
                                 </th>
                                 <th
                                     scope="col"
-                                    className="min-w-[86px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-rose-700 whitespace-nowrap dark:text-rose-400"
+                                    className="min-w-[86px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap text-rose-700 dark:text-rose-400"
                                 >
                                     MENINGGAL
                                 </th>
@@ -367,7 +366,7 @@ export function AgeTable({
                                         <tr key={r.id} className={rowBg}>
                                             <td
                                                 className={cn(
-                                                    'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[11px] text-muted-foreground tabular-nums whitespace-nowrap',
+                                                    'sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums',
                                                     rowBg,
                                                 )}
                                             >
@@ -375,7 +374,7 @@ export function AgeTable({
                                             </td>
                                             <td
                                                 className={cn(
-                                                    'sticky left-[44px] z-20 w-[168px] min-w-[168px] max-w-[168px] border-r border-b border-[var(--border)] px-3 py-2 text-left font-medium text-foreground whitespace-nowrap',
+                                                    'sticky left-[44px] z-20 w-[168px] max-w-[168px] min-w-[168px] border-r border-b border-[var(--border)] px-3 py-2 text-left font-medium whitespace-nowrap text-foreground',
                                                     STICKY_RIGHT_SHADOW,
                                                     rowBg,
                                                 )}
@@ -384,7 +383,7 @@ export function AgeTable({
                                             </td>
                                             <td
                                                 className={cn(
-                                                    'border-r border-b border-[var(--border)] px-2.5 py-2 font-mono tabular-nums whitespace-nowrap',
+                                                    'border-r border-b border-[var(--border)] px-2.5 py-2 font-mono whitespace-nowrap tabular-nums',
                                                     heatClass(
                                                         r.totalCases.all,
                                                         maxRowCases,
@@ -393,52 +392,52 @@ export function AgeTable({
                                             >
                                                 {r.totalCases.all}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.diagnosisCounts.dd}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.diagnosisCounts.dbd}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.diagnosisCounts.dss}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {male}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {female}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {sumB(r.under1)}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {sumB(r.age1_4)}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {sumB(r.age5_14)}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {sumB(r.age15_44)}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {sumB(r.over44)}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono font-semibold text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono font-semibold whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
                                                 {r.totalCases.m}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.followUpSummary?.belumPe ??
                                                     0}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.followUpSummary?.dalamPe ??
                                                     0}
                                             </td>
-                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-r border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.followUpSummary?.fogging ??
                                                     0}
                                             </td>
-                                            <td className="border-b border-[var(--border)] px-2 py-2 font-mono tabular-nums whitespace-nowrap">
+                                            <td className="border-b border-[var(--border)] px-2 py-2 font-mono whitespace-nowrap tabular-nums">
                                                 {r.followUpSummary?.selesai ??
                                                     0}
                                             </td>
@@ -449,80 +448,80 @@ export function AgeTable({
                         </tbody>
                         <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
                             <tr>
-                                <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                                <td className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                                     Σ
                                 </td>
                                 <td
                                     className={cn(
-                                        'sticky left-[44px] z-40 w-[168px] min-w-[168px] max-w-[168px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                        'sticky left-[44px] z-40 w-[168px] max-w-[168px] min-w-[168px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                                         STICKY_RIGHT_SHADOW,
                                     )}
                                 >
                                     JUMLAH ({filteredRows.length})
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.totalCases.all}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap text-sky-700 tabular-nums dark:text-sky-300">
                                     {filteredTotals.diagnosisCounts.dd}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-300">
                                     {filteredTotals.diagnosisCounts.dbd}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap text-rose-700 tabular-nums dark:text-rose-300">
                                     {filteredTotals.diagnosisCounts.dss}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.totalGender.l_p +
                                         filteredTotals.totalGender.l_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.totalGender.p_p +
                                         filteredTotals.totalGender.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.under1.l_p +
                                         filteredTotals.under1.l_m +
                                         filteredTotals.under1.p_p +
                                         filteredTotals.under1.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.age1_4.l_p +
                                         filteredTotals.age1_4.l_m +
                                         filteredTotals.age1_4.p_p +
                                         filteredTotals.age1_4.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.age5_14.l_p +
                                         filteredTotals.age5_14.l_m +
                                         filteredTotals.age5_14.p_p +
                                         filteredTotals.age5_14.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.age15_44.l_p +
                                         filteredTotals.age15_44.l_m +
                                         filteredTotals.age15_44.p_p +
                                         filteredTotals.age15_44.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {filteredTotals.over44.l_p +
                                         filteredTotals.over44.l_m +
                                         filteredTotals.over44.p_p +
                                         filteredTotals.over44.p_m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
                                     {filteredTotals.totalCases.m}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {fuTotals.belumPe}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {fuTotals.dalamPe}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {fuTotals.fogging}
                                 </td>
-                                <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap tabular-nums">
                                     {fuTotals.selesai}
                                 </td>
                             </tr>
@@ -544,10 +543,11 @@ export function AgeTable({
                 <div className="flex items-center gap-2 rounded-[var(--radius-card)] border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-4 py-2.5 text-xs text-[var(--pill-warning-ink)]">
                     <AlertTriangle className="size-4 shrink-0" aria-hidden />
                     <span>
-                        <strong>Master RW/RT belum diatur</strong> untuk kelurahan
-                        ini. Baris RW tetap muncul otomatis sesuai pengisian RT/RW
-                        pada laporan; atur jumlah RW/RT di Pengaturan bila ingin
-                        menampilkan juga baris RW dengan 0 kasus.
+                        <strong>Master RW/RT belum diatur</strong> untuk
+                        kelurahan ini. Baris RW tetap muncul otomatis sesuai
+                        pengisian RT/RW pada laporan; atur jumlah RW/RT di
+                        Pengaturan bila ingin menampilkan juga baris RW dengan 0
+                        kasus.
                     </span>
                 </div>
             )}
@@ -557,7 +557,7 @@ export function AgeTable({
                     className={cn(
                         'flex flex-wrap items-center gap-2.5 border-b border-[var(--border)] bg-[var(--raised)]',
                         isDinas
-                            ? 'print:hidden justify-end px-3 py-2'
+                            ? 'justify-end px-3 py-2 print:hidden'
                             : 'justify-between px-4 py-3',
                     )}
                 >
@@ -690,14 +690,14 @@ export function AgeTable({
                             </p>
                         </div>
 
-                        <div className="isolate relative max-h-[76vh] w-full overflow-auto">
+                        <div className="relative isolate max-h-[76vh] w-full overflow-auto">
                             <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px] text-slate-900 dark:text-slate-100">
                                 <thead className="sticky top-0 z-30 font-semibold">
                                     <tr className="bg-[#D9D9D9] text-[10.5px] dark:bg-slate-800">
                                         <th
                                             scope="col"
                                             rowSpan={4}
-                                            className="sticky left-0 z-40 w-[40px] min-w-[40px] max-w-[40px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-1.5 py-2 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800"
+                                            className="sticky left-0 z-40 w-[40px] max-w-[40px] min-w-[40px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-1.5 py-2 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800"
                                         >
                                             No
                                         </th>
@@ -705,7 +705,7 @@ export function AgeTable({
                                             scope="col"
                                             rowSpan={4}
                                             className={cn(
-                                                'sticky left-[40px] z-40 w-[195px] min-w-[195px] max-w-[195px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-3 py-2 text-left whitespace-nowrap dark:border-slate-700 dark:bg-slate-800',
+                                                'sticky left-[40px] z-40 w-[195px] max-w-[195px] min-w-[195px] border-r border-b border-slate-400/80 bg-[#D9D9D9] px-3 py-2 text-left whitespace-nowrap dark:border-slate-700 dark:bg-slate-800',
                                                 STICKY_RIGHT_SHADOW,
                                             )}
                                         >
@@ -843,12 +843,12 @@ export function AgeTable({
                                             ];
                                             return (
                                                 <tr key={r.id}>
-                                                    <td className="sticky left-0 z-20 w-[40px] min-w-[40px] max-w-[40px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-1.5 py-1.5 font-mono text-[10.5px] tabular-nums whitespace-nowrap dark:border-slate-700">
+                                                    <td className="sticky left-0 z-20 w-[40px] max-w-[40px] min-w-[40px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-1.5 py-1.5 font-mono text-[10.5px] whitespace-nowrap tabular-nums dark:border-slate-700">
                                                         {idx + 1}.
                                                     </td>
                                                     <td
                                                         className={cn(
-                                                            'sticky left-[40px] z-20 w-[195px] min-w-[195px] max-w-[195px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-3 py-1.5 text-left dark:border-slate-700',
+                                                            'sticky left-[40px] z-20 w-[195px] max-w-[195px] min-w-[195px] border-r border-b border-slate-400/80 bg-[var(--surface)] px-3 py-1.5 text-left dark:border-slate-700',
                                                             STICKY_RIGHT_SHADOW,
                                                         )}
                                                     >
@@ -860,32 +860,34 @@ export function AgeTable({
                                                         </span>
                                                     </td>
 
-                                                    {ageGroups.map((ag, bIdx) => (
-                                                        <React.Fragment
-                                                            key={bIdx}
-                                                        >
-                                                            <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
-                                                                {ag.l_p > 0
-                                                                    ? ag.l_p
-                                                                    : ''}
-                                                            </td>
-                                                            <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
-                                                                {ag.l_m > 0
-                                                                    ? ag.l_m
-                                                                    : ''}
-                                                            </td>
-                                                            <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
-                                                                {ag.p_p > 0
-                                                                    ? ag.p_p
-                                                                    : ''}
-                                                            </td>
-                                                            <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
-                                                                {ag.p_m > 0
-                                                                    ? ag.p_m
-                                                                    : ''}
-                                                            </td>
-                                                        </React.Fragment>
-                                                    ))}
+                                                    {ageGroups.map(
+                                                        (ag, bIdx) => (
+                                                            <React.Fragment
+                                                                key={bIdx}
+                                                            >
+                                                                <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
+                                                                    {ag.l_p > 0
+                                                                        ? ag.l_p
+                                                                        : ''}
+                                                                </td>
+                                                                <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
+                                                                    {ag.l_m > 0
+                                                                        ? ag.l_m
+                                                                        : ''}
+                                                                </td>
+                                                                <td className="border-r border-b border-slate-400/80 bg-[#FFF2CC] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-amber-950/35">
+                                                                    {ag.p_p > 0
+                                                                        ? ag.p_p
+                                                                        : ''}
+                                                                </td>
+                                                                <td className="border-r border-b border-slate-400/80 bg-[#FCE4D6] px-1 py-1.5 font-mono tabular-nums dark:border-slate-700 dark:bg-rose-950/35">
+                                                                    {ag.p_m > 0
+                                                                        ? ag.p_m
+                                                                        : ''}
+                                                                </td>
+                                                            </React.Fragment>
+                                                        ),
+                                                    )}
 
                                                     {/* Total L/P & Jumlah Kasus P/M (coral red) */}
                                                     <td className="border-r border-b border-slate-400/80 bg-[#E06666]/85 px-1 py-1.5 font-mono font-semibold tabular-nums dark:border-slate-700 dark:bg-rose-800/75">
@@ -999,461 +1001,467 @@ export function AgeTable({
                         </div>
                     </div>
                 ) : (
-                <div className="isolate relative max-h-[68vh] w-full overflow-auto">
-                    <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
-                        <thead className="sticky top-0 z-30 text-foreground">
-                            <tr className="text-[10.5px] font-semibold">
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
-                                >
-                                    NO
-                                </th>
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className={cn(
-                                        'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
-                                        STICKY_RIGHT_SHADOW,
-                                    )}
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={nameCol?.getToggleSortingHandler()}
-                                        className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
-                                    >
-                                        {locationHeaderLabel(data.level)}
-                                        <SortGlyph
-                                            sorted={
-                                                nameCol?.getIsSorted() ?? false
-                                            }
-                                        />
-                                    </button>
-                                </th>
-                                <th
-                                    colSpan={ageSpan}
-                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 text-[var(--accent)] whitespace-nowrap"
-                                >
-                                    GOLONGAN UMUR
-                                </th>
-                                <th
-                                    colSpan={4}
-                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 whitespace-nowrap"
-                                >
-                                    TOTAL L / P
-                                </th>
-                                <th
-                                    colSpan={2}
-                                    rowSpan={2}
-                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 text-amber-700 whitespace-nowrap dark:text-amber-300"
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={totalCol?.getToggleSortingHandler()}
-                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
-                                    >
-                                        KASUS
-                                        <SortGlyph
-                                            sorted={
-                                                totalCol?.getIsSorted() ?? false
-                                            }
-                                        />
-                                    </button>
-                                </th>
-                                <th
-                                    colSpan={4}
-                                    rowSpan={2}
-                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 text-[var(--accent)] whitespace-nowrap"
-                                >
-                                    DIAGNOSA
-                                </th>
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className="min-w-[56px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={peCol?.getToggleSortingHandler()}
-                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
-                                    >
-                                        DI PE
-                                        <SortGlyph
-                                            sorted={
-                                                peCol?.getIsSorted() ?? false
-                                            }
-                                        />
-                                    </button>
-                                </th>
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className="min-w-[62px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={larvaCol?.getToggleSortingHandler()}
-                                        className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
-                                    >
-                                        LARVA
-                                        <SortGlyph
-                                            sorted={
-                                                larvaCol?.getIsSorted() ?? false
-                                            }
-                                        />
-                                    </button>
-                                </th>
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className="min-w-[68px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
-                                >
-                                    FOGGING
-                                </th>
-                                <th
-                                    scope="col"
-                                    rowSpan={3}
-                                    className="min-w-[70px] border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
-                                >
-                                    ABJ (%)
-                                </th>
-                            </tr>
-
-                            <tr className="text-[10px] font-semibold">
-                                {[
-                                    '< 1 th',
-                                    '1–4 th',
-                                    '5–14 th',
-                                    '15–44 th',
-                                    '> 44 th',
-                                ].map((lbl, i) => (
+                    <div className="relative isolate max-h-[68vh] w-full overflow-auto">
+                        <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
+                            <thead className="sticky top-0 z-30 text-foreground">
+                                <tr className="text-[10.5px] font-semibold">
                                     <th
-                                        key={lbl}
-                                        colSpan={isCompact ? 2 : 4}
+                                        scope="col"
+                                        rowSpan={3}
+                                        className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
+                                    >
+                                        NO
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        rowSpan={3}
                                         className={cn(
-                                            'border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap',
-                                            i === 4
-                                                ? 'border-r-2 border-[var(--border)]'
-                                                : 'border-r border-[var(--border)]',
+                                            'sticky left-[44px] z-40 w-[200px] max-w-[200px] min-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
+                                            STICKY_RIGHT_SHADOW,
                                         )}
                                     >
-                                        {lbl}
+                                        <button
+                                            type="button"
+                                            onClick={nameCol?.getToggleSortingHandler()}
+                                            className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                        >
+                                            {locationHeaderLabel(data.level)}
+                                            <SortGlyph
+                                                sorted={
+                                                    nameCol?.getIsSorted() ??
+                                                    false
+                                                }
+                                            />
+                                        </button>
                                     </th>
-                                ))}
-                                <th
-                                    colSpan={2}
-                                    className="border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap"
-                                >
-                                    L
-                                </th>
-                                <th
-                                    colSpan={2}
-                                    className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap"
-                                >
-                                    P
-                                </th>
-                            </tr>
-
-                            <tr className="text-[9.5px] font-medium text-muted-foreground">
-                                {Array.from({ length: 5 }).map((_, i) =>
-                                    isCompact ? (
-                                        <CompactSubHeaders
-                                            key={i}
-                                            thickRight={i === 4}
-                                        />
-                                    ) : (
-                                        <FullSubHeaders
-                                            key={i}
-                                            thickRight={i === 4}
-                                        />
-                                    ),
-                                )}
-                                <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
-                                    P
-                                </th>
-                                <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400">
-                                    M
-                                </th>
-                                <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
-                                    P
-                                </th>
-                                <th className="min-w-[34px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400">
-                                    M
-                                </th>
-                                <th className="min-w-[36px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
-                                    P
-                                </th>
-                                <th className="min-w-[36px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400">
-                                    M
-                                </th>
-                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-sky-700 whitespace-nowrap dark:text-sky-300">
-                                    DD
-                                </th>
-                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-amber-700 whitespace-nowrap dark:text-amber-300">
-                                    DBD
-                                </th>
-                                <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 text-rose-700 whitespace-nowrap dark:text-rose-300">
-                                    DSS
-                                </th>
-                                <th className="min-w-[48px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 font-semibold whitespace-nowrap">
-                                    TOTAL
-                                </th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {sortedRows.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={totalCols}
-                                        className="border-b border-[var(--border)] py-10 text-center text-xs text-muted-foreground"
+                                    <th
+                                        colSpan={ageSpan}
+                                        className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 whitespace-nowrap text-[var(--accent)]"
                                     >
-                                        Tidak ada baris wilayah yang cocok
-                                        dengan filter saat ini.
-                                    </td>
+                                        GOLONGAN UMUR
+                                    </th>
+                                    <th
+                                        colSpan={4}
+                                        className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 whitespace-nowrap"
+                                    >
+                                        TOTAL L / P
+                                    </th>
+                                    <th
+                                        colSpan={2}
+                                        rowSpan={2}
+                                        className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 whitespace-nowrap text-amber-700 dark:text-amber-300"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={totalCol?.getToggleSortingHandler()}
+                                            className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                        >
+                                            KASUS
+                                            <SortGlyph
+                                                sorted={
+                                                    totalCol?.getIsSorted() ??
+                                                    false
+                                                }
+                                            />
+                                        </button>
+                                    </th>
+                                    <th
+                                        colSpan={4}
+                                        rowSpan={2}
+                                        className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-2 py-1.5 whitespace-nowrap text-[var(--accent)]"
+                                    >
+                                        DIAGNOSA
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        rowSpan={3}
+                                        className="min-w-[56px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={peCol?.getToggleSortingHandler()}
+                                            className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                        >
+                                            DI PE
+                                            <SortGlyph
+                                                sorted={
+                                                    peCol?.getIsSorted() ??
+                                                    false
+                                                }
+                                            />
+                                        </button>
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        rowSpan={3}
+                                        className="min-w-[62px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={larvaCol?.getToggleSortingHandler()}
+                                            className="mx-auto inline-flex cursor-pointer items-center gap-1 hover:text-[var(--accent)]"
+                                        >
+                                            LARVA
+                                            <SortGlyph
+                                                sorted={
+                                                    larvaCol?.getIsSorted() ??
+                                                    false
+                                                }
+                                            />
+                                        </button>
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        rowSpan={3}
+                                        className="min-w-[68px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
+                                    >
+                                        FOGGING
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        rowSpan={3}
+                                        className="min-w-[70px] border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 whitespace-nowrap"
+                                    >
+                                        ABJ (%)
+                                    </th>
                                 </tr>
-                            ) : (
-                                sortedRows.map((r, idx) => {
-                                    const rowBg =
-                                        idx % 2 === 0
-                                            ? 'bg-[var(--surface)]'
-                                            : 'bg-[var(--raised)]';
-                                    const isZero = r.totalCases.all === 0;
-                                    const canDrill = Boolean(r.drillKey);
-                                    return (
-                                        <tr
-                                            key={r.id}
+
+                                <tr className="text-[10px] font-semibold">
+                                    {[
+                                        '< 1 th',
+                                        '1–4 th',
+                                        '5–14 th',
+                                        '15–44 th',
+                                        '> 44 th',
+                                    ].map((lbl, i) => (
+                                        <th
+                                            key={lbl}
+                                            colSpan={isCompact ? 2 : 4}
                                             className={cn(
-                                                rowBg,
-                                                isZero &&
-                                                    'text-muted-foreground',
+                                                'border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap',
+                                                i === 4
+                                                    ? 'border-r-2 border-[var(--border)]'
+                                                    : 'border-r border-[var(--border)]',
                                             )}
                                         >
-                                            <td
-                                                className={cn(
-                                                    'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] text-muted-foreground tabular-nums whitespace-nowrap',
-                                                    rowBg,
-                                                )}
-                                            >
-                                                {idx + 1}
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    'sticky left-[44px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
-                                                    STICKY_RIGHT_SHADOW,
-                                                    rowBg,
-                                                )}
-                                            >
-                                                {canDrill ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            onDrillDown(
-                                                                r.drillKey!,
-                                                            )
-                                                        }
-                                                        className={cn(
-                                                            'group flex w-full items-center justify-between gap-2 text-left font-medium transition-colors active:scale-[0.99]',
-                                                            isZero
-                                                                ? 'text-muted-foreground'
-                                                                : 'text-foreground',
-                                                            '[@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]',
-                                                        )}
-                                                    >
-                                                        <span className="min-w-0 truncate">
-                                                            {r.name}
-                                                            {r.rtRwUnconfigured && (
-                                                                <span className="ml-1.5 rounded bg-[var(--pill-warning-bg)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--pill-warning-ink)]">
-                                                                    RT/RW belum
-                                                                    diatur
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                        <ChevronRight
-                                                            className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
-                                                            aria-hidden
-                                                        />
-                                                    </button>
-                                                ) : (
-                                                    <span className="block truncate font-medium text-foreground">
-                                                        {r.name}
-                                                    </span>
-                                                )}
-                                            </td>
+                                            {lbl}
+                                        </th>
+                                    ))}
+                                    <th
+                                        colSpan={2}
+                                        className="border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap"
+                                    >
+                                        L
+                                    </th>
+                                    <th
+                                        colSpan={2}
+                                        className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap"
+                                    >
+                                        P
+                                    </th>
+                                </tr>
 
-                                            <BracketCells
-                                                counts={r.under1}
-                                                compact={isCompact}
+                                <tr className="text-[9.5px] font-medium text-muted-foreground">
+                                    {Array.from({ length: 5 }).map((_, i) =>
+                                        isCompact ? (
+                                            <CompactSubHeaders
+                                                key={i}
+                                                thickRight={i === 4}
                                             />
-                                            <BracketCells
-                                                counts={r.age1_4}
-                                                compact={isCompact}
+                                        ) : (
+                                            <FullSubHeaders
+                                                key={i}
+                                                thickRight={i === 4}
                                             />
-                                            <BracketCells
-                                                counts={r.age5_14}
-                                                compact={isCompact}
-                                            />
-                                            <BracketCells
-                                                counts={r.age15_44}
-                                                compact={isCompact}
-                                            />
-                                            <BracketCells
-                                                counts={r.over44}
-                                                compact={isCompact}
-                                                thickRight
-                                            />
-
-                                            {/* Total L/P */}
-                                            <FullBracketCells
-                                                counts={r.totalGender}
-                                                thickRight
-                                                highlight
-                                            />
-
-                                            {/* Jumlah Kasus */}
-                                            <td
-                                                className={cn(
-                                                    'border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap',
-                                                    heatClass(
-                                                        r.totalCases.all,
-                                                        maxRowCases,
-                                                    ),
-                                                )}
-                                            >
-                                                {r.totalCases.p}
-                                            </td>
-                                            <td className="border-r-2 border-b border-[var(--border)] px-1.5 py-2 font-mono font-semibold text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
-                                                {r.totalCases.m}
-                                            </td>
-
-                                            {/* Diagnosa (DD, DBD, DSS, TOTAL) */}
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.diagnosisCounts.dd}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.diagnosisCounts.dbd}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.diagnosisCounts.dss}
-                                            </td>
-                                            <td className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)]/40 px-1.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap">
-                                                {r.diagnosisCounts.total}
-                                            </td>
-
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
-                                                {r.diPe}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.larvasidasi}
-                                            </td>
-                                            <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.difogging}
-                                            </td>
-                                            <td className="border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap">
-                                                {r.abj !== null ? (
-                                                    <span
-                                                        className={cn(
-                                                            'rounded px-1.5 py-0.5 text-[10px] font-medium',
-                                                            r.abj >= 95
-                                                                ? 'bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
-                                                                : 'bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]',
-                                                        )}
-                                                    >
-                                                        {r.abj}%
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-muted-foreground">
-                                                        —
-                                                    </span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            )}
-                        </tbody>
-
-                        <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
-                            <tr>
-                                <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[10.5px] text-muted-foreground whitespace-nowrap">
-                                    Σ
-                                </td>
-                                <td
-                                    className={cn(
-                                        'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left uppercase whitespace-nowrap',
-                                        STICKY_RIGHT_SHADOW,
+                                        ),
                                     )}
-                                >
-                                    JUMLAH ({filteredRows.length})
-                                </td>
-                                <BracketCells
-                                    counts={filteredTotals.under1}
-                                    compact={isCompact}
-                                    isFoot
-                                />
-                                <BracketCells
-                                    counts={filteredTotals.age1_4}
-                                    compact={isCompact}
-                                    isFoot
-                                />
-                                <BracketCells
-                                    counts={filteredTotals.age5_14}
-                                    compact={isCompact}
-                                    isFoot
-                                />
-                                <BracketCells
-                                    counts={filteredTotals.age15_44}
-                                    compact={isCompact}
-                                    isFoot
-                                />
-                                <BracketCells
-                                    counts={filteredTotals.over44}
-                                    compact={isCompact}
-                                    thickRight
-                                    isFoot
-                                />
-                                <FullBracketCells
-                                    counts={filteredTotals.totalGender}
-                                    thickRight
-                                    isFoot
-                                />
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                                    {filteredTotals.totalCases.p}
-                                </td>
-                                <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
-                                    {filteredTotals.totalCases.m}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
-                                    {filteredTotals.diagnosisCounts.dd}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
-                                    {filteredTotals.diagnosisCounts.dbd}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
-                                    {filteredTotals.diagnosisCounts.dss}
-                                </td>
-                                <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono font-bold tabular-nums whitespace-nowrap">
-                                    {filteredTotals.diagnosisCounts.total}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
-                                    {filteredTotals.diPe}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                                    {filteredTotals.larvasidasi}
-                                </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                                    {filteredTotals.difogging}
-                                </td>
-                                <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                                    {filteredTotals.avgAbj !== null
-                                        ? `${filteredTotals.avgAbj}%`
-                                        : '—'}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                                    <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
+                                        P
+                                    </th>
+                                    <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-rose-600 dark:text-rose-400">
+                                        M
+                                    </th>
+                                    <th className="min-w-[34px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
+                                        P
+                                    </th>
+                                    <th className="min-w-[34px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-rose-600 dark:text-rose-400">
+                                        M
+                                    </th>
+                                    <th className="min-w-[36px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap">
+                                        P
+                                    </th>
+                                    <th className="min-w-[36px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-rose-600 dark:text-rose-400">
+                                        M
+                                    </th>
+                                    <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-sky-700 dark:text-sky-300">
+                                        DD
+                                    </th>
+                                    <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-amber-700 dark:text-amber-300">
+                                        DBD
+                                    </th>
+                                    <th className="min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 whitespace-nowrap text-rose-700 dark:text-rose-300">
+                                        DSS
+                                    </th>
+                                    <th className="min-w-[48px] border-r-2 border-b border-[var(--border)] bg-[var(--raised)] px-1.5 py-1 font-semibold whitespace-nowrap">
+                                        TOTAL
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {sortedRows.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={totalCols}
+                                            className="border-b border-[var(--border)] py-10 text-center text-xs text-muted-foreground"
+                                        >
+                                            Tidak ada baris wilayah yang cocok
+                                            dengan filter saat ini.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    sortedRows.map((r, idx) => {
+                                        const rowBg =
+                                            idx % 2 === 0
+                                                ? 'bg-[var(--surface)]'
+                                                : 'bg-[var(--raised)]';
+                                        const isZero = r.totalCases.all === 0;
+                                        const drillKey = r.drillKey;
+                                        const canDrill = Boolean(drillKey);
+                                        return (
+                                            <tr
+                                                key={r.id}
+                                                className={cn(
+                                                    rowBg,
+                                                    isZero &&
+                                                        'text-muted-foreground',
+                                                )}
+                                            >
+                                                <td
+                                                    className={cn(
+                                                        'sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] whitespace-nowrap text-muted-foreground tabular-nums',
+                                                        rowBg,
+                                                    )}
+                                                >
+                                                    {idx + 1}
+                                                </td>
+                                                <td
+                                                    className={cn(
+                                                        'sticky left-[44px] z-20 w-[200px] max-w-[200px] min-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                        STICKY_RIGHT_SHADOW,
+                                                        rowBg,
+                                                    )}
+                                                >
+                                                    {canDrill && drillKey ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                onDrillDown(
+                                                                    drillKey,
+                                                                )
+                                                            }
+                                                            className={cn(
+                                                                'group flex w-full items-center justify-between gap-2 text-left font-medium transition-colors active:scale-[0.99]',
+                                                                isZero
+                                                                    ? 'text-muted-foreground'
+                                                                    : 'text-foreground',
+                                                                '[@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--accent)]',
+                                                            )}
+                                                        >
+                                                            <span className="min-w-0 truncate">
+                                                                {r.name}
+                                                                {r.rtRwUnconfigured && (
+                                                                    <span className="ml-1.5 rounded bg-[var(--pill-warning-bg)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--pill-warning-ink)]">
+                                                                        RT/RW
+                                                                        belum
+                                                                        diatur
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                            <ChevronRight
+                                                                className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--accent)]"
+                                                                aria-hidden
+                                                            />
+                                                        </button>
+                                                    ) : (
+                                                        <span className="block truncate font-medium text-foreground">
+                                                            {r.name}
+                                                        </span>
+                                                    )}
+                                                </td>
+
+                                                <BracketCells
+                                                    counts={r.under1}
+                                                    compact={isCompact}
+                                                />
+                                                <BracketCells
+                                                    counts={r.age1_4}
+                                                    compact={isCompact}
+                                                />
+                                                <BracketCells
+                                                    counts={r.age5_14}
+                                                    compact={isCompact}
+                                                />
+                                                <BracketCells
+                                                    counts={r.age15_44}
+                                                    compact={isCompact}
+                                                />
+                                                <BracketCells
+                                                    counts={r.over44}
+                                                    compact={isCompact}
+                                                    thickRight
+                                                />
+
+                                                {/* Total L/P */}
+                                                <FullBracketCells
+                                                    counts={r.totalGender}
+                                                    thickRight
+                                                    highlight
+                                                />
+
+                                                {/* Jumlah Kasus */}
+                                                <td
+                                                    className={cn(
+                                                        'border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums',
+                                                        heatClass(
+                                                            r.totalCases.all,
+                                                            maxRowCases,
+                                                        ),
+                                                    )}
+                                                >
+                                                    {r.totalCases.p}
+                                                </td>
+                                                <td className="border-r-2 border-b border-[var(--border)] px-1.5 py-2 font-mono font-semibold whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
+                                                    {r.totalCases.m}
+                                                </td>
+
+                                                {/* Diagnosa (DD, DBD, DSS, TOTAL) */}
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.diagnosisCounts.dd}
+                                                </td>
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.diagnosisCounts.dbd}
+                                                </td>
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.diagnosisCounts.dss}
+                                                </td>
+                                                <td className="border-r-2 border-b border-[var(--border)] bg-[var(--raised)]/40 px-1.5 py-2 font-mono font-semibold whitespace-nowrap tabular-nums">
+                                                    {r.diagnosisCounts.total}
+                                                </td>
+
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap text-[var(--accent)] tabular-nums">
+                                                    {r.diPe}
+                                                </td>
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.larvasidasi}
+                                                </td>
+                                                <td className="border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.difogging}
+                                                </td>
+                                                <td className="border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums">
+                                                    {r.abj !== null ? (
+                                                        <span
+                                                            className={cn(
+                                                                'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                                                                r.abj >= 95
+                                                                    ? 'bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                                                    : 'bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]',
+                                                            )}
+                                                        >
+                                                            {r.abj}%
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">
+                                                            —
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+
+                            <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
+                                <tr>
+                                    <td className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[10.5px] whitespace-nowrap text-muted-foreground">
+                                        Σ
+                                    </td>
+                                    <td
+                                        className={cn(
+                                            'sticky left-[44px] z-40 w-[200px] max-w-[200px] min-w-[200px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap uppercase',
+                                            STICKY_RIGHT_SHADOW,
+                                        )}
+                                    >
+                                        JUMLAH ({filteredRows.length})
+                                    </td>
+                                    <BracketCells
+                                        counts={filteredTotals.under1}
+                                        compact={isCompact}
+                                        isFoot
+                                    />
+                                    <BracketCells
+                                        counts={filteredTotals.age1_4}
+                                        compact={isCompact}
+                                        isFoot
+                                    />
+                                    <BracketCells
+                                        counts={filteredTotals.age5_14}
+                                        compact={isCompact}
+                                        isFoot
+                                    />
+                                    <BracketCells
+                                        counts={filteredTotals.age15_44}
+                                        compact={isCompact}
+                                        isFoot
+                                    />
+                                    <BracketCells
+                                        counts={filteredTotals.over44}
+                                        compact={isCompact}
+                                        thickRight
+                                        isFoot
+                                    />
+                                    <FullBracketCells
+                                        counts={filteredTotals.totalGender}
+                                        thickRight
+                                        isFoot
+                                    />
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap tabular-nums">
+                                        {filteredTotals.totalCases.p}
+                                    </td>
+                                    <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
+                                        {filteredTotals.totalCases.m}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap text-sky-700 tabular-nums dark:text-sky-300">
+                                        {filteredTotals.diagnosisCounts.dd}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-300">
+                                        {filteredTotals.diagnosisCounts.dbd}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap text-rose-700 tabular-nums dark:text-rose-300">
+                                        {filteredTotals.diagnosisCounts.dss}
+                                    </td>
+                                    <td className="border-t-2 border-r-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono font-bold whitespace-nowrap tabular-nums">
+                                        {filteredTotals.diagnosisCounts.total}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap text-[var(--accent)] tabular-nums">
+                                        {filteredTotals.diPe}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap tabular-nums">
+                                        {filteredTotals.larvasidasi}
+                                    </td>
+                                    <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap tabular-nums">
+                                        {filteredTotals.difogging}
+                                    </td>
+                                    <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap tabular-nums">
+                                        {filteredTotals.avgAbj !== null
+                                            ? `${filteredTotals.avgAbj}%`
+                                            : '—'}
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
                 )}
             </div>
 
@@ -1644,7 +1652,7 @@ function FullSubHeaders({ thickRight }: { thickRight?: boolean }) {
             <th className="min-w-[38px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 whitespace-nowrap">
                 L(P)
             </th>
-            <th className="min-w-[38px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400">
+            <th className="min-w-[38px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 whitespace-nowrap text-rose-600 dark:text-rose-400">
                 L(M)
             </th>
             <th className="min-w-[38px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 whitespace-nowrap">
@@ -1652,7 +1660,7 @@ function FullSubHeaders({ thickRight }: { thickRight?: boolean }) {
             </th>
             <th
                 className={cn(
-                    'min-w-[38px] border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 text-rose-600 whitespace-nowrap dark:text-rose-400',
+                    'min-w-[38px] border-b border-[var(--border)] bg-[var(--raised)] px-1 py-1 whitespace-nowrap text-rose-600 dark:text-rose-400',
                     thickRight
                         ? 'border-r-2 border-[var(--border)]'
                         : 'border-r border-[var(--border)]',
@@ -1685,7 +1693,7 @@ function BracketCells({
             <>
                 <td
                     className={cn(
-                        'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono tabular-nums whitespace-nowrap',
+                        'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono whitespace-nowrap tabular-nums',
                         rowBorder,
                         !isFoot && lTot === 0 && 'text-muted-foreground/50',
                     )}
@@ -1694,7 +1702,7 @@ function BracketCells({
                 </td>
                 <td
                     className={cn(
-                        'min-w-[34px] px-1.5 font-mono tabular-nums whitespace-nowrap',
+                        'min-w-[34px] px-1.5 font-mono whitespace-nowrap tabular-nums',
                         rowBorder,
                         !isFoot && pTot === 0 && 'text-muted-foreground/50',
                         thickRight
@@ -1734,7 +1742,7 @@ function FullBracketCells({
         <>
             <td
                 className={cn(
-                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono tabular-nums whitespace-nowrap',
+                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono whitespace-nowrap tabular-nums',
                     rowBorder,
                     highlight && 'font-semibold',
                     !isFoot &&
@@ -1747,7 +1755,7 @@ function FullBracketCells({
             </td>
             <td
                 className={cn(
-                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400',
+                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400',
                     rowBorder,
                     highlight && 'font-semibold',
                     !isFoot && counts.l_m === 0 && 'opacity-50',
@@ -1757,7 +1765,7 @@ function FullBracketCells({
             </td>
             <td
                 className={cn(
-                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono tabular-nums whitespace-nowrap',
+                    'min-w-[34px] border-r border-[var(--border)] px-1.5 font-mono whitespace-nowrap tabular-nums',
                     rowBorder,
                     highlight && 'font-semibold',
                     !isFoot &&
@@ -1770,7 +1778,7 @@ function FullBracketCells({
             </td>
             <td
                 className={cn(
-                    'min-w-[34px] px-1.5 font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400',
+                    'min-w-[34px] px-1.5 font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400',
                     rowBorder,
                     highlight && 'font-semibold',
                     !isFoot && counts.p_m === 0 && 'opacity-50',

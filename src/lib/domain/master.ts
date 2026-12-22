@@ -8,28 +8,28 @@ import {
     inArray,
     ne,
     or,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
-import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { getDb } from '@/db';
 import {
     assetRequests,
-    assetTransactions,
     assets,
+    assetTransactions,
     institutions,
     kelurahan,
     systemSettings,
     users,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
+import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import {
     hasPermission,
     roleProfilesInstitutionFilter,
 } from '@/lib/permissions';
-import { escapeLike, isValidUuid } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
 import type { Role } from '@/lib/roles';
+import { escapeLike, isValidUuid } from '@/lib/security';
+import { type Actor, scopeToInstitution } from '@/lib/session';
 import type {
     AssetInput,
     InstitutionInput,
@@ -110,9 +110,7 @@ function changedFields<T extends Record<string, unknown>>(
 /* ── institusi ─────────────────────────────────────────────────────────── */
 
 export type InstitutionTypeFilter =
-    | 'RUMAH_SAKIT'
-    | 'PUSKESMAS'
-    | 'DINAS_KESEHATAN';
+    'RUMAH_SAKIT' | 'PUSKESMAS' | 'DINAS_KESEHATAN';
 
 export async function listInstitutionsPaged(
     q: ListQuery & { type?: InstitutionTypeFilter } = {},
@@ -650,7 +648,9 @@ export type KelurahanOptionWithRtRw = {
     rtCountsByRw: number[] | null;
 };
 
-export async function listKelurahanOptions(): Promise<KelurahanOptionWithRtRw[]> {
+export async function listKelurahanOptions(): Promise<
+    KelurahanOptionWithRtRw[]
+> {
     const rows = await getDb()
         .select({
             id: kelurahan.id,
@@ -756,7 +756,7 @@ export async function getPuskesmasRtRwStatus(
             .orderBy(kelurahan.name),
     ]);
 
-    if (!inst || inst.type !== 'PUSKESMAS') {
+    if (inst?.type !== 'PUSKESMAS') {
         return {
             institutionName: inst?.name ?? null,
             hasCoverage: false,
@@ -972,15 +972,17 @@ export async function listKelurahanPaged(q: ListQuery = {}) {
             db
                 .select({
                     total: count(),
-                    kecamatan: sql<number>`count(distinct lower(btrim(${kelurahan.kecamatan})))`.mapWith(
-                        Number,
-                    ),
+                    kecamatan:
+                        sql<number>`count(distinct lower(btrim(${kelurahan.kecamatan})))`.mapWith(
+                            Number,
+                        ),
                     kota: sql<number>`count(distinct lower(btrim(${kelurahan.kota})))`.mapWith(
                         Number,
                     ),
-                    withBoundary: sql<number>`count(*) filter (where ${kelurahan.boundaryGeojson} is not null)`.mapWith(
-                        Number,
-                    ),
+                    withBoundary:
+                        sql<number>`count(*) filter (where ${kelurahan.boundaryGeojson} is not null)`.mapWith(
+                            Number,
+                        ),
                 })
                 .from(kelurahan),
             db
@@ -1660,4 +1662,19 @@ export async function ensureDinkesInstitution(): Promise<DinkesInstitutionInfo> 
         type: 'DINAS_KESEHATAN',
         city: created.city,
     };
+}
+
+export async function listActivePuskesmasOptions(): Promise<
+    Array<{ id: string; name: string }>
+> {
+    return getDb()
+        .select({ id: institutions.id, name: institutions.name })
+        .from(institutions)
+        .where(
+            and(
+                eq(institutions.type, 'PUSKESMAS'),
+                eq(institutions.isActive, true),
+            ),
+        )
+        .orderBy(asc(institutions.name));
 }

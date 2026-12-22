@@ -4,11 +4,14 @@ import {
     Bell,
     BookOpen,
     Building2,
+    CalendarCheck,
+    Droplets,
     FilePlus2,
     FileText,
     FolderOpen,
     KeyRound,
     LayoutDashboard,
+    type LucideIcon,
     MapPin,
     MapPinned,
     Megaphone,
@@ -22,7 +25,6 @@ import {
     ShieldCheck,
     Syringe,
     Users,
-    type LucideIcon,
 } from 'lucide-react';
 
 /**
@@ -41,6 +43,10 @@ export const NAV_ICON: Record<string, LucideIcon> = {
     '/ghpr/stok': Syringe,
     '/paghbtb': ShieldAlert,
     '/paghbtb/rekap': ScrollText,
+    '/lepto': Droplets,
+    '/lepto/baru': FilePlus2,
+    '/lepto/pemantauan': CalendarCheck,
+    '/lepto/rekap': ScrollText,
     '/pe': Search,
     '/abj': ShieldCheck,
     '/tindak-lanjut': Activity,

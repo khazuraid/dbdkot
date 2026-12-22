@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
 import {
     createColumnHelper,
     FlexRender,
@@ -14,10 +13,11 @@ import {
     Hospital,
     Stethoscope,
 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import {
-    createEmptyDiagnosisCounts,
     addDiagnosisCounts,
+    createEmptyDiagnosisCounts,
     type FaskesCategory,
     type FaskesDiscoveryResult,
     type FaskesDiscoveryRow,
@@ -82,7 +82,13 @@ function summarizeRows(rows: FaskesDiscoveryRow[], grandTotal: number) {
     };
 }
 
-function CategoryBadge({ category, label }: { category: FaskesCategory; label: string }) {
+function CategoryBadge({
+    category,
+    label,
+}: {
+    category: FaskesCategory;
+    label: string;
+}) {
     const cls =
         category === 'RUMAH_SAKIT'
             ? 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/50 dark:text-sky-300'
@@ -108,19 +114,16 @@ export function FaskesDiscoveryTable({
     data: FaskesDiscoveryResult;
     searchQuery: string;
 }) {
-    const [categoryFilter, setCategoryFilter] = useState<'ALL' | FaskesCategory>(
-        'ALL',
-    );
+    const [categoryFilter, setCategoryFilter] = useState<
+        'ALL' | FaskesCategory
+    >('ALL');
     const [onlyWithCases, setOnlyWithCases] = useState(false);
 
     const q = searchQuery.trim().toLowerCase();
     const filteredRows = useMemo(
         () =>
             data.rows.filter((r) => {
-                if (
-                    categoryFilter !== 'ALL' &&
-                    r.category !== categoryFilter
-                ) {
+                if (categoryFilter !== 'ALL' && r.category !== categoryFilter) {
                     return false;
                 }
                 if (onlyWithCases && r.totalCases === 0) {
@@ -237,7 +240,9 @@ export function FaskesDiscoveryTable({
     });
 
     const visibleRows = table.getRowModel().rows;
-    const isSorted = table.getAllColumns().some((c) => Boolean(c.getIsSorted()));
+    const isSorted = table
+        .getAllColumns()
+        .some((c) => Boolean(c.getIsSorted()));
     const useGroupedSections = categoryFilter === 'ALL' && !isSorted;
 
     const visibleTotalCases = filteredRows.reduce(
@@ -256,7 +261,7 @@ export function FaskesDiscoveryTable({
     const thClassById: Record<string, string> = {
         no: 'sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center whitespace-nowrap',
         faskesName: cn(
-            'sticky left-[44px] z-40 w-[230px] min-w-[230px] max-w-[230px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+            'sticky left-[44px] z-40 w-[230px] max-w-[230px] min-w-[230px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
             STICKY_RIGHT_SHADOW,
         ),
         categoryLabel:
@@ -289,9 +294,7 @@ export function FaskesDiscoveryTable({
     ) => {
         const orig = row.original;
         const rowBg =
-            displayIdx % 2 === 0
-                ? 'bg-[var(--surface)]'
-                : 'bg-[var(--raised)]';
+            displayIdx % 2 === 0 ? 'bg-[var(--surface)]' : 'bg-[var(--raised)]';
         return (
             <tr
                 key={row.id}
@@ -306,12 +309,12 @@ export function FaskesDiscoveryTable({
                         'border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono tabular-nums whitespace-nowrap';
                     if (cid === 'no') {
                         tdClass = cn(
-                            'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 text-center font-mono text-[11px] text-muted-foreground tabular-nums whitespace-nowrap',
+                            'sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 text-center font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums',
                             rowBg,
                         );
                     } else if (cid === 'faskesName') {
                         tdClass = cn(
-                            'sticky left-[44px] z-20 w-[230px] min-w-[230px] max-w-[230px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                            'sticky left-[44px] z-20 w-[230px] max-w-[230px] min-w-[230px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
                             STICKY_RIGHT_SHADOW,
                             rowBg,
                         );
@@ -323,7 +326,7 @@ export function FaskesDiscoveryTable({
                             'border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono font-semibold text-foreground tabular-nums whitespace-nowrap';
                     } else if (cid === 'deceasedCount') {
                         tdClass = cn(
-                            'border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap',
+                            'border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap tabular-nums',
                             orig.deceasedCount > 0
                                 ? 'font-semibold text-rose-600 dark:text-rose-400'
                                 : 'text-muted-foreground/60',
@@ -357,55 +360,58 @@ export function FaskesDiscoveryTable({
     ) => {
         const sub = summarizeRows(rowsForGroup, data.totals.totalCases);
         return (
-            <tr key={key} className="bg-[var(--raised)] font-semibold text-foreground">
-                <td className="sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 text-center font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+            <tr
+                key={key}
+                className="bg-[var(--raised)] font-semibold text-foreground"
+            >
+                <td className="sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2 text-center font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                     —
                 </td>
                 <td
                     className={cn(
-                        'sticky left-[44px] z-20 w-[230px] min-w-[230px] max-w-[230px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left text-[11px] uppercase whitespace-nowrap',
+                        'sticky left-[44px] z-20 w-[230px] max-w-[230px] min-w-[230px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left text-[11px] whitespace-nowrap uppercase',
                         STICKY_RIGHT_SHADOW,
                     )}
                 >
                     {label} ({rowsForGroup.length})
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center text-[11px] text-muted-foreground whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center text-[11px] whitespace-nowrap text-muted-foreground">
                     Subtotal
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.totalCases}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-3 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.sharePct}%
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-sky-700 tabular-nums dark:text-sky-300">
                     {sub.diagnosisCounts.dd}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-300">
                     {sub.diagnosisCounts.dbd}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-rose-700 tabular-nums dark:text-rose-300">
                     {sub.diagnosisCounts.dss}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.maleCount}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.femaleCount}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.aliveCount}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
                     {sub.deceasedCount}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-[var(--accent)] tabular-nums">
                     {sub.diPe}
                 </td>
-                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-400">
+                <td className="border-r border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-400">
                     {sub.belumPe}
                 </td>
-                <td className="border-b border-[var(--border)] px-2.5 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                <td className="border-b border-[var(--border)] px-2.5 py-2 text-center font-mono whitespace-nowrap tabular-nums">
                     {sub.difogging}
                 </td>
             </tr>
@@ -563,7 +569,10 @@ export function FaskesDiscoveryTable({
                             {(
                                 [
                                     { key: 'ALL', label: 'Semua' },
-                                    { key: 'RUMAH_SAKIT', label: 'Rumah Sakit' },
+                                    {
+                                        key: 'RUMAH_SAKIT',
+                                        label: 'Rumah Sakit',
+                                    },
                                     { key: 'PUSKESMAS', label: 'Puskesmas' },
                                     { key: 'LAINNYA', label: 'Lainnya' },
                                 ] as const
@@ -574,7 +583,9 @@ export function FaskesDiscoveryTable({
                                         key={opt.key}
                                         type="button"
                                         aria-pressed={active}
-                                        onClick={() => setCategoryFilter(opt.key)}
+                                        onClick={() =>
+                                            setCategoryFilter(opt.key)
+                                        }
                                         className={cn(
                                             'cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors active:scale-[0.97]',
                                             active
@@ -602,13 +613,14 @@ export function FaskesDiscoveryTable({
                     </div>
                 </div>
 
-                <div className="isolate relative max-h-[68vh] w-full overflow-auto">
+                <div className="relative isolate max-h-[68vh] w-full overflow-auto">
                     <table className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
                         <thead className="sticky top-0 z-30 text-[11px] font-semibold text-foreground">
                             {table.getHeaderGroups().map((hg) => (
                                 <tr key={hg.id}>
                                     {hg.headers.map((header) => {
-                                        const canSort = header.column.getCanSort();
+                                        const canSort =
+                                            header.column.getCanSort();
                                         const sorted =
                                             header.column.getIsSorted();
                                         const isCenter =
@@ -664,8 +676,8 @@ export function FaskesDiscoveryTable({
                                         colSpan={15}
                                         className="border-b border-[var(--border)] py-10 text-center text-muted-foreground"
                                     >
-                                        Tidak ada faskes yang cocok dengan filter
-                                        saat ini.
+                                        Tidak ada faskes yang cocok dengan
+                                        filter saat ini.
                                     </td>
                                 </tr>
                             ) : useGroupedSections ? (
@@ -679,56 +691,56 @@ export function FaskesDiscoveryTable({
 
                         <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
                             <tr>
-                                <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                                <td className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 text-center font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                                     Σ
                                 </td>
                                 <td
                                     className={cn(
-                                        'sticky left-[44px] z-40 w-[230px] min-w-[230px] max-w-[230px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
+                                        'sticky left-[44px] z-40 w-[230px] max-w-[230px] min-w-[230px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 whitespace-nowrap',
                                         STICKY_RIGHT_SHADOW,
                                     )}
                                 >
                                     TOTAL KESELURUHAN ({filteredRows.length})
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center text-[11px] text-muted-foreground whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center text-[11px] whitespace-nowrap text-muted-foreground">
                                     Semua
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.totalCases}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.totalCases > 0
                                         ? '100%'
                                         : '0%'}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-sky-700 tabular-nums whitespace-nowrap dark:text-sky-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-sky-700 tabular-nums dark:text-sky-300">
                                     {visibleTotals.diagnosisCounts.dd}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-300">
                                     {visibleTotals.diagnosisCounts.dbd}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-rose-700 tabular-nums whitespace-nowrap dark:text-rose-300">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-rose-700 tabular-nums dark:text-rose-300">
                                     {visibleTotals.diagnosisCounts.dss}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.maleCount}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.femaleCount}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.aliveCount}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-rose-600 tabular-nums whitespace-nowrap dark:text-rose-400">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-rose-600 tabular-nums dark:text-rose-400">
                                     {visibleTotals.deceasedCount}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-[var(--accent)] tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-[var(--accent)] tabular-nums">
                                     {visibleTotals.diPe}
                                 </td>
-                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono text-amber-700 tabular-nums whitespace-nowrap dark:text-amber-400">
+                                <td className="border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap text-amber-700 tabular-nums dark:text-amber-400">
                                     {visibleTotals.belumPe}
                                 </td>
-                                <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+                                <td className="border-t-2 border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-center font-mono whitespace-nowrap tabular-nums">
                                     {visibleTotals.difogging}
                                 </td>
                             </tr>

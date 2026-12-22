@@ -1,5 +1,5 @@
-import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
+import React from 'react';
 import { describe, expect, it } from 'vitest';
 import {
     canEditPeDocumentMeta,
@@ -68,6 +68,7 @@ import {
     summarizePeHouseholdContacts,
     updatePeDocumentMetaSchema,
 } from '../domain/form-contracts';
+import type { ReportDetail } from '../domain/report-detail';
 import {
     buildEntomologySurveyRows,
     calculateEntomologyMetrics,
@@ -79,7 +80,6 @@ import {
     SuratCamatLurahDocument,
     SuratHasilKadinkesDocument,
 } from '../pdf/kemenkes-templates';
-import type { ReportDetail } from '../domain/report-detail';
 
 // 1x1 transparent PNG data URI
 const SAMPLE_PNG_DATA_URL =
@@ -91,10 +91,12 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         expect(
             isValidPeImageDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg=='),
         ).toBe(true);
-        expect(isValidPeImageDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(
+        expect(
+            isValidPeImageDataUrl('data:image/svg+xml;base64,PHN2Zz4='),
+        ).toBe(false);
+        expect(isValidPeImageDataUrl('https://evil.example/sig.png')).toBe(
             false,
         );
-        expect(isValidPeImageDataUrl('https://evil.example/sig.png')).toBe(false);
         expect(isValidPeImageDataUrl('javascript:alert(1)')).toBe(false);
         expect(isValidPeImageDataUrl('')).toBe(false);
     });
@@ -316,7 +318,9 @@ describe('PE document meta, TTD, & offline format contracts', () => {
         });
         expect(fromDefaults.kopLogoDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.signatureCity).toBe('Cirebon');
-        expect(fromDefaults.headTitle).toBe('Plt. Kepala UPTD Puskesmas Kejaksan');
+        expect(fromDefaults.headTitle).toBe(
+            'Plt. Kepala UPTD Puskesmas Kejaksan',
+        );
         expect(fromDefaults.officerTitle).toBe('Petugas Arbovirosis');
         expect(fromDefaults.headSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(fromDefaults.officerSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
@@ -347,11 +351,15 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                 camatSifat: 'Penting',
             },
         });
-        expect(explicitClearedSig.kopLine3).toBe('PUSKESMAS PEMBANTU KEBON BARU');
+        expect(explicitClearedSig.kopLine3).toBe(
+            'PUSKESMAS PEMBANTU KEBON BARU',
+        );
         expect(explicitClearedSig.kopLogoDataUrl).toBe(SAMPLE_PNG_DATA_URL);
         expect(explicitClearedSig.kopBannerDataUrl).toBeNull();
         expect(explicitClearedSig.headSignatureDataUrl).toBeNull();
-        expect(explicitClearedSig.officerSignatureDataUrl).toBe(SAMPLE_PNG_DATA_URL);
+        expect(explicitClearedSig.officerSignatureDataUrl).toBe(
+            SAMPLE_PNG_DATA_URL,
+        );
         expect(explicitClearedSig.kadinkesKepadaPrefix).toBe('');
         expect(explicitClearedSig.camatSifat).toBe('');
         expect(isValidPeBannerDataUrl(SAMPLE_PNG_DATA_URL)).toBe(true);
@@ -595,10 +603,12 @@ describe('PE document meta, TTD, & offline format contracts', () => {
                         docFontFamily: 'Times-Roman',
                         bodyFontSize: 'lg',
                         showFooter: false,
-                        peCustomNotes: 'Catatan khusus PE {{nomor_laporan}} ({{petugas_pe}})',
+                        peCustomNotes:
+                            'Catatan khusus PE {{nomor_laporan}} ({{petugas_pe}})',
                         kadinkesShowTable: false,
                         kadinkesShowTindakLanjutBox: false,
-                        kadinkesIsiTambahan: 'Isi bebas tambahan ke Kadinkes untuk NIK {{nik}}.',
+                        kadinkesIsiTambahan:
+                            'Isi bebas tambahan ke Kadinkes untuk NIK {{nik}}.',
                         kadinkesSignerMode: 'both',
                         camatShowTable: false,
                         camatShowDukunganBox: false,
@@ -623,9 +633,7 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             ],
         }) as unknown as Parameters<typeof renderToBuffer>[0];
         const buf = await renderToBuffer(fullDoc);
-        expect(Buffer.from(buf).subarray(0, 5).toString('ascii')).toBe(
-            '%PDF-',
-        );
+        expect(Buffer.from(buf).subarray(0, 5).toString('ascii')).toBe('%PDF-');
         expect(buf.byteLength).toBeGreaterThan(2000);
     });
 
@@ -898,7 +906,11 @@ describe('PE document meta, TTD, & offline format contracts', () => {
             ],
             {
                 householdDetails: [
-                    { address: 'Rumah #1', positiveContainers: 1, insidePositive: true },
+                    {
+                        address: 'Rumah #1',
+                        positiveContainers: 1,
+                        insidePositive: true,
+                    },
                     { address: 'Rumah #2', positiveContainers: 0 },
                     { address: 'Rumah #3', positiveContainers: 0 },
                 ],

@@ -95,7 +95,7 @@ export function PaghbtbTogglePill({
             onClick={onToggle}
             aria-pressed={checked}
             className={cn(
-                'max-w-full rounded-full border px-3 py-1 text-left text-[12px] font-medium whitespace-normal leading-snug transition-colors',
+                'max-w-full rounded-full border px-3 py-1 text-left text-[12px] leading-snug font-medium whitespace-normal transition-colors',
                 checked
                     ? danger
                         ? 'border-[var(--negative)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'

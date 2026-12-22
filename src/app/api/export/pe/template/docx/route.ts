@@ -8,13 +8,13 @@ import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidUuid } from '@/lib/security';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const DOCX_CONTENT_TYPE =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {

@@ -1,20 +1,13 @@
 'use client';
 
+import { ExternalLink, Eye, EyeOff, Mail, Save, Send } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import {
-    ExternalLink,
-    Eye,
-    EyeOff,
-    Mail,
-    Save,
-    Send,
-} from 'lucide-react';
 import { toast } from 'sonner';
+import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Panel } from '@/components/shell/page';
 import { saveSmtpSettingsAction, testSmtpConnectionAction } from './actions';
 import type { SettingRow } from './settings-editor';
 
@@ -36,10 +29,14 @@ export function SmtpSettings({ settings, canManage }: Props) {
         }
     }
 
-    const [host, setHost] = useState(map.get('SMTP_HOST') || 'smtp.sumopod.com');
+    const [host, setHost] = useState(
+        map.get('SMTP_HOST') || 'smtp.sumopod.com',
+    );
     const [port, setPort] = useState(map.get('SMTP_PORT') || '465');
     const [secure, setSecure] = useState(
-        map.get('SMTP_SECURE') !== undefined ? map.get('SMTP_SECURE') === 'true' : true,
+        map.get('SMTP_SECURE') !== undefined
+            ? map.get('SMTP_SECURE') === 'true'
+            : true,
     );
     const [user, setUser] = useState(map.get('SMTP_USER') || '');
     const hasStoredPass = Boolean(map.get('SMTP_PASS'));
@@ -74,7 +71,9 @@ export function SmtpSettings({ settings, canManage }: Props) {
 
     const handleTest = () => {
         startTest(async () => {
-            const res = await testSmtpConnectionAction(testRecipient || undefined);
+            const res = await testSmtpConnectionAction(
+                testRecipient || undefined,
+            );
             if (res.ok) {
                 toast.success(
                     `Koneksi SMTP berhasil! Email uji coba telah dikirim ke ${res.recipient}.`,
@@ -96,8 +95,11 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                 Layanan Pengiriman Email OTP & Reset Kata Sandi
                             </p>
                             <p className="leading-relaxed">
-                                Pengiriman kode OTP pendaftaran akun dan lupa kata sandi menggunakan layanan
-                                resmi <strong>Sumopod Email SMTP</strong>. Buat kredensial di dashboard Sumopod lalu tempelkan username & password di bawah.
+                                Pengiriman kode OTP pendaftaran akun dan lupa
+                                kata sandi menggunakan layanan resmi{' '}
+                                <strong>Sumopod Email SMTP</strong>. Buat
+                                kredensial di dashboard Sumopod lalu tempelkan
+                                username & password di bawah.
                             </p>
                             <div className="pt-1">
                                 <a
@@ -117,7 +119,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
                 <form onSubmit={handleSave} className="space-y-5">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="smtp-host" className="text-[12.5px] font-medium">
+                            <Label
+                                htmlFor="smtp-host"
+                                className="text-[12.5px] font-medium"
+                            >
                                 Host SMTP Server
                             </Label>
                             <Input
@@ -129,13 +134,19 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                 required
                             />
                             <p className="text-[11.5px] text-muted-foreground">
-                                Default Sumopod: <code className="font-mono">smtp.sumopod.com</code>
+                                Default Sumopod:{' '}
+                                <code className="font-mono">
+                                    smtp.sumopod.com
+                                </code>
                             </p>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label htmlFor="smtp-port" className="text-[12.5px] font-medium">
+                                <Label
+                                    htmlFor="smtp-port"
+                                    className="text-[12.5px] font-medium"
+                                >
                                     Port SMTP
                                 </Label>
                                 <Input
@@ -144,8 +155,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                     value={port}
                                     onChange={(e) => {
                                         setPort(e.target.value);
-                                        if (e.target.value === '465') setSecure(true);
-                                        else if (e.target.value === '587') setSecure(false);
+                                        if (e.target.value === '465')
+                                            setSecure(true);
+                                        else if (e.target.value === '587')
+                                            setSecure(false);
                                     }}
                                     placeholder="465"
                                     disabled={!canManage || isSaving}
@@ -157,7 +170,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
                             </div>
 
                             <div className="flex flex-col justify-between space-y-1.5">
-                                <Label htmlFor="smtp-secure" className="text-[12.5px] font-medium">
+                                <Label
+                                    htmlFor="smtp-secure"
+                                    className="text-[12.5px] font-medium"
+                                >
                                     Enkripsi SSL
                                 </Label>
                                 <div className="flex items-center gap-2 pt-2">
@@ -168,7 +184,9 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                         disabled={!canManage || isSaving}
                                     />
                                     <span className="text-[12px] text-muted-foreground">
-                                        {secure ? 'SSL (Port 465)' : 'STARTTLS (587)'}
+                                        {secure
+                                            ? 'SSL (Port 465)'
+                                            : 'STARTTLS (587)'}
                                     </span>
                                 </div>
                             </div>
@@ -177,7 +195,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
 
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="smtp-user" className="text-[12.5px] font-medium">
+                            <Label
+                                htmlFor="smtp-user"
+                                className="text-[12.5px] font-medium"
+                            >
                                 Username Kredensial SMTP
                             </Label>
                             <Input
@@ -189,18 +210,26 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                 required
                             />
                             <p className="text-[11.5px] text-muted-foreground">
-                                Didapat dari tab Credentials di dashboard Sumopod
+                                Didapat dari tab Credentials di dashboard
+                                Sumopod
                             </p>
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="smtp-pass" className="text-[12.5px] font-medium">
+                            <Label
+                                htmlFor="smtp-pass"
+                                className="text-[12.5px] font-medium"
+                            >
                                 Password Kredensial SMTP
                             </Label>
                             <div className="relative">
                                 <Input
                                     id="smtp-pass"
-                                    type={showPassword && pass !== '••••••••' ? 'text' : 'password'}
+                                    type={
+                                        showPassword && pass !== '••••••••'
+                                            ? 'text'
+                                            : 'password'
+                                    }
                                     value={pass}
                                     onFocus={() => {
                                         if (pass === '••••••••') setPass('');
@@ -219,14 +248,24 @@ export function SmtpSettings({ settings, canManage }: Props) {
                                     type="button"
                                     onClick={() => setShowPassword((p) => !p)}
                                     disabled={pass === '••••••••'}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
+                                    className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
                                     tabIndex={-1}
-                                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                                    aria-label={
+                                        showPassword
+                                            ? 'Sembunyikan password'
+                                            : 'Lihat password'
+                                    }
                                 >
                                     {showPassword ? (
-                                        <EyeOff className="size-4" strokeWidth={1.5} />
+                                        <EyeOff
+                                            className="size-4"
+                                            strokeWidth={1.5}
+                                        />
                                     ) : (
-                                        <Eye className="size-4" strokeWidth={1.5} />
+                                        <Eye
+                                            className="size-4"
+                                            strokeWidth={1.5}
+                                        />
                                     )}
                                 </button>
                             </div>
@@ -240,7 +279,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
 
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="smtp-from-email" className="text-[12.5px] font-medium">
+                            <Label
+                                htmlFor="smtp-from-email"
+                                className="text-[12.5px] font-medium"
+                            >
                                 Alamat Email Pengirim (From Email)
                             </Label>
                             <Input
@@ -258,7 +300,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="smtp-from-name" className="text-[12.5px] font-medium">
+                            <Label
+                                htmlFor="smtp-from-name"
+                                className="text-[12.5px] font-medium"
+                            >
                                 Nama Tampilan Pengirim (From Name)
                             </Label>
                             <Input
@@ -277,9 +322,15 @@ export function SmtpSettings({ settings, canManage }: Props) {
 
                     {canManage && (
                         <div className="flex justify-end pt-3">
-                            <Button type="submit" disabled={isSaving} className="gap-2 font-medium">
+                            <Button
+                                type="submit"
+                                disabled={isSaving}
+                                className="gap-2 font-medium"
+                            >
                                 <Save className="size-4" />
-                                {isSaving ? 'Menyimpan Pengaturan…' : 'Simpan Pengaturan SMTP'}
+                                {isSaving
+                                    ? 'Menyimpan Pengaturan…'
+                                    : 'Simpan Pengaturan SMTP'}
                             </Button>
                         </div>
                     )}
@@ -289,9 +340,11 @@ export function SmtpSettings({ settings, canManage }: Props) {
             <Panel padded title="Uji Coba Pengiriman Email">
                 <div className="space-y-3">
                     <p className="text-[13px] text-muted-foreground">
-                        Kirim email uji coba untuk memverifikasi apakah kredensial Sumopod SMTP yang disimpan dapat mengirim pesan dengan sukses.
+                        Kirim email uji coba untuk memverifikasi apakah
+                        kredensial Sumopod SMTP yang disimpan dapat mengirim
+                        pesan dengan sukses.
                     </p>
-                    <div className="flex flex-col sm:flex-row gap-3 max-w-md">
+                    <div className="flex max-w-md flex-col gap-3 sm:flex-row">
                         <Input
                             placeholder="Email penerima (opsional, default: email Anda)"
                             value={testRecipient}
@@ -302,8 +355,10 @@ export function SmtpSettings({ settings, canManage }: Props) {
                             type="button"
                             variant="outline"
                             onClick={handleTest}
-                            disabled={isTesting || !user || (!pass && !hasStoredPass)}
-                            className="gap-2 shrink-0"
+                            disabled={
+                                isTesting || !user || (!pass && !hasStoredPass)
+                            }
+                            className="shrink-0 gap-2"
                         >
                             <Send className="size-4" />
                             {isTesting ? 'Menguji…' : 'Uji Kirim Email'}

@@ -1,5 +1,14 @@
 import crypto from 'node:crypto';
-import { and, count, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import {
+    and,
+    count,
+    desc,
+    eq,
+    gte,
+    inArray,
+    isNotNull,
+    sql,
+} from 'drizzle-orm';
 import { getDb } from '../db';
 import {
     notifications,
@@ -26,11 +35,7 @@ export const OPENWA_RECOMMENDED_EVENTS = [
 export type OpenWaRecommendedEvent = (typeof OPENWA_RECOMMENDED_EVENTS)[number];
 
 export type WaDeliveryStatus =
-    | 'SENT'
-    | 'DELIVERED'
-    | 'READ'
-    | 'FALLBACK_LOGGED'
-    | 'FAILED';
+    'SENT' | 'DELIVERED' | 'READ' | 'FALLBACK_LOGGED' | 'FAILED';
 
 export type WaSessionState = {
     status: string;
@@ -199,7 +204,9 @@ export function extractInboundWaSender(
         data.participant,
         key?.participant,
     ]
-        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .filter(
+            (v): v is string => typeof v === 'string' && v.trim().length > 0,
+        )
         .map((v) => v.trim().toLowerCase());
 
     const isGroup = rawContextIds.some(
@@ -291,7 +298,10 @@ export function extractOpenWaMessageId(body: unknown): string | null {
     let parsed: unknown = body;
     if (typeof body === 'string') {
         const trimmed = body.trim();
-        if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) {
+        if (
+            !trimmed ||
+            (!trimmed.startsWith('{') && !trimmed.startsWith('['))
+        ) {
             return null;
         }
         try {
@@ -1085,7 +1095,9 @@ export async function processOpenWaWebhookEvent(
     payload: OpenWaWebhookPayload,
 ): Promise<ProcessWebhookResult> {
     const db = getDb();
-    const event = String(payload.event ?? '').trim().toLowerCase();
+    const event = String(payload.event ?? '')
+        .trim()
+        .toLowerCase();
     const data = (payload.data ?? {}) as Record<string, unknown>;
     const sessionId =
         typeof payload.sessionId === 'string'
@@ -1299,7 +1311,11 @@ export async function processOpenWaWebhookEvent(
             const inbound = extractInboundWaMessage(eventData);
 
             let senderPhone = senderInfo.senderPhone;
-            if (!senderPhone && senderInfo.isLidOnly && inbound.quotedMessageId) {
+            if (
+                !senderPhone &&
+                senderInfo.isLidOnly &&
+                inbound.quotedMessageId
+            ) {
                 const [quoted] = await db
                     .select({ recipientPhone: waDispatches.recipientPhone })
                     .from(waDispatches)
@@ -1312,9 +1328,7 @@ export async function processOpenWaWebhookEvent(
                     .orderBy(desc(waDispatches.createdAt))
                     .limit(1);
                 if (quoted?.recipientPhone) {
-                    senderPhone = normalizeWaJidOrPhone(
-                        quoted.recipientPhone,
-                    );
+                    senderPhone = normalizeWaJidOrPhone(quoted.recipientPhone);
                 }
             }
 
@@ -1347,7 +1361,10 @@ export async function processOpenWaWebhookEvent(
                         ? replyRes.summary
                         : `Kontak 2-arah terverifikasi (${maskedPhone}) — tanpa auto-reply`;
                 } catch (err) {
-                    console.error('[openwa-webhook] wa-reply handler error:', err);
+                    console.error(
+                        '[openwa-webhook] wa-reply handler error:',
+                        err,
+                    );
                     statusSummary = `Kontak 2-arah terverifikasi (${maskedPhone})`;
                 }
             } else {
@@ -1459,7 +1476,9 @@ export async function getWhatsAppWebhookDashboardData(): Promise<WaWebhookDashbo
     };
 }
 
-export async function getUserWaWarmthInfo(userPhone: string | null | undefined): Promise<{
+export async function getUserWaWarmthInfo(
+    userPhone: string | null | undefined,
+): Promise<{
     isWarm: boolean;
     lastInboundAt: string | null;
     isSuppressed: boolean;

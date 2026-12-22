@@ -1,8 +1,7 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { and, asc, eq } from 'drizzle-orm';
 import { Plus } from 'lucide-react';
-import { GhprModuleNav } from '@/components/ghpr/ghpr-module-nav';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { GhprRekapView } from '@/components/ghpr/ghpr-rekap-view';
 import { PageBody, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -27,7 +26,6 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import type { WilayahScope } from '@/lib/domain/surveillance-types';
-import { canViewGhprAnimalMonitoring } from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 
 export const instant = false;
@@ -68,8 +66,7 @@ export default async function GhprRekapPage({
     const activeOfficialTable: GhprOfficialTableId =
         sp.tbl === 'tabel2' || sp.tbl === 'tabel3' ? sp.tbl : 'tabel1';
     const groupBy: GhprGroupBy =
-        isDinkesOrAdmin &&
-        (sp.gb === 'puskesmas' || sp.gb === 'kelurahan')
+        isDinkesOrAdmin && (sp.gb === 'puskesmas' || sp.gb === 'kelurahan')
             ? sp.gb
             : 'wilayah';
 
@@ -94,9 +91,9 @@ export default async function GhprRekapPage({
           };
 
     const rawCat = sp.cat?.trim().toUpperCase();
-    const exposureCategory = (GHPR_EXPOSURE_CATEGORIES as readonly string[]).includes(
-        rawCat ?? '',
-    )
+    const exposureCategory = (
+        GHPR_EXPOSURE_CATEGORIES as readonly string[]
+    ).includes(rawCat ?? '')
         ? (rawCat as GhprExposureCategory)
         : undefined;
 
@@ -168,14 +165,7 @@ export default async function GhprRekapPage({
                         </Button>
                     ) : undefined
                 }
-            >
-                <GhprModuleNav
-                    active="rekap"
-                    role={actor.role}
-                    canViewStock={actorHasPermission(actor, 'stok:view')}
-                    canViewPemantauan={canViewGhprAnimalMonitoring(actor)}
-                />
-            </PageHeader>
+            />
             <div className="min-w-0 p-4 md:p-[var(--pad)]">
                 <GhprRekapView
                     activeOfficialTable={activeOfficialTable}

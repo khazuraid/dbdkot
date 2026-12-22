@@ -1,8 +1,9 @@
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import type { Metadata } from 'next';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { FadeIn } from '@/components/shell/fade-in';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
 import { auth } from '@/lib/auth';
@@ -15,7 +16,6 @@ import {
     resolveEffectivePermissions,
 } from '@/lib/permissions';
 import { effectiveProgramScope } from '@/lib/roles';
-import { FadeIn } from '@/components/shell/fade-in';
 import { CompleteAccountForm } from './complete-account-form';
 
 export const instant = false;
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 export default async function LengkapiAkunPage() {
     await connection();
 
-    let session;
+    let session: Awaited<ReturnType<typeof auth.api.getSession>>;
     try {
         session = await auth.api.getSession({ headers: await headers() });
     } catch {
@@ -78,12 +78,13 @@ export default async function LengkapiAkunPage() {
     );
     const programScope = effectiveProgramScope(row.role, row.programScope);
     const existingInstitutionId = row.existingInstitutionId ?? null;
-    const { needsInstitution, needsWhatsApp, needsAny } = accountNeedsOnboarding({
-        role: row.role,
-        roleProfiles,
-        institutionId: existingInstitutionId,
-        whatsappPhone: row.whatsappPhone,
-    });
+    const { needsInstitution, needsWhatsApp, needsAny } =
+        accountNeedsOnboarding({
+            role: row.role,
+            roleProfiles,
+            institutionId: existingInstitutionId,
+            whatsappPhone: row.whatsappPhone,
+        });
 
     if (!needsAny) {
         const templateByProfile = await getRolePermissionsMap().catch(
@@ -97,7 +98,9 @@ export default async function LengkapiAkunPage() {
             customPermissions: row.customPermissions,
             templateByProfile,
         });
-        redirect(defaultHomeForPermissions(row.role, programScope, permissions));
+        redirect(
+            defaultHomeForPermissions(row.role, programScope, permissions),
+        );
     }
 
     const allowedTypes = needsInstitution

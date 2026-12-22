@@ -48,15 +48,21 @@ import {
     type PaghbtbSurveillanceRow,
 } from './paghbtb-rekap-types';
 import {
+    BODY_AREA_LABEL_MAP,
+    FIRST_AID_LABEL_MAP,
+    type PaghbtbSpecialReportRow,
+    SYMPTOM_LABEL_MAP,
+} from './paghbtb-special-report';
+import {
     daysInMonth,
     getIsoWeekJakarta,
     getIsoWeeksInYear,
     isWeekendWib,
     MONTH_NAMES_ID,
+    type ResolvedPeriod,
     todayJakartaParts,
     toWibParts,
     wibMidnight,
-    type ResolvedPeriod,
 } from './report-period';
 import type {
     BreadcrumbItem,
@@ -347,10 +353,7 @@ function filterReportsByScope(
     const targetKec = normText(scope.kecamatan);
 
     return rows.filter((r) => {
-        if (
-            scope.puskesmasId &&
-            r.assignedPuskesmasId !== scope.puskesmasId
-        ) {
+        if (scope.puskesmasId && r.assignedPuskesmasId !== scope.puskesmasId) {
             return false;
         }
         if (targetKec && normText(r.kecamatan) !== targetKec) {
@@ -399,6 +402,8 @@ export async function getPaghbtbSurveillanceRekap(
         scope?: WilayahScope;
         groupBy?: PaghbtbGroupBy;
         filters?: PaghbtbSurveillanceFilters;
+        /** Loads the Laporan Khusus register rows alongside the other tabs. */
+        includeSpecial?: boolean;
     },
 ): Promise<PaghbtbSurveillanceRekapResult> {
     await ensureDatabaseSchema();
@@ -433,6 +438,7 @@ export async function getPaghbtbSurveillanceRekap(
         epiReports,
         dailyReports,
         stratReports,
+        specialRows,
     ] = await Promise.all([
         db
             .select({
@@ -469,6 +475,13 @@ export async function getPaghbtbSurveillanceRekap(
                   stratBounds.end,
                   filters,
               )
+            : Promise.resolve([]),
+        params.includeSpecial
+            ? getPaghbtbSpecialReportRows(actor, {
+                  period,
+                  scope,
+                  filters,
+              }).then((raw) => raw.map(mapPaghbtbSpecialReportRow))
             : Promise.resolve([]),
     ]);
 
@@ -1061,8 +1074,7 @@ export async function getPaghbtbSurveillanceRekap(
         daily: {
             year: dailyYear,
             month: dailyMonth,
-            monthLabel:
-                MONTH_NAMES_ID[dailyMonth] || `Bulan ${dailyMonth}`,
+            monthLabel: MONTH_NAMES_ID[dailyMonth] || `Bulan ${dailyMonth}`,
             matrix: {
                 daysInMonth: monthDays,
                 weekendDays,
@@ -1078,8 +1090,7 @@ export async function getPaghbtbSurveillanceRekap(
                     },
                     {
                         key: 'TUMBUHAN_JAMUR_BERACUN',
-                        label:
-                            PAGHBTB_AGENT_CATEGORY_LABEL.TUMBUHAN_JAMUR_BERACUN,
+                        label: PAGHBTB_AGENT_CATEGORY_LABEL.TUMBUHAN_JAMUR_BERACUN,
                         days: catDays.TUMBUHAN_JAMUR_BERACUN,
                         total: sumArr(catDays.TUMBUHAN_JAMUR_BERACUN),
                     },
@@ -1130,7 +1141,244 @@ export async function getPaghbtbSurveillanceRekap(
                 }),
             },
         },
+        laporanKhusus: {
+            rows: specialRows,
+        },
     };
+}
+
+export type PaghbtbSpecialRawRow = {
+    id: string;
+    patientNameEncrypted: string;
+    patientAddressEncrypted: string;
+    patientOccupation: string | null;
+    patientAge: number;
+    patientGender: 'L' | 'P';
+    kota: string | null;
+    kecamatan: string | null;
+    kelurahan: string | null;
+    incidentKota: string | null;
+    incidentAt: Date;
+    treatmentDate: Date | null;
+    agentCategory: PaghbtbAgentCategory;
+    agentType: string;
+    agentDetail: string | null;
+    affectedBodyAreas: string[];
+    affectedBodyDetail: string | null;
+    symptomTags: string[];
+    activityAtIncident: string | null;
+    firstAidTags: string[];
+    igdInitialTreatment: string | null;
+    dpjpFollowUpTreatment: string | null;
+    antivenomGiven: boolean;
+    antivenomType: string | null;
+    antivenomVialCount: number | null;
+    antivenomTotalVials: number | null;
+    patientOutcome: PaghbtbOutcome;
+    isSevereAlert: boolean;
+    sourceType: string;
+    sourceFacilityName: string | null;
+    institutionId: string;
+    sourceInstName: string | null;
+    assignedPuskesmasId: string | null;
+    assignedPuskesmasName: string | null;
+};
+
+function decryptSafeVal(val: string | null | undefined): string {
+    if (!val) return '';
+    try {
+        return decryptPii(val) || '';
+    } catch {
+        return '';
+    }
+}
+
+function tagsToLabels(
+    keys: readonly string[],
+    map: Map<string, string>,
+): string {
+    if (keys.length === 0) return '';
+    return keys
+        .map((k) => map.get(k) ?? k)
+        .filter(Boolean)
+        .join(', ');
+}
+
+/**
+ * Maps one raw PAGHBTB report into the Laporan Khusus display row.
+ * Decrypts PII safely; empty PII falls back to `-` at render time.
+ */
+export function mapPaghbtbSpecialReportRow(
+    r: PaghbtbSpecialRawRow,
+): PaghbtbSpecialReportRow {
+    const actions = [
+        tagsToLabels(r.firstAidTags, FIRST_AID_LABEL_MAP),
+        r.igdInitialTreatment?.trim() || '',
+        r.dpjpFollowUpTreatment?.trim() || '',
+    ]
+        .filter(Boolean)
+        .join(' — ');
+
+    const patientName = decryptSafeVal(r.patientNameEncrypted);
+    const address = decryptSafeVal(r.patientAddressEncrypted);
+    const agentBase = getPaghbtbAgentLabel(r.agentType);
+    const agentDetail = r.agentDetail?.trim();
+
+    return {
+        id: r.id,
+        kabKota: r.kota?.trim() || r.incidentKota?.trim() || '-',
+        kecamatan: r.kecamatan ?? '',
+        kelurahan: r.kelurahan ?? '',
+        incidentAt: r.incidentAt.toISOString(),
+        patientName: patientName || '-',
+        age: r.patientAge,
+        gender: r.patientGender,
+        occupation: r.patientOccupation?.trim() || '-',
+        address: address || '-',
+        agentLabel: agentDetail ? `${agentBase} — ${agentDetail}` : agentBase,
+        agentCategory: r.agentCategory,
+        bodyAreas:
+            tagsToLabels(r.affectedBodyAreas, BODY_AREA_LABEL_MAP) +
+            (r.affectedBodyDetail?.trim()
+                ? ` (${r.affectedBodyDetail.trim()})`
+                : ''),
+        treatmentDate: r.treatmentDate ? r.treatmentDate.toISOString() : null,
+        symptoms: tagsToLabels(r.symptomTags, SYMPTOM_LABEL_MAP) || '-',
+        activity: r.activityAtIncident?.trim() || '-',
+        actions: actions || '-',
+        antivenomType: r.antivenomGiven
+            ? r.antivenomType
+                ? (PAGHBTB_ANTIVENOM_LABEL[
+                      r.antivenomType as PaghbtbAntivenomType
+                  ] ?? r.antivenomType)
+                : 'Antivenom (Tidak Dirinci)'
+            : '-',
+        antivenomVials: r.antivenomGiven
+            ? (r.antivenomTotalVials ?? r.antivenomVialCount ?? 0)
+            : 0,
+        outcome: r.patientOutcome,
+        facilityName:
+            r.sourceFacilityName?.trim() || r.sourceInstName?.trim() || '-',
+        puskesmasName: r.assignedPuskesmasName?.trim() || '-',
+        isSevere: r.isSevereAlert || r.patientOutcome === 'MENINGGAL',
+        sabuGiven: r.antivenomGiven,
+    };
+}
+
+/**
+ * Raw rows for the "Laporan Khusus" 20-column register. Same tenant scope,
+ * status filter, and clinical filters as the surveillance rekap.
+ */
+export async function getPaghbtbSpecialReportRows(
+    actor: Actor,
+    params: {
+        period: ResolvedPeriod;
+        scope?: WilayahScope;
+        filters?: PaghbtbSurveillanceFilters;
+    },
+): Promise<PaghbtbSpecialRawRow[]> {
+    await ensureDatabaseSchema();
+    const db = getDb();
+    const tenantScope = paghbtbTenantScopeSql(actor);
+    const scope = actor.role === 'RUMAH_SAKIT' ? {} : (params.scope ?? {});
+    const filters = params.filters ?? {};
+    const conditions = [
+        gte(paghbtbReports.incidentAt, params.period.start),
+        lt(paghbtbReports.incidentAt, params.period.end),
+        sql`${paghbtbReports.status} NOT IN ('DRAFT', 'REJECTED')`,
+    ];
+    if (tenantScope) conditions.push(tenantScope);
+    if (filters.agentCategory) {
+        conditions.push(
+            eq(paghbtbReports.agentCategory, filters.agentCategory),
+        );
+    }
+    if (filters.agentType) {
+        conditions.push(eq(paghbtbReports.agentType, filters.agentType));
+    }
+    if (filters.envenomationGrade) {
+        conditions.push(
+            eq(paghbtbReports.envenomationGrade, filters.envenomationGrade),
+        );
+    }
+    if (filters.gender) {
+        conditions.push(eq(paghbtbReports.patientGender, filters.gender));
+    }
+    if (filters.ageGroup === 'under15') {
+        conditions.push(lt(paghbtbReports.patientAge, 15));
+    } else if (filters.ageGroup === '15plus') {
+        conditions.push(gte(paghbtbReports.patientAge, 15));
+    }
+
+    const assignedInst = alias(institutions, 'special_pkm');
+    const sourceInst = alias(institutions, 'special_src');
+
+    const rows = await db
+        .select({
+            id: paghbtbReports.id,
+            patientNameEncrypted: paghbtbReports.patientNameEncrypted,
+            patientAddressEncrypted: paghbtbReports.patientAddressEncrypted,
+            patientOccupation: paghbtbReports.patientOccupation,
+            patientAge: paghbtbReports.patientAge,
+            patientGender: paghbtbReports.patientGender,
+            kota: paghbtbReports.kota,
+            kecamatan: paghbtbReports.kecamatan,
+            kelurahan: paghbtbReports.kelurahan,
+            incidentKota: paghbtbReports.incidentKota,
+            incidentAt: paghbtbReports.incidentAt,
+            treatmentDate: paghbtbReports.treatmentDate,
+            agentCategory: paghbtbReports.agentCategory,
+            agentType: paghbtbReports.agentType,
+            agentDetail: paghbtbReports.agentDetail,
+            affectedBodyAreas: paghbtbReports.affectedBodyAreas,
+            affectedBodyDetail: paghbtbReports.affectedBodyDetail,
+            symptomTags: paghbtbReports.symptomTags,
+            activityAtIncident: paghbtbReports.activityAtIncident,
+            firstAidTags: paghbtbReports.firstAidTags,
+            igdInitialTreatment: paghbtbReports.igdInitialTreatment,
+            dpjpFollowUpTreatment: paghbtbReports.dpjpFollowUpTreatment,
+            antivenomGiven: paghbtbReports.antivenomGiven,
+            antivenomType: paghbtbReports.antivenomType,
+            antivenomVialCount: paghbtbReports.antivenomVialCount,
+            antivenomTotalVials: paghbtbReports.antivenomTotalVials,
+            patientOutcome: paghbtbReports.patientOutcome,
+            isSevereAlert: paghbtbReports.isSevereAlert,
+            sourceType: paghbtbReports.sourceType,
+            sourceFacilityName: paghbtbReports.sourceFacilityName,
+            institutionId: paghbtbReports.institutionId,
+            sourceInstName: sourceInst.name,
+            assignedPuskesmasId: paghbtbReports.assignedPuskesmasId,
+            assignedPuskesmasName: assignedInst.name,
+        })
+        .from(paghbtbReports)
+        .leftJoin(
+            assignedInst,
+            eq(assignedInst.id, paghbtbReports.assignedPuskesmasId),
+        )
+        .leftJoin(sourceInst, eq(sourceInst.id, paghbtbReports.institutionId))
+        .where(and(...conditions))
+        .orderBy(asc(paghbtbReports.incidentAt));
+
+    const kelRows = await db
+        .select({ id: kelurahanTable.id, name: kelurahanTable.name })
+        .from(kelurahanTable);
+    const kelIdMap = new Map(kelRows.map((k) => [k.id, k.name]));
+
+    const targetKelName = scope.kelurahanId
+        ? normText(kelIdMap.get(scope.kelurahanId) ?? scope.kelurahanId)
+        : '';
+    const targetKec = normText(scope.kecamatan);
+
+    return rows.filter((r) => {
+        if (scope.puskesmasId && r.assignedPuskesmasId !== scope.puskesmasId) {
+            return false;
+        }
+        if (targetKec && normText(r.kecamatan) !== targetKec) return false;
+        if (targetKelName && normText(r.kelurahan) !== targetKelName) {
+            return false;
+        }
+        return true;
+    });
 }
 
 export async function getPaghbtbRegisterByPeriod(
@@ -1144,8 +1392,7 @@ export async function getPaghbtbRegisterByPeriod(
     await ensureDatabaseSchema();
     const db = getDb();
     const tenantScope = paghbtbTenantScopeSql(actor);
-    const scope =
-        actor.role === 'RUMAH_SAKIT' ? {} : (params.scope ?? {});
+    const scope = actor.role === 'RUMAH_SAKIT' ? {} : (params.scope ?? {});
     const filters = params.filters ?? {};
     const conditions = [
         gte(paghbtbReports.incidentAt, params.period.start),

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { audit } from '@/lib/audit';
-import { generatePaghbtbSurveillanceExcel } from '@/lib/domain/paghbtb-excel';
+import {
+    generatePaghbtbSpecialExcel,
+    generatePaghbtbSurveillanceExcel,
+} from '@/lib/domain/paghbtb-excel';
 import {
     PAGHBTB_AGENT_CATEGORIES,
     PAGHBTB_AGENT_TYPES,
@@ -17,19 +20,20 @@ import type {
 import { parsePeriodParams } from '@/lib/domain/report-period';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { canAccessPaghbtb } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const VALID_TABS = new Set<PaghbtbRekapTab>([
     'rekap',
     'faskes',
     'epiweek',
     'daily',
+    'laporan-khusus',
     'stratification',
     'compliance',
 ]);
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -143,6 +147,39 @@ export async function GET(req: Request) {
     const rawUmur = searchParams.get('umur')?.trim().toLowerCase();
     const ageGroup: PaghbtbAgeGroupFilter | undefined =
         rawUmur === 'under15' || rawUmur === '15plus' ? rawUmur : undefined;
+
+    if (tab === 'laporan-khusus') {
+        const buffer = await generatePaghbtbSpecialExcel(actor, {
+            period,
+            scope,
+            filters: {
+                agentCategory,
+                agentType,
+                envenomationGrade,
+                gender,
+                ageGroup,
+            },
+        });
+
+        const specialFilename = `LAPORAN_KHUSUS_PAGHBTB_${period.fileSlug}.xlsx`;
+
+        await audit({
+            actor,
+            action: 'READ',
+            entityType: 'PAGHBTB_REPORT',
+            entityId: `export:excel:laporan-khusus:${period.fileSlug}`,
+        });
+
+        return new NextResponse(new Uint8Array(buffer), {
+            status: 200,
+            headers: {
+                'Content-Type':
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition': `attachment; filename="${specialFilename}"`,
+                'Cache-Control': 'no-store',
+            },
+        });
+    }
 
     const buffer = await generatePaghbtbSurveillanceExcel(actor, {
         tab,

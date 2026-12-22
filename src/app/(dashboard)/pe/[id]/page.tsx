@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import {
     ArrowLeft,
     CheckCircle2,
@@ -13,14 +11,11 @@ import {
     Stethoscope,
     User,
 } from 'lucide-react';
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { peDetail, getPuskesmasPeDefaults } from '@/lib/domain/pe';
-import {
-    canEditPeDocumentMeta,
-    normalizeHouseholdSuspects,
-    resolvePeDocumentMeta,
-} from '@/lib/domain/form-contracts';
-import { formatDate } from '@/lib/format';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
+import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
 import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
@@ -28,19 +23,24 @@ import {
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { Button } from '@/components/ui/button';
 import { StatusText } from '@/components/shell/status-text';
-import { PeActionToolbar } from '@/app/(dashboard)/pe/pe-actions';
-import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
-import { ManualNotifyButton } from '@/components/reports/manual-notify-button';
+import { Button } from '@/components/ui/button';
 import { findPuskesmasByKelurahan } from '@/lib/domain/assignment';
-import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
-import { getOrCreateShortPath } from '@/lib/short-links';
+import {
+    canEditPeDocumentMeta,
+    normalizeHouseholdSuspects,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
 import { institutionChoices } from '@/lib/domain/master';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getPuskesmasPeDefaults, peDetail } from '@/lib/domain/pe';
 import {
     buildManualNotifyTargets,
     canManagePeRow,
 } from '@/lib/domain/report-labels';
+import { formatDate } from '@/lib/format';
+import { actorHasPermission, requirePermission } from '@/lib/session';
+import { getOrCreateShortPath } from '@/lib/short-links';
 
 export const instant = false;
 
@@ -554,7 +554,10 @@ export default async function PeDetailPage({
                             canEditDocMeta ? (
                                 <Button asChild variant="outline" size="xs">
                                     <Link href={`/pe/${pe.id}/surat`}>
-                                        <FileEdit className="size-3.5" aria-hidden />
+                                        <FileEdit
+                                            className="size-3.5"
+                                            aria-hidden
+                                        />
                                         Custom Surat &amp; TTD
                                     </Link>
                                 </Button>
@@ -573,11 +576,15 @@ export default async function PeDetailPage({
                             />
                             <Field
                                 label="Kepala Puskesmas"
-                                value={resolvedDocMeta.headOfPuskesmasName || '—'}
+                                value={
+                                    resolvedDocMeta.headOfPuskesmasName || '—'
+                                }
                             />
                             <Field
                                 label="NIP Kepala Puskesmas"
-                                value={resolvedDocMeta.headOfPuskesmasNip || '—'}
+                                value={
+                                    resolvedDocMeta.headOfPuskesmasNip || '—'
+                                }
                                 mono
                             />
                             <Field
@@ -826,207 +833,221 @@ export default async function PeDetailPage({
                         </div>
                     ) : (
                         <>
-                        <DataTable
-                            rows={detail.households.map((h, i) => ({
-                                ...h,
-                                id: h.id || `household-${i}`,
-                                index: i + 1,
-                            }))}
-                            borderless
-                            compact
-                            searchable={detail.households.length > 10}
-                            searchPlaceholder="Cari alamat / kepala keluarga…"
-                            minWidth={980}
-                            empty="Tidak ada data survei jentik individual tersimpan untuk PE ini."
-                            columns={[
-                                {
-                                    key: 'no',
-                                    header: 'No',
-                                    className:
-                                        'font-mono text-muted-foreground',
-                                    sortBy: (h) => h.index,
-                                    cell: (h) => h.index,
-                                },
-                                {
-                                    key: 'address',
-                                    header: 'Nama KK / Alamat Rumah',
-                                    className: 'font-medium text-foreground',
-                                    sortBy: (h) =>
-                                        h.address || `Rumah #${h.index}`,
-                                    cell: (h) =>
-                                        h.address || `Rumah #${h.index}`,
-                                },
-                                {
-                                    key: 'population',
-                                    header: 'Jiwa',
-                                    align: 'right',
-                                    className: 'font-mono tabular-nums',
-                                    sortBy: (h) => h.population ?? null,
-                                    cell: (h) => h.population ?? '—',
-                                },
-                                {
-                                    key: 'contacts',
-                                    header: 'Kontak Demam / Suspek*',
-                                    sortBy: (h) =>
-                                        normalizeHouseholdSuspects(h).length,
-                                    cell: (h) => {
-                                        const suspects =
-                                            normalizeHouseholdSuspects(h);
-                                        if (suspects.length === 0) {
-                                            return (
-                                                <span className="text-muted-foreground">
-                                                    —
-                                                </span>
-                                            );
-                                        }
-                                        return (
-                                            <div className="space-y-1">
-                                                {suspects.length > 1 && (
-                                                    <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                                                        {suspects.length} orang
+                            <DataTable
+                                rows={detail.households.map((h, i) => ({
+                                    ...h,
+                                    id: h.id || `household-${i}`,
+                                    index: i + 1,
+                                }))}
+                                borderless
+                                compact
+                                searchable={detail.households.length > 10}
+                                searchPlaceholder="Cari alamat / kepala keluarga…"
+                                minWidth={980}
+                                empty="Tidak ada data survei jentik individual tersimpan untuk PE ini."
+                                columns={[
+                                    {
+                                        key: 'no',
+                                        header: 'No',
+                                        className:
+                                            'font-mono text-muted-foreground',
+                                        sortBy: (h) => h.index,
+                                        cell: (h) => h.index,
+                                    },
+                                    {
+                                        key: 'address',
+                                        header: 'Nama KK / Alamat Rumah',
+                                        className:
+                                            'font-medium text-foreground',
+                                        sortBy: (h) =>
+                                            h.address || `Rumah #${h.index}`,
+                                        cell: (h) =>
+                                            h.address || `Rumah #${h.index}`,
+                                    },
+                                    {
+                                        key: 'population',
+                                        header: 'Jiwa',
+                                        align: 'right',
+                                        className: 'font-mono tabular-nums',
+                                        sortBy: (h) => h.population ?? null,
+                                        cell: (h) => h.population ?? '—',
+                                    },
+                                    {
+                                        key: 'contacts',
+                                        header: 'Kontak Demam / Suspek*',
+                                        sortBy: (h) =>
+                                            normalizeHouseholdSuspects(h)
+                                                .length,
+                                        cell: (h) => {
+                                            const suspects =
+                                                normalizeHouseholdSuspects(h);
+                                            if (suspects.length === 0) {
+                                                return (
+                                                    <span className="text-muted-foreground">
+                                                        —
                                                     </span>
-                                                )}
-                                                {suspects.map((s, sIdx) => (
-                                                    <div
-                                                        key={sIdx}
-                                                        className="flex flex-wrap items-center gap-1 text-[11px]"
-                                                    >
-                                                        <span className="font-medium text-foreground">
-                                                            {suspects.length > 1
-                                                                ? `${sIdx + 1}. `
-                                                                : ''}
-                                                            {s.name || 'Suspek'}
-                                                            {s.age
-                                                                ? ` (${s.age} th)`
-                                                                : ''}
+                                                );
+                                            }
+                                            return (
+                                                <div className="space-y-1">
+                                                    {suspects.length > 1 && (
+                                                        <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                                                            {suspects.length}{' '}
+                                                            orang
                                                         </span>
-                                                        {s.hasFever && (
-                                                            <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                                                                Demam*
+                                                    )}
+                                                    {suspects.map((s, sIdx) => (
+                                                        <div
+                                                            key={sIdx}
+                                                            className="flex flex-wrap items-center gap-1 text-[11px]"
+                                                        >
+                                                            <span className="font-medium text-foreground">
+                                                                {suspects.length >
+                                                                1
+                                                                    ? `${sIdx + 1}. `
+                                                                    : ''}
+                                                                {s.name ||
+                                                                    'Suspek'}
+                                                                {s.age
+                                                                    ? ` (${s.age} th)`
+                                                                    : ''}
                                                             </span>
-                                                        )}
-                                                        {s.hasBleedingOrTourniquet && (
-                                                            <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                                                                Torniket/Pdrh+
-                                                            </span>
-                                                        )}
-                                                        {s.rdtNs1Positive && (
-                                                            <span className="rounded bg-rose-50 px-1 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                                                                RDT/DBD+
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        );
+                                                            {s.hasFever && (
+                                                                <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                    Demam*
+                                                                </span>
+                                                            )}
+                                                            {s.hasBleedingOrTourniquet && (
+                                                                <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                    Torniket/Pdrh+
+                                                                </span>
+                                                            )}
+                                                            {s.rdtNs1Positive && (
+                                                                <span className="rounded bg-rose-50 px-1 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                                                                    RDT/DBD+
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            );
+                                        },
                                     },
-                                },
-                                {
-                                    key: 'tpa',
-                                    header: 'TPA (Periksa / +)',
-                                    align: 'right',
-                                    className: 'font-mono tabular-nums',
-                                    sortBy: (h) =>
-                                        h.positiveContainers ??
-                                        h.larvaCount ??
-                                        0,
-                                    cell: (h) => (
-                                        <span>
-                                            {h.containersChecked ?? '—'} /{' '}
-                                            <strong
-                                                className={
-                                                    (h.positiveContainers ??
+                                    {
+                                        key: 'tpa',
+                                        header: 'TPA (Periksa / +)',
+                                        align: 'right',
+                                        className: 'font-mono tabular-nums',
+                                        sortBy: (h) =>
+                                            h.positiveContainers ??
+                                            h.larvaCount ??
+                                            0,
+                                        cell: (h) => (
+                                            <span>
+                                                {h.containersChecked ?? '—'} /{' '}
+                                                <strong
+                                                    className={
+                                                        (h.positiveContainers ??
+                                                            h.larvaCount ??
+                                                            0) > 0
+                                                            ? 'text-rose-600 dark:text-rose-400'
+                                                            : ''
+                                                    }
+                                                >
+                                                    {h.positiveContainers ??
                                                         h.larvaCount ??
-                                                        0) > 0
-                                                        ? 'text-rose-600 dark:text-rose-400'
-                                                        : ''
-                                                }
-                                            >
-                                                {h.positiveContainers ??
-                                                    h.larvaCount ??
-                                                    0}
-                                            </strong>
-                                        </span>
-                                    ),
-                                },
-                                {
-                                    key: 'lokasi',
-                                    header: 'Lokasi Jentik',
-                                    cell: (h) => {
-                                        const locs: string[] = [];
-                                        if (h.insidePositive) locs.push('Dalam');
-                                        if (h.outsidePositive) locs.push('Luar');
-                                        if (locs.length === 0) {
-                                            return (h.larvaCount ?? 0) > 0 ||
-                                                (h.positiveContainers ?? 0) > 0
-                                                ? h.larvaType || 'Positif'
-                                                : '—';
-                                        }
-                                        return locs.join(' & ');
+                                                        0}
+                                                </strong>
+                                            </span>
+                                        ),
                                     },
-                                },
-                                {
-                                    key: 'abateUsed',
-                                    header: 'Abatisasi',
-                                    sortBy: (h) => (h.abateUsed ? 1 : 0),
-                                    cell: (h) => (
-                                        <span
-                                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                                                h.abateUsed
-                                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                                                    : 'bg-muted text-muted-foreground'
-                                            }`}
-                                        >
-                                            {h.abateUsed
-                                                ? 'Diberikan'
-                                                : 'Tidak'}
-                                        </span>
-                                    ),
-                                },
-                                {
-                                    key: 'status',
-                                    header: 'Status Jentik',
-                                    align: 'center',
-                                    sortBy: (h) =>
-                                        (h.larvaCount ?? 0) > 0 ||
-                                        (h.positiveContainers ?? 0) > 0 ||
-                                        Boolean(h.insidePositive) ||
-                                        Boolean(h.outsidePositive)
-                                            ? 1
-                                            : 0,
-                                    cell: (h) => {
-                                        const hasLarva =
-                                            (h.larvaCount ?? 0) > 0 ||
-                                            (h.positiveContainers ?? 0) > 0 ||
-                                            Boolean(h.insidePositive) ||
-                                            Boolean(h.outsidePositive);
-                                        return (
+                                    {
+                                        key: 'lokasi',
+                                        header: 'Lokasi Jentik',
+                                        cell: (h) => {
+                                            const locs: string[] = [];
+                                            if (h.insidePositive)
+                                                locs.push('Dalam');
+                                            if (h.outsidePositive)
+                                                locs.push('Luar');
+                                            if (locs.length === 0) {
+                                                return (h.larvaCount ?? 0) >
+                                                    0 ||
+                                                    (h.positiveContainers ??
+                                                        0) > 0
+                                                    ? h.larvaType || 'Positif'
+                                                    : '—';
+                                            }
+                                            return locs.join(' & ');
+                                        },
+                                    },
+                                    {
+                                        key: 'abateUsed',
+                                        header: 'Abatisasi',
+                                        sortBy: (h) => (h.abateUsed ? 1 : 0),
+                                        cell: (h) => (
                                             <span
                                                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                                                    hasLarva
-                                                        ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
-                                                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                                    h.abateUsed
+                                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                                        : 'bg-muted text-muted-foreground'
                                                 }`}
                                             >
-                                                {hasLarva
-                                                    ? 'Positif (+)'
-                                                    : 'Bebas (-)'}
+                                                {h.abateUsed
+                                                    ? 'Diberikan'
+                                                    : 'Tidak'}
                                             </span>
-                                        );
+                                        ),
                                     },
-                                },
-                                {
-                                    key: 'notes',
-                                    header: 'Keterangan',
-                                    className: 'text-muted-foreground',
-                                    sortBy: (h) => h.notes ?? '',
-                                    cell: (h) => h.notes || '—',
-                                },
-                            ]}
-                        />
-                        <div className="border-t border-[var(--border)] bg-[var(--raised)]/40 px-4 py-2.5 text-[11.5px] text-muted-foreground">
-                            *) Termasuk penghuni yang menderita panas ± 1 minggu lalu · **) Kriteria Positif PE Kemenkes RI: ditemukan ≥1 penderita DBD lain dan/atau ≥3 suspek demam tanpa sebab, dan jentik ≥ 5% (HI {hiVal}% · ABJ {abjVal}%).
-                        </div>
+                                    {
+                                        key: 'status',
+                                        header: 'Status Jentik',
+                                        align: 'center',
+                                        sortBy: (h) =>
+                                            (h.larvaCount ?? 0) > 0 ||
+                                            (h.positiveContainers ?? 0) > 0 ||
+                                            h.insidePositive ||
+                                            h.outsidePositive
+                                                ? 1
+                                                : 0,
+                                        cell: (h) => {
+                                            const hasLarva =
+                                                (h.larvaCount ?? 0) > 0 ||
+                                                (h.positiveContainers ?? 0) >
+                                                    0 ||
+                                                Boolean(h.insidePositive) ||
+                                                Boolean(h.outsidePositive);
+                                            return (
+                                                <span
+                                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                                        hasLarva
+                                                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+                                                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                                    }`}
+                                                >
+                                                    {hasLarva
+                                                        ? 'Positif (+)'
+                                                        : 'Bebas (-)'}
+                                                </span>
+                                            );
+                                        },
+                                    },
+                                    {
+                                        key: 'notes',
+                                        header: 'Keterangan',
+                                        className: 'text-muted-foreground',
+                                        sortBy: (h) => h.notes ?? '',
+                                        cell: (h) => h.notes || '—',
+                                    },
+                                ]}
+                            />
+                            <div className="border-t border-[var(--border)] bg-[var(--raised)]/40 px-4 py-2.5 text-[11.5px] text-muted-foreground">
+                                *) Termasuk penghuni yang menderita panas ± 1
+                                minggu lalu · **) Kriteria Positif PE Kemenkes
+                                RI: ditemukan ≥1 penderita DBD lain dan/atau ≥3
+                                suspek demam tanpa sebab, dan jentik ≥ 5% (HI{' '}
+                                {hiVal}% · ABJ {abjVal}%).
+                            </div>
                         </>
                     )}
                 </Panel>

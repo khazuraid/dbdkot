@@ -1,5 +1,5 @@
-import { cacheLife, cacheTag } from 'next/cache';
 import { inArray } from 'drizzle-orm';
+import { cacheLife, cacheTag } from 'next/cache';
 import { getDb } from '@/db';
 import { systemSettings } from '@/db/schema';
 import { isSafeBrandingUrl } from './security';
@@ -60,7 +60,7 @@ export async function getPortalBranding(): Promise<PortalBranding> {
 
         const map = new Map<string, string>();
         for (const r of rows) {
-            if (r.value && r.value.trim()) {
+            if (r.value?.trim()) {
                 map.set(r.key, r.value.trim());
             }
         }
@@ -76,7 +76,8 @@ export async function getPortalBranding(): Promise<PortalBranding> {
             faviconUrl:
                 sanitizeBrandingUrl(map.get('APP_FAVICON_URL')) ??
                 DEFAULT_BRANDING.faviconUrl,
-            footerText: map.get('APP_FOOTER_TEXT') ?? DEFAULT_BRANDING.footerText,
+            footerText:
+                map.get('APP_FOOTER_TEXT') ?? DEFAULT_BRANDING.footerText,
             emergencyHotline:
                 map.get('EMERGENCY_HOTLINE') ??
                 DEFAULT_BRANDING.emergencyHotline,

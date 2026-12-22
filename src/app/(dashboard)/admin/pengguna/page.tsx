@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
     Building2,
     CheckCircle2,
@@ -13,13 +12,30 @@ import {
     UserMinus,
     Users,
 } from 'lucide-react';
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { isValidUuid } from '@/lib/security';
+import Link from 'next/link';
+import { AutoFilterForm } from '@/components/shell/auto-filter-form';
+import { Dash, DataTable } from '@/components/shell/data-table';
+import {
+    PageBody,
+    PageContent,
+    PageHeader,
+    Panel,
+} from '@/components/shell/page';
+import { Pager, readPage } from '@/components/shell/pager-view';
+import { Stat } from '@/components/shell/stat';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput,
+} from '@/components/ui/input-group';
 import { accountStatusLabel, statusTone } from '@/lib/domain/account-labels';
 import {
+    type AccountListFilter,
     institutionOptions,
     listManagedAccounts,
-    type AccountListFilter,
 } from '@/lib/domain/accounts';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -32,28 +48,9 @@ import {
     ROLE_PROFILES,
     type RoleProfile,
 } from '@/lib/permissions';
-import {
-    PROGRAM_SCOPE_SHORT_LABEL,
-    type Role,
-} from '@/lib/roles';
-import {
-    PageBody,
-    PageContent,
-    PageHeader,
-    Panel,
-} from '@/components/shell/page';
-import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable, Dash } from '@/components/shell/data-table';
-import { Pager, readPage } from '@/components/shell/pager-view';
-import { Stat } from '@/components/shell/stat';
-import { StatusText } from '@/components/shell/status-text';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-    InputGroup,
-    InputGroupAddon,
-    InputGroupInput,
-} from '@/components/ui/input-group';
+import { PROGRAM_SCOPE_SHORT_LABEL, type Role } from '@/lib/roles';
+import { isValidUuid } from '@/lib/security';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import {
     AccountToggle,
@@ -378,7 +375,7 @@ export default async function PenggunaPage({
                                     {badgeCount !== null && (
                                         <span
                                             className={cn(
-                                                'tabular-nums text-[11px]',
+                                                'text-[11px] tabular-nums',
                                                 active
                                                     ? 'text-[var(--accent)]/85'
                                                     : 'text-muted-foreground/70',
@@ -550,7 +547,8 @@ export default async function PenggunaPage({
                                                     profiles,
                                                 ) &&
                                                     u.programScope &&
-                                                    u.programScope !== 'ALL' && (
+                                                    u.programScope !==
+                                                        'ALL' && (
                                                         <Badge
                                                             variant="outline"
                                                             className="border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]"
@@ -638,13 +636,19 @@ export default async function PenggunaPage({
                                 header: 'Verif Email',
                                 cell: (u) =>
                                     u.emailVerified ? (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-positive-ink)] whitespace-nowrap">
-                                            <CheckCircle2 className="size-3 shrink-0" aria-hidden />
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-[var(--pill-positive-ink)]">
+                                            <CheckCircle2
+                                                className="size-3 shrink-0"
+                                                aria-hidden
+                                            />
                                             Terverif OTP
                                         </span>
                                     ) : (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--pill-warning-ink)] whitespace-nowrap">
-                                            <Clock className="size-3 shrink-0" aria-hidden />
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-[var(--pill-warning-ink)]">
+                                            <Clock
+                                                className="size-3 shrink-0"
+                                                aria-hidden
+                                            />
                                             Belum Verif
                                         </span>
                                     ),
@@ -663,7 +667,7 @@ export default async function PenggunaPage({
                                 header: 'Dibuat',
                                 align: 'right',
                                 cell: (u) => (
-                                    <span className="whitespace-nowrap tabular-nums text-[12.5px] text-muted-foreground">
+                                    <span className="text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums">
                                         {formatDate(u.createdAt)}
                                     </span>
                                 ),
@@ -688,11 +692,14 @@ export default async function PenggunaPage({
                                                 programScope: u.programScope,
                                                 status: u.status,
                                                 institutionId: u.institutionId,
-                                                institutionName: u.institutionName,
+                                                institutionName:
+                                                    u.institutionName,
                                                 actAsDinkes: u.actAsDinkes,
                                             }}
                                             institutions={institutions}
-                                            rolePermissionsMap={rolePermissionsMap}
+                                            rolePermissionsMap={
+                                                rolePermissionsMap
+                                            }
                                             self={u.id === actor.userId}
                                         />
                                         <AccountToggle
@@ -720,7 +727,9 @@ export default async function PenggunaPage({
                 </Panel>
 
                 <p className="text-[12px] text-muted-foreground">
-                    Akun yang dinonaktifkan langsung dicabut sesi aktifnya dan tidak dapat masuk kembali. Akun tanpa riwayat laporan atau aktivitas sistem dapat dihapus permanen.
+                    Akun yang dinonaktifkan langsung dicabut sesi aktifnya dan
+                    tidak dapat masuk kembali. Akun tanpa riwayat laporan atau
+                    aktivitas sistem dapat dihapus permanen.
                 </p>
             </PageContent>
 

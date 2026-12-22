@@ -71,6 +71,18 @@ export function canAccessPaghbtb(
     return eff === 'ALL' || eff === 'ZOONOSIS';
 }
 
+export function canAccessLepto(
+    role: Role,
+    scope?: ProgramScope | string | null,
+    permissions?: readonly PermissionKey[],
+): boolean {
+    if (permissions) {
+        return permissions.includes('lepto:view');
+    }
+    const eff = effectiveProgramScope(role, scope);
+    return eff === 'ALL' || eff === 'ZOONOSIS';
+}
+
 export function defaultHomeFor(
     role: Role,
     scope?: ProgramScope | string | null,
@@ -86,9 +98,12 @@ export function defaultHomeFor(
             return '/ghpr/pemantauan';
         }
         if (permissions.includes('ghpr:view')) return '/ghpr';
+        if (permissions.includes('lepto:view')) return '/lepto';
         if (permissions.includes('paghbtb:view')) return '/paghbtb';
         if (permissions.includes('dasbor:view')) return '/dasbor';
         return '/pengumuman';
     }
-    return effectiveProgramScope(role, scope) === 'ZOONOSIS' ? '/ghpr' : '/dasbor';
+    return effectiveProgramScope(role, scope) === 'ZOONOSIS'
+        ? '/ghpr'
+        : '/dasbor';
 }

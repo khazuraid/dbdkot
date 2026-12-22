@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
     Activity,
     ArrowUpRight,
@@ -10,6 +9,7 @@ import {
     ShieldCheck,
     Stethoscope,
 } from 'lucide-react';
+import Link from 'next/link';
 import { AuthTabNav } from '@/components/auth/auth-ui';
 import { getPortalBranding, type PortalBranding } from '@/lib/branding';
 import { cn } from '@/lib/utils';
@@ -109,15 +109,19 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
                             </div>
 
                             <h1 className="text-[28px] leading-[1.2] font-bold tracking-[-0.02em] text-white">
-                                Surveilans Vektor & Zoonosis terhubung dari bangsal hingga lapangan.
+                                Surveilans Vektor & Zoonosis terhubung dari
+                                bangsal hingga lapangan.
                             </h1>
 
                             <p className="max-w-xl text-[14px] leading-relaxed text-emerald-50/80">
-                                {branding.title} menyatukan pelaporan kasus klinis{' '}
+                                {branding.title} menyatukan pelaporan kasus
+                                klinis{' '}
                                 <strong className="font-semibold text-white">
                                     DBD, GHPR (Rabies), dan PAGHBTB
                                 </strong>
-                                , penugasan Puskesmas per kelurahan, notifikasi WhatsApp berjenjang, serta verifikasi epidemiologi lintas program.
+                                , penugasan Puskesmas per kelurahan, notifikasi
+                                WhatsApp berjenjang, serta verifikasi
+                                epidemiologi lintas program.
                             </p>
                         </div>
 
@@ -228,7 +232,9 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
             </main>
 
             <footer className="relative border-t border-[var(--rule)] bg-[var(--surface)]/60 px-4 py-3.5 text-center text-[12px] text-muted-foreground sm:px-6">
-                {branding.footerText.toLowerCase().startsWith(branding.title.toLowerCase())
+                {branding.footerText
+                    .toLowerCase()
+                    .startsWith(branding.title.toLowerCase())
                     ? branding.footerText
                     : `${branding.title} · ${branding.footerText}`}
             </footer>
@@ -245,8 +251,7 @@ export function AuthMark({
 }) {
     const title = branding?.title || 'VEKTORIS';
     const tagline =
-        branding?.tagline ||
-        'Vektor dan Zoonosis Reporting Information System';
+        branding?.tagline || 'Vektor dan Zoonosis Reporting Information System';
     const logoUrl = branding?.logoUrl ?? null;
     const isDarkSurface = tone === 'dark';
 
@@ -257,8 +262,8 @@ export function AuthMark({
                     'flex shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-xs transition-transform group-hover:scale-[1.03]',
                     logoUrl
                         ? isDarkSurface
-                            ? 'h-11 w-auto min-w-11 max-w-[92px] border border-white/25 bg-white p-1'
-                            : 'h-11 w-auto min-w-11 max-w-[92px] border border-[var(--border)] bg-white p-1'
+                            ? 'h-11 w-auto max-w-[92px] min-w-11 border border-white/25 bg-white p-1'
+                            : 'h-11 w-auto max-w-[92px] min-w-11 border border-[var(--border)] bg-white p-1'
                         : isDarkSurface
                           ? 'size-10 border border-white/20 bg-white/15 text-emerald-200'
                           : 'size-10 bg-[var(--accent)] text-[var(--accent-ink)]',

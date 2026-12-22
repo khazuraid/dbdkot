@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
+import type ExcelJS from 'exceljs';
 import { canAccessDbd } from '@/lib/roles';
-import { actorHasPermission, requireActor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { parsePeriodParams } from '@/lib/domain/report-period';
@@ -49,7 +50,7 @@ function safeSlug(input: string): string {
 }
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -140,7 +141,7 @@ export async function GET(req: Request) {
     const dxSlug = diagnosis ? `_${diagnosis}` : '';
 
     try {
-        let workbook;
+        let workbook: ExcelJS.Workbook;
         let filename = '';
 
         if (type === 'epiweek') {

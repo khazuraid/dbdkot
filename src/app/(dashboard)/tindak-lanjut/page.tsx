@@ -1,7 +1,4 @@
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { listFoggingQueue } from '@/lib/domain/fogging';
-import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
-import { getOrCreateShortPath } from '@/lib/short-links';
+import { CalendarCheck, CheckCircle2, Clock, Flame } from 'lucide-react';
 import {
     Empty,
     PageBody,
@@ -10,7 +7,10 @@ import {
     Panel,
 } from '@/components/shell/page';
 import { Stat, StatRow } from '@/components/shell/stat';
-import { CalendarCheck, CheckCircle2, Clock, Flame } from 'lucide-react';
+import { listFoggingQueue } from '@/lib/domain/fogging';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { actorHasPermission, requirePermission } from '@/lib/session';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import { FoggingCard } from './fogging-card';
 
 export const instant = false;
@@ -50,14 +50,14 @@ export default async function TindakLanjutPage() {
     const waitingCycle1 = items.filter((i) => {
         if (isItemCompleted(i)) return false;
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
-        return !c1 || c1.status !== 'DONE';
+        return c1?.status !== 'DONE';
     }).length;
 
     const waitingCycle2 = items.filter((i) => {
         if (isItemCompleted(i)) return false;
         const c1 = i.cycles.find((c) => c.cycleNumber === 1);
         const c2 = i.cycles.find((c) => c.cycleNumber === 2);
-        return c1?.status === 'DONE' && (!c2 || c2.status !== 'DONE');
+        return c1?.status === 'DONE' && c2?.status !== 'DONE';
     }).length;
 
     const completedAll = items.filter(isItemCompleted).length;

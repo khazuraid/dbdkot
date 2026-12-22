@@ -7,8 +7,8 @@ import {
     lte,
     ne,
     or,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
@@ -21,10 +21,14 @@ import {
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { decryptPii, encryptPii, hashPii } from '@/lib/crypto';
-import { type Role } from '@/lib/roles';
+import type { Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
-import { type Actor } from '@/lib/session';
+import type { Actor } from '@/lib/session';
 import { findPuskesmasByKelurahan } from './assignment';
+import {
+    buildPaghbtbHandlingHistory,
+    type CaseHandlingHistoryItem,
+} from './case-history';
 import { parseWibDateOnly } from './form-contracts';
 import { ensureDinkesInstitution } from './master';
 import {
@@ -32,11 +36,6 @@ import {
     insertNotifications,
     type NotifyTarget,
 } from './notify';
-import { resolveNewCaseWaTargets } from './wa-routing';
-import {
-    buildPaghbtbHandlingHistory,
-    type CaseHandlingHistoryItem,
-} from './case-history';
 import {
     createPaghbtbReportSchema,
     disposeCrossBorderPaghbtbSchema,
@@ -68,6 +67,7 @@ import {
     type PaghbtbReportStatus,
 } from './paghbtb-labels';
 import { isCityCrossBorder } from './report-create';
+import { resolveNewCaseWaTargets } from './wa-routing';
 import { buildWaPaghbtbMessage, type WaPaghbtbEventKind } from './wa-templates';
 
 function decryptSafe(value: string | null | undefined): string | null {
@@ -105,7 +105,7 @@ function computeAgeYears(
 }
 
 function parseOptionalDate(raw?: string | null): Date | null {
-    if (!raw || !raw.trim()) return null;
+    if (!raw?.trim()) return null;
     const d = new Date(raw.trim());
     return Number.isNaN(d.getTime()) ? null : d;
 }
@@ -138,7 +138,7 @@ async function generatePaghbtbReportNumber(): Promise<string> {
     const [latest] = await db
         .select({ reportNumber: paghbtbReports.reportNumber })
         .from(paghbtbReports)
-        .where(sql`${paghbtbReports.reportNumber} like ${prefix + '%'}`)
+        .where(sql`${paghbtbReports.reportNumber} like ${`${prefix}%`}`)
         .orderBy(desc(paghbtbReports.reportNumber))
         .limit(1);
 
@@ -400,7 +400,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
         await dispatchPaghbtbEventNotification({
             ...params,
             eventKind: 'PAGHBTB_CROSS_BORDER',
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
             inAppTitle: `PAGHBTB Lintas Wilayah · ${params.reportNumber}`,
@@ -415,6 +415,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
                 notifyTarget: {
                     kind: 'INSTITUTION',
                     institutionId: params.assignedPuskesmasId,
+                    program: 'PAGHBTB',
                 },
                 waRole: 'PUSKESMAS',
                 waInstitutionId: params.assignedPuskesmasId,
@@ -427,6 +428,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
                 {
                     kind: 'INSTITUTION',
                     institutionId: params.assignedPuskesmasId,
+                    program: 'PAGHBTB',
                 },
                 {
                     title: `Penugasan Kasus PAGHBTB · ${params.reportNumber}`,
@@ -441,7 +443,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
         await dispatchPaghbtbEventNotification({
             ...params,
             eventKind: 'PAGHBTB_ASSIGNED',
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
             inAppTitle: `Kasus PAGHBTB Baru · ${params.reportNumber}`,
@@ -454,7 +456,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
         await dispatchPaghbtbEventNotification({
             ...params,
             eventKind: 'PAGHBTB_ASSIGNED',
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
             inAppTitle: `Kasus PAGHBTB Baru · ${params.reportNumber}`,
@@ -467,7 +469,7 @@ async function dispatchPaghbtbSubmissionSideEffects(params: {
         await dispatchPaghbtbEventNotification({
             ...params,
             eventKind: 'PAGHBTB_SEVERE_ALERT',
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
             inAppTitle: `ALERT Envenomasi Berat PAGHBTB · ${params.reportNumber}`,
@@ -481,7 +483,8 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
     const parsed = createPaghbtbReportSchema.safeParse(rawInput);
     if (!parsed.success) {
         throw new Error(
-            parsed.error.issues[0]?.message ?? 'Input laporan PAGHBTB tidak valid',
+            parsed.error.issues[0]?.message ??
+                'Input laporan PAGHBTB tidak valid',
         );
     }
     const data = parsed.data;
@@ -497,11 +500,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
     const antivenomAdministeredAt = parseOptionalDate(
         data.antivenomAdministeredAt,
     );
-    const computedAge = computeAgeYears(
-        birthDate,
-        incidentAt,
-        data.patientAge,
-    );
+    const computedAge = computeAgeYears(birthDate, incidentAt, data.patientAge);
 
     const source = await resolvePaghbtbSourceAndInstitution(actor, {
         sourceType: data.sourceType,
@@ -561,6 +560,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
                     patientAddressEncrypted: encryptPii(
                         data.patientAddress ?? '-',
                     ),
+                    patientOccupation: data.patientOccupation ?? null,
                     provinsi: data.provinsi ?? null,
                     kota: data.kota ?? null,
                     kecamatan: data.kecamatan ?? null,
@@ -587,6 +587,7 @@ export async function createPaghbtbReport(actor: Actor, rawInput: unknown) {
                     agentType: data.agentType,
                     agentDetail: data.agentDetail ?? null,
                     chronology: data.chronology ?? null,
+                    activityAtIncident: data.activityAtIncident ?? null,
                     exposureMechanism: data.exposureMechanism,
                     biteCount: data.biteCount,
                     affectedBodyAreas: data.affectedBodyAreas,
@@ -755,11 +756,7 @@ export async function updatePaghbtbReport(
     const antivenomAdministeredAt = parseOptionalDate(
         data.antivenomAdministeredAt,
     );
-    const computedAge = computeAgeYears(
-        birthDate,
-        incidentAt,
-        data.patientAge,
-    );
+    const computedAge = computeAgeYears(birthDate, incidentAt, data.patientAge);
     const guidance = evaluatePaghbtbClinicalGuidance({
         agentCategory: data.agentCategory,
         agentType: data.agentType,
@@ -816,6 +813,7 @@ export async function updatePaghbtbReport(
                 ? encryptPii(data.phoneSecondary)
                 : null,
             patientAddressEncrypted: encryptPii(data.patientAddress ?? '-'),
+            patientOccupation: data.patientOccupation ?? null,
             provinsi: data.provinsi ?? null,
             kota: data.kota ?? null,
             kecamatan: data.kecamatan ?? null,
@@ -842,6 +840,7 @@ export async function updatePaghbtbReport(
             agentType: data.agentType,
             agentDetail: data.agentDetail ?? null,
             chronology: data.chronology ?? null,
+            activityAtIncident: data.activityAtIncident ?? null,
             exposureMechanism: data.exposureMechanism,
             biteCount: data.biteCount,
             affectedBodyAreas: data.affectedBodyAreas,
@@ -1007,6 +1006,7 @@ export async function submitDraftPaghbtbReport(actor: Actor, reportId: string) {
         phonePrimary,
         phoneSecondary,
         patientAddress: patientAddress === '-' ? '' : patientAddress,
+        patientOccupation: existing.patientOccupation ?? undefined,
         provinsi: existing.provinsi ?? undefined,
         kota: existing.kota ?? undefined,
         kecamatan: existing.kecamatan ?? undefined,
@@ -1026,6 +1026,7 @@ export async function submitDraftPaghbtbReport(actor: Actor, reportId: string) {
         agentType: existing.agentType,
         agentDetail: existing.agentDetail ?? undefined,
         chronology: existing.chronology ?? undefined,
+        activityAtIncident: existing.activityAtIncident ?? undefined,
         exposureMechanism: existing.exposureMechanism,
         biteCount: existing.biteCount,
         affectedBodyAreas: existing.affectedBodyAreas,
@@ -1255,7 +1256,10 @@ export async function listPaghbtbReports(
             eq(institutions.id, paghbtbReports.institutionId),
         )
         .where(whereClause)
-        .orderBy(desc(paghbtbReports.incidentAt), desc(paghbtbReports.createdAt));
+        .orderBy(
+            desc(paghbtbReports.incidentAt),
+            desc(paghbtbReports.createdAt),
+        );
 
     const pkmIds = Array.from(
         new Set(
@@ -1275,40 +1279,43 @@ export async function listPaghbtbReports(
         }
     }
 
-    const mapped: PaghbtbListItem[] = rows.map(({ report, institutionName }) => ({
-        id: report.id,
-        reportNumber: report.reportNumber,
-        institutionId: report.institutionId,
-        patientName: decryptSafe(report.patientNameEncrypted) ?? '-',
-        patientNik: decryptSafe(report.patientNikEncrypted),
-        patientAge: report.patientAge,
-        patientGender: report.patientGender,
-        phonePrimary: decryptSafe(report.phonePrimaryEncrypted),
-        phoneSecondary: decryptSafe(report.phoneSecondaryEncrypted),
-        kelurahan: report.kelurahan,
-        kecamatan: report.kecamatan,
-        kota: report.kota,
-        treatmentDate: report.treatmentDate,
-        incidentAt: report.incidentAt,
-        agentCategory: report.agentCategory,
-        agentType: report.agentType,
-        agentDetail: report.agentDetail,
-        envenomationGrade: report.envenomationGrade as PaghbtbEnvenomationGrade,
-        carePlan: report.carePlan,
-        antivenomGiven: report.antivenomGiven,
-        antivenomType: report.antivenomType as PaghbtbAntivenomType | null,
-        antivenomTotalVials:
-            report.antivenomTotalVials ?? report.antivenomVialCount ?? null,
-        patientOutcome: report.patientOutcome,
-        isSevereAlert: report.isSevereAlert,
-        status: report.status,
-        sourceFacilityName:
-            report.sourceFacilityName ?? institutionName ?? null,
-        assignedPuskesmasName: report.assignedPuskesmasId
-            ? (pkmNames.get(report.assignedPuskesmasId) ?? null)
-            : null,
-        createdAt: report.createdAt,
-    }));
+    const mapped: PaghbtbListItem[] = rows.map(
+        ({ report, institutionName }) => ({
+            id: report.id,
+            reportNumber: report.reportNumber,
+            institutionId: report.institutionId,
+            patientName: decryptSafe(report.patientNameEncrypted) ?? '-',
+            patientNik: decryptSafe(report.patientNikEncrypted),
+            patientAge: report.patientAge,
+            patientGender: report.patientGender,
+            phonePrimary: decryptSafe(report.phonePrimaryEncrypted),
+            phoneSecondary: decryptSafe(report.phoneSecondaryEncrypted),
+            kelurahan: report.kelurahan,
+            kecamatan: report.kecamatan,
+            kota: report.kota,
+            treatmentDate: report.treatmentDate,
+            incidentAt: report.incidentAt,
+            agentCategory: report.agentCategory,
+            agentType: report.agentType,
+            agentDetail: report.agentDetail,
+            envenomationGrade:
+                report.envenomationGrade as PaghbtbEnvenomationGrade,
+            carePlan: report.carePlan,
+            antivenomGiven: report.antivenomGiven,
+            antivenomType: report.antivenomType as PaghbtbAntivenomType | null,
+            antivenomTotalVials:
+                report.antivenomTotalVials ?? report.antivenomVialCount ?? null,
+            patientOutcome: report.patientOutcome,
+            isSevereAlert: report.isSevereAlert,
+            status: report.status,
+            sourceFacilityName:
+                report.sourceFacilityName ?? institutionName ?? null,
+            assignedPuskesmasName: report.assignedPuskesmasId
+                ? (pkmNames.get(report.assignedPuskesmasId) ?? null)
+                : null,
+            createdAt: report.createdAt,
+        }),
+    );
 
     const filtered = search
         ? mapped.filter(
@@ -1406,6 +1413,7 @@ export type PaghbtbReportDetail = {
     phonePrimary: string | null;
     phoneSecondary: string | null;
     patientAddress: string;
+    patientOccupation: string | null;
     provinsi: string | null;
     kota: string | null;
     kecamatan: string | null;
@@ -1423,6 +1431,7 @@ export type PaghbtbReportDetail = {
     agentType: string;
     agentDetail: string | null;
     chronology: string | null;
+    activityAtIncident: string | null;
     exposureMechanism: PaghbtbExposureMechanism;
     biteCount: number;
     affectedBodyAreas: string[];
@@ -1590,7 +1599,10 @@ export async function getPaghbtbReportDetail(
                           or(
                               and(
                                   eq(users.role, 'PUSKESMAS'),
-                                  inArray(users.programScope, ['ALL', 'ZOONOSIS']),
+                                  inArray(users.programScope, [
+                                      'ALL',
+                                      'ZOONOSIS',
+                                  ]),
                               ),
                               and(
                                   or(
@@ -1674,6 +1686,7 @@ export async function getPaghbtbReportDetail(
         phonePrimary: decryptSafe(r.phonePrimaryEncrypted),
         phoneSecondary: decryptSafe(r.phoneSecondaryEncrypted),
         patientAddress: decryptSafe(r.patientAddressEncrypted) ?? '-',
+        patientOccupation: r.patientOccupation,
         provinsi: r.provinsi,
         kota: r.kota,
         kecamatan: r.kecamatan,
@@ -1691,6 +1704,7 @@ export async function getPaghbtbReportDetail(
         agentType: r.agentType,
         agentDetail: r.agentDetail,
         chronology: r.chronology,
+        activityAtIncident: r.activityAtIncident,
         exposureMechanism: r.exposureMechanism,
         biteCount: r.biteCount,
         affectedBodyAreas: r.affectedBodyAreas,
@@ -1709,10 +1723,7 @@ export async function getPaghbtbReportDetail(
         antivenomBrand: r.antivenomBrand,
         antivenomBatch: r.antivenomBatch,
         antivenomRoute: r.antivenomRoute as
-            | 'IV_DRIP'
-            | 'IV_BOLUS'
-            | 'IM'
-            | null,
+            'IV_DRIP' | 'IV_BOLUS' | 'IM' | null,
         antivenomRepeatGiven: r.antivenomRepeatGiven,
         antivenomTotalVials: r.antivenomTotalVials,
         antivenomAdverseReaction: r.antivenomAdverseReaction,
@@ -1808,7 +1819,7 @@ export async function acceptPaghbtbReport(actor: Actor, reportId: string) {
         reportId: updated.id,
         reportNumber: updated.reportNumber,
         eventKind: 'PAGHBTB_ACCEPTED',
-        notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+        notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
         waRole: 'DINKES',
         waInstitutionId: null,
         inAppTitle: `PAGHBTB Diterima Puskesmas · ${updated.reportNumber}`,
@@ -1891,7 +1902,10 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         entityId: reportId,
         changes: {
             status: { from: existing.status, to: 'PUSKESMAS_REJECTED' },
-            rejectionCategory: { from: existing.rejectionCategory, to: category },
+            rejectionCategory: {
+                from: existing.rejectionCategory,
+                to: category,
+            },
             rejectionReason: { from: existing.rejectionReason, to: reason },
         },
     });
@@ -1900,7 +1914,7 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
         reportId: updated.id,
         reportNumber: updated.reportNumber,
         eventKind: 'PAGHBTB_REJECTED',
-        notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+        notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
         waRole: 'DINKES',
         waInstitutionId: null,
         inAppTitle: `PAGHBTB Ditolak Puskesmas · ${updated.reportNumber}`,
@@ -1933,7 +1947,9 @@ export async function rejectPaghbtbReport(actor: Actor, rawInput: unknown) {
 export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
     await ensureDatabaseSchema();
     if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
-        throw new Error('Hanya Dinkes / Admin yang dapat mendisposisi ulang kasus');
+        throw new Error(
+            'Hanya Dinkes / Admin yang dapat mendisposisi ulang kasus',
+        );
     }
     const parsed = reassignPaghbtbSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -1998,7 +2014,11 @@ export async function reassignPaghbtbReport(actor: Actor, rawInput: unknown) {
         reportId: updated.id,
         reportNumber: updated.reportNumber,
         eventKind: 'PAGHBTB_REASSIGNED',
-        notifyTarget: { kind: 'INSTITUTION', institutionId: targetPkm.id },
+        notifyTarget: {
+            kind: 'INSTITUTION',
+            institutionId: targetPkm.id,
+            program: 'PAGHBTB',
+        },
         waRole: 'PUSKESMAS',
         waInstitutionId: targetPkm.id,
         inAppTitle: `Disposisi Ulang PAGHBTB · ${updated.reportNumber}`,
@@ -2035,7 +2055,9 @@ export async function disposeCrossBorderPaghbtb(
 ) {
     await ensureDatabaseSchema();
     if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
-        throw new Error('Hanya Dinkes / Admin yang dapat memproses lintas wilayah');
+        throw new Error(
+            'Hanya Dinkes / Admin yang dapat memproses lintas wilayah',
+        );
     }
     const parsed = disposeCrossBorderPaghbtbSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -2108,7 +2130,9 @@ export async function updatePaghbtbClinical(actor: Actor, rawInput: unknown) {
             assignedPuskesmasId: existing.assignedPuskesmasId,
         })
     ) {
-        throw new Error('Anda tidak berwenang memperbarui tatalaksana kasus ini');
+        throw new Error(
+            'Anda tidak berwenang memperbarui tatalaksana kasus ini',
+        );
     }
 
     const guidance = evaluatePaghbtbClinicalGuidance({
@@ -2125,10 +2149,7 @@ export async function updatePaghbtbClinical(actor: Actor, rawInput: unknown) {
             data.patientOutcome === 'MENINGGAL');
 
     let nextStatus = existing.status;
-    if (
-        existing.status === 'ACCEPTED' ||
-        existing.status === 'IN_FOLLOW_UP'
-    ) {
+    if (existing.status === 'ACCEPTED' || existing.status === 'IN_FOLLOW_UP') {
         nextStatus =
             data.patientOutcome !== 'MASIH_DIRAWAT'
                 ? 'FOLLOW_UP_COMPLETED'
@@ -2214,7 +2235,7 @@ export async function updatePaghbtbClinical(actor: Actor, rawInput: unknown) {
             reportId: updated.id,
             reportNumber: updated.reportNumber,
             eventKind: 'PAGHBTB_SEVERE_ALERT',
-            notifyTarget: { kind: 'ROLE', role: 'DINKES' },
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
             waRole: 'DINKES',
             waInstitutionId: null,
             inAppTitle: `ALERT Klinis PAGHBTB · ${updated.reportNumber}`,
@@ -2258,7 +2279,8 @@ export async function verifyPaghbtbReport(actor: Actor, rawInput: unknown) {
     const parsed = verifyPaghbtbSchema.safeParse(rawInput);
     if (!parsed.success) {
         throw new Error(
-            parsed.error.issues[0]?.message ?? 'Keputusan verifikasi tidak valid',
+            parsed.error.issues[0]?.message ??
+                'Keputusan verifikasi tidak valid',
         );
     }
     const { id: reportId, decision, notes } = parsed.data;
@@ -2439,8 +2461,7 @@ export async function getPaghbtbRekap(
             (byEnvenomationMap.get(envLabel) ?? 0) + 1,
         );
 
-        const planLabel =
-            PAGHBTB_CARE_PLAN_LABEL[r.carePlan] ?? r.carePlan;
+        const planLabel = PAGHBTB_CARE_PLAN_LABEL[r.carePlan] ?? r.carePlan;
         byCarePlanMap.set(planLabel, (byCarePlanMap.get(planLabel) ?? 0) + 1);
 
         const outLabel =
@@ -2502,7 +2523,10 @@ export async function getPaghbtbRekap(
             crossBorderCases,
         },
         byCategory: Array.from(byCategoryMap.entries()).map(
-            ([label, count]) => ({ label, count }),
+            ([label, count]) => ({
+                label,
+                count,
+            }),
         ),
         byAgent: Array.from(byAgentMap.entries())
             .map(([key, v]) => ({ key, label: v.label, count: v.count }))
@@ -2511,11 +2535,15 @@ export async function getPaghbtbRekap(
             ([label, count]) => ({ label, count }),
         ),
         byCarePlan: Array.from(byCarePlanMap.entries()).map(
-            ([label, count]) => ({ label, count }),
+            ([label, count]) => ({
+                label,
+                count,
+            }),
         ),
-        byOutcome: Array.from(byOutcomeMap.entries()).map(
-            ([label, count]) => ({ label, count }),
-        ),
+        byOutcome: Array.from(byOutcomeMap.entries()).map(([label, count]) => ({
+            label,
+            count,
+        })),
         byKecamatan: Array.from(byKecamatanMap.values()).sort(
             (a, b) => b.total - a.total,
         ),

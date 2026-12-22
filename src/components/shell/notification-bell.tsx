@@ -1,21 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
     dispatchNotificationsUpdated,
     formatUnreadBadge,
     NOTIFY_COUNT_EVENT,
 } from '@/lib/notification-badge';
-import { Button } from '@/components/ui/button';
 
-export {
-    dispatchNotificationsUpdated,
-    formatUnreadBadge,
-    NOTIFY_COUNT_EVENT,
-};
+export { dispatchNotificationsUpdated, formatUnreadBadge, NOTIFY_COUNT_EVENT };
 
 export function useUnreadNotificationCount(initialCount: number): number {
     const pathname = usePathname();
@@ -110,7 +106,7 @@ export function NotificationBellButton({
                     <span
                         data-numeric
                         aria-hidden
-                        className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[var(--negative)] px-1 font-mono text-[10px] leading-none font-semibold text-white ring-2 ring-[var(--surface)] tabular-nums"
+                        className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[var(--negative)] px-1 font-mono text-[10px] leading-none font-semibold text-white tabular-nums ring-2 ring-[var(--surface)]"
                     >
                         {badge}
                     </span>

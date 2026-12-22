@@ -1,7 +1,5 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -9,6 +7,8 @@ import {
     Loader2,
     ShieldCheck,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { completeAnimalMonitoringAction } from '@/app/(dashboard)/ghpr/actions';
 import { Badge } from '@/components/ui/badge';
@@ -26,8 +26,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
     GHPR_OBSERVATION_LABEL,
-    isGhprAnimalMonitoringCompleted,
     type GhprObservationResult,
+    isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate } from '@/lib/format';
 
@@ -164,7 +164,10 @@ export function GhprAnimalMonitoringDialog({
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
                 {triggerVariant === 'header' ? (
-                    <Button size="sm" variant={alreadyCompleted ? 'outline' : 'default'}>
+                    <Button
+                        size="sm"
+                        variant={alreadyCompleted ? 'outline' : 'default'}
+                    >
                         {alreadyCompleted ? (
                             <>
                                 <FileEdit className="size-3.5" aria-hidden />
@@ -172,7 +175,10 @@ export function GhprAnimalMonitoringDialog({
                             </>
                         ) : (
                             <>
-                                <CheckCircle2 className="size-3.5" aria-hidden />
+                                <CheckCircle2
+                                    className="size-3.5"
+                                    aria-hidden
+                                />
                                 Selesai Pemantauan Hewan
                             </>
                         )}
@@ -299,7 +305,9 @@ export function GhprAnimalMonitoringDialog({
                                 onChange={(e) => setLabTested(e.target.checked)}
                                 className="size-4 accent-[var(--accent)]"
                             />
-                            <span>Kirim Spesimen Otak HPR ke Lab Veteriner</span>
+                            <span>
+                                Kirim Spesimen Otak HPR ke Lab Veteriner
+                            </span>
                         </label>
                         {labTested && (
                             <select
@@ -309,9 +317,7 @@ export function GhprAnimalMonitoringDialog({
                                 onChange={(e) =>
                                     setLabResult(
                                         e.target.value as
-                                            | 'PENDING'
-                                            | 'POSITIVE'
-                                            | 'NEGATIVE',
+                                            'PENDING' | 'POSITIVE' | 'NEGATIVE',
                                     )
                                 }
                                 className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"

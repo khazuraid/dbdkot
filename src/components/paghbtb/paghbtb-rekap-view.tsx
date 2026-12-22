@@ -1,7 +1,5 @@
 'use client';
 
-import { useCallback, useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     BarChart3,
     Building2,
@@ -10,6 +8,7 @@ import {
     Clock,
     Download,
     FileSpreadsheet,
+    FileText,
     Loader2,
     MapPin,
     RotateCcw,
@@ -17,7 +16,10 @@ import {
     SlidersHorizontal,
     X,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { PaghbtbSpecialReportTable } from '@/components/paghbtb/paghbtb-special-report-table';
 import { RekapBreadcrumb } from '@/components/reports/rekap/rekap-breadcrumb';
 import { Panel } from '@/components/shell/page';
 import { Stat, StatRow } from '@/components/shell/stat';
@@ -49,9 +51,9 @@ import {
     MONTH_NAMES_ID,
     PERIOD_LABEL,
     PERIOD_TYPES,
-    todayJakartaParts,
     type PeriodSpec,
     type PeriodType,
+    todayJakartaParts,
 } from '@/lib/domain/report-period';
 import type {
     DrillKey,
@@ -149,9 +151,9 @@ export function PaghbtbRekapView({
 
     const kecamatanOptions = useMemo(
         () =>
-            Array.from(
-                new Set(kelurahanOptions.map((k) => k.kecamatan)),
-            ).sort((a, b) => a.localeCompare(b, 'id')),
+            Array.from(new Set(kelurahanOptions.map((k) => k.kecamatan))).sort(
+                (a, b) => a.localeCompare(b, 'id'),
+            ),
         [kelurahanOptions],
     );
 
@@ -295,7 +297,7 @@ export function PaghbtbRekapView({
             a.href = url;
             const cd = res.headers.get('Content-Disposition');
             let filename = `REKAP_PAGHBTB_${activeTab.toUpperCase()}_${data.periodFileSlug}.xlsx`;
-            if (cd && cd.includes('filename=')) {
+            if (cd?.includes('filename=')) {
                 const m = cd.match(/filename="?([^"]+)"?/);
                 if (m?.[1]) filename = m[1];
             }
@@ -342,6 +344,11 @@ export function PaghbtbRekapView({
             id: 'daily',
             label: 'Harian (Tgl 1–31)',
             icon: FileSpreadsheet,
+        },
+        {
+            id: 'laporan-khusus' as const,
+            label: 'Laporan Khusus',
+            icon: FileText,
         },
         ...(isDinkesOrAdmin
             ? [
@@ -517,7 +524,8 @@ export function PaghbtbRekapView({
         navigate,
     ]);
 
-    const hasActiveFilter = activeFilterChips.length > 0 || Boolean(searchQuery);
+    const hasActiveFilter =
+        activeFilterChips.length > 0 || Boolean(searchQuery);
 
     return (
         <div
@@ -527,7 +535,7 @@ export function PaghbtbRekapView({
             )}
         >
             {/* Primary 6-Tab Switcher (Parity dengan GHPR & DBD) */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <div
                     role="tablist"
                     aria-label="Jenis tabel rekapitulasi PAGHBTB"
@@ -786,18 +794,20 @@ export function PaghbtbRekapView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <div className="relative w-full sm:w-[200px]">
-                                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                                <Input
-                                    aria-label="Cari baris wilayah atau faskes"
-                                    value={searchQuery}
-                                    onChange={(e) =>
-                                        setSearchQuery(e.target.value)
-                                    }
-                                    placeholder="Cari wilayah / faskes…"
-                                    className="h-9 pl-8 text-[12.5px]"
-                                />
-                            </div>
+                            {activeTab !== 'laporan-khusus' && (
+                                <div className="relative w-full sm:w-[200px]">
+                                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                    <Input
+                                        aria-label="Cari baris wilayah atau faskes"
+                                        value={searchQuery}
+                                        onChange={(e) =>
+                                            setSearchQuery(e.target.value)
+                                        }
+                                        placeholder="Cari wilayah / faskes…"
+                                        className="h-9 pl-8 text-[12.5px]"
+                                    />
+                                </div>
+                            )}
                             <Button
                                 type="button"
                                 variant={
@@ -815,7 +825,7 @@ export function PaghbtbRekapView({
                                 />
                                 Filter
                                 {activeFilterChips.length > 0 && (
-                                    <span className="ml-1 rounded-full bg-[var(--accent)] px-1.5 py-0.2 font-mono text-[10.5px] text-white tabular-nums">
+                                    <span className="py-0.2 ml-1 rounded-full bg-[var(--accent)] px-1.5 font-mono text-[10.5px] text-white tabular-nums">
                                         {activeFilterChips.length}
                                     </span>
                                 )}
@@ -875,10 +885,7 @@ export function PaghbtbRekapView({
                                         });
                                     }}
                                 >
-                                    <RotateCcw
-                                        className="size-3"
-                                        aria-hidden
-                                    />
+                                    <RotateCcw className="size-3" aria-hidden />
                                     Reset semua
                                 </Button>
                             )}
@@ -972,8 +979,7 @@ export function PaghbtbRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         cat: e.target.value as
-                                            | PaghbtbAgentCategory
-                                            | '',
+                                            PaghbtbAgentCategory | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -992,15 +998,12 @@ export function PaghbtbRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         agent: e.target.value as
-                                            | PaghbtbAgentType
-                                            | '',
+                                            PaghbtbAgentType | '',
                                     })
                                 }
                                 className={SELECT_CLS}
                             >
-                                <option value="">
-                                    Semua Hewan / Tumbuhan
-                                </option>
+                                <option value="">Semua Hewan / Tumbuhan</option>
                                 {PAGHBTB_AGENT_TYPES.map((t) => (
                                     <option key={t} value={t}>
                                         {PAGHBTB_AGENT_META[t].label}
@@ -1014,8 +1017,7 @@ export function PaghbtbRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         grade: e.target.value as
-                                            | PaghbtbEnvenomationGrade
-                                            | '',
+                                            PaghbtbEnvenomationGrade | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -1049,8 +1051,7 @@ export function PaghbtbRekapView({
                                 onChange={(e) =>
                                     navigate({
                                         umur: e.target.value as
-                                            | PaghbtbAgeGroupFilter
-                                            | '',
+                                            PaghbtbAgeGroupFilter | '',
                                     })
                                 }
                                 className={SELECT_CLS}
@@ -1149,7 +1150,7 @@ export function PaghbtbRekapView({
                         }
                     />
                 </StatRow>
-            ) : (
+            ) : activeTab === 'laporan-khusus' ? null : (
                 <StatRow className="grid-cols-2 lg:grid-cols-4">
                     <Stat
                         label="Total Kasus Aktif"
@@ -1182,29 +1183,64 @@ export function PaghbtbRekapView({
                 </StatRow>
             )}
 
+            {/* Tab: Laporan Khusus (register 20 kolom) */}
+            {activeTab === 'laporan-khusus' && (
+                <PaghbtbSpecialReportTable
+                    rows={data.laporanKhusus.rows}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                />
+            )}
+
             {/* Tab 1: Rekap PAGHBTB & Golongan Umur */}
             {activeTab === 'rekap' && (
                 <Panel>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[1050px] border-collapse text-left text-[12px]">
                             <thead>
-                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                     <th className="px-3 py-2.5">No</th>
                                     <th className="px-3 py-2.5">
-                                        {isRs ? 'Tanggal' : 'Wilayah / Puskesmas'}
+                                        {isRs
+                                            ? 'Tanggal'
+                                            : 'Wilayah / Puskesmas'}
                                     </th>
-                                    <th className="px-2 py-2.5 text-right">Total</th>
-                                    <th className="px-2 py-2.5 text-right">L</th>
-                                    <th className="px-2 py-2.5 text-right">P</th>
-                                    <th className="px-2 py-2.5 text-right">&lt;15 Th</th>
-                                    <th className="px-2 py-2.5 text-right">≥15 Th</th>
-                                    <th className="px-2 py-2.5 text-right">Ular</th>
-                                    <th className="px-2 py-2.5 text-right">Hewan Lain</th>
-                                    <th className="px-2 py-2.5 text-right">Tumbuhan</th>
-                                    <th className="px-2 py-2.5 text-right">Berat</th>
-                                    <th className="px-2 py-2.5 text-right">SABU</th>
-                                    <th className="px-2 py-2.5 text-right">Vial</th>
-                                    <th className="px-2 py-2.5 text-right">Meninggal</th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Total
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        L
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        P
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        &lt;15 Th
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        ≥15 Th
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Ular
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Hewan Lain
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Tumbuhan
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Berat
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        SABU
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Vial
+                                    </th>
+                                    <th className="px-2 py-2.5 text-right">
+                                        Meninggal
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[var(--rule)]">
@@ -1219,7 +1255,9 @@ export function PaghbtbRekapView({
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredRekapRows.map((r) => (
+                                    filteredRekapRows.map((r) => {
+                                        const drillKey = r.drillKey;
+                                        return (
                                         <tr
                                             key={r.id}
                                             className="hover:bg-[var(--raised)]/40"
@@ -1228,12 +1266,12 @@ export function PaghbtbRekapView({
                                                 {r.no}
                                             </td>
                                             <td className="px-3 py-2 font-medium text-foreground">
-                                                {r.drillKey ? (
+                                                {drillKey ? (
                                                     <button
                                                         type="button"
                                                         onClick={() =>
                                                             handleDrillDown(
-                                                                r.drillKey!,
+                                                                drillKey,
                                                             )
                                                         }
                                                         className="inline-flex cursor-pointer items-center gap-1 text-[var(--accent)] hover:underline"
@@ -1282,7 +1320,8 @@ export function PaghbtbRekapView({
                                                 {r.diedCount}
                                             </td>
                                         </tr>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </tbody>
                             {filteredRekapRows.length > 0 && (
@@ -1376,7 +1415,7 @@ export function PaghbtbRekapView({
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[820px] border-collapse text-left text-[12px]">
                                 <thead>
-                                    <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                         <th className="px-3 py-2.5">No</th>
                                         <th className="px-3 py-2.5">
                                             Nama Faskes
@@ -1463,7 +1502,7 @@ export function PaghbtbRekapView({
                     <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left text-[11.5px]">
                             <thead>
-                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[10.5px] font-semibold uppercase text-muted-foreground">
+                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[10.5px] font-semibold text-muted-foreground uppercase">
                                     <th className="sticky left-0 z-10 bg-[var(--raised)] px-2.5 py-2">
                                         No
                                     </th>
@@ -1571,7 +1610,10 @@ export function PaghbtbRekapView({
                                         Wilayah
                                     </th>
                                     {Array.from(
-                                        { length: data.daily.matrix.daysInMonth },
+                                        {
+                                            length: data.daily.matrix
+                                                .daysInMonth,
+                                        },
                                         (_, i) => i + 1,
                                     ).map((d) => (
                                         <th
@@ -1672,7 +1714,7 @@ export function PaghbtbRekapView({
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] border-collapse text-left text-[12px]">
                             <thead>
-                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                     <th className="px-3 py-2.5">No</th>
                                     <th className="px-3 py-2.5">Kelurahan</th>
                                     <th className="px-3 py-2.5">Kecamatan</th>
@@ -1757,7 +1799,7 @@ export function PaghbtbRekapView({
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] border-collapse text-left text-[12px]">
                             <thead>
-                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                <tr className="border-b border-[var(--rule)] bg-[var(--raised)]/60 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                     <th className="px-3 py-2.5">No</th>
                                     <th className="px-3 py-2.5">
                                         Puskesmas / Faskes

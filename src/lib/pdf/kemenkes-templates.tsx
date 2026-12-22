@@ -1,4 +1,3 @@
-import React from 'react';
 import {
     Document,
     Image,
@@ -8,17 +7,18 @@ import {
     type TextProps,
     View,
 } from '@react-pdf/renderer';
-import type { ReportDetail } from '../domain/report-detail';
+import type React from 'react';
 import {
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
     isValidPeImageDataUrl,
     normalizeHouseholdSuspects,
-    resolvePeDocumentMeta,
     type PeDocumentDefaults,
     type PeHouseholdSuspect,
     type ResolvedPeDocumentMeta,
+    resolvePeDocumentMeta,
 } from '../domain/form-contracts';
+import type { ReportDetail } from '../domain/report-detail';
 
 const styles = StyleSheet.create({
     page: {
@@ -400,8 +400,7 @@ function KopSurat({
                 ? 1
                 : 2;
     const isDoubleBorder = borderStyle === 'double';
-    const line12Weight =
-        meta.kopLine12Weight === 'normal' ? 'normal' : 'bold';
+    const line12Weight = meta.kopLine12Weight === 'normal' ? 'normal' : 'bold';
 
     if (
         meta.kopMode === 'banner' &&
@@ -610,10 +609,7 @@ function buildPeLetterVars(
     };
 }
 
-function renderMultilineParagraphs(
-    text: string,
-    style?: TextProps['style'],
-) {
+function renderMultilineParagraphs(text: string, style?: TextProps['style']) {
     const lines = text
         .split('\n')
         .map((line) => line.trim())
@@ -716,9 +712,7 @@ function renderPeLampiran1Page(
         <Page key={pageKey} size="A4" style={pageStyle}>
             <Text style={styles.lampiranTag}>{t(meta.peLampiranTag)}</Text>
             <View style={styles.docHeadingCenter}>
-                <Text style={styles.docTitle}>
-                    {t(meta.peLampiranTitle)}
-                </Text>
+                <Text style={styles.docTitle}>{t(meta.peLampiranTitle)}</Text>
                 <Text style={styles.docSubtitle}>
                     {t(meta.peLampiranSubtitle)}
                 </Text>
@@ -758,28 +752,55 @@ function renderPeLampiran1Page(
 
             <View style={styles.table}>
                 <View style={styles.tableRowHeader} fixed>
-                    <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 22, textAlign: 'center' },
+                        ]}
+                    >
                         No
                     </Text>
                     <Text style={[styles.cell, { flex: 1.9 }]}>
                         Nama KK / Alamat Rumah
                     </Text>
-                    <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
+                    <Text
+                        style={[styles.cell, { width: 28, textAlign: 'right' }]}
+                    >
                         Jiwa
                     </Text>
                     <Text style={[styles.cell, { flex: 1.3 }]}>
                         Kontak / Suspek*
                     </Text>
-                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 42, textAlign: 'center' },
+                        ]}
+                    >
                         TPA (P/+)
                     </Text>
-                    <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 44, textAlign: 'center' },
+                        ]}
+                    >
                         Dlm / Luar
                     </Text>
-                    <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 42, textAlign: 'center' },
+                        ]}
+                    >
                         Jentik
                     </Text>
-                    <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                    <Text
+                        style={[
+                            styles.cell,
+                            { width: 34, textAlign: 'center' },
+                        ]}
+                    >
                         Abate
                     </Text>
                     <Text style={[styles.cellLast, { flex: 1.1 }]}>
@@ -789,7 +810,12 @@ function renderPeLampiran1Page(
 
                 {households.length === 0 ? (
                     <View style={styles.tableRowLast}>
-                        <Text style={[styles.cellLast, { flex: 1, textAlign: 'center', padding: 8 }]}>
+                        <Text
+                            style={[
+                                styles.cellLast,
+                                { flex: 1, textAlign: 'center', padding: 8 },
+                            ]}
+                        >
                             Belum ada baris rumah pemeriksaan jentik tercatat.
                         </Text>
                     </View>
@@ -810,7 +836,8 @@ function renderPeLampiran1Page(
                             const who = s.name
                                 ? `${s.name}${s.age ? ` (${s.age}th)` : ''}`
                                 : `Suspek ${sIdx + 1}`;
-                            const prefix = suspects.length > 1 ? `${sIdx + 1}. ` : '';
+                            const prefix =
+                                suspects.length > 1 ? `${sIdx + 1}. ` : '';
                             return `${prefix}${who}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`;
                         });
                         const tpaLabel = `${h.containersChecked ?? '-'}/${h.positiveContainers ?? h.larvaCount}`;
@@ -818,20 +845,38 @@ function renderPeLampiran1Page(
                         if (h.insidePositive) locParts.push('D');
                         if (h.outsidePositive) locParts.push('L');
                         const locLabel =
-                            locParts.length > 0 ? locParts.join('+') : isPos ? '+' : '-';
+                            locParts.length > 0
+                                ? locParts.join('+')
+                                : isPos
+                                  ? '+'
+                                  : '-';
                         return (
                             <View
                                 key={`${h.address}-${idx}`}
                                 wrap={false}
-                                style={isLast ? styles.tableRowLast : styles.tableRow}
+                                style={
+                                    isLast
+                                        ? styles.tableRowLast
+                                        : styles.tableRow
+                                }
                             >
-                                <Text style={[styles.cell, { width: 22, textAlign: 'center' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 22, textAlign: 'center' },
+                                    ]}
+                                >
                                     {idx + 1}
                                 </Text>
                                 <Text style={[styles.cell, { flex: 1.9 }]}>
                                     {h.address}
                                 </Text>
-                                <Text style={[styles.cell, { width: 28, textAlign: 'right' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 28, textAlign: 'right' },
+                                    ]}
+                                >
                                     {h.population}
                                 </Text>
                                 <View style={[styles.cell, { flex: 1.3 }]}>
@@ -843,10 +888,20 @@ function renderPeLampiran1Page(
                                         ))
                                     )}
                                 </View>
-                                <Text style={[styles.cell, { width: 42, textAlign: 'center' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 42, textAlign: 'center' },
+                                    ]}
+                                >
                                     {tpaLabel}
                                 </Text>
-                                <Text style={[styles.cell, { width: 44, textAlign: 'center' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 44, textAlign: 'center' },
+                                    ]}
+                                >
                                     {locLabel}
                                 </Text>
                                 <Text
@@ -855,17 +910,27 @@ function renderPeLampiran1Page(
                                         {
                                             width: 42,
                                             textAlign: 'center',
-                                            fontWeight: isPos ? 'bold' : 'normal',
+                                            fontWeight: isPos
+                                                ? 'bold'
+                                                : 'normal',
                                         },
                                     ]}
                                 >
                                     {isPos ? '+' : '-'}
                                 </Text>
-                                <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 34, textAlign: 'center' },
+                                    ]}
+                                >
                                     {h.abateUsed ? 'Ya' : 'Tdk'}
                                 </Text>
                                 <Text style={[styles.cellLast, { flex: 1.1 }]}>
-                                    {h.notes?.trim() || (isPos ? (h.larvaType ?? 'Aedes') : '-')}
+                                    {h.notes?.trim() ||
+                                        (isPos
+                                            ? (h.larvaType ?? 'Aedes')
+                                            : '-')}
                                 </Text>
                             </View>
                         );
@@ -874,16 +939,16 @@ function renderPeLampiran1Page(
             </View>
 
             <Text style={styles.noteText}>
-                *) Termasuk yang menderita panas +/- 1 minggu yang lalu · Total diperiksa:{' '}
-                {report.pe?.housesInspected ?? households.length} rumah · Positif jentik:{' '}
-                {totalPositiveHouses} rumah · ABJ: {abj}% · HI: {hi}% · CI: {ci}% · BI: {bi}%
+                *) Termasuk yang menderita panas +/- 1 minggu yang lalu · Total
+                diperiksa: {report.pe?.housesInspected ?? households.length}{' '}
+                rumah · Positif jentik: {totalPositiveHouses} rumah · ABJ: {abj}
+                % · HI: {hi}% · CI: {ci}% · BI: {bi}%
             </Text>
 
             <View wrap={false}>
                 <View style={[styles.row, { marginTop: 8 }]}>
                     <Text style={{ fontWeight: 'bold', fontSize: 10 }}>
-                        Hasil PE :{' '}
-                        {isPositif ? 'POSITIF **' : 'NEGATIF'}
+                        Hasil PE : {isPositif ? 'POSITIF **' : 'NEGATIF'}
                     </Text>
                 </View>
 
@@ -900,10 +965,22 @@ function renderPeLampiran1Page(
                         <Text style={{ flex: 2, fontWeight: 'bold' }}>
                             Kesimpulan Tindak Lanjut:
                         </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                        <Text
+                            style={{
+                                width: 55,
+                                textAlign: 'center',
+                                fontWeight: 'bold',
+                            }}
+                        >
                             Ya
                         </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                        <Text
+                            style={{
+                                width: 55,
+                                textAlign: 'center',
+                                fontWeight: 'bold',
+                            }}
+                        >
                             Tidak
                         </Text>
                     </View>
@@ -986,9 +1063,7 @@ function renderBlankLampiranJentikPage(params: {
         <Page key="srikandi-lampiran-jentik-blank" size="A4" style={pageStyle}>
             <Text style={styles.lampiranTag}>{t(meta.peLampiranTag)}</Text>
             <View style={styles.docHeadingCenter}>
-                <Text style={styles.docTitle}>
-                    {t(meta.peLampiranTitle)}
-                </Text>
+                <Text style={styles.docTitle}>{t(meta.peLampiranTitle)}</Text>
                 <Text style={styles.docSubtitle}>
                     {t(meta.peLampiranSubtitle)}
                 </Text>
@@ -1020,7 +1095,8 @@ function renderBlankLampiranJentikPage(params: {
                     <Text style={styles.label}>RT / RW · Kel/Desa · Kec.</Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
-                        RT ...... / RW ...... · Kel. .................... · Kec. ....................
+                        RT ...... / RW ...... · Kel. .................... · Kec.
+                        ....................
                     </Text>
                 </View>
                 <View style={styles.row}>
@@ -1078,10 +1154,22 @@ function renderBlankLampiranJentikPage(params: {
                         <Text style={{ flex: 2, fontWeight: 'bold' }}>
                             Kesimpulan Tindak Lanjut:
                         </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                        <Text
+                            style={{
+                                width: 55,
+                                textAlign: 'center',
+                                fontWeight: 'bold',
+                            }}
+                        >
                             Ya
                         </Text>
-                        <Text style={{ width: 55, textAlign: 'center', fontWeight: 'bold' }}>
+                        <Text
+                            style={{
+                                width: 55,
+                                textAlign: 'center',
+                                fontWeight: 'bold',
+                            }}
+                        >
                             Tidak
                         </Text>
                     </View>
@@ -1178,7 +1266,9 @@ function renderPeFormulirPages(
     const onsetDate = fd.symptomOnsetDate ?? report.symptomOnsetDate;
 
     const totalAbate = households.filter((h) => h.abateUsed).length;
-    const totalPositiveHouses = report.pe?.housesPositive ?? households.filter((h) => h.larvaCount > 0).length;
+    const totalPositiveHouses =
+        report.pe?.housesPositive ??
+        households.filter((h) => h.larvaCount > 0).length;
     const peDateStr = fmtDate(report.pe?.peDate);
     const vars = buildPeLetterVars(report, peDateStr, meta);
     const t = (tpl: string) => interpolatePeLetterTemplate(tpl, vars);
@@ -1192,12 +1282,8 @@ function renderPeFormulirPages(
             <KopSurat meta={meta} />
 
             <View style={styles.docHeadingCenter}>
-                <Text style={styles.docTitle}>
-                    {t(meta.peFormTitle)}
-                </Text>
-                <Text style={styles.docSubtitle}>
-                    {t(meta.peFormSubtitle)}
-                </Text>
+                <Text style={styles.docTitle}>{t(meta.peFormTitle)}</Text>
+                <Text style={styles.docSubtitle}>{t(meta.peFormSubtitle)}</Text>
             </View>
 
             {/* A. IDENTITAS KEPALA KELUARGA (RESPONDEN) */}
@@ -1207,7 +1293,9 @@ function renderPeFormulirPages(
                 </Text>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>1.</Text>
-                    <Text style={styles.label}>Nama Kepala Keluarga / Responden</Text>
+                    <Text style={styles.label}>
+                        Nama Kepala Keluarga / Responden
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.value}>
                         {report.pe?.respondentName ?? '-'}
@@ -1279,7 +1367,9 @@ function renderPeFormulirPages(
                     <Text style={styles.numCol}>2.</Text>
                     <Text style={styles.label}>NIK</Text>
                     <Text style={styles.colon}>:</Text>
-                    <Text style={styles.valueRegular}>{report.patient.nik}</Text>
+                    <Text style={styles.valueRegular}>
+                        {report.patient.nik}
+                    </Text>
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>3.</Text>
@@ -1302,10 +1392,15 @@ function renderPeFormulirPages(
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>5.</Text>
-                    <Text style={styles.label}>Fasilitas Pelapor & Diagnosis</Text>
+                    <Text style={styles.label}>
+                        Fasilitas Pelapor & Diagnosis
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
-                        {report.sourceFacilityName ?? report.institutionName ?? '-'} ({report.caseType}
+                        {report.sourceFacilityName ??
+                            report.institutionName ??
+                            '-'}{' '}
+                        ({report.caseType}
                         {report.diagnosis ? ` · ${report.diagnosis}` : ''})
                     </Text>
                 </View>
@@ -1326,7 +1421,9 @@ function renderPeFormulirPages(
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>2.</Text>
-                    <Text style={styles.label}>Tanggal Mulai Gejala (Onset)</Text>
+                    <Text style={styles.label}>
+                        Tanggal Mulai Gejala (Onset)
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
                         {fmtDate(onsetDate)}
@@ -1334,23 +1431,42 @@ function renderPeFormulirPages(
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>3.</Text>
-                    <Text style={styles.label}>Tindakan Pertama Saat Sakit</Text>
+                    <Text style={styles.label}>
+                        Tindakan Pertama Saat Sakit
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
                         {fd.firstActionTaken ?? '-'}
                     </Text>
                 </View>
 
-                <Text style={{ fontSize: 9, fontWeight: 'bold', marginTop: 4, marginBottom: 2 }}>
+                <Text
+                    style={{
+                        fontSize: 9,
+                        fontWeight: 'bold',
+                        marginTop: 4,
+                        marginBottom: 2,
+                    }}
+                >
                     4. Daftar Gejala Klinis yang Timbul:
                 </Text>
                 <View style={styles.table}>
                     <View style={styles.tableRowHeader}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
                             No.
                         </Text>
                         <Text style={[styles.cell, { flex: 2 }]}>Gejala</Text>
-                        <Text style={[styles.cell, { width: 95, textAlign: 'center' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 95, textAlign: 'center' },
+                            ]}
+                        >
                             Status
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1 }]}>
@@ -1365,19 +1481,32 @@ function renderPeFormulirPages(
                         return (
                             <View
                                 key={sym}
-                                style={isLast ? styles.tableRowLast : styles.tableRow}
+                                style={
+                                    isLast
+                                        ? styles.tableRowLast
+                                        : styles.tableRow
+                                }
                             >
-                                <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>
+                                <Text
+                                    style={[
+                                        styles.cell,
+                                        { width: 28, textAlign: 'center' },
+                                    ]}
+                                >
                                     {idx + 1}
                                 </Text>
-                                <Text style={[styles.cell, { flex: 2 }]}>{sym}</Text>
+                                <Text style={[styles.cell, { flex: 2 }]}>
+                                    {sym}
+                                </Text>
                                 <Text
                                     style={[
                                         styles.cell,
                                         {
                                             width: 95,
                                             textAlign: 'center',
-                                            fontWeight: present ? 'bold' : 'normal',
+                                            fontWeight: present
+                                                ? 'bold'
+                                                : 'normal',
                                         },
                                     ]}
                                 >
@@ -1393,7 +1522,9 @@ function renderPeFormulirPages(
 
                 <View style={styles.row}>
                     <Text style={styles.numCol}>5.</Text>
-                    <Text style={styles.label}>Serangan DBD yang ke berapa</Text>
+                    <Text style={styles.label}>
+                        Serangan DBD yang ke berapa
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
                         {fd.dengueAttackOrder ?? 'Kesatu'}
@@ -1401,10 +1532,14 @@ function renderPeFormulirPages(
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>6.</Text>
-                    <Text style={styles.label}>Penyakit Penyerta (Komorbid)</Text>
+                    <Text style={styles.label}>
+                        Penyakit Penyerta (Komorbid)
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.valueRegular}>
-                        {fd.comorbidity ? `Ya (${fd.comorbidity})` : 'Tidak ada'}
+                        {fd.comorbidity
+                            ? `Ya (${fd.comorbidity})`
+                            : 'Tidak ada'}
                     </Text>
                 </View>
                 <View style={styles.row}>
@@ -1460,7 +1595,12 @@ function renderPeFormulirPages(
                 </Text>
                 <View style={styles.table}>
                     <View style={styles.tableRowHeader}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
                             No.
                         </Text>
                         <Text style={[styles.cell, { flex: 1.5 }]}>
@@ -1474,9 +1614,23 @@ function renderPeFormulirPages(
                         </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>1</Text>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Dengue IgG</Text>
-                        <Text style={[styles.cell, { flex: 1.2, fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
+                            1
+                        </Text>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Dengue IgG
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { flex: 1.2, fontWeight: 'bold' },
+                            ]}
+                        >
                             {fmtLabResult(igg)}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.3 }]}>
@@ -1484,9 +1638,23 @@ function renderPeFormulirPages(
                         </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>2</Text>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Dengue IgM</Text>
-                        <Text style={[styles.cell, { flex: 1.2, fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
+                            2
+                        </Text>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Dengue IgM
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { flex: 1.2, fontWeight: 'bold' },
+                            ]}
+                        >
                             {fmtLabResult(igm)}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.3 }]}>
@@ -1494,9 +1662,23 @@ function renderPeFormulirPages(
                         </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>3</Text>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>NS1 (Antigen Dengue)</Text>
-                        <Text style={[styles.cell, { flex: 1.2, fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
+                            3
+                        </Text>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            NS1 (Antigen Dengue)
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { flex: 1.2, fontWeight: 'bold' },
+                            ]}
+                        >
                             {fmtLabResult(ns1)}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.3 }]}>
@@ -1504,13 +1686,27 @@ function renderPeFormulirPages(
                         </Text>
                     </View>
                     <View style={styles.tableRowLast}>
-                        <Text style={[styles.cell, { width: 28, textAlign: 'center' }]}>4</Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 28, textAlign: 'center' },
+                            ]}
+                        >
+                            4
+                        </Text>
                         <Text style={[styles.cell, { flex: 1.5 }]}>
                             Trombosit / Hematokrit
                         </Text>
-                        <Text style={[styles.cell, { flex: 1.2, fontWeight: 'bold' }]}>
-                            {platelet ? `${platelet.toLocaleString('id-ID')} /uL` : '-'} |{' '}
-                            {hematocrit ? `${hematocrit}%` : '-'}
+                        <Text
+                            style={[
+                                styles.cell,
+                                { flex: 1.2, fontWeight: 'bold' },
+                            ]}
+                        >
+                            {platelet
+                                ? `${platelet.toLocaleString('id-ID')} /uL`
+                                : '-'}{' '}
+                            | {hematocrit ? `${hematocrit}%` : '-'}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.3 }]}>
                             Parameter Hematologi
@@ -1518,7 +1714,9 @@ function renderPeFormulirPages(
                     </View>
                 </View>
                 <Text style={styles.noteText}>
-                    * Ambil darah dari ujung jari teteskan ke &quot;popper disc&quot; hingga penuh apabila dilakukan pemeriksaan RDT ulang di lapangan.
+                    * Ambil darah dari ujung jari teteskan ke &quot;popper
+                    disc&quot; hingga penuh apabila dilakukan pemeriksaan RDT
+                    ulang di lapangan.
                 </Text>
             </View>
 
@@ -1529,8 +1727,15 @@ function renderPeFormulirPages(
                 </Text>
                 <View style={styles.table}>
                     <View style={styles.tableRowHeader}>
-                        <Text style={[styles.cell, { flex: 1.4 }]}>Parameter Survei</Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right' }]}>
+                        <Text style={[styles.cell, { flex: 1.4 }]}>
+                            Parameter Survei
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 85, textAlign: 'right' },
+                            ]}
+                        >
                             Hasil
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.6 }]}>
@@ -1541,8 +1746,18 @@ function renderPeFormulirPages(
                         <Text style={[styles.cell, { flex: 1.4 }]}>
                             Jumlah Rumah Diperiksa / Positif Jentik
                         </Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right', fontWeight: 'bold' }]}>
-                            {report.pe?.housesInspected ?? households.length} / {totalPositiveHouses}
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 85,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {report.pe?.housesInspected ?? households.length} /{' '}
+                            {totalPositiveHouses}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.6 }]}>
                             Rincian per rumah pada Lampiran 1
@@ -1552,7 +1767,16 @@ function renderPeFormulirPages(
                         <Text style={[styles.cell, { flex: 1.4 }]}>
                             Kontainer (TPA) Diperiksa / Positif
                         </Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 85,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {report.pe?.containersInspected ?? '-'} /{' '}
                             {report.pe?.containersPositive ?? '-'}
                         </Text>
@@ -1564,7 +1788,16 @@ function renderPeFormulirPages(
                         <Text style={[styles.cell, { flex: 1.4 }]}>
                             Angka Bebas Jentik (ABJ)
                         </Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 85,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {abj}%
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.6 }]}>
@@ -1575,7 +1808,16 @@ function renderPeFormulirPages(
                         <Text style={[styles.cell, { flex: 1.4 }]}>
                             House Index (HI) / Container Index (CI)
                         </Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 85,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {hi}% / {ci}%
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.6 }]}>
@@ -1586,11 +1828,21 @@ function renderPeFormulirPages(
                         <Text style={[styles.cell, { flex: 1.4 }]}>
                             Breteau Index (BI) / Abatisasi
                         </Text>
-                        <Text style={[styles.cell, { width: 85, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 85,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {bi}% / {totalAbate} rmn
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.6 }]}>
-                            Sumber jentik: {(fd.sourceLocation as string | undefined) ?? '-'}
+                            Sumber jentik:{' '}
+                            {(fd.sourceLocation as string | undefined) ?? '-'}
                         </Text>
                     </View>
                 </View>
@@ -1619,12 +1871,12 @@ function renderPeFormulirPages(
                 </View>
                 <View style={styles.row}>
                     <Text style={styles.numCol}>3.</Text>
-                    <Text style={styles.label}>Kesimpulan & Rekomendasi PE</Text>
+                    <Text style={styles.label}>
+                        Kesimpulan & Rekomendasi PE
+                    </Text>
                     <Text style={styles.colon}>:</Text>
                     <Text style={styles.value}>
-                        {isPositif
-                            ? 'POSITIF PENULARAN'
-                            : 'NEGATIF PENULARAN'}{' '}
+                        {isPositif ? 'POSITIF PENULARAN' : 'NEGATIF PENULARAN'}{' '}
                         — {report.pe?.recommendation ?? '-'}
                     </Text>
                 </View>
@@ -1751,7 +2003,9 @@ function renderSuratKadinkesPage(
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Perihal</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1, fontWeight: 'bold' }}>{perihal}</Text>
+                    <Text style={{ flex: 1, fontWeight: 'bold' }}>
+                        {perihal}
+                    </Text>
                 </View>
             </View>
 
@@ -1766,42 +2020,106 @@ function renderSuratKadinkesPage(
             {meta.kadinkesShowTable ? (
                 <View style={styles.table}>
                     <View style={styles.tableRowHeader}>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Indikator Entomologi &amp; Kasus</Text>
-                        <Text style={[styles.cell, { width: 110, textAlign: 'right' }]}>Hasil Survei</Text>
-                        <Text style={[styles.cellLast, { flex: 1.4 }]}>Keterangan</Text>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Indikator Entomologi &amp; Kasus
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                { width: 110, textAlign: 'right' },
+                            ]}
+                        >
+                            Hasil Survei
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            Keterangan
+                        </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Angka Bebas Jentik (ABJ)</Text>
-                        <Text style={[styles.cell, { width: 110, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Angka Bebas Jentik (ABJ)
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {report.pe?.abj ?? '-'}%
                         </Text>
-                        <Text style={[styles.cellLast, { flex: 1.4 }]}>Target Kemenkes &gt;= 95%</Text>
+                        <Text style={[styles.cellLast, { flex: 1.4 }]}>
+                            Target Kemenkes &gt;= 95%
+                        </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>House Index (HI)</Text>
-                        <Text style={[styles.cell, { width: 110, textAlign: 'right', fontWeight: 'bold' }]}>
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            House Index (HI)
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
                             {report.pe?.houseIndex ?? '-'}%
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.4 }]}>
-                            {report.pe?.housesPositive ?? 0} dari {report.pe?.housesInspected ?? 0} rumah positif
+                            {report.pe?.housesPositive ?? 0} dari{' '}
+                            {report.pe?.housesInspected ?? 0} rumah positif
                         </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Container Index (CI) / BI</Text>
-                        <Text style={[styles.cell, { width: 110, textAlign: 'right', fontWeight: 'bold' }]}>
-                            {report.pe?.containerIndex ?? '-'}% / {report.pe?.breteauIndex ?? '-'}%
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Container Index (CI) / BI
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {report.pe?.containerIndex ?? '-'}% /{' '}
+                            {report.pe?.breteauIndex ?? '-'}%
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.4 }]}>
-                            {report.pe?.containersPositive ?? 0} dari {report.pe?.containersInspected ?? 0} TPA positif
+                            {report.pe?.containersPositive ?? 0} dari{' '}
+                            {report.pe?.containersInspected ?? 0} TPA positif
                         </Text>
                     </View>
                     <View style={styles.tableRowLast}>
-                        <Text style={[styles.cell, { flex: 1.5 }]}>Status Risiko Penularan</Text>
-                        <Text style={[styles.cell, { width: 110, textAlign: 'right', fontWeight: 'bold' }]}>
-                            {isPositif ? 'POSITIF PENULARAN' : 'NEGATIF PENULARAN'}
+                        <Text style={[styles.cell, { flex: 1.5 }]}>
+                            Status Risiko Penularan
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cell,
+                                {
+                                    width: 110,
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                },
+                            ]}
+                        >
+                            {isPositif
+                                ? 'POSITIF PENULARAN'
+                                : 'NEGATIF PENULARAN'}
                         </Text>
                         <Text style={[styles.cellLast, { flex: 1.4 }]}>
-                            {report.pe?.foggingRecommended ? 'Direkomendasikan Fogging' : 'PSN 3M Plus'}
+                            {report.pe?.foggingRecommended
+                                ? 'Direkomendasikan Fogging'
+                                : 'PSN 3M Plus'}
                         </Text>
                     </View>
                 </View>
@@ -1854,11 +2172,20 @@ function renderSuratKadinkesPage(
 
             {tembusanLines.length > 0 ? (
                 <View style={{ marginTop: 12 }}>
-                    <Text style={{ fontWeight: 'bold', fontSize: 8.5, marginBottom: 2 }}>
+                    <Text
+                        style={{
+                            fontWeight: 'bold',
+                            fontSize: 8.5,
+                            marginBottom: 2,
+                        }}
+                    >
                         {tembusanTitle}
                     </Text>
                     {tembusanLines.map((line, idx) => (
-                        <Text key={`${idx}-${line.slice(0, 16)}`} style={{ fontSize: 8.5 }}>
+                        <Text
+                            key={`${idx}-${line.slice(0, 16)}`}
+                            style={{ fontSize: 8.5 }}
+                        >
                             {line}
                         </Text>
                     ))}
@@ -1867,7 +2194,10 @@ function renderSuratKadinkesPage(
 
             {meta.showFooter ? (
                 <View style={styles.pageFooter} fixed>
-                    <Text>{meta.footerText} · Surat Kadinkes · {report.reportNumber}</Text>
+                    <Text>
+                        {meta.footerText} · Surat Kadinkes ·{' '}
+                        {report.reportNumber}
+                    </Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
                             `Halaman ${pageNumber} dari ${totalPages}`
@@ -1930,7 +2260,9 @@ function renderSuratCamatLurahPage(
                     <View style={styles.row}>
                         <Text style={{ width: 70 }}>Sifat</Text>
                         <Text style={{ width: 10 }}>:</Text>
-                        <Text style={{ flex: 1, fontWeight: 'bold' }}>{sifat}</Text>
+                        <Text style={{ flex: 1, fontWeight: 'bold' }}>
+                            {sifat}
+                        </Text>
                     </View>
                 ) : null}
                 {lampiran ? (
@@ -1943,7 +2275,9 @@ function renderSuratCamatLurahPage(
                 <View style={styles.row}>
                     <Text style={{ width: 70 }}>Perihal</Text>
                     <Text style={{ width: 10 }}>:</Text>
-                    <Text style={{ flex: 1, fontWeight: 'bold' }}>{perihal}</Text>
+                    <Text style={{ flex: 1, fontWeight: 'bold' }}>
+                        {perihal}
+                    </Text>
                 </View>
             </View>
 
@@ -1958,26 +2292,44 @@ function renderSuratCamatLurahPage(
             {meta.camatShowTable ? (
                 <View style={styles.table}>
                     <View style={styles.tableRowHeader}>
-                        <Text style={[styles.cell, { width: 170 }]}>Parameter Lapangan</Text>
-                        <Text style={[styles.cellLast, { flex: 1 }]}>Keterangan</Text>
+                        <Text style={[styles.cell, { width: 170 }]}>
+                            Parameter Lapangan
+                        </Text>
+                        <Text style={[styles.cellLast, { flex: 1 }]}>
+                            Keterangan
+                        </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { width: 170 }]}>Status Risiko Penularan</Text>
-                        <Text style={[styles.cellLast, { flex: 1, fontWeight: 'bold' }]}>
+                        <Text style={[styles.cell, { width: 170 }]}>
+                            Status Risiko Penularan
+                        </Text>
+                        <Text
+                            style={[
+                                styles.cellLast,
+                                { flex: 1, fontWeight: 'bold' },
+                            ]}
+                        >
                             {isPositif
                                 ? 'POSITIF PENULARAN (Wajib Penanggulangan Fokus)'
                                 : 'NEGATIF PENULARAN (Pemantauan & PSN 3M Plus)'}
                         </Text>
                     </View>
                     <View style={styles.tableRow}>
-                        <Text style={[styles.cell, { width: 170 }]}>ABJ / House Index (HI)</Text>
+                        <Text style={[styles.cell, { width: 170 }]}>
+                            ABJ / House Index (HI)
+                        </Text>
                         <Text style={[styles.cellLast, { flex: 1 }]}>
-                            ABJ {report.pe?.abj ?? '-'}% | HI {report.pe?.houseIndex ?? '-'}% (
-                            {report.pe?.housesPositive ?? 0} dari {report.pe?.housesInspected ?? 0} rumah positif jentik)
+                            ABJ {report.pe?.abj ?? '-'}% | HI{' '}
+                            {report.pe?.houseIndex ?? '-'}% (
+                            {report.pe?.housesPositive ?? 0} dari{' '}
+                            {report.pe?.housesInspected ?? 0} rumah positif
+                            jentik)
                         </Text>
                     </View>
                     <View style={styles.tableRowLast}>
-                        <Text style={[styles.cell, { width: 170 }]}>Jadwal Pengasapan (Fogging)</Text>
+                        <Text style={[styles.cell, { width: 170 }]}>
+                            Jadwal Pengasapan (Fogging)
+                        </Text>
                         <Text style={[styles.cellLast, { flex: 1 }]}>
                             {report.foggingCycles.length > 0
                                 ? report.foggingCycles
@@ -1999,7 +2351,9 @@ function renderSuratCamatLurahPage(
                     <Text style={{ fontWeight: 'bold', marginBottom: 4 }}>
                         {dukunganTitle}
                     </Text>
-                    {renderMultilineParagraphs(dukunganBody, { marginBottom: 2 })}
+                    {renderMultilineParagraphs(dukunganBody, {
+                        marginBottom: 2,
+                    })}
                 </View>
             ) : null}
 
@@ -2041,11 +2395,20 @@ function renderSuratCamatLurahPage(
 
             {tembusanLines.length > 0 ? (
                 <View style={{ marginTop: 12 }}>
-                    <Text style={{ fontWeight: 'bold', fontSize: 8.5, marginBottom: 2 }}>
+                    <Text
+                        style={{
+                            fontWeight: 'bold',
+                            fontSize: 8.5,
+                            marginBottom: 2,
+                        }}
+                    >
                         {tembusanTitle}
                     </Text>
                     {tembusanLines.map((line, idx) => (
-                        <Text key={`${idx}-${line.slice(0, 16)}`} style={{ fontSize: 8.5 }}>
+                        <Text
+                            key={`${idx}-${line.slice(0, 16)}`}
+                            style={{ fontSize: 8.5 }}
+                        >
                             {line}
                         </Text>
                     ))}
@@ -2054,7 +2417,10 @@ function renderSuratCamatLurahPage(
 
             {meta.showFooter ? (
                 <View style={styles.pageFooter} fixed>
-                    <Text>{meta.footerText} · Camat &amp; Lurah · {report.reportNumber}</Text>
+                    <Text>
+                        {meta.footerText} · Camat &amp; Lurah ·{' '}
+                        {report.reportNumber}
+                    </Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
                             `Halaman ${pageNumber} dari ${totalPages}`
@@ -2127,6 +2493,7 @@ function renderSuratSrikandiPageContent(params: {
         .map((l) => l.trim())
         .filter(Boolean);
     if (tujuanLines.length === 0) {
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value
         tujuanLines.push('${jabatan_tujuan}');
     }
     const tujuanKota = t(meta.srikandiTujuanKota).trim() || meta.signatureCity;
@@ -2767,9 +3134,7 @@ function BlankHouseRows({ start, count }: { start: number; count: number }) {
                 <Text style={[styles.cell, { width: 34, textAlign: 'center' }]}>
                     Abate
                 </Text>
-                <Text style={[styles.cellLast, { flex: 1 }]}>
-                    Ket / Suspek
-                </Text>
+                <Text style={[styles.cellLast, { flex: 1 }]}>Ket / Suspek</Text>
             </View>
             {Array.from({ length: count }, (_, idx) => {
                 const no = start + idx;
@@ -2839,9 +3204,7 @@ export function PeBlankoDocument({
                 <KopSurat meta={meta} />
 
                 <View style={styles.docHeadingCenter}>
-                    <Text style={styles.docTitle}>
-                        {meta.peFormTitle}
-                    </Text>
+                    <Text style={styles.docTitle}>{meta.peFormTitle}</Text>
                     <Text style={styles.docSubtitle}>
                         {meta.peBlankoSubtitle}
                     </Text>
@@ -2870,10 +3233,7 @@ export function PeBlankoDocument({
                     </Text>
                     <BlankFieldRow num="1." label="Nama Responden / KK" />
                     <BlankFieldRow num="2." label="Umur / Pekerjaan" />
-                    <BlankFieldRow
-                        num="3."
-                        label="Hubungan dengan Penderita"
-                    />
+                    <BlankFieldRow num="3." label="Hubungan dengan Penderita" />
                     <BlankFieldRow num="4." label="Alamat Lengkap" />
                 </View>
 
@@ -2962,7 +3322,7 @@ export function PeBlankoDocument({
                                         { width: 60, textAlign: 'center' },
                                     ]}
                                 >
-                                    [   ]
+                                    [ ]
                                 </Text>
                                 <Text
                                     style={[
@@ -2970,7 +3330,7 @@ export function PeBlankoDocument({
                                         { width: 60, textAlign: 'center' },
                                     ]}
                                 >
-                                    [   ]
+                                    [ ]
                                 </Text>
                             </View>
                         ))}
@@ -3142,9 +3502,7 @@ export function PeBlankoDocument({
                     {meta.peLampiranTag} — Lembar 1/2
                 </Text>
                 <View style={styles.docHeadingCenter}>
-                    <Text style={styles.docTitle}>
-                        {meta.peLampiranTitle}
-                    </Text>
+                    <Text style={styles.docTitle}>{meta.peLampiranTitle}</Text>
                     <Text style={styles.docSubtitle}>
                         Nama Penderita: ................................. ·
                         Kel./RT/RW: ................................. · Tgl PE:
@@ -3203,9 +3561,7 @@ export function PeBlankoDocument({
                     </View>
                 </View>
 
-                <Text style={styles.noteText}>
-                    {meta.peLampiranFootnote}
-                </Text>
+                <Text style={styles.noteText}>{meta.peLampiranFootnote}</Text>
 
                 <View style={styles.sigContainer}>
                     <View style={styles.sigBox} />
@@ -3220,7 +3576,9 @@ export function PeBlankoDocument({
 
                 {meta.showFooter ? (
                     <View style={styles.pageFooter} fixed>
-                        <Text>{meta.footerText} · Lampiran 1 (Rumah 21–40)</Text>
+                        <Text>
+                            {meta.footerText} · Lampiran 1 (Rumah 21–40)
+                        </Text>
                         <Text
                             render={({ pageNumber, totalPages }) =>
                                 `Halaman ${pageNumber} dari ${totalPages}`

@@ -11,8 +11,8 @@ import {
     lt,
     notInArray,
     or,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
@@ -26,47 +26,47 @@ import {
     users,
 } from '@/db/schema';
 import {
-    aggregateAbjRecords,
-    calculateAbjIndices,
-    mergeContainerBreakdowns,
-    rollupPremisesToSummary,
     type AbjZone,
     type AbjZoneOrEmpty,
+    aggregateAbjRecords,
     type ContainerBreakdownMap,
     type ContainerTypeKey,
+    calculateAbjIndices,
+    mergeContainerBreakdowns,
     type PremiseContainerDetail,
+    rollupPremisesToSummary,
 } from '@/lib/abj-calculator';
 import { audit } from '@/lib/audit';
 import type { BoundaryGeoJson } from '@/lib/geo/boundary-schema';
 import { hasPermission } from '@/lib/permissions';
 import { escapeLike, isValidUuid } from '@/lib/security';
-import { scopeToInstitution, type Actor } from '@/lib/session';
+import { type Actor, scopeToInstitution } from '@/lib/session';
 import {
+    type AbjSurveyInput,
     abjSurveyInputSchema,
     abjVerifySchema,
-    type AbjSurveyInput,
 } from './abj-contracts';
 import {
+    type AbjBuildingType,
+    type AbjInputMode,
+    type AbjSurveyCategory,
+    type AbjSurveyStatus,
     canAccessAbjModule,
     canCreateAbjSurvey,
     canManageAbjSurveyRow,
     canSubmitAbjSurveyRow,
     canVerifyAbjSurvey,
     isNonResidentialCategory,
-    type AbjBuildingType,
-    type AbjInputMode,
-    type AbjSurveyCategory,
-    type AbjSurveyStatus,
 } from './abj-labels';
 import { insertNotifications } from './notify';
 import {
     getIsoWeekJakarta,
     MONTH_NAMES_ID,
+    type ResolvedPeriod,
     resolvePeriod,
     todayJakartaParts,
     toWibParts,
     wibMidnight,
-    type ResolvedPeriod,
 } from './report-period';
 
 export type AbjWriteResult =
@@ -480,7 +480,9 @@ export async function getAbjFormOptions(actor: Actor): Promise<AbjFormOptions> {
             (i) => i.id === actor.institutionId,
         );
         const allowedNames = new Set(
-            (myInst?.kelurahanList ?? []).map((n) => normName(n)).filter(Boolean),
+            (myInst?.kelurahanList ?? [])
+                .map((n) => normName(n))
+                .filter(Boolean),
         );
         const filteredKel = allKelurahan.filter((k) =>
             allowedNames.has(normName(k.name)),
@@ -969,7 +971,7 @@ export async function updateAbjSurvey(
     const { week: periodWeek } = getIsoWeekJakarta(input.surveyDate);
 
     let nextStatus: AbjSurveyStatus = existing.status;
-    let submittedAt: Date | null | undefined = undefined;
+    let submittedAt: Date | null | undefined;
     if (input.submitImmediately) {
         nextStatus = 'SUBMITTED';
         submittedAt = new Date();
@@ -1717,7 +1719,10 @@ export async function getAbjAnalytics(
     const kelToPkm = buildPuskesmasKelurahanLookup(activePuskesmas);
 
     let scopedKelurahan = allKelurahan;
-    if (scopedInstId || (filters.puskesmasId && isValidUuid(filters.puskesmasId))) {
+    if (
+        scopedInstId ||
+        (filters.puskesmasId && isValidUuid(filters.puskesmasId))
+    ) {
         const allowedNames = new Set(
             visiblePuskesmas.flatMap((p) =>
                 (p.kelurahanList ?? []).map((k) => normName(k)),
@@ -1946,8 +1951,7 @@ export async function getAbjAnalytics(
             const pGroup = peByKel.get(key);
             const rAgg = rGroup ? aggregateAbjRecords(rGroup.rows) : null;
             const pAgg = pGroup ? aggregateAbjRecords(pGroup.rows) : null;
-            const abjRutin =
-                rAgg && rAgg.housesInspected > 0 ? rAgg.abj : null;
+            const abjRutin = rAgg && rAgg.housesInspected > 0 ? rAgg.abj : null;
             const abjPe = pAgg && pAgg.housesInspected > 0 ? pAgg.abj : null;
             const delta =
                 abjRutin !== null && abjPe !== null
@@ -2178,7 +2182,9 @@ export async function getAbjMapZones(
         const key = normName(k.name);
         const list = surveysByKel.get(key) ?? [];
         const agg = aggregateAbjRecords(list);
-        const verifiedCount = list.filter((x) => x.status === 'VERIFIED').length;
+        const verifiedCount = list.filter(
+            (x) => x.status === 'VERIFIED',
+        ).length;
         const submittedCount = list.filter(
             (x) => x.status === 'SUBMITTED',
         ).length;
@@ -2379,7 +2385,9 @@ export async function getPublicAbjSummary(): Promise<PublicAbjSummary> {
             );
 
         const agg = aggregateAbjRecords(yearRows);
-        const reported = new Set(yearRows.map((r) => normName(r.kelurahanName)));
+        const reported = new Set(
+            yearRows.map((r) => normName(r.kelurahanName)),
+        );
 
         return {
             abjPercent: agg.housesInspected > 0 ? agg.abj : null,

@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
+    type OpenWaWebhookPayload,
     processOpenWaWebhookEvent,
     readWebhookSecret,
     verifyOpenWaSignature,
-    type OpenWaWebhookPayload,
 } from '@/lib/openwa-webhook';
 
 const MAX_WEBHOOK_BYTES = 256 * 1024; // 256 KB
@@ -25,8 +25,13 @@ export async function POST(request: NextRequest) {
     try {
         await ensureDatabaseSchema();
 
-        const contentLength = Number(request.headers.get('content-length') ?? 0);
-        if (Number.isFinite(contentLength) && contentLength > MAX_WEBHOOK_BYTES) {
+        const contentLength = Number(
+            request.headers.get('content-length') ?? 0,
+        );
+        if (
+            Number.isFinite(contentLength) &&
+            contentLength > MAX_WEBHOOK_BYTES
+        ) {
             return NextResponse.json(
                 { ok: false, error: 'Payload melebihi batas 256 KB.' },
                 { status: 413 },

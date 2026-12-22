@@ -3,11 +3,11 @@ import { sanitizeExcelCell } from '@/lib/security';
 import type { Actor } from '@/lib/session';
 import { formatGhprExposureLabel } from './ghpr-labels';
 import {
+    type GhprRegisterExportRow,
     getGhprRegisterByPeriod,
     getGhprRegisterForExport,
     getGhprRekapData,
     getGhprSurveillanceRekap,
-    type GhprRegisterExportRow,
 } from './ghpr-rekap';
 import {
     extractGhprOfficialMetricsCells,
@@ -45,7 +45,9 @@ function appendOfficialGhprSheet(
     locationName: string,
 ) {
     const ws = wb.addWorksheet(sheetName);
-    ws.addRow([sanitizeExcelCell(`${table.title.toUpperCase()} — ${periodLabel}`)]);
+    ws.addRow([
+        sanitizeExcelCell(`${table.title.toUpperCase()} — ${periodLabel}`),
+    ]);
     ws.getRow(1).font = { bold: true, size: 12 };
     ws.addRow([
         sanitizeExcelCell(`${table.description} (Cakupan: ${locationName})`),
@@ -107,7 +109,15 @@ function appendOfficialGhprSheet(
         null,
     ];
 
-    const ageHeaders = ['< 5', '5 - 9', '10 - 14', '15 - 19', '20 - 45', '46 - 64', '64 >'];
+    const ageHeaders = [
+        '< 5',
+        '5 - 9',
+        '10 - 14',
+        '15 - 19',
+        '20 - 45',
+        '46 - 64',
+        '64 >',
+    ];
     const r5 = ws.getRow(5);
     r5.values = [
         null,
@@ -331,7 +341,9 @@ function appendRegisterSheet(
 ) {
     const ws = wb.addWorksheet('Register Individu GHPR');
     ws.addRow([
-        sanitizeExcelCell(`REGISTER INDIVIDU KASUS GHPR KEMENKES — ${periodLabel}`),
+        sanitizeExcelCell(
+            `REGISTER INDIVIDU KASUS GHPR KEMENKES — ${periodLabel}`,
+        ),
     ]);
     ws.getRow(1).font = { bold: true, size: 12 };
     ws.addRow([]);
@@ -536,12 +548,7 @@ export async function generateGhprSurveillanceExcel(
         styleHeaderRow(ws.addRow(headers));
 
         for (const r of data.epiweek.rows) {
-            ws.addRow([
-                r.no,
-                sanitizeExcelCell(r.name),
-                ...r.weeks,
-                r.total,
-            ]);
+            ws.addRow([r.no, sanitizeExcelCell(r.name), ...r.weeks, r.total]);
         }
         const totalRow = ws.addRow([
             '',
@@ -585,7 +592,12 @@ export async function generateGhprSurveillanceExcel(
         ws.addRow([]);
         ws.addRow(['RINGKASAN PER KATEGORI PAJANAN']);
         for (const cat of data.daily.matrix.byCategory) {
-            ws.addRow(['', sanitizeExcelCell(cat.label), ...cat.days, cat.total]);
+            ws.addRow([
+                '',
+                sanitizeExcelCell(cat.label),
+                ...cat.days,
+                cat.total,
+            ]);
         }
 
         ws.addRow([]);

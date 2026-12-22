@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
     isValidUsername,
     loginSchema,
@@ -294,7 +294,9 @@ describe('multi-role registerSchema & verifyRegisterOtpSchema', () => {
         });
         expect(res.success).toBe(false);
         if (!res.success) {
-            expect(res.error.issues.some((i) => i.path[0] === 'roleProfiles')).toBe(true);
+            expect(
+                res.error.issues.some((i) => i.path[0] === 'roleProfiles'),
+            ).toBe(true);
         }
     });
 

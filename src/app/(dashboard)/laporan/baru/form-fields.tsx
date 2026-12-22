@@ -1,11 +1,5 @@
 'use client';
 
-import type { ReactElement } from 'react';
-import {
-    Controller,
-    type Control,
-    type UseFormRegisterReturn,
-} from 'react-hook-form';
 import {
     CheckCircle2,
     Circle,
@@ -13,11 +7,17 @@ import {
     Paperclip,
     ShieldCheck,
 } from 'lucide-react';
+import type { ReactElement } from 'react';
+import {
+    type Control,
+    Controller,
+    type UseFormRegisterReturn,
+} from 'react-hook-form';
 import type { z } from 'zod';
-import { createReportSchema } from '@/lib/domain/form-contracts';
 import { Panel } from '@/components/shell/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { createReportSchema } from '@/lib/domain/form-contracts';
 import { cn } from '@/lib/utils';
 
 export type FormValues = z.input<typeof createReportSchema>;
@@ -117,7 +117,9 @@ export function StepNavigator({
                     >
                         {s.done ? '✓' : s.num}
                     </span>
-                    <span className="truncate text-[12px] font-medium">{s.label}</span>
+                    <span className="truncate text-[12px] font-medium">
+                        {s.label}
+                    </span>
                 </button>
             ))}
         </nav>
@@ -159,9 +161,9 @@ export function SummarySidebar({
             >
                 <div className="space-y-4">
                     {/* Live Mini Dossier */}
-                    <div className="rounded-lg border border-[var(--border)] bg-[var(--ground)]/70 p-3 space-y-1.5">
+                    <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--ground)]/70 p-3">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            <span className="truncate text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">
                                 {facilityLabel?.trim()
                                     ? facilityLabel
                                     : sourceType === 'PUSKESMAS_POLI'
@@ -184,7 +186,9 @@ export function SummarySidebar({
                             )}
                         </div>
                         <p className="truncate text-[13.5px] font-semibold text-foreground">
-                            {patientName?.trim() ? patientName : 'Nama pasien belum diisi'}
+                            {patientName?.trim()
+                                ? patientName
+                                : 'Nama pasien belum diisi'}
                         </p>
                         <p className="truncate text-[11.5px] text-muted-foreground">
                             {kelurahan?.trim()
@@ -199,7 +203,7 @@ export function SummarySidebar({
                             <span className="font-medium text-foreground">
                                 Kelengkapan Data Wajib
                             </span>
-                            <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
+                            <span className="font-mono font-semibold text-[var(--accent)] tabular-nums">
                                 {pct}%
                             </span>
                         </div>
@@ -241,7 +245,9 @@ export function SummarySidebar({
                                             aria-hidden
                                         />
                                     )}
-                                    <span className="truncate">{item.label}</span>
+                                    <span className="truncate">
+                                        {item.label}
+                                    </span>
                                 </button>
                             </li>
                         ))}
@@ -254,22 +260,31 @@ export function SummarySidebar({
                         className="flex w-full items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--raised)]/40 px-3 py-2 text-[12px] transition-colors hover:bg-[var(--raised)]"
                     >
                         <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                            <Paperclip className="size-3.5 text-[var(--accent)]" aria-hidden />
+                            <Paperclip
+                                className="size-3.5 text-[var(--accent)]"
+                                aria-hidden
+                            />
                             Lampiran Berkas
                         </span>
-                        <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
-                            {stagedCount > 0 ? `${stagedCount} berkas siap` : 'Opsional'}
+                        <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                            {stagedCount > 0
+                                ? `${stagedCount} berkas siap`
+                                : 'Opsional'}
                         </span>
                     </button>
 
                     {/* SLA Protocol Callout */}
                     <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--raised)]/35 p-3 text-[12px]">
                         <div className="flex items-center gap-2 font-semibold text-foreground">
-                            <Clock className="size-3.5 text-[var(--accent)]" aria-hidden />
+                            <Clock
+                                className="size-3.5 text-[var(--accent)]"
+                                aria-hidden
+                            />
                             <span>Target Respon SLA 24 Jam</span>
                         </div>
                         <p className="leading-relaxed text-muted-foreground">
-                            Puskesmas wilayah menerima penugasan otomatis dan wajib memverifikasi serta memulai PE dalam 24 jam.
+                            Puskesmas wilayah menerima penugasan otomatis dan
+                            wajib memverifikasi serta memulai PE dalam 24 jam.
                         </p>
                     </div>
 
@@ -279,7 +294,8 @@ export function SummarySidebar({
                             aria-hidden
                         />
                         <span>
-                            NIK, alamat & telepon dienkripsi AES-256-GCM sebelum disimpan.
+                            NIK, alamat & telepon dienkripsi AES-256-GCM sebelum
+                            disimpan.
                         </span>
                     </div>
                 </div>
@@ -427,7 +443,10 @@ export function ControllerField({
                 }
             />
             {error && (
-                <p role="alert" className="mt-1 text-[12px] text-[var(--negative)]">
+                <p
+                    role="alert"
+                    className="mt-1 text-[12px] text-[var(--negative)]"
+                >
                     {error}
                 </p>
             )}

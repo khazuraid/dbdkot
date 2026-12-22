@@ -1,27 +1,23 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { and, asc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { PeLetterEditor } from '@/components/pe/pe-letter-editor';
+import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import { institutions } from '@/db/schema';
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { isValidUuid } from '@/lib/security';
+import {
+    buildAutoPeLetterhead,
+    DEFAULT_PE_OFFICER_TITLE,
+    resolvePeDocumentMeta,
+} from '@/lib/domain/form-contracts';
 import {
     getPuskesmasPeDefaults,
     toPeLetterEditorValues,
 } from '@/lib/domain/pe';
-import {
-    DEFAULT_PE_OFFICER_TITLE,
-    buildAutoPeLetterhead,
-    resolvePeDocumentMeta,
-} from '@/lib/domain/form-contracts';
-import {
-    PageBody,
-    PageContent,
-    PageHeader,
-} from '@/components/shell/page';
-import { Button } from '@/components/ui/button';
-import { PeLetterEditor } from '@/components/pe/pe-letter-editor';
+import { isValidUuid } from '@/lib/security';
+import { actorHasPermission, requirePermission } from '@/lib/session';
 
 export const instant = false;
 
@@ -50,37 +46,37 @@ export default async function PeCustomSuratDefaultsPage({
             ? sp.puskesmasId
             : null;
     const activePuskesmasId =
-        actor.role === 'PUSKESMAS'
-            ? actor.institutionId
-            : requestedPuskesmasId;
+        actor.role === 'PUSKESMAS' ? actor.institutionId : requestedPuskesmasId;
 
-    const [puskesmasOptions, activeInstitution, peDefaults] = await Promise.all([
-        isDinkesOrAdmin
-            ? getDb()
-                  .select({ id: institutions.id, name: institutions.name })
-                  .from(institutions)
-                  .where(
-                      and(
-                          eq(institutions.type, 'PUSKESMAS'),
-                          eq(institutions.isActive, true),
-                      ),
-                  )
-                  .orderBy(asc(institutions.name))
-            : Promise.resolve([]),
-        activePuskesmasId
-            ? getDb()
-                  .select({
-                      id: institutions.id,
-                      name: institutions.name,
-                      city: institutions.city,
-                  })
-                  .from(institutions)
-                  .where(eq(institutions.id, activePuskesmasId))
-                  .limit(1)
-                  .then((r) => r[0] ?? null)
-            : Promise.resolve(null),
-        getPuskesmasPeDefaults(activePuskesmasId),
-    ]);
+    const [puskesmasOptions, activeInstitution, peDefaults] = await Promise.all(
+        [
+            isDinkesOrAdmin
+                ? getDb()
+                      .select({ id: institutions.id, name: institutions.name })
+                      .from(institutions)
+                      .where(
+                          and(
+                              eq(institutions.type, 'PUSKESMAS'),
+                              eq(institutions.isActive, true),
+                          ),
+                      )
+                      .orderBy(asc(institutions.name))
+                : Promise.resolve([]),
+            activePuskesmasId
+                ? getDb()
+                      .select({
+                          id: institutions.id,
+                          name: institutions.name,
+                          city: institutions.city,
+                      })
+                      .from(institutions)
+                      .where(eq(institutions.id, activePuskesmasId))
+                      .limit(1)
+                      .then((r) => r[0] ?? null)
+                : Promise.resolve(null),
+            getPuskesmasPeDefaults(activePuskesmasId),
+        ],
+    );
 
     const autoLetterhead = buildAutoPeLetterhead(
         activeInstitution?.city ?? null,
@@ -115,7 +111,8 @@ export default async function PeCustomSuratDefaultsPage({
                     mode="defaults"
                     institutionId={activePuskesmasId}
                     puskesmasName={
-                        activeInstitution?.name ?? 'Default Global (Semua Puskesmas)'
+                        activeInstitution?.name ??
+                        'Default Global (Semua Puskesmas)'
                     }
                     puskesmasOptions={puskesmasOptions}
                     canSwitchInstitution={isDinkesOrAdmin}

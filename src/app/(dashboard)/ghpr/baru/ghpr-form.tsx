@@ -1,9 +1,5 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { PatternFormat } from 'react-number-format';
 import {
     AlertTriangle,
     Building2,
@@ -17,6 +13,10 @@ import {
     Syringe,
     User,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState, useTransition } from 'react';
+import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import { Panel } from '@/components/shell/page';
@@ -25,29 +25,29 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { calculateAgeFromBirthDate } from '@/lib/domain/form-contracts';
+import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import { createGhprReportSchema } from '@/lib/domain/ghpr-contracts';
 import {
     evaluateGhprClinicalGuidance,
-    generateVarScheduleSlots,
     GHPR_ANATOMY_TAGS,
-    GHPR_ANIMAL_CONDITIONS,
     GHPR_ANIMAL_CONDITION_LABEL,
+    GHPR_ANIMAL_CONDITIONS,
     GHPR_ANIMAL_LABEL,
     GHPR_ANIMAL_OWNERSHIP_LABEL,
     GHPR_ANIMAL_OWNERSHIPS,
     GHPR_ANIMAL_TYPES,
     GHPR_EXPOSURE_OPTIONS,
-    GHPR_VAR_REGIMENS,
     GHPR_VAR_REGIMEN_LABEL,
-    getGhprExposureOptionKey,
-    isAnatomyHighRisk,
+    GHPR_VAR_REGIMENS,
     type GhprAnimalCondition,
     type GhprAnimalOwnership,
     type GhprAnimalType,
     type GhprExposureCategory,
     type GhprVarRegimen,
+    generateVarScheduleSlots,
+    getGhprExposureOptionKey,
+    isAnatomyHighRisk,
 } from '@/lib/domain/ghpr-labels';
-import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
 import type {
     HospitalOption,
@@ -58,8 +58,8 @@ import { cn } from '@/lib/utils';
 import { createGhprReportAction, updateGhprReportAction } from '../actions';
 import {
     FormField,
-    SectionHeading,
     SELECT_CLS,
+    SectionHeading,
     TogglePill,
 } from './ghpr-form-fields';
 import { GhprFormSummary } from './ghpr-form-summary';
@@ -150,8 +150,8 @@ export function GhprForm({
 
     // 0. Faskes Penemu / Sumber Pelaporan Kasus
     const initialSourceType: 'RS' | 'PUSKESMAS_POLI' | 'DINKES' = initialData
-        ? ((initialData.sourceType as 'RS' | 'PUSKESMAS_POLI' | 'DINKES') ||
-          'PUSKESMAS_POLI')
+        ? (initialData.sourceType as 'RS' | 'PUSKESMAS_POLI' | 'DINKES') ||
+          'PUSKESMAS_POLI'
         : isHospitalActor || isCityActor
           ? 'RS'
           : 'PUSKESMAS_POLI';
@@ -189,13 +189,12 @@ export function GhprForm({
     const defaultLocalCity = (actorInstitutionCity || 'Kota Cirebon').trim();
     const initialOutsideCity = Boolean(
         initialData &&
-            !matchedInitialKel &&
-            ((initialData.kota &&
-                initialData.kota.trim().toLowerCase() !==
-                    defaultLocalCity.toLowerCase()) ||
-                (initialData.provinsi &&
-                    initialData.provinsi.trim().toLowerCase() !==
-                        'jawa barat')),
+        !matchedInitialKel &&
+        ((initialData.kota &&
+            initialData.kota.trim().toLowerCase() !==
+                defaultLocalCity.toLowerCase()) ||
+            (initialData.provinsi &&
+                initialData.provinsi.trim().toLowerCase() !== 'jawa barat')),
     );
     const h0Dose = useMemo(
         () => initialData?.doses.find((d) => d.dayLabel === 'H0'),
@@ -206,9 +205,7 @@ export function GhprForm({
     const [patientName, setPatientName] = useState(
         initialData?.patientName ?? '',
     );
-    const [patientNik, setPatientNik] = useState(
-        initialData?.patientNik ?? '',
-    );
+    const [patientNik, setPatientNik] = useState(initialData?.patientNik ?? '');
     const [patientBirthPlace, setPatientBirthPlace] = useState(
         initialData?.patientBirthPlace ?? '',
     );
@@ -265,9 +262,7 @@ export function GhprForm({
     const [incidentAddress, setIncidentAddress] = useState(
         initialData?.incidentAddress ?? '',
     );
-    const [chronology, setChronology] = useState(
-        initialData?.chronology ?? '',
-    );
+    const [chronology, setChronology] = useState(initialData?.chronology ?? '');
 
     // 3. Hewan Penular & Pajanan
     const [hasProvocation, setHasProvocation] = useState(
@@ -279,10 +274,9 @@ export function GhprForm({
     const [animalTypeOther, setAnimalTypeOther] = useState(
         initialData?.animalTypeOther ?? '',
     );
-    const [animalOwnership, setAnimalOwnership] =
-        useState<GhprAnimalOwnership>(
-            initialData?.animalOwnership ?? 'PELIHARAAN',
-        );
+    const [animalOwnership, setAnimalOwnership] = useState<GhprAnimalOwnership>(
+        initialData?.animalOwnership ?? 'PELIHARAAN',
+    );
     const [animalConditionAtIncident, setAnimalConditionAtIncident] =
         useState<GhprAnimalCondition>(
             (initialData?.animalConditionAtIncident as GhprAnimalCondition) ||
@@ -306,9 +300,7 @@ export function GhprForm({
         'YA' | 'TIDAK' | 'TIDAK_DIKETAHUI'
     >(
         (initialData?.animalVaccinatedLastYear as
-            | 'YA'
-            | 'TIDAK'
-            | 'TIDAK_DIKETAHUI') || 'TIDAK',
+            'YA' | 'TIDAK' | 'TIDAK_DIKETAHUI') || 'TIDAK',
     );
     const [deferralAnimalHealthyOwned, setDeferralAnimalHealthyOwned] =
         useState(initialData?.deferralAnimalHealthyOwned ?? false);
@@ -325,18 +317,14 @@ export function GhprForm({
         'BELUM_PERNAH' | 'PERNAH_LENGKAP' | 'PERNAH_2_DOSIS'
     >(
         (initialData?.pepStatus as
-            | 'BELUM_PERNAH'
-            | 'PERNAH_LENGKAP'
-            | 'PERNAH_2_DOSIS') || 'BELUM_PERNAH',
+            'BELUM_PERNAH' | 'PERNAH_LENGKAP' | 'PERNAH_2_DOSIS') ||
+            'BELUM_PERNAH',
     );
     const [previousExposureInterval, setPreviousExposureInterval] = useState<
         'LESS_THAN_3M' | 'BETWEEN_3M_12M' | 'MORE_THAN_12M' | ''
     >(
         (initialData?.previousExposureInterval as
-            | 'LESS_THAN_3M'
-            | 'BETWEEN_3M_12M'
-            | 'MORE_THAN_12M'
-            | '') ?? '',
+            'LESS_THAN_3M' | 'BETWEEN_3M_12M' | 'MORE_THAN_12M' | '') ?? '',
     );
     const [woundWashTiming, setWoundWashTiming] = useState<
         'LE_12H' | 'GT_12H' | 'NOT_WASHED'
@@ -374,9 +362,7 @@ export function GhprForm({
     const [varDay0Brand, setVarDay0Brand] = useState(
         h0Dose?.vaccineBrand ?? '',
     );
-    const [varDay0Batch, setVarDay0Batch] = useState(
-        h0Dose?.batchNumber ?? '',
-    );
+    const [varDay0Batch, setVarDay0Batch] = useState(h0Dose?.batchNumber ?? '');
     const [varStockSourceInstitutionId, setVarStockSourceInstitutionId] =
         useState(h0Dose?.stockSourceInstitutionId ?? '');
     const [sarGiven, setSarGiven] = useState(initialData?.sarGiven ?? false);
@@ -389,12 +375,11 @@ export function GhprForm({
         'NEGATIF' | 'POSITIF' | 'TIDAK_DILAKUKAN'
     >(
         (initialData?.sarSkinTestResult as
-            | 'NEGATIF'
-            | 'POSITIF'
-            | 'TIDAK_DILAKUKAN') || 'NEGATIF',
+            'NEGATIF' | 'POSITIF' | 'TIDAK_DILAKUKAN') || 'NEGATIF',
     );
-    const [rabiesCenterInstitutionId, setRabiesCenterInstitutionId] =
-        useState(initialData?.rabiesCenterInstitutionId ?? '');
+    const [rabiesCenterInstitutionId, setRabiesCenterInstitutionId] = useState(
+        initialData?.rabiesCenterInstitutionId ?? '',
+    );
 
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -431,7 +416,9 @@ export function GhprForm({
     );
 
     const previewSlots = useMemo(() => {
-        const base = varDay0Date ? new Date(`${varDay0Date}T08:00:00`) : new Date();
+        const base = varDay0Date
+            ? new Date(`${varDay0Date}T08:00:00`)
+            : new Date();
         return generateVarScheduleSlots(
             Number.isNaN(base.getTime()) ? new Date() : base,
             varRegimen,
@@ -518,7 +505,6 @@ export function GhprForm({
                     kota.trim().length > 0 &&
                     kecamatan.trim().length > 0 &&
                     kelurahan.trim().length > 0,
-                
             },
             {
                 id: 'sec-hewan',
@@ -787,7 +773,9 @@ export function GhprForm({
                 `Ada ${Object.keys(errors).length} kolom yang belum valid. Mohon periksa isian bertanda merah.`,
             );
             const firstKey = Object.keys(errors)[0];
-            const sectionId = firstKey ? FIELD_SECTION_MAP[firstKey] : undefined;
+            const sectionId = firstKey
+                ? FIELD_SECTION_MAP[firstKey]
+                : undefined;
             if (sectionId) {
                 scrollToSection(sectionId);
             }
@@ -806,9 +794,7 @@ export function GhprForm({
                     res.fieldErrors &&
                     typeof res.fieldErrors === 'object'
                 ) {
-                    setFieldErrors(
-                        res.fieldErrors as Record<string, string>,
-                    );
+                    setFieldErrors(res.fieldErrors as Record<string, string>);
                 }
                 toast.error(res.error);
                 return;
@@ -840,9 +826,7 @@ export function GhprForm({
                 (h) => h.id === sourceInstitutionId,
             );
             return (
-                found?.name ||
-                sourceFacilityName.trim() ||
-                'Rumah Sakit Penemu'
+                found?.name || sourceFacilityName.trim() || 'Rumah Sakit Penemu'
             );
         }
         if (sourceType === 'PUSKESMAS_POLI') {
@@ -927,7 +911,9 @@ export function GhprForm({
                         padded
                         title={
                             <SectionHeading
-                                icon={<Building2 className="size-4" aria-hidden />}
+                                icon={
+                                    <Building2 className="size-4" aria-hidden />
+                                }
                                 title="Sumber Pelaporan Kasus (Faskes Penemu)"
                             />
                         }
@@ -959,8 +945,8 @@ export function GhprForm({
                                         <p className="mt-0.5 text-[12px] text-muted-foreground">
                                             Sumber pelaporan otomatis sesuai
                                             akun Rumah Sakit Anda; kasus
-                                            diteruskan ke Puskesmas domisili
-                                            dan Rabies Center.
+                                            diteruskan ke Puskesmas domisili dan
+                                            Rabies Center.
                                         </p>
                                     </div>
                                 </div>
@@ -1024,7 +1010,9 @@ export function GhprForm({
                                                 !hospitalSelectValue &&
                                                 hospitalOptions.length === 0
                                             ) {
-                                                setHospitalSelectValue('MANUAL');
+                                                setHospitalSelectValue(
+                                                    'MANUAL',
+                                                );
                                             }
                                         }}
                                         className={cn(
@@ -1087,7 +1075,9 @@ export function GhprForm({
                                                             setSourceInstitutionId(
                                                                 '',
                                                             );
-                                                            if (val === 'MANUAL') {
+                                                            if (
+                                                                val === 'MANUAL'
+                                                            ) {
                                                                 setSourceFacilityName(
                                                                     '',
                                                                 );
@@ -1268,7 +1258,9 @@ export function GhprForm({
                                             if (fieldErrors.patientName) {
                                                 validateSingleField(
                                                     'patientName',
-                                                    { patientName: val },
+                                                    {
+                                                        patientName: val,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -1314,7 +1306,9 @@ export function GhprForm({
                                             if (fieldErrors.patientNik) {
                                                 validateSingleField(
                                                     'patientNik',
-                                                    { patientNik: clean },
+                                                    {
+                                                        patientNik: clean,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -1410,7 +1404,9 @@ export function GhprForm({
                                             setPatientBirthDate(val);
                                             validateSingleField(
                                                 'patientBirthDate',
-                                                { patientBirthDate: val },
+                                                {
+                                                    patientBirthDate: val,
+                                                },
                                             );
                                         }}
                                         onBlur={() =>
@@ -1488,7 +1484,9 @@ export function GhprForm({
                                             if (fieldErrors.phonePrimary) {
                                                 validateSingleField(
                                                     'phonePrimary',
-                                                    { phonePrimary: val },
+                                                    {
+                                                        phonePrimary: val,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -1517,7 +1515,9 @@ export function GhprForm({
                                             if (fieldErrors.phoneSecondary) {
                                                 validateSingleField(
                                                     'phoneSecondary',
-                                                    { phoneSecondary: val },
+                                                    {
+                                                        phoneSecondary: val,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -1571,7 +1571,9 @@ export function GhprForm({
                                             setTreatmentDate(val);
                                             validateSingleField(
                                                 'treatmentDate',
-                                                { treatmentDate: val },
+                                                {
+                                                    treatmentDate: val,
+                                                },
                                             );
                                         }}
                                         onBlur={() =>
@@ -1667,8 +1669,8 @@ export function GhprForm({
                                                 )}
                                             >
                                                 <option value="">
-                                                    — Pilih kelurahan terdaftar (
-                                                    {actorInstitutionCity}) —
+                                                    — Pilih kelurahan terdaftar
+                                                    ({actorInstitutionCity}) —
                                                 </option>
                                                 {kelurahanOptions.map((k) => (
                                                     <option
@@ -1729,7 +1731,9 @@ export function GhprForm({
                                                     if (fieldErrors.kelurahan) {
                                                         validateSingleField(
                                                             'kelurahan',
-                                                            { kelurahan: val },
+                                                            {
+                                                                kelurahan: val,
+                                                            },
                                                         );
                                                     }
                                                 }}
@@ -1780,7 +1784,9 @@ export function GhprForm({
                                                     if (fieldErrors.kecamatan) {
                                                         validateSingleField(
                                                             'kecamatan',
-                                                            { kecamatan: val },
+                                                            {
+                                                                kecamatan: val,
+                                                            },
                                                         );
                                                     }
                                                 }}
@@ -1912,7 +1918,9 @@ export function GhprForm({
                                                     if (fieldErrors.kecamatan) {
                                                         validateSingleField(
                                                             'kecamatan',
-                                                            { kecamatan: val },
+                                                            {
+                                                                kecamatan: val,
+                                                            },
                                                         );
                                                     }
                                                 }}
@@ -1944,7 +1952,9 @@ export function GhprForm({
                                                     if (fieldErrors.kelurahan) {
                                                         validateSingleField(
                                                             'kelurahan',
-                                                            { kelurahan: val },
+                                                            {
+                                                                kelurahan: val,
+                                                            },
                                                         );
                                                     }
                                                 }}
@@ -1981,7 +1991,9 @@ export function GhprForm({
                                             if (fieldErrors.patientAddress) {
                                                 validateSingleField(
                                                     'patientAddress',
-                                                    { patientAddress: val },
+                                                    {
+                                                        patientAddress: val,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -2102,7 +2114,8 @@ export function GhprForm({
                                         value={animalType}
                                         onChange={(e) =>
                                             setAnimalType(
-                                                e.target.value as GhprAnimalType,
+                                                e.target
+                                                    .value as GhprAnimalType,
                                             )
                                         }
                                         className={SELECT_CLS}
@@ -2156,7 +2169,9 @@ export function GhprForm({
                                             if (fieldErrors.animalTypeOther) {
                                                 validateSingleField(
                                                     'animalTypeOther',
-                                                    { animalTypeOther: val },
+                                                    {
+                                                        animalTypeOther: val,
+                                                    },
                                                 );
                                             }
                                         }}
@@ -2249,7 +2264,8 @@ export function GhprForm({
                                         Kategori Pajanan &amp; Risiko Luka
                                     </Label>
                                     <span className="text-[11.5px] text-muted-foreground">
-                                        Pilih salah satu kategori pajanan Kemenkes RI
+                                        Pilih salah satu kategori pajanan
+                                        Kemenkes RI
                                     </span>
                                 </div>
 
@@ -2291,7 +2307,7 @@ export function GhprForm({
                                                         : 'border-[var(--border)] bg-[var(--surface)] text-foreground hover:bg-[var(--raised)]',
                                                 )}
                                             >
-                                                <div className="text-[13px] font-semibold leading-snug">
+                                                <div className="text-[13px] leading-snug font-semibold">
                                                     {opt.label}
                                                 </div>
                                                 <div className="mt-1 text-[11.5px] leading-relaxed opacity-85">
@@ -2462,8 +2478,7 @@ export function GhprForm({
                                                 onChange={(e) => {
                                                     const next = e.target
                                                         .value as
-                                                        | 'VAR'
-                                                        | 'BOOSTER';
+                                                        'VAR' | 'BOOSTER';
                                                     setVarActionType(next);
                                                     if (next === 'BOOSTER') {
                                                         setVarRegimen(
@@ -2566,8 +2581,7 @@ export function GhprForm({
                                                     onChange={(e) =>
                                                         setVarRoute(
                                                             e.target.value as
-                                                                | 'IM'
-                                                                | 'ID',
+                                                                'IM' | 'ID',
                                                         )
                                                     }
                                                     className={SELECT_CLS}
@@ -2611,154 +2625,171 @@ export function GhprForm({
                                                 placeholder="Contoh: Verorab / Chirorab"
                                             />
                                         </FormField>
-                                        {varStockSources.length > 0 && (() => {
-                                            const neededQty =
-                                                varRegimen === 'ZAGREB_211' &&
-                                                Number(varInitialDay || 0) === 0
-                                                    ? 2
-                                                    : 1;
-                                            const stockByInst = new Map(
-                                                varStockSources.map((s) => [
-                                                    s.institutionId,
-                                                    s.availableVarStock,
-                                                ]),
-                                            );
-                                            const effectiveSourceId =
-                                                varStockSourceInstitutionId ||
-                                                rabiesCenterInstitutionId ||
-                                                actorInstitutionId ||
-                                                '';
-                                            const selectedAvail = varStockSourceInstitutionId
-                                                ? (stockByInst.get(
-                                                      varStockSourceInstitutionId,
-                                                  ) ?? 0)
-                                                : (actorInstitutionId
-                                                      ? (stockByInst.get(
-                                                            actorInstitutionId,
-                                                        ) ?? 0)
-                                                      : 0) ||
-                                                  (rabiesCenterInstitutionId
-                                                      ? (stockByInst.get(
-                                                            rabiesCenterInstitutionId,
-                                                        ) ?? 0)
-                                                      : 0) ||
-                                                  varStockSources
-                                                      .filter(
-                                                          (s) =>
-                                                              s.institutionType ===
-                                                              'DINAS_KESEHATAN',
-                                                      )
-                                                      .reduce(
-                                                          (acc, s) =>
-                                                              acc +
-                                                              s.availableVarStock,
-                                                          0,
-                                                      );
-                                            const isShort =
-                                                selectedAvail < neededQty;
-                                            return (
-                                                <div className="space-y-2 sm:col-span-2">
-                                                    <FormField
-                                                        label="Asal Stok VAR (Otomatis Terpotong saat Kirim)"
-                                                        htmlFor="ghpr-var-stock-src"
-                                                        hint={
-                                                            actorIsRabiesCenter
-                                                                ? 'Default memakai stok faskes Anda atau fallback Gudang Dinkes. Bisa pilih RC lain bila bon vial lintas wilayah.'
-                                                                : 'Khusus faskes non-Rabies Center: pilih Rabies Center (bebas lintas kecamatan) atau Gudang Dinkes asal vial VAR.'
-                                                        }
-                                                    >
-                                                        <select
-                                                            id="ghpr-var-stock-src"
-                                                            value={
-                                                                varStockSourceInstitutionId
+                                        {varStockSources.length > 0 &&
+                                            (() => {
+                                                const neededQty =
+                                                    varRegimen ===
+                                                        'ZAGREB_211' &&
+                                                    Number(
+                                                        varInitialDay || 0,
+                                                    ) === 0
+                                                        ? 2
+                                                        : 1;
+                                                const stockByInst = new Map(
+                                                    varStockSources.map((s) => [
+                                                        s.institutionId,
+                                                        s.availableVarStock,
+                                                    ]),
+                                                );
+                                                const effectiveSourceId =
+                                                    varStockSourceInstitutionId ||
+                                                    rabiesCenterInstitutionId ||
+                                                    actorInstitutionId ||
+                                                    '';
+                                                const selectedAvail =
+                                                    varStockSourceInstitutionId
+                                                        ? (stockByInst.get(
+                                                              varStockSourceInstitutionId,
+                                                          ) ?? 0)
+                                                        : (actorInstitutionId
+                                                              ? (stockByInst.get(
+                                                                    actorInstitutionId,
+                                                                ) ?? 0)
+                                                              : 0) ||
+                                                          (rabiesCenterInstitutionId
+                                                              ? (stockByInst.get(
+                                                                    rabiesCenterInstitutionId,
+                                                                ) ?? 0)
+                                                              : 0) ||
+                                                          varStockSources
+                                                              .filter(
+                                                                  (s) =>
+                                                                      s.institutionType ===
+                                                                      'DINAS_KESEHATAN',
+                                                              )
+                                                              .reduce(
+                                                                  (acc, s) =>
+                                                                      acc +
+                                                                      s.availableVarStock,
+                                                                  0,
+                                                              );
+                                                const isShort =
+                                                    selectedAvail < neededQty;
+                                                return (
+                                                    <div className="space-y-2 sm:col-span-2">
+                                                        <FormField
+                                                            label="Asal Stok VAR (Otomatis Terpotong saat Kirim)"
+                                                            htmlFor="ghpr-var-stock-src"
+                                                            hint={
+                                                                actorIsRabiesCenter
+                                                                    ? 'Default memakai stok faskes Anda atau fallback Gudang Dinkes. Bisa pilih RC lain bila bon vial lintas wilayah.'
+                                                                    : 'Khusus faskes non-Rabies Center: pilih Rabies Center (bebas lintas kecamatan) atau Gudang Dinkes asal vial VAR.'
                                                             }
-                                                            onChange={(e) =>
-                                                                setVarStockSourceInstitutionId(
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className={SELECT_CLS}
                                                         >
-                                                            <option value="">
-                                                                Otomatis (
-                                                                {actorIsRabiesCenter
-                                                                    ? `${actorInstitutionName}`
-                                                                    : 'Faskes / Rujukan RC'}
-                                                                {' → '}Gudang
-                                                                Dinkes)
-                                                            </option>
-                                                            {varStockSources.map(
-                                                                (src) => (
-                                                                    <option
-                                                                        key={
-                                                                            src.institutionId
-                                                                        }
-                                                                        value={
-                                                                            src.institutionId
-                                                                        }
-                                                                    >
+                                                            <select
+                                                                id="ghpr-var-stock-src"
+                                                                value={
+                                                                    varStockSourceInstitutionId
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setVarStockSourceInstitutionId(
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                className={
+                                                                    SELECT_CLS
+                                                                }
+                                                            >
+                                                                <option value="">
+                                                                    Otomatis (
+                                                                    {actorIsRabiesCenter
+                                                                        ? `${actorInstitutionName}`
+                                                                        : 'Faskes / Rujukan RC'}
+                                                                    {' → '}
+                                                                    Gudang
+                                                                    Dinkes)
+                                                                </option>
+                                                                {varStockSources.map(
+                                                                    (src) => (
+                                                                        <option
+                                                                            key={
+                                                                                src.institutionId
+                                                                            }
+                                                                            value={
+                                                                                src.institutionId
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                src.institutionName
+                                                                            }
+                                                                            {src.isRabiesCenter
+                                                                                ? ' ★'
+                                                                                : ''}
+                                                                            {
+                                                                                ' · '
+                                                                            }
+                                                                            Stok
+                                                                            VAR:{' '}
+                                                                            {
+                                                                                src.availableVarStock
+                                                                            }{' '}
+                                                                            vial
+                                                                        </option>
+                                                                    ),
+                                                                )}
+                                                            </select>
+                                                        </FormField>
+                                                        {isShort &&
+                                                            !(
+                                                                isEditMode &&
+                                                                (h0Dose?.stockDeductedQty ??
+                                                                    0) > 0 &&
+                                                                (!effectiveSourceId ||
+                                                                    effectiveSourceId ===
+                                                                        (h0Dose?.stockSourceInstitutionId ??
+                                                                            effectiveSourceId))
+                                                            ) && (
+                                                                <div className="rounded-[var(--radius-control)] border border-rose-500/40 bg-rose-50/80 px-3 py-2 text-[12px] text-rose-900 dark:bg-rose-950/35 dark:text-rose-200">
+                                                                    Stok VAR
+                                                                    aktif di
+                                                                    sumber
+                                                                    terpilih
+                                                                    saat ini{' '}
+                                                                    <strong>
                                                                         {
-                                                                            src.institutionName
-                                                                        }
-                                                                        {src.isRabiesCenter
-                                                                            ? ' ★'
-                                                                            : ''}
-                                                                        {' · '}
-                                                                        Stok VAR:{' '}
-                                                                        {
-                                                                            src.availableVarStock
+                                                                            selectedAvail
                                                                         }{' '}
                                                                         vial
-                                                                    </option>
-                                                                ),
+                                                                    </strong>{' '}
+                                                                    (butuh{' '}
+                                                                    <strong>
+                                                                        {
+                                                                            neededQty
+                                                                        }{' '}
+                                                                        vial
+                                                                    </strong>
+                                                                    ). Wajib isi
+                                                                    atau
+                                                                    distribusikan
+                                                                    stok VAR
+                                                                    dulu di{' '}
+                                                                    <strong>
+                                                                        Stok VAR
+                                                                    </strong>
+                                                                    , pilih
+                                                                    Rabies
+                                                                    Center lain
+                                                                    yang stoknya
+                                                                    tersedia,
+                                                                    atau simpan
+                                                                    sebagai
+                                                                    Draf.
+                                                                </div>
                                                             )}
-                                                        </select>
-                                                    </FormField>
-                                                    {isShort &&
-                                                        !(
-                                                            isEditMode &&
-                                                            (h0Dose?.stockDeductedQty ??
-                                                                0) > 0 &&
-                                                            (!effectiveSourceId ||
-                                                                effectiveSourceId ===
-                                                                    (h0Dose?.stockSourceInstitutionId ??
-                                                                        effectiveSourceId))
-                                                        ) && (
-                                                            <div className="rounded-[var(--radius-control)] border border-rose-500/40 bg-rose-50/80 px-3 py-2 text-[12px] text-rose-900 dark:bg-rose-950/35 dark:text-rose-200">
-                                                                Stok VAR aktif
-                                                                di sumber
-                                                                terpilih saat
-                                                                ini{' '}
-                                                                <strong>
-                                                                    {
-                                                                        selectedAvail
-                                                                    }{' '}
-                                                                    vial
-                                                                </strong>{' '}
-                                                                (butuh{' '}
-                                                                <strong>
-                                                                    {neededQty}{' '}
-                                                                    vial
-                                                                </strong>
-                                                                ). Wajib isi
-                                                                atau
-                                                                distribusikan
-                                                                stok VAR dulu di{' '}
-                                                                <strong>
-                                                                    Stok VAR
-                                                                </strong>
-                                                                , pilih Rabies
-                                                                Center lain yang
-                                                                stoknya
-                                                                tersedia, atau
-                                                                simpan sebagai
-                                                                Draf.
-                                                            </div>
-                                                        )}
-                                                </div>
-                                            );
-                                        })()}
+                                                    </div>
+                                                );
+                                            })()}
                                     </div>
                                 )}
                             </div>

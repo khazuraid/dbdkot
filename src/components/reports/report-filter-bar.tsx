@@ -1,7 +1,5 @@
 'use client';
 
-import { useCallback, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     ClockAlert,
     FileSpreadsheet,
@@ -11,6 +9,8 @@ import {
     SlidersHorizontal,
     X,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useRef, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Popover,
@@ -18,14 +18,14 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import {
+    type ActiveReportFilters,
     buildLaporanQuery,
     CASE_TYPE_LABEL,
-    STATUS_LABEL,
-    STATUSES,
-    type ActiveReportFilters,
     type ReportAgeGroup,
     type ReportPeriod,
     type ReportStatus,
+    STATUS_LABEL,
+    STATUSES,
 } from '@/lib/domain/report-labels';
 import { cn } from '@/lib/utils';
 
@@ -357,8 +357,8 @@ export function ReportFilterBar({
                                                 applyFilters({
                                                     gender:
                                                         (e.target.value as
-                                                            | 'L'
-                                                            | 'P') || undefined,
+                                                            'L' | 'P') ||
+                                                        undefined,
                                                 })
                                             }
                                             className="h-8 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px] text-foreground outline-none focus:border-[var(--accent)]"

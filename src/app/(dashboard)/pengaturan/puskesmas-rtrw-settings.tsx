@@ -1,8 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     ArrowRight,
@@ -12,12 +9,15 @@ import {
     MapPin,
     Save,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
 import { savePuskesmasRtRwAction } from './actions';
 
 type KelurahanDraft = {
@@ -49,7 +49,8 @@ export function PuskesmasRtRwSettings({
                 id: item.id,
                 name: item.name,
                 kecamatan: item.kecamatan,
-                rwCountInput: existing.length > 0 ? String(existing.length) : '',
+                rwCountInput:
+                    existing.length > 0 ? String(existing.length) : '',
                 rtCounts: existing.map((n) => String(n)),
                 uniformRt: '',
             };
@@ -90,7 +91,9 @@ export function PuskesmasRtRwSettings({
     const handleUniformChange = (kelId: string, rawVal: string) => {
         const cleaned = rawVal.replace(/\D/g, '');
         setDrafts((prev) =>
-            prev.map((d) => (d.id === kelId ? { ...d, uniformRt: cleaned } : d)),
+            prev.map((d) =>
+                d.id === kelId ? { ...d, uniformRt: cleaned } : d,
+            ),
         );
     };
 
@@ -179,7 +182,8 @@ export function PuskesmasRtRwSettings({
                         <p className="leading-relaxed">
                             Institusi{' '}
                             <strong>
-                                {initialStatus.institutionName ?? 'Puskesmas Anda'}
+                                {initialStatus.institutionName ??
+                                    'Puskesmas Anda'}
                             </strong>{' '}
                             belum memiliki daftar kelurahan wilayah kerja di
                             master institusi. Mohon hubungi Administrator atau
@@ -267,7 +271,7 @@ export function PuskesmasRtRwSettings({
                         }
                         aside={
                             isKelValid ? (
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2.5 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--pill-positive-ink)]">
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[var(--pill-positive-ink)] tabular-nums">
                                     <CheckCircle2 className="size-3.5" />
                                     {rwCount} RW · {totalRt} RT
                                 </span>
@@ -349,8 +353,8 @@ export function PuskesmasRtRwSettings({
                             {rwCount > 0 ? (
                                 <div className="space-y-2">
                                     <p className="text-[12px] font-medium text-muted-foreground">
-                                        Masukkan jumlah RT untuk masing-masing RW
-                                        (RW 001 s/d RW{' '}
+                                        Masukkan jumlah RT untuk masing-masing
+                                        RW (RW 001 s/d RW{' '}
                                         {String(rwCount).padStart(3, '0')}):
                                     </p>
                                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
@@ -412,14 +416,15 @@ export function PuskesmasRtRwSettings({
                     Laporan Kasus Baru dan Edit Laporan untuk kelurahan terkait.
                 </p>
                 <div className="flex w-full flex-wrap items-center justify-end gap-2.5 sm:w-auto">
-                    {savedComplete && initialStatus.unmatchedNames.length === 0 && (
-                        <Button asChild variant="outline">
-                            <Link href="/laporan/baru" className="gap-1.5">
-                                <span>Lanjut Lapor Kasus Baru</span>
-                                <ArrowRight className="size-4" />
-                            </Link>
-                        </Button>
-                    )}
+                    {savedComplete &&
+                        initialStatus.unmatchedNames.length === 0 && (
+                            <Button asChild variant="outline">
+                                <Link href="/laporan/baru" className="gap-1.5">
+                                    <span>Lanjut Lapor Kasus Baru</span>
+                                    <ArrowRight className="size-4" />
+                                </Link>
+                            </Button>
+                        )}
                     <Button type="submit" disabled={saving} className="gap-2">
                         {saving ? (
                             <>

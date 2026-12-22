@@ -1,30 +1,31 @@
 import Link from 'next/link';
-import { actorHasPermission, requireProgram } from '@/lib/session';
-import { ensureDatabaseSchema } from '@/db/ensure-schema';
-import {
-    buildLaporanQuery,
-    isReportStageKey,
-    listReports,
-    listReportStageCounts,
-    STATUSES,
-    STATUS_LABEL,
-    type ActiveReportFilters,
-    type ReportAgeGroup,
-    type ReportPeriod,
-    type ReportStageKey,
-    type ReportStatus,
-} from '@/lib/domain/reports';
-import { formatNumber, formatTime } from '@/lib/format';
+import { ReportFilterBar } from '@/components/reports/report-filter-bar';
+import { ReportTable } from '@/components/reports/report-table';
+import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
+import { LiveData } from '@/components/shell/live-data';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { LiveData } from '@/components/shell/live-data';
 import { Pager, readPage } from '@/components/shell/pager-view';
-import { ReportFilterBar } from '@/components/reports/report-filter-bar';
-import { ReportTable } from '@/components/reports/report-table';
+import { ensureDatabaseSchema } from '@/db/ensure-schema';
+import {
+    type ActiveReportFilters,
+    buildLaporanQuery,
+    isReportStageKey,
+    listReportStageCounts,
+    listReports,
+    type ReportAgeGroup,
+    type ReportPeriod,
+    type ReportStageKey,
+    type ReportStatus,
+    STATUS_LABEL,
+    STATUSES,
+} from '@/lib/domain/reports';
+import { formatNumber, formatTime } from '@/lib/format';
+import { actorHasPermission, requireProgram } from '@/lib/session';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
 export const instant = false;
@@ -41,6 +42,7 @@ type SearchParams = {
     clusterOnly?: string;
     slaOverdueOnly?: string;
     page?: string;
+    error?: string;
 };
 
 export default async function LaporanPage({
@@ -189,6 +191,7 @@ export default async function LaporanPage({
             />
 
             <PageContent>
+                <AccessDeniedBanner code={sp.error} />
                 {/* Modern Unified Command Filter Bar */}
                 <ReportFilterBar
                     filters={activeFilters}

@@ -1,26 +1,25 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
 import {
+    type CellData,
     columnFilteringFeature,
     createColumnHelper,
     createFilteredRowModel,
     createPaginatedRowModel,
     createSortedRowModel,
-    filterFn_includesString,
     FlexRender,
+    filterFn_includesString,
     globalFilteringFeature,
+    type RowData,
     rowPaginationFeature,
     rowSortingFeature,
     sortFn_alphanumeric,
     sortFn_basic,
     sortFn_datetime,
     sortFn_text,
+    type TableFeatures,
     tableFeatures,
     useTable,
-    type CellData,
-    type RowData,
-    type TableFeatures,
 } from '@tanstack/react-table';
 import {
     ArrowDown,
@@ -31,6 +30,7 @@ import {
     Search,
     X,
 } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Empty } from './page';
 
@@ -123,11 +123,16 @@ const serializedHelper = createColumnHelper<
 
 function SortIndicator({ sorted }: { sorted: false | 'asc' | 'desc' }) {
     if (sorted === 'asc') {
-        return <ArrowUp aria-hidden className="size-3 shrink-0 text-foreground" />;
+        return (
+            <ArrowUp aria-hidden className="size-3 shrink-0 text-foreground" />
+        );
     }
     if (sorted === 'desc') {
         return (
-            <ArrowDown aria-hidden className="size-3 shrink-0 text-foreground" />
+            <ArrowDown
+                aria-hidden
+                className="size-3 shrink-0 text-foreground"
+            />
         );
     }
     return (
@@ -171,7 +176,8 @@ export function TanStackSerializedTable({
                         header: () => col.header,
                         enableSorting: col.sortable ?? false,
                         enableGlobalFilter: true,
-                        cell: (info) => info.row.original.cells[col.key] ?? null,
+                        cell: (info) =>
+                            info.row.original.cells[col.key] ?? null,
                         meta: {
                             align: col.align,
                             className: col.className,
@@ -223,8 +229,8 @@ export function TanStackSerializedTable({
         <div
             className={cn(
                 !borderless &&
-                    'isolate relative w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-xs',
-                borderless && 'isolate relative w-full',
+                    'relative isolate w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-xs',
+                borderless && 'relative isolate w-full',
                 className,
             )}
         >
@@ -265,7 +271,10 @@ export function TanStackSerializedTable({
             )}
 
             <div
-                className={cn('w-full overflow-x-auto', maxHeight && 'overflow-y-auto')}
+                className={cn(
+                    'w-full overflow-x-auto',
+                    maxHeight && 'overflow-y-auto',
+                )}
                 style={maxHeight ? { maxHeight } : undefined}
             >
                 <table
@@ -274,9 +283,13 @@ export function TanStackSerializedTable({
                         compact ? 'text-xs' : 'text-sm',
                         tableClassName,
                     )}
-                    style={minWidth > 0 ? { minWidth: `${minWidth}px` } : undefined}
+                    style={
+                        minWidth > 0 ? { minWidth: `${minWidth}px` } : undefined
+                    }
                 >
-                    {caption && <caption className="sr-only">{caption}</caption>}
+                    {caption && (
+                        <caption className="sr-only">{caption}</caption>
+                    )}
                     <thead className="sticky top-0 z-20 bg-[var(--surface)] shadow-[0_1px_0_0_var(--border)]">
                         {headerGroups.map((headerGroup) => (
                             <tr
@@ -325,7 +338,9 @@ export function TanStackSerializedTable({
                                                             'mx-auto',
                                                     )}
                                                 >
-                                                    <FlexRender header={header} />
+                                                    <FlexRender
+                                                        header={header}
+                                                    />
                                                     <SortIndicator
                                                         sorted={sorted}
                                                     />
@@ -374,7 +389,10 @@ export function TanStackSerializedTable({
                                                 }}
                                                 className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-[var(--raised)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 focus-visible:outline-none"
                                             >
-                                                <X className="size-3" aria-hidden />
+                                                <X
+                                                    className="size-3"
+                                                    aria-hidden
+                                                />
                                                 Hapus pencarian
                                             </button>
                                         ) : null}
@@ -444,8 +462,8 @@ export function TanStackSerializedTable({
             {pageSize && pageCount > 1 && (
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--raised)]/30 px-3.5 py-2 text-xs text-muted-foreground">
                     <span className="num">
-                        Halaman {pageIndex + 1} dari {pageCount} ({totalFiltered}{' '}
-                        baris)
+                        Halaman {pageIndex + 1} dari {pageCount} (
+                        {totalFiltered} baris)
                     </span>
                     <div className="flex items-center gap-1">
                         <button

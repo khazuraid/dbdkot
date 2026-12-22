@@ -1,25 +1,28 @@
 import { and, count, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
-    conversationUsers,
     conversations,
+    conversationUsers,
     institutions,
     messages,
-    reportsRS,
     notifications,
+    reportsRS,
     systemSettings,
     users,
 } from '@/db/schema';
-import type { Actor } from '@/lib/session';
 import { audit } from '@/lib/audit';
 import { decryptPii } from '@/lib/crypto';
 import { enqueueSla } from '@/lib/queue';
-import { isValidUuid } from '@/lib/security';
 import {
     publishChatEvent,
     type RealtimeChatMessage,
 } from '@/lib/realtime-chat';
-import { assignReportByKelurahan, findPuskesmasByKelurahan } from './assignment';
+import { isValidUuid } from '@/lib/security';
+import type { Actor } from '@/lib/session';
+import {
+    assignReportByKelurahan,
+    findPuskesmasByKelurahan,
+} from './assignment';
 import { enqueueWaSafe, insertNotifications } from './notify';
 import { activeApprovedOfficerSql } from './program-officers';
 import { transitionReport } from './report-detail';
@@ -938,8 +941,7 @@ export async function createConversation(
             { kind: 'USER', userId: peerId },
             {
                 title: `Pesan baru dari ${senderLabel}`,
-                message:
-                    text.length > 140 ? `${text.slice(0, 137)}...` : text,
+                message: text.length > 140 ? `${text.slice(0, 137)}...` : text,
                 type: 'MESSAGE',
                 entityType: 'CONVERSATION',
                 entityId: id.conversationId,
@@ -1031,11 +1033,7 @@ export async function getConversationHeader(
         others.map((o) => o.name).join(', ') ||
         'Percakapan';
     const subtitle = Array.from(
-        new Set(
-            others
-                .map((o) => o.institutionName || o.role)
-                .filter(Boolean),
-        ),
+        new Set(others.map((o) => o.institutionName || o.role).filter(Boolean)),
     ).join(' · ');
 
     return { title, subtitle };

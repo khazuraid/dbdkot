@@ -37,7 +37,9 @@ export function generateShortCode(length = 6): string {
     return code;
 }
 
-export async function getOrCreateShortPath(targetPath: string): Promise<string> {
+export async function getOrCreateShortPath(
+    targetPath: string,
+): Promise<string> {
     const normalized = normalizeShortTargetPath(targetPath);
     if (!normalized) return targetPath;
     if (normalized.startsWith('/s/')) return normalized;
@@ -87,7 +89,9 @@ export async function getOrCreateShortPath(targetPath: string): Promise<string> 
     return normalized;
 }
 
-export async function resolveShortLinkCode(code: string): Promise<string | null> {
+export async function resolveShortLinkCode(
+    code: string,
+): Promise<string | null> {
     const trimmed = code.trim();
     if (!/^[A-Za-z0-9]{4,16}$/.test(trimmed)) return null;
 
@@ -121,7 +125,9 @@ export async function shortenAppUrlsInMessage(
 ): Promise<string> {
     if (!message) return message;
     const resolvedOrigin =
-        origin !== undefined ? origin.trim().replace(/\/+$/, '') : resolveAppOrigin();
+        origin !== undefined
+            ? origin.trim().replace(/\/+$/, '')
+            : resolveAppOrigin();
 
     const pathCache = new Map<string, string>();
     const getShort = async (rawPath: string): Promise<string> => {

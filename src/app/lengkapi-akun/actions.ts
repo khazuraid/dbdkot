@@ -1,8 +1,8 @@
 'use server';
 
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
-import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { institutions, users } from '@/db/schema';
 import { audit } from '@/lib/audit';
@@ -33,7 +33,7 @@ export async function completeAccountOnboardingAction(input: {
     whatsappPhone?: string;
     whatsappOptIn?: boolean;
 }): Promise<CompleteOnboardingResult> {
-    let session;
+    let session: Awaited<ReturnType<typeof auth.api.getSession>>;
     try {
         session = await auth.api.getSession({ headers: await headers() });
     } catch {
@@ -208,7 +208,9 @@ export async function completeAccountOnboardingAction(input: {
             };
         }
 
-        const normalizedPhone = normalizeWhatsAppPhoneInput(input.whatsappPhone);
+        const normalizedPhone = normalizeWhatsAppPhoneInput(
+            input.whatsappPhone,
+        );
         const nextOptIn = input.whatsappOptIn ?? true;
         updates.whatsappPhone = normalizedPhone;
         updates.whatsappOptIn = nextOptIn;

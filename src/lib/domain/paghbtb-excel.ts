@@ -3,7 +3,9 @@ import { sanitizeExcelCell } from '@/lib/security';
 import type { Actor } from '@/lib/session';
 import {
     getPaghbtbRegisterByPeriod,
+    getPaghbtbSpecialReportRows,
     getPaghbtbSurveillanceRekap,
+    mapPaghbtbSpecialReportRow,
     type PaghbtbRegisterExportRow,
 } from './paghbtb-rekap';
 import {
@@ -12,6 +14,23 @@ import {
     type PaghbtbRekapTab,
     type PaghbtbSurveillanceFilters,
 } from './paghbtb-rekap-types';
+import {
+    buildPaghbtbSpecialVillageRecap,
+    computePaghbtbSpecialRecapTotals,
+    flattenPaghbtbSpecialBlocks,
+    formatPaghbtbSpecialDate,
+    getPaghbtbSpecialDisplayCells,
+    getPaghbtbSpecialMeninggalRows,
+    groupPaghbtbSpecialRows,
+    groupPaghbtbSpecialRowsByKabKota,
+    PAGHBTB_SPECIAL_COLUMN_WIDTHS,
+    PAGHBTB_SPECIAL_RECAP_HEADERS,
+    PAGHBTB_SPECIAL_REPORT_HEADERS,
+    PAGHBTB_SPECIAL_VILLAGE_HEADERS,
+    type PaghbtbSpecialRecapTotals,
+    type PaghbtbSpecialReportRow,
+    sanitizePaghbtbSheetName,
+} from './paghbtb-special-report';
 import type { ResolvedPeriod } from './report-period';
 import type { WilayahScope } from './surveillance-types';
 
@@ -236,12 +255,7 @@ export async function generatePaghbtbSurveillanceExcel(
         styleHeaderRow(ws.addRow(headers));
 
         for (const r of data.epiweek.rows) {
-            ws.addRow([
-                r.no,
-                sanitizeExcelCell(r.name),
-                ...r.weeks,
-                r.total,
-            ]);
+            ws.addRow([r.no, sanitizeExcelCell(r.name), ...r.weeks, r.total]);
         }
         const totalRow = ws.addRow([
             '',
@@ -473,6 +487,283 @@ export async function generatePaghbtbSurveillanceExcel(
     }
 
     appendRegisterSheet(wb, data.periodLabel, register);
+    const arrBuf = await wb.xlsx.writeBuffer();
+    return Buffer.from(arrBuf);
+}
+
+const SPECIAL_TITLE_FILL = {
+    type: 'pattern' as const,
+    pattern: 'solid' as const,
+    fgColor: { argb: 'FF0F766E' },
+};
+
+/**
+ * One 20-column "Laporan Khusus" register sheet: title, metadata header,
+ * then repeated month separator blocks under each year.
+ */
+function appendSpecialRegisterSheet(
+    wb: ExcelJS.Workbook,
+    sheetName: string,
+    rows: readonly PaghbtbSpecialReportRow[],
+    meta: { periodLabel: string; scopeLabel: string; subtitle?: string },
+): ExcelJS.Worksheet {
+    const ws = wb.addWorksheet(sheetName);
+    const title = ws.addRow([
+        sanitizeExcelCell(
+            `LAPORAN KHUSUS PAGHBTB${meta.subtitle ? ` — ${meta.subtitle}` : ''}`,
+        ),
+    ]);
+    title.font = { bold: true, size: 13 };
+    ws.addRow([sanitizeExcelCell(`Periode: ${meta.periodLabel}`)]);
+    ws.addRow([sanitizeExcelCell(`Cakupan: ${meta.scopeLabel}`)]);
+    ws.addRow([
+        sanitizeExcelCell(
+            `Jumlah kasus: ${rows.length} · Dicetak: ${formatPaghbtbSpecialDate(new Date())}`,
+        ),
+    ]);
+    ws.addRow([]);
+
+    const headerRow = ws.addRow([...PAGHBTB_SPECIAL_REPORT_HEADERS]);
+    styleHeaderRow(headerRow);
+    headerRow.height = 44;
+    headerRow.eachCell((c) => {
+        c.alignment = {
+            vertical: 'middle',
+            horizontal: 'center',
+            wrapText: true,
+        };
+    });
+
+    const blocks = groupPaghbtbSpecialRows(rows);
+
+    if (blocks.length === 0) {
+        const empty = ws.addRow([
+            'Belum ada kasus pada periode dan filter ini.',
+        ]);
+        empty.font = { italic: true };
+    }
+
+    for (const yearBlock of blocks) {
+        const yearRow = ws.addRow([
+            sanitizeExcelCell(
+                `${yearBlock.label} (${yearBlock.totalCases} KASUS)`,
+            ),
+        ]);
+        yearRow.font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } };
+        yearRow.eachCell((c) => {
+            c.fill = SPECIAL_TITLE_FILL;
+        });
+
+        for (const monthBlock of yearBlock.months) {
+            const monthRow = ws.addRow([
+                sanitizeExcelCell(
+                    `${monthBlock.monthLabel} — ${monthBlock.rows.length} KASUS`,
+                ),
+            ]);
+            monthRow.font = { bold: true };
+            monthRow.eachCell((c) => {
+                c.fill = {
+                    type: 'pattern',
+                    pattern: 'solid',
+                    fgColor: { argb: 'FFF1F5F9' },
+                };
+            });
+
+            for (const r of monthBlock.rows) {
+                const cells = getPaghbtbSpecialDisplayCells(r, r.no);
+                ws.addRow(
+                    cells.map((cell) =>
+                        typeof cell === 'number'
+                            ? cell
+                            : sanitizeExcelCell(cell),
+                    ),
+                );
+            }
+        }
+    }
+
+    ws.columns.forEach((col, i) => {
+        col.width = PAGHBTB_SPECIAL_COLUMN_WIDTHS[i] ?? 18;
+    });
+    ws.eachRow((row, rowNumber) => {
+        if (rowNumber <= 5) return;
+        row.eachCell({ includeEmpty: true }, (c) => {
+            c.alignment = {
+                vertical: 'top',
+                wrapText: true,
+                horizontal: typeof c.value === 'number' ? 'center' : 'left',
+            };
+            c.border = {
+                top: { style: 'hair' },
+                left: { style: 'hair' },
+                bottom: { style: 'hair' },
+                right: { style: 'hair' },
+            };
+        });
+    });
+    ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 5 }];
+
+    return ws;
+}
+
+function appendSpecialRecapSheet(
+    wb: ExcelJS.Workbook,
+    sheetName: string,
+    title: string,
+    monthlyRows: Array<{ label: string; totals: PaghbtbSpecialRecapTotals }>,
+    grandTotal: PaghbtbSpecialRecapTotals,
+) {
+    const ws = wb.addWorksheet(sheetName);
+    const titleRow = ws.addRow([sanitizeExcelCell(title)]);
+    titleRow.font = { bold: true, size: 12 };
+    ws.addRow([]);
+
+    styleHeaderRow(ws.addRow([...PAGHBTB_SPECIAL_RECAP_HEADERS]));
+
+    for (const item of monthlyRows) {
+        ws.addRow([
+            sanitizeExcelCell(item.label),
+            item.totals.total,
+            item.totals.male,
+            item.totals.female,
+            item.totals.under15,
+            item.totals.age15Plus,
+            item.totals.severe,
+            item.totals.sabuGiven,
+            item.totals.totalVials,
+            item.totals.recovered,
+            item.totals.died,
+        ]);
+    }
+
+    const totalRow = ws.addRow([
+        'TOTAL',
+        grandTotal.total,
+        grandTotal.male,
+        grandTotal.female,
+        grandTotal.under15,
+        grandTotal.age15Plus,
+        grandTotal.severe,
+        grandTotal.sabuGiven,
+        grandTotal.totalVials,
+        grandTotal.recovered,
+        grandTotal.died,
+    ]);
+    totalRow.font = { bold: true };
+
+    ws.columns.forEach((col, i) => {
+        col.width = i === 0 ? 26 : 13;
+    });
+}
+
+/** Multi-sheet workbook for the PAGHBTB "Laporan Khusus" export. */
+export async function generatePaghbtbSpecialExcel(
+    actor: Actor,
+    params: {
+        period: ResolvedPeriod;
+        scope?: WilayahScope;
+        filters?: PaghbtbSurveillanceFilters;
+    },
+): Promise<Buffer> {
+    const rawRows = await getPaghbtbSpecialReportRows(actor, {
+        period: params.period,
+        scope: params.scope,
+        filters: params.filters,
+    });
+    const rows = rawRows.map(mapPaghbtbSpecialReportRow);
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'VEKTORIS (WALI-EPI)';
+    wb.created = new Date();
+
+    const periodLabel = params.period.label;
+    const scopeLabel = 'Sesuai Filter & Cakupan Aktif';
+
+    appendSpecialRegisterSheet(wb, 'LAPORAN KHUSUS PAGHBTB', rows, {
+        periodLabel,
+        scopeLabel,
+    });
+
+    const blocks = groupPaghbtbSpecialRows(rows);
+    const allYearRecapTotals = computePaghbtbSpecialRecapTotals(rows);
+
+    for (const yearBlock of blocks) {
+        const monthlyRows = yearBlock.months.map((m) => ({
+            label: m.monthLabel,
+            totals: computePaghbtbSpecialRecapTotals(m.rows),
+        }));
+        appendSpecialRecapSheet(
+            wb,
+            sanitizePaghbtbSheetName(`REKAP ${yearBlock.year}`),
+            `REKAP LAPORAN KHUSUS PAGHBTB TAHUN ${yearBlock.year}`,
+            monthlyRows,
+            computePaghbtbSpecialRecapTotals(
+                flattenPaghbtbSpecialBlocks([yearBlock]),
+            ),
+        );
+    }
+
+    const meninggalRows = getPaghbtbSpecialMeninggalRows(rows);
+    appendSpecialRegisterSheet(wb, 'MENINGGAL', meninggalRows, {
+        periodLabel,
+        scopeLabel,
+        subtitle: 'KASUS MENINGGAL',
+    });
+
+    appendSpecialRecapSheet(
+        wb,
+        'REKAP ALL',
+        `REKAP SELURUH PERIODE LAPORAN KHUSUS PAGHBTB — ${periodLabel}`,
+        blocks.flatMap((yearBlock) =>
+            yearBlock.months.map((m) => ({
+                label: m.monthLabel,
+                totals: computePaghbtbSpecialRecapTotals(m.rows),
+            })),
+        ),
+        allYearRecapTotals,
+    );
+
+    const villageRows = buildPaghbtbSpecialVillageRecap(rows);
+    const wsVillage = wb.addWorksheet('REKAP DESA');
+    const villageTitle = wsVillage.addRow([
+        sanitizeExcelCell(`REKAP PER KECAMATAN / KELURAHAN — ${periodLabel}`),
+    ]);
+    villageTitle.font = { bold: true, size: 12 };
+    wsVillage.addRow([]);
+    styleHeaderRow(wsVillage.addRow([...PAGHBTB_SPECIAL_VILLAGE_HEADERS]));
+    for (const v of villageRows) {
+        wsVillage.addRow([
+            v.no,
+            sanitizeExcelCell(v.kecamatan),
+            sanitizeExcelCell(v.kelurahan),
+            v.totals.total,
+            v.totals.male,
+            v.totals.female,
+            v.totals.under15,
+            v.totals.age15Plus,
+            v.totals.severe,
+            v.totals.sabuGiven,
+            v.totals.totalVials,
+            v.totals.recovered,
+            v.totals.died,
+        ]);
+    }
+    wsVillage.columns.forEach((col, i) => {
+        col.width = i === 0 ? 6 : i === 1 || i === 2 ? 26 : 13;
+    });
+
+    const usedSheetNames = new Set<string>(
+        wb.worksheets.map((w) => w.name.toLowerCase()),
+    );
+    for (const group of groupPaghbtbSpecialRowsByKabKota(rows)) {
+        appendSpecialRegisterSheet(
+            wb,
+            sanitizePaghbtbSheetName(group.kabKota, usedSheetNames),
+            group.rows,
+            { periodLabel, scopeLabel, subtitle: group.kabKota },
+        );
+    }
+
     const arrBuf = await wb.xlsx.writeBuffer();
     return Buffer.from(arrBuf);
 }

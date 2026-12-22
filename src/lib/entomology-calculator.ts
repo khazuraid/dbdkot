@@ -67,10 +67,7 @@ export function buildEntomologySurveyRows(
         const insidePos = Boolean(h.insidePositive);
         const outsidePos = Boolean(h.outsidePositive);
         const isPositive =
-            insidePos ||
-            outsidePos ||
-            positiveContainers > 0 ||
-            larvaCount > 0;
+            insidePos || outsidePos || positiveContainers > 0 || larvaCount > 0;
         return {
             houseNumber: idx + 1,
             houseOwner: h.address?.trim() || `Rumah #${idx + 1}`,
@@ -118,12 +115,17 @@ export function calculateEntomologyMetrics(
     const ci =
         totalContainersChecked > 0
             ? Number(
-                  ((positiveContainersCount / totalContainersChecked) * 100).toFixed(2),
+                  (
+                      (positiveContainersCount / totalContainersChecked) *
+                      100
+                  ).toFixed(2),
               )
             : 0;
     const bi =
         surveys.length > 0
-            ? Number(((positiveContainersCount / surveys.length) * 100).toFixed(2))
+            ? Number(
+                  ((positiveContainersCount / surveys.length) * 100).toFixed(2),
+              )
             : 0;
 
     // Standar Kemenkes RI:

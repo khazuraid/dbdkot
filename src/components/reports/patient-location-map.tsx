@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import '@/app/map.css';
 import { MapPin } from 'lucide-react';
@@ -37,8 +37,8 @@ export default function PatientLocationMap({
     const hasValidCoords =
         lat !== null &&
         lng !== null &&
-        !isNaN(lat) &&
-        !isNaN(lng) &&
+        !Number.isNaN(lat) &&
+        !Number.isNaN(lng) &&
         lat >= -90 &&
         lat <= 90 &&
         lng >= -180 &&
@@ -105,7 +105,10 @@ export default function PatientLocationMap({
                 } catch {}
                 mapRef.current = null;
             }
-            if (el && (el as unknown as { _leaflet_id?: unknown })._leaflet_id) {
+            if (
+                el &&
+                (el as unknown as { _leaflet_id?: unknown })._leaflet_id
+            ) {
                 delete (el as unknown as { _leaflet_id?: unknown })._leaflet_id;
             }
         };

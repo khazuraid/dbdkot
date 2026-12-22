@@ -5,10 +5,10 @@ import { getDb } from '@/db';
 import { institutions, users, verifications } from '@/db/schema';
 import { auth } from '@/lib/auth';
 import {
+    type RegisterInput,
     registerSchema,
     resolveRegisterRoleProfiles,
     verifyRegisterOtpSchema,
-    type RegisterInput,
 } from '@/lib/auth-schemas';
 import { ensureDinkesInstitution } from '@/lib/domain/master';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
@@ -28,8 +28,8 @@ import {
     hashOtp,
     recordOtpVerifyAttempt,
 } from '@/lib/rate-limit';
-import { isValidUuid } from '@/lib/security';
 import { effectiveProgramScope } from '@/lib/roles';
+import { isValidUuid } from '@/lib/security';
 
 /**
  * Step 1: Validate registration details and send a 6-digit OTP code to applicant email.
@@ -39,12 +39,17 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
     if (!parsed.success) {
         return {
             ok: false as const,
-            error: parsed.error.issues[0]?.message || 'Data registrasi tidak valid',
-            fieldErrors: parsed.error.issues.reduce<Record<string, string>>((acc, issue) => {
-                const key = String(issue.path[0]);
-                if (key) acc[key] = issue.message;
-                return acc;
-            }, {}),
+            error:
+                parsed.error.issues[0]?.message ||
+                'Data registrasi tidak valid',
+            fieldErrors: parsed.error.issues.reduce<Record<string, string>>(
+                (acc, issue) => {
+                    const key = String(issue.path[0]);
+                    if (key) acc[key] = issue.message;
+                    return acc;
+                },
+                {},
+            ),
         };
     }
 
@@ -91,7 +96,9 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
     if (existing) {
         // Equalize timing slightly and avoid confirming whether email is registered
         hashOtp(`register-otp:${normalizedEmail}`, generateOtpCode());
-        await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 80)));
+        await new Promise((r) =>
+            setTimeout(r, 120 + Math.floor(Math.random() * 80)),
+        );
         return {
             ok: false as const,
             error: 'Tidak dapat memproses pendaftaran dengan alamat email tersebut. Jika Anda sudah memiliki akun, silakan masuk atau gunakan fitur lupa kata sandi.',
@@ -125,7 +132,9 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
     const identifier = `register-otp:${normalizedEmail}`;
 
-    await db.delete(verifications).where(eq(verifications.identifier, identifier));
+    await db
+        .delete(verifications)
+        .where(eq(verifications.identifier, identifier));
     await db.insert(verifications).values({
         identifier,
         value: hashOtp(identifier, otp),
@@ -140,8 +149,7 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
         console.error('Failed to send registration OTP email:', err);
         return {
             ok: false as const,
-            error:
-                'Gagal mengirim kode OTP ke email. Pastikan server SMTP di pengaturan Admin sudah dikonfigurasi dengan benar.',
+            error: 'Gagal mengirim kode OTP ke email. Pastikan server SMTP di pengaturan Admin sudah dikonfigurasi dengan benar.',
         };
     }
 
@@ -151,12 +159,16 @@ export async function sendRegisterOtpAction(input: RegisterInput) {
 /**
  * Step 2: Verify the 6-digit OTP and create the pending user account.
  */
-export async function verifyAndRegisterAction(input: RegisterInput & { otp: string }) {
+export async function verifyAndRegisterAction(
+    input: RegisterInput & { otp: string },
+) {
     const parsed = verifyRegisterOtpSchema.safeParse(input);
     if (!parsed.success) {
         return {
             ok: false as const,
-            error: parsed.error.issues[0]?.message || 'Data registrasi tidak valid',
+            error:
+                parsed.error.issues[0]?.message ||
+                'Data registrasi tidak valid',
         };
     }
 
@@ -252,7 +264,9 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
 
         const attempt = await recordOtpVerifyAttempt(identifier);
         if (attempt.exhausted) {
-            await db.delete(verifications).where(eq(verifications.id, existingOtp.id));
+            await db
+                .delete(verifications)
+                .where(eq(verifications.id, existingOtp.id));
             return {
                 ok: false as const,
                 error: 'Terlalu banyak percobaan OTP gagal. Silakan minta kode OTP baru.',
@@ -332,7 +346,10 @@ export async function verifyAndRegisterAction(input: RegisterInput & { otp: stri
                 })
                 .where(eq(users.id, createdUser.id));
         } catch (err) {
-            await db.delete(users).where(eq(users.id, createdUser.id)).catch(() => {});
+            await db
+                .delete(users)
+                .where(eq(users.id, createdUser.id))
+                .catch(() => {});
             console.error('Failed to assign registration profile fields:', err);
             return {
                 ok: false as const,

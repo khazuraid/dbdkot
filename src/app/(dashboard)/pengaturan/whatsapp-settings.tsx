@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     Activity,
     AlertTriangle,
@@ -21,7 +19,10 @@ import {
     Webhook,
     WifiOff,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { Panel } from '@/components/shell/page';
 import { TanStackDataTable } from '@/components/shell/tanstack-table-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,14 +35,13 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Panel } from '@/components/shell/page';
-import { MASKED_SECRET, maskPhone } from '@/lib/security';
 import type {
     WaAntiBanConfig,
     WaWebhookDashboardData,
 } from '@/lib/openwa-webhook';
-import type { WaProvider, WhatsAppGatewaySummary } from '@/lib/whatsapp';
+import { MASKED_SECRET, maskPhone } from '@/lib/security';
 import { cn } from '@/lib/utils';
+import type { WaProvider, WhatsAppGatewaySummary } from '@/lib/whatsapp';
 import {
     clearWaGatewayCooldownAction,
     registerOpenWaWebhookAction,
@@ -54,9 +54,15 @@ import {
 } from './actions';
 
 const RECOMMENDED_WEBHOOK_EVENTS = [
-    { id: 'session.status', desc: 'Circuit breaker saat sesi putus / QR ulang' },
+    {
+        id: 'session.status',
+        desc: 'Circuit breaker saat sesi putus / QR ulang',
+    },
     { id: 'message.ack', desc: 'Status Terkirim → Sampai (✓✓) → Dibaca' },
-    { id: 'message.failed', desc: 'Auto-suppress nomor mati / pemblokir (3× gagal)' },
+    {
+        id: 'message.failed',
+        desc: 'Auto-suppress nomor mati / pemblokir (3× gagal)',
+    },
     {
         id: 'message.received',
         desc: 'Kontak Hangat 2-arah + konfirmasi balasan TERIMA / TOLAK petugas',
@@ -261,7 +267,9 @@ export function WhatsAppSettings({
 
     const handleSaveWebhookSecret = () => {
         if (!webhookSecret || webhookSecret === MASKED_SECRET) {
-            toast.info('Klik "Generate Secret" atau ketik secret baru terlebih dahulu.');
+            toast.info(
+                'Klik "Generate Secret" atau ketik secret baru terlebih dahulu.',
+            );
             return;
         }
         startSaveSecret(async () => {
@@ -1018,13 +1026,15 @@ export function WhatsAppSettings({
                             </span>
                         </div>
                         <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                            Agar balasan <code className="font-mono">TERIMA</code> /{' '}
-                            <code className="font-mono">TOLAK</code> dari HP petugas
-                            langsung memproses laporan DBD &amp; GHPR: (1) pastikan
-                            webhook OpenWA aktif pada event{' '}
+                            Agar balasan{' '}
+                            <code className="font-mono">TERIMA</code> /{' '}
+                            <code className="font-mono">TOLAK</code> dari HP
+                            petugas langsung memproses laporan DBD &amp; GHPR:
+                            (1) pastikan webhook OpenWA aktif pada event{' '}
                             <code className="font-mono">message.received</code>{' '}
-                            (klik tombol 1-Klik di atas), dan (2) nomor WA petugas
-                            terdaftar di profil akun Puskesmas/Admin yang aktif.
+                            (klik tombol 1-Klik di atas), dan (2) nomor WA
+                            petugas terdaftar di profil akun Puskesmas/Admin
+                            yang aktif.
                         </p>
 
                         {canManage && (

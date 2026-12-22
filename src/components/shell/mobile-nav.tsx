@@ -1,16 +1,6 @@
 'use client';
 
 import {
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    useSyncExternalStore,
-} from 'react';
-import { createPortal } from 'react-dom';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import {
     Activity,
     Bell,
     Building2,
@@ -22,6 +12,17 @@ import {
     WifiOff,
     X,
 } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { getNavForActor, ROLE_LABEL } from '@/lib/nav';
 import { NAV_ICON } from '@/lib/nav-icons';
@@ -39,7 +40,6 @@ import {
     type Role,
 } from '@/lib/roles';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 import {
     formatUnreadBadge,
     NotificationBellButton,
@@ -172,7 +172,7 @@ export function MobileNav({
                             className={cn(
                                 'flex shrink-0 items-center justify-center overflow-hidden rounded-[7px]',
                                 brandLogo
-                                    ? 'h-8 w-auto min-w-8 max-w-[66px] border border-[var(--border)] bg-white p-0.5 shadow-2xs'
+                                    ? 'h-8 w-auto max-w-[66px] min-w-8 border border-[var(--border)] bg-white p-0.5 shadow-2xs'
                                     : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
                             )}
                         >
@@ -244,217 +244,224 @@ export function MobileNav({
                         aria-label="Navigasi utama"
                         className="fixed inset-0 z-[60] flex md:hidden"
                     >
-                    <div
-                        className="fixed inset-0 bg-[var(--text)]/25 backdrop-blur-[1px]"
-                        aria-hidden
-                        onClick={() => setOpen(false)}
-                    />
-                    <nav className="relative flex h-full w-[min(292px,86vw)] flex-col border-r border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-pop)]">
-                        <div className="flex h-[var(--topbar-height)] items-center justify-between border-b border-[var(--rule)] px-4">
-                            <div className="flex items-center gap-2">
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        'flex shrink-0 items-center justify-center overflow-hidden rounded-[7px]',
-                                        brandLogo
-                                            ? 'h-8 w-auto min-w-8 max-w-[66px] border border-[var(--border)] bg-white p-0.5 shadow-2xs'
-                                            : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
-                                    )}
+                        <div
+                            className="fixed inset-0 bg-[var(--text)]/25 backdrop-blur-[1px]"
+                            aria-hidden
+                            onClick={() => setOpen(false)}
+                        />
+                        <nav className="relative flex h-full w-[min(292px,86vw)] flex-col border-r border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-pop)]">
+                            <div className="flex h-[var(--topbar-height)] items-center justify-between border-b border-[var(--rule)] px-4">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        aria-hidden
+                                        className={cn(
+                                            'flex shrink-0 items-center justify-center overflow-hidden rounded-[7px]',
+                                            brandLogo
+                                                ? 'h-8 w-auto max-w-[66px] min-w-8 border border-[var(--border)] bg-white p-0.5 shadow-2xs'
+                                                : 'size-7 bg-[var(--accent)] text-[var(--accent-ink)]',
+                                        )}
+                                    >
+                                        {brandLogo ? (
+                                            /* eslint-disable-next-line @next/next/no-img-element */
+                                            <img
+                                                src={brandLogo}
+                                                alt={brandTitle}
+                                                decoding="async"
+                                                className="block h-auto max-h-full w-auto max-w-full object-contain"
+                                            />
+                                        ) : (
+                                            <Activity
+                                                className="size-3.5"
+                                                strokeWidth={2.2}
+                                            />
+                                        )}
+                                    </span>
+                                    <span className="text-[14px] font-semibold text-foreground">
+                                        {brandTitle}
+                                    </span>
+                                </div>
+                                <Button
+                                    ref={closeRef}
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => setOpen(false)}
+                                    aria-label="Tutup menu"
+                                    className="size-9"
                                 >
-                                    {brandLogo ? (
-                                        /* eslint-disable-next-line @next/next/no-img-element */
-                                        <img
-                                            src={brandLogo}
-                                            alt={brandTitle}
-                                            decoding="async"
-                                            className="block h-auto max-h-full w-auto max-w-full object-contain"
-                                        />
-                                    ) : (
-                                        <Activity
-                                            className="size-3.5"
-                                            strokeWidth={2.2}
-                                        />
-                                    )}
-                                </span>
-                                <span className="text-[14px] font-semibold text-foreground">
-                                    {brandTitle}
-                                </span>
+                                    <X className="size-4" aria-hidden />
+                                </Button>
                             </div>
-                            <Button
-                                ref={closeRef}
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setOpen(false)}
-                                aria-label="Tutup menu"
-                                className="size-9"
-                            >
-                                <X className="size-4" aria-hidden />
-                            </Button>
-                        </div>
 
-                        <div className="flex items-center gap-2 border-b border-[var(--rule)] bg-[var(--raised)]/50 px-4 py-2.5">
-                            <Building2
-                                className="size-3.5 shrink-0 text-[var(--accent)]"
-                                strokeWidth={1.75}
-                                aria-hidden
-                            />
-                            <div className="min-w-0">
-                                <p className="truncate text-[12px] font-medium text-foreground">
-                                    {institution ??
-                                        (activeProfiles.includes('DKPPP')
-                                            ? 'DKPPP (Kesehatan Hewan)'
-                                            : role === 'DINKES'
-                                              ? 'Dinas Kesehatan'
-                                              : role === 'ADMIN'
-                                                ? actAsDinkes
-                                                    ? 'Dinas Kesehatan · Pusat Administrator'
-                                                    : 'Pusat Administrator'
-                                                : 'Fasilitas Kesehatan')}
-                                </p>
-                                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    <span className="inline-block size-1.5 rounded-full bg-[var(--accent)]" />
-                                    {roleLabel}
-                                </p>
+                            <div className="flex items-center gap-2 border-b border-[var(--rule)] bg-[var(--raised)]/50 px-4 py-2.5">
+                                <Building2
+                                    className="size-3.5 shrink-0 text-[var(--accent)]"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                />
+                                <div className="min-w-0">
+                                    <p className="truncate text-[12px] font-medium text-foreground">
+                                        {institution ??
+                                            (activeProfiles.includes('DKPPP')
+                                                ? 'DKPPP (Kesehatan Hewan)'
+                                                : role === 'DINKES'
+                                                  ? 'Dinas Kesehatan'
+                                                  : role === 'ADMIN'
+                                                    ? actAsDinkes
+                                                        ? 'Dinas Kesehatan · Pusat Administrator'
+                                                        : 'Pusat Administrator'
+                                                    : 'Fasilitas Kesehatan')}
+                                    </p>
+                                    <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                        <span className="inline-block size-1.5 rounded-full bg-[var(--accent)]" />
+                                        {roleLabel}
+                                    </p>
+                                </div>
                             </div>
-                        </div>
 
-                        <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-                            {groups.map((group) => (
-                                <div key={group.label}>
+                            <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+                                {groups.map((group) => (
+                                    <div key={group.label}>
+                                        <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.02em] text-faint">
+                                            {group.label}
+                                        </p>
+                                        <ul className="space-y-1">
+                                            {group.items.map((item) => {
+                                                const active = isNavActive(
+                                                    pathname,
+                                                    item.href,
+                                                    allHrefs,
+                                                );
+                                                const Icon =
+                                                    NAV_ICON[item.href];
+                                                return (
+                                                    <li key={item.href}>
+                                                        <Link
+                                                            href={item.href}
+                                                            onClick={() =>
+                                                                setOpen(false)
+                                                            }
+                                                            aria-current={
+                                                                active
+                                                                    ? 'page'
+                                                                    : undefined
+                                                            }
+                                                            className={cn(
+                                                                'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                                active
+                                                                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                                    : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                                            )}
+                                                        >
+                                                            {Icon && (
+                                                                <Icon
+                                                                    className={cn(
+                                                                        'size-4 shrink-0',
+                                                                        active
+                                                                            ? 'text-[var(--accent)]'
+                                                                            : 'text-muted-foreground',
+                                                                    )}
+                                                                    strokeWidth={
+                                                                        active
+                                                                            ? 2
+                                                                            : 1.75
+                                                                    }
+                                                                    aria-hidden
+                                                                />
+                                                            )}
+                                                            <span>
+                                                                {item.label}
+                                                            </span>
+                                                        </Link>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                ))}
+
+                                <div>
                                     <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.02em] text-faint">
-                                        {group.label}
+                                        Akun &amp; Utilitas
                                     </p>
                                     <ul className="space-y-1">
-                                        {group.items.map((item) => {
-                                            const active = isNavActive(
-                                                pathname,
-                                                item.href,
-                                                allHrefs,
-                                            );
-                                            const Icon = NAV_ICON[item.href];
-                                            return (
-                                                <li key={item.href}>
-                                                    <Link
-                                                        href={item.href}
-                                                        onClick={() =>
-                                                            setOpen(false)
-                                                        }
-                                                        aria-current={
-                                                            active
-                                                                ? 'page'
-                                                                : undefined
-                                                        }
-                                                        className={cn(
-                                                            'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
-                                                            active
-                                                                ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                                                : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
-                                                        )}
+                                        <li>
+                                            <Link
+                                                href="/notifikasi"
+                                                onClick={() => setOpen(false)}
+                                                className={cn(
+                                                    'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                    pathname === '/notifikasi'
+                                                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                        : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                                )}
+                                            >
+                                                <Bell
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
+                                                <span>Notifikasi</span>
+                                                {unreadBadge ? (
+                                                    <span
+                                                        data-numeric
+                                                        className="ml-auto rounded-full bg-[var(--negative)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold text-white tabular-nums"
                                                     >
-                                                        {Icon && (
-                                                            <Icon
-                                                                className={cn(
-                                                                    'size-4 shrink-0',
-                                                                    active
-                                                                        ? 'text-[var(--accent)]'
-                                                                        : 'text-muted-foreground',
-                                                                )}
-                                                                strokeWidth={
-                                                                    active
-                                                                        ? 2
-                                                                        : 1.75
-                                                                }
-                                                                aria-hidden
-                                                            />
-                                                        )}
-                                                        <span>
-                                                            {item.label}
-                                                        </span>
-                                                    </Link>
-                                                </li>
-                                            );
-                                        })}
+                                                        {unreadBadge}
+                                                    </span>
+                                                ) : null}
+                                            </Link>
+                                        </li>
+                                        <li>
+                                            <Link
+                                                href="/pengaturan"
+                                                onClick={() => setOpen(false)}
+                                                className={cn(
+                                                    'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
+                                                    pathname === '/pengaturan'
+                                                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                                        : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
+                                                )}
+                                            >
+                                                <Settings
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
+                                                <span>Pengaturan</span>
+                                            </Link>
+                                        </li>
+                                        <li>
+                                            <button
+                                                type="button"
+                                                onClick={handleSignOut}
+                                                disabled={signingOut}
+                                                className="relative flex min-h-10 w-full items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-left text-[14px] font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                                            >
+                                                <LogOut
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
+                                                <span>
+                                                    {signingOut
+                                                        ? 'Keluar...'
+                                                        : 'Keluar'}
+                                                </span>
+                                            </button>
+                                        </li>
                                     </ul>
                                 </div>
-                            ))}
-
-                            <div>
-                                <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.02em] text-faint">
-                                    Akun &amp; Utilitas
-                                </p>
-                                <ul className="space-y-1">
-                                    <li>
-                                        <Link
-                                            href="/notifikasi"
-                                            onClick={() => setOpen(false)}
-                                            className={cn(
-                                                'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
-                                                pathname === '/notifikasi'
-                                                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                                    : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
-                                            )}
-                                        >
-                                            <Bell className="size-4 shrink-0" aria-hidden />
-                                            <span>Notifikasi</span>
-                                            {unreadBadge ? (
-                                                <span
-                                                    data-numeric
-                                                    className="ml-auto rounded-full bg-[var(--negative)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none font-semibold text-white tabular-nums"
-                                                >
-                                                    {unreadBadge}
-                                                </span>
-                                            ) : null}
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link
-                                            href="/pengaturan"
-                                            onClick={() => setOpen(false)}
-                                            className={cn(
-                                                'relative flex min-h-10 items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-[14px] transition-colors',
-                                                pathname === '/pengaturan'
-                                                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                                    : 'font-medium text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground',
-                                            )}
-                                        >
-                                            <Settings className="size-4 shrink-0" aria-hidden />
-                                            <span>Pengaturan</span>
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <button
-                                            type="button"
-                                            onClick={handleSignOut}
-                                            disabled={signingOut}
-                                            className="relative flex min-h-10 w-full items-center gap-3 rounded-[var(--radius-control)] px-2.5 text-left text-[14px] font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-                                        >
-                                            <LogOut
-                                                className="size-4 shrink-0"
-                                                aria-hidden
-                                            />
-                                            <span>
-                                                {signingOut
-                                                    ? 'Keluar...'
-                                                    : 'Keluar'}
-                                            </span>
-                                        </button>
-                                    </li>
-                                </ul>
                             </div>
-                        </div>
 
-                        <div className="border-t border-[var(--rule)] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-                            <UserMenu
-                                name={name}
-                                email={email}
-                                roleLabel={roleLabel}
-                                institution={institution}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        </div>
-                    </nav>
-                </div>,
+                            <div className="border-t border-[var(--rule)] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+                                <UserMenu
+                                    name={name}
+                                    email={email}
+                                    roleLabel={roleLabel}
+                                    institution={institution}
+                                    onNavigate={() => setOpen(false)}
+                                />
+                            </div>
+                        </nav>
+                    </div>,
                     document.body,
                 )}
         </>

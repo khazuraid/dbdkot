@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import {
     Pagination,
@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/pagination';
 import type { PageInfo } from './pager';
 
-export { readPage, type PageInfo } from './pager';
+export { type PageInfo, readPage } from './pager';
 
 /**
  * A previous/next control. At the edge of the list it renders a `<button>`

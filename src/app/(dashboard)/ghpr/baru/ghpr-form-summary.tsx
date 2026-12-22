@@ -1,21 +1,16 @@
 'use client';
 
-import {
-    CalendarClock,
-    CheckCircle2,
-    Circle,
-    ShieldAlert,
-} from 'lucide-react';
+import { CalendarClock, CheckCircle2, Circle, ShieldAlert } from 'lucide-react';
 import { Panel } from '@/components/shell/page';
 import { Badge } from '@/components/ui/badge';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import {
     formatGhprExposureLabel,
-    generateVarScheduleSlots,
     GHPR_DOSE_DAY_DISPLAY,
     type GhprClinicalGuidance,
     type GhprExposureCategory,
     type GhprVarRegimen,
+    type generateVarScheduleSlots,
 } from '@/lib/domain/ghpr-labels';
 import { cn } from '@/lib/utils';
 
@@ -68,7 +63,7 @@ export function GhprFormSummary({
                     <div className="space-y-3.5 pb-4">
                         <div className="space-y-1 rounded-lg border border-[var(--border)] bg-[var(--ground)]/70 p-3">
                             <div className="flex items-center justify-between gap-2">
-                                <span className="truncate text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                <span className="truncate text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">
                                     {actorInstitutionName}
                                 </span>
                                 <Badge
@@ -94,9 +89,7 @@ export function GhprFormSummary({
                                 {computedAge !== null
                                     ? ` · ${computedAge} th`
                                     : ''}
-                                {kelurahan.trim()
-                                    ? ` · Kel. ${kelurahan}`
-                                    : ''}
+                                {kelurahan.trim() ? ` · Kel. ${kelurahan}` : ''}
                             </p>
                         </div>
 
@@ -105,7 +98,7 @@ export function GhprFormSummary({
                                 <span className="font-medium text-foreground">
                                     Kelengkapan Data Wajib
                                 </span>
-                                <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
+                                <span className="font-mono font-semibold text-[var(--accent)] tabular-nums">
                                     {checklist.pct}%
                                 </span>
                             </div>

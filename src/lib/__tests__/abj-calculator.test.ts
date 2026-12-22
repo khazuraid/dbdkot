@@ -6,10 +6,7 @@ import {
     mergeContainerBreakdowns,
     rollupPremisesToSummary,
 } from '../abj-calculator';
-import {
-    ABJ_CHOROPLETH_TIERS,
-    getAbjZoneStyle,
-} from '../geo/abj-choropleth';
+import { ABJ_CHOROPLETH_TIERS, getAbjZoneStyle } from '../geo/abj-choropleth';
 
 describe('ABJ SILANTOR entomology calculator', () => {
     it('computes ABJ, HI, CI, and BI accurately including BI > 100%', () => {
@@ -84,9 +81,24 @@ describe('ABJ SILANTOR entomology calculator', () => {
                 outsideContainersInspected: 2,
                 outsideContainersPositive: 0,
                 containerDetails: [
-                    { type: 'BAK_MANDI', location: 'IN', inspected: 2, positive: 1 },
-                    { type: 'EMBER', location: 'IN', inspected: 1, positive: 0 },
-                    { type: 'BARANG_BEKAS', location: 'OUT', inspected: 2, positive: 0 },
+                    {
+                        type: 'BAK_MANDI',
+                        location: 'IN',
+                        inspected: 2,
+                        positive: 1,
+                    },
+                    {
+                        type: 'EMBER',
+                        location: 'IN',
+                        inspected: 1,
+                        positive: 0,
+                    },
+                    {
+                        type: 'BARANG_BEKAS',
+                        location: 'OUT',
+                        inspected: 2,
+                        positive: 0,
+                    },
                 ],
             },
             {
@@ -101,8 +113,18 @@ describe('ABJ SILANTOR entomology calculator', () => {
                 outsideContainersInspected: 2,
                 outsideContainersPositive: 2,
                 containerDetails: [
-                    { type: 'BARANG_BEKAS', location: 'OUT', inspected: 2, positive: 2 },
-                    { type: 'BAK_MANDI', location: 'IN', inspected: 1, positive: 0 },
+                    {
+                        type: 'BARANG_BEKAS',
+                        location: 'OUT',
+                        inspected: 2,
+                        positive: 2,
+                    },
+                    {
+                        type: 'BAK_MANDI',
+                        location: 'IN',
+                        inspected: 1,
+                        positive: 0,
+                    },
                 ],
             },
             {
@@ -166,8 +188,14 @@ describe('ABJ SILANTOR entomology calculator', () => {
 
     it('merges container breakdowns sorted by positive findings descending', () => {
         const merged = mergeContainerBreakdowns([
-            { BAK_MANDI: { inspected: 10, positive: 2 }, EMBER: { inspected: 5, positive: 1 } },
-            { BAK_MANDI: { inspected: 8, positive: 1 }, BARANG_BEKAS: { inspected: 6, positive: 5 } },
+            {
+                BAK_MANDI: { inspected: 10, positive: 2 },
+                EMBER: { inspected: 5, positive: 1 },
+            },
+            {
+                BAK_MANDI: { inspected: 8, positive: 1 },
+                BARANG_BEKAS: { inspected: 6, positive: 5 },
+            },
             null,
         ]);
 

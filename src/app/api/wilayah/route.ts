@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireActor } from '@/lib/session';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { isValidWilayahCode } from '@/lib/security';
 import {
-    getProvinces,
     getCities,
     getDistricts,
+    getProvinces,
     getVillages,
 } from '@/lib/services/sumopod';
+import { requireActor, type Actor } from '@/lib/session';
 
 export async function GET(req: Request) {
-    let actor;
+    let actor: Actor;
     try {
         actor = await requireActor();
     } catch {
@@ -45,7 +45,9 @@ export async function GET(req: Request) {
             const provinsiCode = (searchParams.get('provinsi') || '').trim();
             if (!provinsiCode || !isValidWilayahCode(provinsiCode)) {
                 return NextResponse.json(
-                    { error: 'Parameter kode provinsi wajib diisi dan harus valid' },
+                    {
+                        error: 'Parameter kode provinsi wajib diisi dan harus valid',
+                    },
                     { status: 400 },
                 );
             }
@@ -57,7 +59,9 @@ export async function GET(req: Request) {
             const kotaCode = (searchParams.get('kota') || '').trim();
             if (!kotaCode || !isValidWilayahCode(kotaCode)) {
                 return NextResponse.json(
-                    { error: 'Parameter kode kota wajib diisi dan harus valid' },
+                    {
+                        error: 'Parameter kode kota wajib diisi dan harus valid',
+                    },
                     { status: 400 },
                 );
             }
@@ -68,7 +72,8 @@ export async function GET(req: Request) {
         if (level === 'kelurahan') {
             const kecamatanCode = (searchParams.get('kecamatan') || '').trim();
             const kecamatanName =
-                searchParams.get('kecamatanName')?.trim().slice(0, 100) || undefined;
+                searchParams.get('kecamatanName')?.trim().slice(0, 100) ||
+                undefined;
             if (!kecamatanCode && !kecamatanName) {
                 return NextResponse.json(
                     { error: 'Parameter kode atau nama kecamatan wajib diisi' },
@@ -86,7 +91,9 @@ export async function GET(req: Request) {
         }
 
         return NextResponse.json(
-            { error: 'Level wilayah tidak valid (pilihan: provinsi, kota, kecamatan, kelurahan)' },
+            {
+                error: 'Level wilayah tidak valid (pilihan: provinsi, kota, kecamatan, kelurahan)',
+            },
             { status: 400 },
         );
     } catch (error) {

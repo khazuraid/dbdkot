@@ -1,10 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { verifyAbjSurveyAction } from '@/app/(dashboard)/abj/actions';
+import { StatusText } from '@/components/shell/status-text';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import type { AbjSurveyListRow } from '@/lib/domain/abj';
 import {
     ABJ_CATEGORY_SHORT,
@@ -13,10 +17,6 @@ import {
     formatAbjLocationDetail,
 } from '@/lib/domain/abj-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { verifyAbjSurveyAction } from '@/app/(dashboard)/abj/actions';
-import { StatusText } from '@/components/shell/status-text';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 export function AbjVerifyQueue({ rows }: { rows: AbjSurveyListRow[] }) {
     const router = useRouter();
@@ -27,7 +27,9 @@ export function AbjVerifyQueue({ rows }: { rows: AbjSurveyListRow[] }) {
     function decide(id: string, decision: 'VERIFIED' | 'REJECTED') {
         const notes = (notesById[id] ?? '').trim();
         if (decision === 'REJECTED' && notes.length < 5) {
-            toast.error('Isi alasan revisi minimal 5 karakter terlebih dahulu.');
+            toast.error(
+                'Isi alasan revisi minimal 5 karakter terlebih dahulu.',
+            );
             return;
         }
         setPendingId(id);

@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
 import {
     createColumnHelper,
     FlexRender,
@@ -8,6 +7,7 @@ import {
     useTable,
 } from '@tanstack/react-table';
 import { Download, Layers, MoveHorizontal, Printer } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { MONTH_NAMES_ID, type PeriodType } from '@/lib/domain/report-period';
 import {
@@ -109,7 +109,7 @@ function DailyMatrixTable({
                                             scope="col"
                                             rowSpan={2}
                                             className={cn(
-                                                'sticky left-0 z-40 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
+                                                'sticky left-0 z-40 w-[210px] max-w-[210px] min-w-[210px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2 text-left whitespace-nowrap',
                                                 STICKY_RIGHT_SHADOW,
                                             )}
                                         >
@@ -124,7 +124,7 @@ function DailyMatrixTable({
                                             scope="col"
                                             rowSpan={2}
                                             className={cn(
-                                                'sticky right-0 z-40 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2 font-mono text-[var(--accent)] whitespace-nowrap',
+                                                'sticky right-0 z-40 w-[64px] max-w-[64px] min-w-[64px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2 font-mono whitespace-nowrap text-[var(--accent)]',
                                                 STICKY_LEFT_SHADOW,
                                             )}
                                         >
@@ -187,7 +187,7 @@ function DailyMatrixTable({
                                         <td
                                             key={cell.id}
                                             className={cn(
-                                                'sticky left-0 z-20 w-[210px] min-w-[210px] max-w-[210px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                'sticky left-0 z-20 w-[210px] max-w-[210px] min-w-[210px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
                                                 STICKY_RIGHT_SHADOW,
                                                 rowBg,
                                                 isChild &&
@@ -205,7 +205,7 @@ function DailyMatrixTable({
                                         <td
                                             key={cell.id}
                                             className={cn(
-                                                'sticky right-0 z-20 w-[64px] min-w-[64px] max-w-[64px] border-b border-l border-[var(--border)] px-2 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
+                                                'sticky right-0 z-20 w-[64px] max-w-[64px] min-w-[64px] border-b border-l border-[var(--border)] px-2 py-2 font-mono font-semibold whitespace-nowrap tabular-nums',
                                                 STICKY_LEFT_SHADOW,
                                                 rowBg,
                                                 orig.total > 0
@@ -224,7 +224,7 @@ function DailyMatrixTable({
                                     <td
                                         key={cell.id}
                                         className={cn(
-                                            'w-[34px] min-w-[34px] border-r border-b border-[var(--border)] px-1 py-2 font-mono tabular-nums whitespace-nowrap',
+                                            'w-[34px] min-w-[34px] border-r border-b border-[var(--border)] px-1 py-2 font-mono whitespace-nowrap tabular-nums',
                                             isWknd &&
                                                 !isGroup &&
                                                 'bg-[var(--ground)]',
@@ -246,7 +246,7 @@ function DailyMatrixTable({
                 <tr>
                     <td
                         className={cn(
-                            'sticky left-0 z-40 w-[210px] min-w-[210px] max-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                            'sticky left-0 z-40 w-[210px] max-w-[210px] min-w-[210px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                             STICKY_RIGHT_SHADOW,
                         )}
                     >
@@ -256,7 +256,7 @@ function DailyMatrixTable({
                         <td
                             key={dIdx}
                             className={cn(
-                                'w-[34px] min-w-[34px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1 py-2.5 font-mono tabular-nums whitespace-nowrap',
+                                'w-[34px] min-w-[34px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1 py-2.5 font-mono whitespace-nowrap tabular-nums',
                                 val > 0
                                     ? 'text-foreground'
                                     : 'text-muted-foreground/55',
@@ -267,7 +267,7 @@ function DailyMatrixTable({
                     ))}
                     <td
                         className={cn(
-                            'sticky right-0 z-40 w-[64px] min-w-[64px] max-w-[64px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
+                            'sticky right-0 z-40 w-[64px] max-w-[64px] min-w-[64px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono whitespace-nowrap text-[var(--accent)] tabular-nums',
                             STICKY_LEFT_SHADOW,
                         )}
                     >
@@ -317,7 +317,7 @@ export function DailyTables({
     return (
         <div className="min-w-0 space-y-4">
             {/* Control Strip for Daily Tab: Focused Matrix Switcher + Month/JK/Umur Filters + Print */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3 print:hidden">
                 <div
                     role="group"
                     aria-label="Pilih tabel harian"
@@ -440,92 +440,96 @@ export function DailyTables({
                     (t) => t.id === table.id,
                 );
                 return (
-                <section
-                    key={table.id}
-                    id={`daily-${table.id}`}
-                    className={cn(
-                        'min-w-0 break-inside-avoid overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] print:block print:rounded-none print:border-black print:shadow-none',
-                        !isVisibleOnScreen && 'hidden',
-                    )}
-                >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3 print:bg-white">
-                        <div className="min-w-0 flex-1 text-left">
-                            <h3 className="text-xs font-semibold tracking-tight text-foreground sm:text-[13px]">
-                                {table.title}
-                            </h3>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                {data.locationName} · {table.dateBasisNote}
-                            </p>
-                        </div>
-                        <div className="print:hidden flex flex-wrap items-center gap-2">
-                            <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
-                                <MoveHorizontal
-                                    className="size-3"
-                                    aria-hidden
-                                />
-                                Tgl 1–{data.daysInMonth}
-                            </span>
-                            <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                onClick={() => onExportSingleTable(table.id)}
-                                className="shrink-0 gap-1 active:scale-[0.97]"
-                            >
-                                <Download className="size-3" aria-hidden />
-                                Excel ({table.shortTitle})
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div className="isolate relative max-h-[68vh] w-full overflow-auto print:max-h-none print:overflow-visible">
-                        <DailyMatrixTable
-                            tableData={table}
-                            daysInMonth={data.daysInMonth}
-                            monthLabel={data.monthLabel}
-                            year={data.year}
-                            mmYyLabel={data.mmYyLabel}
-                            weekendSet={weekendSet}
-                        />
-                    </div>
-
-                    {/* Signature block (hidden on screen to reduce clutter, shown in print) */}
-                    <div className="hidden grid-cols-2 gap-6 border-t border-[var(--border)] bg-[var(--surface)] px-8 py-5 text-center text-xs text-foreground print:grid">
-                        <div className="space-y-12">
-                            <div>
-                                <p>Mengetahui,</p>
-                                <p className="font-semibold">
-                                    Kepala Bidang P2P
+                    <section
+                        key={table.id}
+                        id={`daily-${table.id}`}
+                        className={cn(
+                            'min-w-0 break-inside-avoid overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--elev-soft)] print:block print:rounded-none print:border-black print:shadow-none',
+                            !isVisibleOnScreen && 'hidden',
+                        )}
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-3 print:bg-white">
+                            <div className="min-w-0 flex-1 text-left">
+                                <h3 className="text-xs font-semibold tracking-tight text-foreground sm:text-[13px]">
+                                    {table.title}
+                                </h3>
+                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                    {data.locationName} · {table.dateBasisNote}
                                 </p>
                             </div>
-                            <div className="space-y-1">
-                                <p className="font-mono text-muted-foreground">
-                                    (................................................)
-                                </p>
-                                <p className="font-mono text-[11px] text-muted-foreground">
-                                    NIP. ........................................
-                                </p>
+                            <div className="flex flex-wrap items-center gap-2 print:hidden">
+                                <span className="hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
+                                    <MoveHorizontal
+                                        className="size-3"
+                                        aria-hidden
+                                    />
+                                    Tgl 1–{data.daysInMonth}
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() =>
+                                        onExportSingleTable(table.id)
+                                    }
+                                    className="shrink-0 gap-1 active:scale-[0.97]"
+                                >
+                                    <Download className="size-3" aria-hidden />
+                                    Excel ({table.shortTitle})
+                                </Button>
                             </div>
                         </div>
 
-                        <div className="space-y-12">
-                            <div>
-                                <p>{data.signatureDateLabel}</p>
-                                <p className="font-semibold">
-                                    Pengelola Program
-                                </p>
+                        <div className="relative isolate max-h-[68vh] w-full overflow-auto print:max-h-none print:overflow-visible">
+                            <DailyMatrixTable
+                                tableData={table}
+                                daysInMonth={data.daysInMonth}
+                                monthLabel={data.monthLabel}
+                                year={data.year}
+                                mmYyLabel={data.mmYyLabel}
+                                weekendSet={weekendSet}
+                            />
+                        </div>
+
+                        {/* Signature block (hidden on screen to reduce clutter, shown in print) */}
+                        <div className="hidden grid-cols-2 gap-6 border-t border-[var(--border)] bg-[var(--surface)] px-8 py-5 text-center text-xs text-foreground print:grid">
+                            <div className="space-y-12">
+                                <div>
+                                    <p>Mengetahui,</p>
+                                    <p className="font-semibold">
+                                        Kepala Bidang P2P
+                                    </p>
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="font-mono text-muted-foreground">
+                                        (................................................)
+                                    </p>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                        NIP.
+                                        ........................................
+                                    </p>
+                                </div>
                             </div>
-                            <div className="space-y-1">
-                                <p className="font-mono text-muted-foreground">
-                                    (................................................)
-                                </p>
-                                <p className="font-mono text-[11px] text-muted-foreground">
-                                    NIP. ........................................
-                                </p>
+
+                            <div className="space-y-12">
+                                <div>
+                                    <p>{data.signatureDateLabel}</p>
+                                    <p className="font-semibold">
+                                        Pengelola Program
+                                    </p>
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="font-mono text-muted-foreground">
+                                        (................................................)
+                                    </p>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                        NIP.
+                                        ........................................
+                                    </p>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
                 );
             })}
         </div>

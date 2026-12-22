@@ -1,12 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
-import { NumericFormat, PatternFormat } from 'react-number-format';
 import { zodResolver } from '@hookform/resolvers/zod';
-import Link from 'next/link';
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
 import {
     Activity,
     AlertCircle,
@@ -26,14 +20,26 @@ import {
     Stethoscope,
     User,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { NumericFormat, PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import {
-    CASE_TYPE_LABEL,
-    formatEpisodeLabel,
-    STATUS_LABEL,
-    type ReportStatus,
-} from '@/lib/domain/report-labels';
+    type StagedAttachment,
+    StagedAttachmentPicker,
+    uploadStagedAttachment,
+} from '@/components/reports/staged-attachment-picker';
+import { Panel } from '@/components/shell/page';
+import { Button } from '@/components/ui/button';
+import { DateField } from '@/components/ui/date-field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     calculateAgeFromBirthDate,
     createReportSchema,
@@ -41,38 +47,32 @@ import {
     DISCHARGE_STATUSES,
     toDateIsoJakarta,
 } from '@/lib/domain/form-contracts';
-import { Panel } from '@/components/shell/page';
-import { DateField } from '@/components/ui/date-field';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
-    StagedAttachmentPicker,
-    uploadStagedAttachment,
-    type StagedAttachment,
-} from '@/components/reports/staged-attachment-picker';
+    CASE_TYPE_LABEL,
+    formatEpisodeLabel,
+    type ReportStatus,
+    STATUS_LABEL,
+} from '@/lib/domain/report-labels';
 import { cn } from '@/lib/utils';
 import {
     checkDuplicateNikAction,
     geocodePatientAddress,
     submitReport,
 } from './actions';
-import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import {
     CASE_TYPES,
+    type ChecklistItem,
     ControllerField,
     Field,
-    LAB_RESULT_OPTIONS,
-    StepNavigator,
-    SummarySidebar,
-    type ChecklistItem,
     type FormValues,
     type HospitalOption,
     type KelurahanOption,
+    LAB_RESULT_OPTIONS,
+    StepNavigator,
+    SummarySidebar,
 } from './form-fields';
 
-export type { KelurahanOption, HospitalOption };
+export type { HospitalOption, KelurahanOption };
 
 const BIRTH_START_MONTH = new Date(1900, 0);
 
@@ -139,8 +139,8 @@ export function ReportForm({
 
     const isHospitalActor = actorRole === 'RUMAH_SAKIT';
     const isDinkesActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
-    const [hospitalSelectValue, setHospitalSelectValue] = useState<string>(() =>
-        hospitalOptions.length === 0 ? 'MANUAL' : '',
+    const [hospitalSelectValue, setHospitalSelectValue] = useState<string>(
+        () => (hospitalOptions.length === 0 ? 'MANUAL' : ''),
     );
     const [manualRtRwOverride, setManualRtRwOverride] = useState(false);
     const [isOutsideCity, setIsOutsideCity] = useState(false);
@@ -167,8 +167,7 @@ export function ReportForm({
             iggResult: 'TIDAK_DIPERIKSA',
             kota: 'Kota Cirebon',
             provinsi: 'Jawa Barat',
-            admissionDate:
-                defaultAdmissionDate ?? toDateIsoJakarta(new Date()),
+            admissionDate: defaultAdmissionDate ?? toDateIsoJakarta(new Date()),
         },
     });
 
@@ -343,8 +342,8 @@ export function ReportForm({
     const hasRsSourceValue = Boolean(
         (watched.sourceInstitutionId &&
             String(watched.sourceInstitutionId).trim()) ||
-            (watched.sourceFacilityName &&
-                String(watched.sourceFacilityName).trim()),
+        (watched.sourceFacilityName &&
+            String(watched.sourceFacilityName).trim()),
     );
 
     const activeFacilityLabel = useMemo(() => {
@@ -421,7 +420,7 @@ export function ReportForm({
                 label: 'Kelurahan & kecamatan',
                 done: Boolean(
                     (watched.kelurahan ?? '').trim() &&
-                        (watched.kecamatan ?? '').trim(),
+                    (watched.kecamatan ?? '').trim(),
                 ),
                 sectionId: 'sec-domisili',
             },
@@ -470,8 +469,8 @@ export function ReportForm({
                 label: 'Identitas Pasien',
                 done: Boolean(
                     (watched.patientName ?? '').trim().length >= 3 &&
-                        watched.patientBirthDate &&
-                        calculatedAge !== null,
+                    watched.patientBirthDate &&
+                    calculatedAge !== null,
                 ),
             },
             {
@@ -480,8 +479,8 @@ export function ReportForm({
                 label: 'Domisili & Peta',
                 done: Boolean(
                     (watched.patientAddress ?? '').trim().length >= 5 &&
-                        (watched.kelurahan ?? '').trim() &&
-                        (watched.kecamatan ?? '').trim(),
+                    (watched.kelurahan ?? '').trim() &&
+                    (watched.kecamatan ?? '').trim(),
                 ),
             },
             {
@@ -799,15 +798,12 @@ export function ReportForm({
                         result.episodeNumber && result.episodeNumber >= 2
                             ? ` (${formatEpisodeLabel(result.episodeNumber)})`
                             : '';
-                    toast.success(
-                        `Laporan kasus berhasil dikirim${epBadge}`,
-                        {
-                            description:
-                                pendingFiles.length > 0
-                                    ? `${pendingFiles.length} lampiran terenkripsi ikut tersimpan. ${wilayahNote}`
-                                    : wilayahNote,
-                        },
-                    );
+                    toast.success(`Laporan kasus berhasil dikirim${epBadge}`, {
+                        description:
+                            pendingFiles.length > 0
+                                ? `${pendingFiles.length} lampiran terenkripsi ikut tersimpan. ${wilayahNote}`
+                                : wilayahNote,
+                    });
                 }
 
                 router.push(`/laporan/${result.id}`);
@@ -957,8 +953,9 @@ export function ReportForm({
                                             </p>
                                             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
                                                 Pilih Rumah Sakit sumber laporan
-                                                atau ketik nama Rumah Sakit secara
-                                                manual bila belum terdaftar.
+                                                atau ketik nama Rumah Sakit
+                                                secara manual bila belum
+                                                terdaftar.
                                             </p>
                                         </div>
                                     </div>
@@ -970,7 +967,9 @@ export function ReportForm({
                                                 setValue(
                                                     'sourceType',
                                                     'PUSKESMAS_POLI',
-                                                    { shouldValidate: true },
+                                                    {
+                                                        shouldValidate: true,
+                                                    },
                                                 );
                                                 setValue(
                                                     'sourceInstitutionId',
@@ -1229,7 +1228,9 @@ export function ReportForm({
                                                 className={cn(
                                                     'mt-1.5 h-[var(--control-height)] w-full rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] px-3 font-mono text-[13.5px] text-foreground transition-colors outline-none placeholder:text-faint focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25',
                                                     (invalid ||
-                                                        Boolean(duplicateNikMsg)) &&
+                                                        Boolean(
+                                                            duplicateNikMsg,
+                                                        )) &&
                                                         'border-[var(--negative)] ring-2 ring-[var(--negative)]/20',
                                                 )}
                                             />
@@ -1258,17 +1259,26 @@ export function ReportForm({
                                             <ul className="space-y-0.5 text-[11px] opacity-90">
                                                 {nikReinfectionInfo.previousEpisodes.map(
                                                     (ep) => (
-                                                        <li key={ep.reportNumber}>
+                                                        <li
+                                                            key={
+                                                                ep.reportNumber
+                                                            }
+                                                        >
                                                             • Ke-
-                                                            {ep.episodeNumber}:{' '}
+                                                            {
+                                                                ep.episodeNumber
+                                                            }:{' '}
                                                             <span className="font-mono font-semibold">
-                                                                {ep.reportNumber}
+                                                                {
+                                                                    ep.reportNumber
+                                                                }
                                                             </span>{' '}
                                                             (Rawat:{' '}
                                                             {ep.admissionDate} ·{' '}
                                                             {CASE_TYPE_LABEL[
                                                                 ep.caseType
-                                                            ] ?? ep.caseType}{' '}
+                                                            ] ??
+                                                                ep.caseType}{' '}
                                                             ·{' '}
                                                             {STATUS_LABEL[
                                                                 ep.status
@@ -1279,9 +1289,9 @@ export function ReportForm({
                                                 )}
                                             </ul>
                                             <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                                                Waspadai infeksi dengue
-                                                sekunder (pemantauan tanda syok
-                                                / kebocoran plasma).
+                                                Waspadai infeksi dengue sekunder
+                                                (pemantauan tanda syok /
+                                                kebocoran plasma).
                                             </p>
                                         </div>
                                     )}
@@ -1540,7 +1550,9 @@ export function ReportForm({
                                             setValue(
                                                 'provinsi',
                                                 sel.provinsi ?? '',
-                                                { shouldValidate: true },
+                                                {
+                                                    shouldValidate: true,
+                                                },
                                             );
                                             setValue('kota', sel.kota ?? '', {
                                                 shouldValidate: true,
@@ -1695,7 +1707,7 @@ export function ReportForm({
                                                             shouldValidate: true,
                                                         });
                                                     }}
-                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] tabular-nums text-foreground transition-colors outline-none focus-visible:border-[var(--accent)]"
+                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] text-foreground tabular-nums transition-colors outline-none focus-visible:border-[var(--accent)]"
                                                 >
                                                     <option value="">
                                                         — Pilih RW —
@@ -1741,7 +1753,7 @@ export function ReportForm({
                                                             },
                                                         )
                                                     }
-                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] tabular-nums text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--raised)]/60 disabled:text-muted-foreground"
+                                                    className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 font-mono text-[13px] text-foreground tabular-nums transition-colors outline-none focus-visible:border-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--raised)]/60 disabled:text-muted-foreground"
                                                 >
                                                     <option value="">
                                                         {maxRtForSelectedRw > 0
@@ -2180,7 +2192,8 @@ export function ReportForm({
                                             className="h-[var(--control-height)] w-full appearance-none rounded-[var(--radius-control)] border border-[var(--control)] bg-[var(--surface)] pr-9 pl-3 text-[13.5px] text-foreground transition-colors outline-none focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25"
                                         >
                                             <option value="">
-                                                — Belum ditentukan / Tidak diketahui —
+                                                — Belum ditentukan / Tidak
+                                                diketahui —
                                             </option>
                                             {DISCHARGE_STATUSES.map((st) => (
                                                 <option key={st} value={st}>
@@ -2195,9 +2208,9 @@ export function ReportForm({
                                             'MASIH_DIRAWAT' &&
                                         !watched.dischargeDate && (
                                             <p className="mt-1 text-[11.5px] text-[var(--warning)]">
-                                                Disarankan mengisi Tanggal Keluar
-                                                RS agar terekap akurat pada
-                                                Laporan Harian Kepulangan.
+                                                Disarankan mengisi Tanggal
+                                                Keluar RS agar terekap akurat
+                                                pada Laporan Harian Kepulangan.
                                             </p>
                                         )}
                                 </div>

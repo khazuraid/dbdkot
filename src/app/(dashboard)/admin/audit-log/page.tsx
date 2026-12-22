@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
     Activity,
     Search,
@@ -6,17 +5,15 @@ import {
     ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { listAuditLogs } from '@/lib/domain/queries';
-import { formatDate, formatTime } from '@/lib/format';
+import Link from 'next/link';
+import { AutoFilterForm } from '@/components/shell/auto-filter-form';
+import { DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { AutoFilterForm } from '@/components/shell/auto-filter-form';
-import { DataTable } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
 import { Stat, StatRow } from '@/components/shell/stat';
 import { Badge } from '@/components/ui/badge';
@@ -26,10 +23,13 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
-import { PurgeButton } from './purge-button';
-import { AuditLogRowAction } from './audit-inspector';
+import { listAuditLogs } from '@/lib/domain/queries';
+import { formatDate, formatTime } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/nav';
 import type { Role } from '@/lib/roles';
+import { actorHasPermission, requirePermission } from '@/lib/session';
+import { AuditLogRowAction } from './audit-inspector';
+import { PurgeButton } from './purge-button';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
 export const instant = false;
@@ -133,11 +133,14 @@ export default async function AuditLogPage({
                     <div className="p-4">
                         <AutoFilterForm
                             action="/admin/audit-log"
-                            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+                            className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center"
                         >
                             <InputGroup className="h-9 flex-1">
                                 <InputGroupAddon>
-                                    <Search className="size-4 text-muted-foreground" aria-hidden />
+                                    <Search
+                                        className="size-4 text-muted-foreground"
+                                        aria-hidden
+                                    />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     name="q"
@@ -153,16 +156,30 @@ export default async function AuditLogPage({
                                 name="action"
                                 defaultValue={action ?? ''}
                                 aria-label="Saring aksi"
-                                className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-foreground outline-none focus-visible:border-[var(--accent)] font-medium"
+                                className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-foreground outline-none focus-visible:border-[var(--accent)]"
                             >
                                 <option value="">Semua Kategori Aksi</option>
-                                <option value="READ_PII">READ_PII (Akses Data Sensitif)</option>
-                                <option value="DELETE">DELETE (Penghapusan)</option>
-                                <option value="UPDATE">UPDATE (Perubahan Data)</option>
-                                <option value="CREATE">CREATE (Entri Baru)</option>
-                                <option value="VERIFY">VERIFY (Verifikasi Kasus/PE)</option>
-                                <option value="ASSIGN">ASSIGN (Penugasan Faskes)</option>
-                                <option value="LOGIN">LOGIN (Sesi Autentikasi)</option>
+                                <option value="READ_PII">
+                                    READ_PII (Akses Data Sensitif)
+                                </option>
+                                <option value="DELETE">
+                                    DELETE (Penghapusan)
+                                </option>
+                                <option value="UPDATE">
+                                    UPDATE (Perubahan Data)
+                                </option>
+                                <option value="CREATE">
+                                    CREATE (Entri Baru)
+                                </option>
+                                <option value="VERIFY">
+                                    VERIFY (Verifikasi Kasus/PE)
+                                </option>
+                                <option value="ASSIGN">
+                                    ASSIGN (Penugasan Faskes)
+                                </option>
+                                <option value="LOGIN">
+                                    LOGIN (Sesi Autentikasi)
+                                </option>
                             </select>
 
                             {(q || action) && (
@@ -170,7 +187,7 @@ export default async function AuditLogPage({
                                     asChild
                                     variant="ghost"
                                     size="sm"
-                                    className="h-9 text-xs text-muted-foreground shrink-0"
+                                    className="h-9 shrink-0 text-xs text-muted-foreground"
                                 >
                                     <Link href="/admin/audit-log">Reset</Link>
                                 </Button>
@@ -183,8 +200,12 @@ export default async function AuditLogPage({
                 <Panel
                     title={`Log Aktivitas Keamanan (${total} entri)`}
                     aside={
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                            Halaman {page} dari {Math.ceil(total / perPage) || 1}
+                        <Badge
+                            variant="outline"
+                            className="font-mono text-[11px]"
+                        >
+                            Halaman {page} dari{' '}
+                            {Math.ceil(total / perPage) || 1}
                         </Badge>
                     }
                 >
@@ -198,12 +219,14 @@ export default async function AuditLogPage({
                                 key: 'time',
                                 header: 'Waktu & Jaringan',
                                 cell: (a) => (
-                                    <div className="space-y-0.5 min-w-[130px]">
-                                        <div className="font-mono text-xs text-foreground font-medium">
+                                    <div className="min-w-[130px] space-y-0.5">
+                                        <div className="font-mono text-xs font-medium text-foreground">
                                             {formatDate(a.createdAt)}
                                         </div>
-                                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                                            <span className="font-mono">{formatTime(a.createdAt)}</span>
+                                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                                            <span className="font-mono">
+                                                {formatTime(a.createdAt)}
+                                            </span>
                                             <span>·</span>
                                             <span className="font-mono text-[10px] text-muted-foreground">
                                                 {a.ipAddress ?? '127.0.0.1'}
@@ -216,17 +239,21 @@ export default async function AuditLogPage({
                                 key: 'user',
                                 header: 'Aktor / Operator',
                                 cell: (a) => (
-                                    <div className="space-y-0.5 min-w-[140px]">
+                                    <div className="min-w-[140px] space-y-0.5">
                                         <div className="text-xs font-semibold text-foreground">
-                                            {a.userName ?? a.userEmail ?? 'Sistem'}
+                                            {a.userName ??
+                                                a.userEmail ??
+                                                'Sistem'}
                                         </div>
-                                        <div className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                                        <div className="max-w-[180px] truncate text-[11px] text-muted-foreground">
                                             {a.userEmail ?? '-'}
                                         </div>
                                         {a.userRole && (
                                             <div className="pt-0.5">
-                                                <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--raised)] border border-[var(--border)] text-muted-foreground">
-                                                    {ROLE_LABEL[a.userRole as Role] ?? a.userRole}
+                                                <span className="py-0.2 inline-block rounded border border-[var(--border)] bg-[var(--raised)] px-1.5 text-[10px] font-medium text-muted-foreground">
+                                                    {ROLE_LABEL[
+                                                        a.userRole as Role
+                                                    ] ?? a.userRole}
                                                 </span>
                                             </div>
                                         )}
@@ -242,14 +269,25 @@ export default async function AuditLogPage({
                                     const isCreate = a.action === 'CREATE';
                                     const isVerify = a.action === 'VERIFY';
 
-                                    let badgeClass = 'border-[var(--border)] bg-[var(--raised)] text-foreground';
-                                    if (isDel) badgeClass = 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-semibold';
-                                    else if (isSens) badgeClass = 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium';
-                                    else if (isCreate) badgeClass = 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400';
-                                    else if (isVerify) badgeClass = 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+                                    let badgeClass =
+                                        'border-[var(--border)] bg-[var(--raised)] text-foreground';
+                                    if (isDel)
+                                        badgeClass =
+                                            'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-semibold';
+                                    else if (isSens)
+                                        badgeClass =
+                                            'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium';
+                                    else if (isCreate)
+                                        badgeClass =
+                                            'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400';
+                                    else if (isVerify)
+                                        badgeClass =
+                                            'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
 
                                     return (
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono border ${badgeClass}`}>
+                                        <span
+                                            className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] ${badgeClass}`}
+                                        >
                                             {a.action}
                                         </span>
                                     );
@@ -260,10 +298,10 @@ export default async function AuditLogPage({
                                 header: 'Target Entitas',
                                 cell: (a) => (
                                     <div className="space-y-0.5">
-                                        <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                                        <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                             {a.entityType}
                                         </div>
-                                        <div className="font-mono text-xs text-foreground font-medium">
+                                        <div className="font-mono text-xs font-medium text-foreground">
                                             {shortId(a.entityId)}…
                                         </div>
                                     </div>
@@ -280,7 +318,10 @@ export default async function AuditLogPage({
                                             action: a.action,
                                             entityType: a.entityType,
                                             entityId: a.entityId,
-                                            changes: a.changes as Record<string, { from: unknown; to: unknown }> | null,
+                                            changes: a.changes as Record<
+                                                string,
+                                                { from: unknown; to: unknown }
+                                            > | null,
                                             ipAddress: a.ipAddress,
                                             userAgent: a.userAgent,
                                             createdAt: a.createdAt,
@@ -293,7 +334,7 @@ export default async function AuditLogPage({
                             },
                         ]}
                     />
-                    <div className="p-4 border-t border-[var(--border)]">
+                    <div className="border-t border-[var(--border)] p-4">
                         <Pager
                             info={{ page, perPage, total }}
                             buildHref={(n) =>

@@ -1,12 +1,12 @@
+import { eq } from 'drizzle-orm';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { eq } from 'drizzle-orm';
-import { getDb } from '@/db';
-import { institutions } from '@/db/schema';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
+import { getDb } from '@/db';
+import { institutions } from '@/db/schema';
 import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
 import { institutionChoices } from '@/lib/domain/master';
 import { getPaghbtbReportDetail } from '@/lib/domain/paghbtb';
@@ -31,7 +31,7 @@ export default async function PaghbtbEditPage({
     const { id } = await params;
 
     if (!actorHasPermission(actor, 'paghbtb:update')) {
-        redirect(`/paghbtb/${id}`);
+        redirect(`/paghbtb/${id}?error=unauthorized`);
     }
 
     const detail = await getPaghbtbReportDetail(actor, id);
@@ -47,7 +47,7 @@ export default async function PaghbtbEditPage({
             status: detail.status,
         })
     ) {
-        redirect(`/paghbtb/${id}`);
+        redirect(`/paghbtb/${id}?error=locked`);
     }
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
@@ -112,6 +112,7 @@ export default async function PaghbtbEditPage({
                         phonePrimary: detail.phonePrimary,
                         phoneSecondary: detail.phoneSecondary,
                         patientAddress: detail.patientAddress,
+                        patientOccupation: detail.patientOccupation,
                         provinsi: detail.provinsi,
                         kota: detail.kota,
                         kecamatan: detail.kecamatan,
@@ -131,6 +132,7 @@ export default async function PaghbtbEditPage({
                         agentType: detail.agentType,
                         agentDetail: detail.agentDetail,
                         chronology: detail.chronology,
+                        activityAtIncident: detail.activityAtIncident,
                         exposureMechanism: detail.exposureMechanism,
                         biteCount: detail.biteCount,
                         affectedBodyAreas: detail.affectedBodyAreas,

@@ -312,4 +312,65 @@ describe('wa-templates formal format, full address & conditional phone contract'
             'Tautan Detail & Tindak Lanjut: https://wali-epi.cirebonkota.go.id/s/pag111',
         );
     });
+
+    it('separates GHPR notification contexts instead of reusing assignment copy', () => {
+        const base = {
+            ghprReportId: 'ghpr-ctx-1',
+            reportNumber: 'GHPR-RS-20261217-0001',
+            patientName: 'Dewi',
+            kelurahan: 'Kalijaga',
+            kecamatan: 'Harjamukti',
+            kota: 'Kota Cirebon',
+            origin: 'https://wali-epi.cirebonkota.go.id',
+        };
+
+        const assignment = buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            ...base,
+        });
+        // Only a real assignment invites TERIMA/TOLAK replies.
+        expect(assignment).toContain('*Konfirmasi Balasan via WhatsApp:*');
+        expect(assignment).toContain('TERIMA GHPR-RS-20261217-0001');
+
+        const slaBreach = buildWaGhprMessage({
+            eventKind: 'GHPR_SLA_BREACH',
+            ...base,
+            statusOrSla: 'Melewati SLA 24 jam',
+        });
+        expect(slaBreach).toContain('Peringatan SLA 24 Jam');
+        expect(slaBreach).not.toContain('Penugasan Kasus Gigitan Rabies Baru');
+        expect(slaBreach).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const referral = buildWaGhprMessage({
+            eventKind: 'GHPR_RC_REFERRAL',
+            ...base,
+        });
+        expect(referral).toContain('Rujukan Jadwal VAR Lanjutan');
+        expect(referral).toContain('Rabies Center');
+        expect(referral).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const unmapped = buildWaGhprMessage({
+            eventKind: 'GHPR_UNMAPPED',
+            ...base,
+        });
+        expect(unmapped).toContain('Belum Terpetakan');
+        expect(unmapped).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const verified = buildWaGhprMessage({
+            eventKind: 'GHPR_VERIFIED',
+            ...base,
+        });
+        expect(verified).toContain('Terverifikasi Dinkes');
+        expect(verified).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        // Every new context keeps its own label in the shared event registry.
+        for (const kind of [
+            'GHPR_SLA_BREACH',
+            'GHPR_RC_REFERRAL',
+            'GHPR_UNMAPPED',
+            'GHPR_VERIFIED',
+        ] as const) {
+            expect(getWaEventLabel(kind)).not.toBe(kind);
+        }
+    });
 });

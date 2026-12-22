@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import {
     AlertTriangle,
     CalendarClock,
@@ -15,6 +14,13 @@ import {
     Skull,
     Stethoscope,
 } from 'lucide-react';
+import { useState } from 'react';
+import { Panel } from '@/components/shell/page';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import {
     GHPR_ANIMAL_LABEL,
@@ -22,19 +28,13 @@ import {
     GHPR_OBSERVATION_LABEL,
     GHPR_OBSERVATION_RESULTS,
     GHPR_OBSERVATION_TONE,
-    GHPR_PATIENT_OUTCOMES,
     GHPR_PATIENT_OUTCOME_LABEL,
-    isGhprAnimalMonitoringCompleted,
+    GHPR_PATIENT_OUTCOMES,
     type GhprObservationResult,
     type GhprPatientOutcome,
+    isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate } from '@/lib/format';
-import { Panel } from '@/components/shell/page';
-import { StatusText } from '@/components/shell/status-text';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import {
     completeAnimalMonitoringAction,
@@ -90,7 +90,10 @@ const RESULT_CARD_STYLE: Record<
     },
 };
 
-function computeElapsedObservationDays(incidentAt: Date, targetEndDate: Date | null): {
+function computeElapsedObservationDays(
+    incidentAt: Date,
+    targetEndDate: Date | null,
+): {
     elapsed: number;
     pct: number;
 } {
@@ -104,7 +107,10 @@ function computeElapsedObservationDays(incidentAt: Date, targetEndDate: Date | n
         0,
         Math.min(14, Math.floor((refMs - startMs) / (1000 * 60 * 60 * 24))),
     );
-    const pct = Math.max(0, Math.min(100, Math.round(((refMs - startMs) / totalMs) * 100)));
+    const pct = Math.max(
+        0,
+        Math.min(100, Math.round(((refMs - startMs) / totalMs) * 100)),
+    );
     return { elapsed: elapsedDays, pct };
 }
 
@@ -159,10 +165,10 @@ export function GhprObservationTab({
 
     const locationText =
         [
-            detail.incidentKelurahan ?? detail.kelurahan
+            (detail.incidentKelurahan ?? detail.kelurahan)
                 ? `Kel. ${detail.incidentKelurahan ?? detail.kelurahan}`
                 : null,
-            detail.incidentKecamatan ?? detail.kecamatan
+            (detail.incidentKecamatan ?? detail.kecamatan)
                 ? `Kec. ${detail.incidentKecamatan ?? detail.kecamatan}`
                 : null,
             detail.crossBorderTargetCity ?? detail.incidentKota ?? detail.kota,
@@ -340,7 +346,7 @@ export function GhprObservationTab({
                                                     aria-hidden
                                                 />
                                                 <div className="min-w-0">
-                                                    <p className="text-[12.5px] font-semibold leading-tight">
+                                                    <p className="text-[12.5px] leading-tight font-semibold">
                                                         {
                                                             GHPR_OBSERVATION_LABEL[
                                                                 option
@@ -552,7 +558,7 @@ export function GhprObservationTab({
                                 {detail.observationNotes?.trim() ||
                                     'Belum ada keterangan tindak lanjut pemantauan hewan dari DKPPP.'}
                             </div>
-                            <p className="text-[11.5px] italic text-muted-foreground">
+                            <p className="text-[11.5px] text-muted-foreground italic">
                                 Hanya lihat — tindak lanjut pemantauan hewan
                                 hanya dapat diinput oleh petugas DKPPP.
                             </p>
@@ -569,7 +575,8 @@ export function GhprObservationTab({
                             <Stethoscope className="size-4" aria-hidden />
                         </span>
                         <span>
-                            Status Akhir Pasien (Klinis Faskes / Dinas Kesehatan)
+                            Status Akhir Pasien (Klinis Faskes / Dinas
+                            Kesehatan)
                         </span>
                     </span>
                 }
@@ -592,9 +599,7 @@ export function GhprObservationTab({
                             disabled={!canManageObservation}
                             value={outcome}
                             onChange={(e) =>
-                                setOutcome(
-                                    e.target.value as GhprPatientOutcome,
-                                )
+                                setOutcome(e.target.value as GhprPatientOutcome)
                             }
                             className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px]"
                         >
@@ -686,7 +691,7 @@ export function GhprObservationTab({
                             <li key={h.id} className="relative">
                                 <span
                                     className={cn(
-                                        'absolute -left-[25px] top-1.5 size-2.5 rounded-full ring-4 ring-[var(--surface)]',
+                                        'absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-[var(--surface)]',
                                         idx === 0
                                             ? 'bg-[var(--accent)]'
                                             : 'bg-muted-foreground/45',

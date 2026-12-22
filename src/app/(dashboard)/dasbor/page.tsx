@@ -1,33 +1,39 @@
 import { redirect } from 'next/navigation';
-import { actorHasPermission, requireActor } from '@/lib/session';
-import { defaultHomeForPermissions } from '@/lib/permissions';
-import { canAccessDbd, canAccessGhpr, canAccessPaghbtb } from '@/lib/roles';
-import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
-import {
-    dailySeries,
-    listReports,
-    needActionStatusesFor,
-    reportCounts,
-    type ReportListFilters,
-} from '@/lib/domain/reports';
-import { getReport } from '@/lib/domain/report-detail';
+import { readPage } from '@/components/shell/pager-view';
 import { getDashboardAbjSummary } from '@/lib/domain/abj';
+import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
-import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
-import { queueCounts } from '@/lib/domain/queries';
+import { getLeptoStats } from '@/lib/domain/lepto';
 import {
     caseGeoPoints,
     facilityPoints,
     kelurahanZones,
     uncoveredKelurahan,
 } from '@/lib/domain/map-data';
-import { isValidUuid } from '@/lib/security';
-import { readPage } from '@/components/shell/pager-view';
+import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
+import { queueCounts } from '@/lib/domain/queries';
+import { getReport } from '@/lib/domain/report-detail';
 import {
-    DasborWorkspace,
+    dailySeries,
+    listReports,
+    needActionStatusesFor,
+    type ReportListFilters,
+    reportCounts,
+} from '@/lib/domain/reports';
+import { defaultHomeForPermissions } from '@/lib/permissions';
+import {
+    canAccessDbd,
+    canAccessGhpr,
+    canAccessLepto,
+    canAccessPaghbtb,
+} from '@/lib/roles';
+import { isValidUuid } from '@/lib/security';
+import { actorHasPermission, requireActor } from '@/lib/session';
+import {
     type DasborQueue,
     type DasborView,
+    DasborWorkspace,
 } from './dasbor-workspace';
 
 // Data pasien: rute ini harus dirender per permintaan, bukan dari shell statis.
@@ -108,6 +114,11 @@ export default async function DasborPage({
         actor.programScope,
         actor.permissions,
     );
+    const showLepto = canAccessLepto(
+        actor.role,
+        actor.programScope,
+        actor.permissions,
+    );
     const canManageStock = actorHasPermission(actor, 'stok:view');
 
     // RUMAH_SAKIT tidak menggunakan Peta Komando; tab GHPR & PAGHBTB tersedia bila akses aktif.
@@ -145,6 +156,7 @@ export default async function DasborPage({
         serumSummary,
         paghbtbStats,
         paghbtbList,
+        leptoStats,
         activeAnnouncements,
     ] = await Promise.all([
         reportCounts(actor),
@@ -180,6 +192,9 @@ export default async function DasborPage({
         showPaghbtb && view === 'paghbtb'
             ? listPaghbtbReports(actor, { page: 1, limit: 30 })
             : Promise.resolve(null),
+        showLepto
+            ? getLeptoStats(actor).catch(() => null)
+            : Promise.resolve(null),
         listActiveAnnouncementsForActor(actor),
     ]);
 
@@ -214,6 +229,9 @@ export default async function DasborPage({
               }
             : null;
 
+    const leptoDashboard =
+        showLepto && leptoStats ? { stats: leptoStats } : null;
+
     return (
         <DasborWorkspace
             role={actor.role}
@@ -231,6 +249,7 @@ export default async function DasborPage({
             abjSummary={abjSummary}
             ghprDashboard={ghprDashboard}
             paghbtbDashboard={paghbtbDashboard}
+            leptoDashboard={leptoDashboard}
             announcements={activeAnnouncements}
             isReadOnly={actor.isReadOnly ?? false}
             canExport={actorHasPermission(actor, 'rekap:export')}
@@ -238,7 +257,10 @@ export default async function DasborPage({
             canCreateGhpr={actorHasPermission(actor, 'ghpr:create')}
             canCreatePaghbtb={actorHasPermission(actor, 'paghbtb:create')}
             canVerifyPe={actorHasPermission(actor, 'pe:update')}
-            canManageAnnouncements={actorHasPermission(actor, 'pengumuman:create')}
+            canManageAnnouncements={actorHasPermission(
+                actor,
+                'pengumuman:create',
+            )}
         />
     );
 }

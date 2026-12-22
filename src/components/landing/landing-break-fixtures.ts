@@ -1,13 +1,13 @@
 import type {
+    PublicPortalBranding,
+    PublicSurveillanceSummary,
+} from '@/components/landing/landing-content';
+import type {
     PublicCaseGeoPoint,
     PublicGhprGeoPoint,
     PublicPaghbtbGeoPoint,
     PublicRabiesCenterPin,
 } from '@/lib/domain/map-data';
-import type {
-    PublicPortalBranding,
-    PublicSurveillanceSummary,
-} from '@/components/landing/landing-content';
 
 export type LandingBreakMode = 'live' | 'thousands' | 'worst' | 'empty' | 'one';
 
@@ -83,7 +83,12 @@ function makeSyntheticGhprCases(count: number): PublicGhprGeoPoint[] {
 
 function makeSyntheticPaghbtbCases(count: number): PublicPaghbtbGeoPoint[] {
     const kelurahans = ['Argasunya', 'Kalijaga', 'Pegambiran', 'Kesambi'];
-    const agents = ['ULAR_KOBRA', 'ULAR_VIPER', 'KALAJENGKING', 'SINGKONG_KARET'];
+    const agents = [
+        'ULAR_KOBRA',
+        'ULAR_VIPER',
+        'KALAJENGKING',
+        'SINGKONG_KARET',
+    ];
     const grades = ['LOKAL', 'SISTEMIK_RINGAN', 'SISTEMIK_BERAT'];
     return Array.from({ length: count }, (_, i) => {
         const angle = (i % 14) * ((Math.PI * 2) / 14);
@@ -314,7 +319,8 @@ export function getLandingBreakFixture(
                 type: 'RUMAH_SAKIT',
                 lat: -6.731,
                 lng: 108.555,
-                address: 'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
+                address:
+                    'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
                 phoneNumber: '(0231) 206330',
             },
         ],
@@ -353,7 +359,8 @@ export function getLandingBreakFixture(
                 observingOrCompleted: 19450,
                 topKecamatan: [
                     {
-                        kecamatan: 'Harjamukti Selatan Perbatasan Wilayah Timur',
+                        kecamatan:
+                            'Harjamukti Selatan Perbatasan Wilayah Timur',
                         count: 11200,
                     },
                     {
@@ -366,7 +373,8 @@ export function getLandingBreakFixture(
                         id: 'rc-worst-1',
                         name: 'RSUD Gunung Jati Pusat Rujukan Zoonosis & Rabies Center Terpadu Kota Cirebon',
                         type: 'RUMAH_SAKIT',
-                        address: 'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
+                        address:
+                            'Jl. Kesambi No. 56, Kec. Kesambi, Kota Cirebon, Jawa Barat 45134',
                         district: 'Kesambi',
                         phoneNumber: '(0231) 206330',
                     },
@@ -380,7 +388,8 @@ export function getLandingBreakFixture(
                 severeCount: 1820,
                 topKecamatan: [
                     {
-                        kecamatan: 'Harjamukti Selatan Perbatasan Wilayah Timur',
+                        kecamatan:
+                            'Harjamukti Selatan Perbatasan Wilayah Timur',
                         count: 7420,
                     },
                     {

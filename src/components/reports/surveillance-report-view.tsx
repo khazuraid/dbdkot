@@ -1,7 +1,5 @@
 'use client';
 
-import { useCallback, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     BarChart3,
     Building2,
@@ -10,6 +8,8 @@ import {
     FileSpreadsheet,
     MapPin,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { PeriodSpec } from '@/lib/domain/report-period';
 import type {
@@ -28,23 +28,18 @@ import type {
     WilayahScope,
 } from '@/lib/domain/surveillance-types';
 import { cn } from '@/lib/utils';
-import { RekapToolbar } from './rekap/rekap-toolbar';
-import { RekapBreadcrumb } from './rekap/rekap-breadcrumb';
-import { RekapSummaryCards } from './rekap/rekap-summary-cards';
 import { AgeTable, type AgeViewMode } from './rekap/age-table';
-import { EpiweekTable } from './rekap/epiweek-table';
 import { DailyTables } from './rekap/daily-tables';
 import { EndemicityTable } from './rekap/endemicity-table';
-import { PeComplianceTable } from './rekap/pe-compliance-table';
+import { EpiweekTable } from './rekap/epiweek-table';
 import { FaskesDiscoveryTable } from './rekap/faskes-discovery-table';
+import { PeComplianceTable } from './rekap/pe-compliance-table';
+import { RekapBreadcrumb } from './rekap/rekap-breadcrumb';
+import { RekapSummaryCards } from './rekap/rekap-summary-cards';
+import { RekapToolbar } from './rekap/rekap-toolbar';
 
 export type RekapTab =
-    | 'age'
-    | 'faskes'
-    | 'epiweek'
-    | 'daily'
-    | 'endemicity'
-    | 'pe_compliance';
+    'age' | 'faskes' | 'epiweek' | 'daily' | 'endemicity' | 'pe_compliance';
 
 type Props = {
     activeTab: RekapTab;
@@ -224,7 +219,8 @@ export function SurveillanceReportView({
         ],
     );
 
-    const isDinasTableOnly = !isRs && activeTab === 'age' && ageMode === 'dinas';
+    const isDinasTableOnly =
+        !isRs && activeTab === 'age' && ageMode === 'dinas';
 
     const handleDrillDown = useCallback(
         (key: DrillKey) => {
@@ -268,7 +264,7 @@ export function SurveillanceReportView({
                 a.href = url;
                 const cd = res.headers.get('Content-Disposition');
                 let filename = `LAPORAN_SURVEILANS_${activeTab.toUpperCase()}_${initialData.periodFileSlug}.xlsx`;
-                if (cd && cd.includes('filename=')) {
+                if (cd?.includes('filename=')) {
                     const m = cd.match(/filename="?([^"]+)"?/);
                     if (m?.[1]) filename = m[1];
                 }
@@ -347,7 +343,7 @@ export function SurveillanceReportView({
             <style>{`@media print { @page { size: landscape; margin: 10mm; } }`}</style>
 
             {/* Primary Navigation Tabs (Top-Level View Switcher) */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <div
                     role="tablist"
                     aria-label="Jenis tabel rekapitulasi"
@@ -444,7 +440,9 @@ export function SurveillanceReportView({
                     mode={ageMode}
                     onModeChange={handleAgeModeChange}
                     groupBy={groupBy}
-                    onGroupByChange={(gb) => navigate({ groupBy: gb, scope: {} })}
+                    onGroupByChange={(gb) =>
+                        navigate({ groupBy: gb, scope: {} })
+                    }
                     canGroupByPuskesmas={isDinkesOrAdmin}
                 />
             )}
@@ -484,7 +482,9 @@ export function SurveillanceReportView({
                         })
                     }
                     onGenderChange={(jk) => navigate({ gender: jk })}
-                    onAgeBracketChange={(umur) => navigate({ ageBracket: umur })}
+                    onAgeBracketChange={(umur) =>
+                        navigate({ ageBracket: umur })
+                    }
                     onExportSingleTable={(tableId) =>
                         handleExportExcel(tableId)
                     }

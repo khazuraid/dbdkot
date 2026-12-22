@@ -12,8 +12,8 @@ import {
     ne,
     notExists,
     notInArray,
-    sql,
     type SQL,
+    sql,
 } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
@@ -24,13 +24,13 @@ import {
     reportsRS,
 } from '@/db/schema';
 import {
-    computeBoundaryBounds,
     type BoundaryGeoJson,
+    computeBoundaryBounds,
 } from '@/lib/geo/boundary-schema';
-import { scopeToInstitution, type Actor } from '@/lib/session';
+import { type Actor, scopeToInstitution } from '@/lib/session';
+import type { ReportStatus } from './report-labels';
 import { resolvePeriod, todayJakartaParts } from './report-period';
 import { reportTenantScopeSql } from './reports';
-import type { ReportStatus } from './report-labels';
 
 const EXCLUDED_MAP_STATUSES: ReportStatus[] = [
     'DRAFT',
@@ -51,20 +51,11 @@ const FOGGING_STATUSES: ReportStatus[] = [
     'SIKLUS_2_DONE',
 ];
 
-const VALID_CASE_TYPES = new Set([
-    'DENGUE',
-    'DHF',
-    'DSS',
-    'SUSPECTED_DENGUE',
-]);
+const VALID_CASE_TYPES = new Set(['DENGUE', 'DHF', 'DSS', 'SUSPECTED_DENGUE']);
 
 export type MapIndicator = 'all' | 'active' | 'clustered' | 'fogging';
 export type MapPeriodType =
-    | 'all'
-    | 'bulanan'
-    | 'triwulan'
-    | 'semester'
-    | 'tahunan';
+    'all' | 'bulanan' | 'triwulan' | 'semester' | 'tahunan';
 
 export type MapFilterParams = {
     caseType?: string;
@@ -465,8 +456,12 @@ export async function getMapFilterOptions(
             : Promise.resolve([]),
         db
             .select({
-                minYear: sql<number | null>`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
-                maxYear: sql<number | null>`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+                minYear: sql<
+                    number | null
+                >`extract(year from min(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
+                maxYear: sql<
+                    number | null
+                >`extract(year from max(${reportsRS.admissionDate} at time zone 'Asia/Jakarta'))::int`,
             })
             .from(reportsRS)
             .where(
@@ -481,7 +476,11 @@ export async function getMapFilterOptions(
         actor.role === 'PUSKESMAS' && pkmRows[0]
             ? new Set(
                   (pkmRows[0].kelurahanList ?? [])
-                      .map((k) => String(k ?? '').trim().toLowerCase())
+                      .map((k) =>
+                          String(k ?? '')
+                              .trim()
+                              .toLowerCase(),
+                      )
                       .filter(Boolean),
               )
             : null;
@@ -493,9 +492,7 @@ export async function getMapFilterOptions(
             hasBoundary: Boolean(k.hasBoundary),
         }))
         .filter((k) =>
-            covSet && covSet.size > 0
-                ? covSet.has(k.name.toLowerCase())
-                : true,
+            covSet && covSet.size > 0 ? covSet.has(k.name.toLowerCase()) : true,
         );
 
     const kecamatanList = Array.from(
@@ -617,7 +614,11 @@ export async function publicKelurahanZones(): Promise<PublicKelurahanZone[]> {
                     })
                     .from(kelurahan)
                     .where(isNotNull(kelurahan.boundaryGeojson))
-                    .orderBy(kelurahan.kota, kelurahan.kecamatan, kelurahan.name),
+                    .orderBy(
+                        kelurahan.kota,
+                        kelurahan.kecamatan,
+                        kelurahan.name,
+                    ),
                 db
                     .select({
                         key: sql<string>`lower(btrim(${reportsRS.kelurahan}))`,
@@ -877,7 +878,9 @@ export async function publicGhprPoints(
 
             if (baseLat === null || baseLng === null) {
                 const kelKey = r.kelurahan?.trim().toLowerCase();
-                const centroid = kelKey ? kelCentroidMap.get(kelKey) : undefined;
+                const centroid = kelKey
+                    ? kelCentroidMap.get(kelKey)
+                    : undefined;
                 if (centroid) {
                     baseLat = centroid[0];
                     baseLng = centroid[1];
@@ -929,7 +932,9 @@ export async function publicGhprPoints(
 /**
  * Public directory pins for active Rabies Center facilities with coordinates.
  */
-export async function publicRabiesCenterPins(): Promise<PublicRabiesCenterPin[]> {
+export async function publicRabiesCenterPins(): Promise<
+    PublicRabiesCenterPin[]
+> {
     try {
         const rows = await getDb()
             .select({

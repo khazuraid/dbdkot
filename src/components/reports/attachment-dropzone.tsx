@@ -1,9 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
-import { useDropzone } from 'react-dropzone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
     AlertCircle,
     AlertTriangle,
@@ -19,25 +16,24 @@ import {
     UploadCloud,
     X,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useCallback, useState } from 'react';
+import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useCompressedUpload } from '@/hooks/use-compressed-upload';
 import type { AttachmentRow } from '@/lib/domain/attachments';
 import { cn } from '@/lib/utils';
 
 type UploadStage =
-    | 'validating'
-    | 'compressing'
-    | 'uploading'
-    | 'done'
-    | 'error';
+    'validating' | 'compressing' | 'uploading' | 'done' | 'error';
 
 type UploadItem = {
     id: string;
@@ -135,7 +131,9 @@ function uploadWithProgress(
         xhr.timeout = 30_000;
         xhr.upload.onprogress = (ev) => {
             if (ev.lengthComputable && ev.total > 0) {
-                onProgress(Math.min(98, Math.round((ev.loaded / ev.total) * 100)));
+                onProgress(
+                    Math.min(98, Math.round((ev.loaded / ev.total) * 100)),
+                );
             }
         };
         xhr.onload = () => {
@@ -145,15 +143,24 @@ function uploadWithProgress(
                 return;
             }
             try {
-                const parsed = JSON.parse(xhr.responseText) as { error?: string };
-                resolve({ ok: false, error: parsed.error || 'Unggahan ditolak server.' });
+                const parsed = JSON.parse(xhr.responseText) as {
+                    error?: string;
+                };
+                resolve({
+                    ok: false,
+                    error: parsed.error || 'Unggahan ditolak server.',
+                });
             } catch {
                 resolve({ ok: false, error: 'Unggahan ditolak server.' });
             }
         };
         xhr.ontimeout = () =>
-            resolve({ ok: false, error: 'Unggahan melebihi batas waktu (30 detik). Silakan coba lagi.' });
-        xhr.onerror = () => resolve({ ok: false, error: 'Koneksi jaringan terputus.' });
+            resolve({
+                ok: false,
+                error: 'Unggahan melebihi batas waktu (30 detik). Silakan coba lagi.',
+            });
+        xhr.onerror = () =>
+            resolve({ ok: false, error: 'Koneksi jaringan terputus.' });
         xhr.send(body);
     });
 }
@@ -196,7 +203,9 @@ export function AttachmentDropzone({
     const [previewItem, setPreviewItem] = useState<AttachmentRow | null>(null);
     const { compressing, lastStats, compressIfImage } = useCompressedUpload();
 
-    const targetKey = reportPEId ? `pe-${reportPEId}` : (reportRSId ?? 'default');
+    const targetKey = reportPEId
+        ? `pe-${reportPEId}`
+        : (reportRSId ?? 'default');
 
     const {
         data: uploaded = [],
@@ -211,7 +220,9 @@ export function AttachmentDropzone({
     const updateQueueItem = useCallback(
         (id: string, patch: Partial<UploadItem>) => {
             setQueue((prev) =>
-                prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+                prev.map((item) =>
+                    item.id === id ? { ...item, ...patch } : item,
+                ),
             );
         },
         [],
@@ -290,7 +301,9 @@ export function AttachmentDropzone({
                         });
                         toast.success(`${file.name} berhasil diunggah.`);
                         setTimeout(() => {
-                            setQueue((prev) => prev.filter((q) => q.id !== itemId));
+                            setQueue((prev) =>
+                                prev.filter((q) => q.id !== itemId),
+                            );
                         }, 2400);
                     }
                 }
@@ -302,7 +315,14 @@ export function AttachmentDropzone({
                 setBusy(false);
             }
         },
-        [reportRSId, reportPEId, targetKey, queryClient, compressIfImage, updateQueueItem],
+        [
+            reportRSId,
+            reportPEId,
+            targetKey,
+            queryClient,
+            compressIfImage,
+            updateQueueItem,
+        ],
     );
 
     const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -377,84 +397,92 @@ export function AttachmentDropzone({
                 >
                     <input {...getInputProps()} />
 
-                {isDragActive && !reduceMotion && (
-                    <motion.div
-                        aria-hidden="true"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,var(--accent-soft),transparent_70%)]"
-                    />
-                )}
-
-                <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
+                    {isDragActive && !reduceMotion && (
                         <motion.div
-                            animate={
-                                reduceMotion
-                                    ? undefined
-                                    : isDragActive
-                                      ? { y: [-2, 2, -2], scale: 1.06 }
-                                      : busy
-                                        ? { scale: [1, 1.04, 1] }
-                                        : { y: 0, scale: 1 }
-                            }
-                            transition={{
-                                repeat: isDragActive || busy ? Infinity : 0,
-                                duration: 1.2,
-                                ease: 'easeInOut',
-                            }}
-                            className={cn(
-                                'flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
-                                isDragActive
-                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                    : 'border-border bg-[var(--raised)] text-muted-foreground',
-                            )}
-                        >
-                            {busy ? (
-                                <Loader2 className="size-4 animate-spin text-[var(--accent)]" />
-                            ) : (
-                                <UploadCloud className="size-4" strokeWidth={1.75} />
-                            )}
-                        </motion.div>
-                        <div className="space-y-0.5">
-                            <p className="font-medium text-foreground">
-                                {isDragActive
-                                    ? 'Lepaskan berkas untuk memulai validasi & unggahan'
-                                    : title || 'Tarik & letakkan berkas di sini, atau klik pilih'}
-                            </p>
-                            <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                                <span>{subtitle || 'PDF, JPG, PNG, WEBP (maks 10 MB)'}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="inline-flex items-center gap-1 text-[var(--positive)]">
-                                    <ShieldCheck className="size-3.5" />
-                                    Magic Byte Validator aktif
+                            aria-hidden="true"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,var(--accent-soft),transparent_70%)]"
+                        />
+                    )}
+
+                    <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3">
+                            <motion.div
+                                animate={
+                                    reduceMotion
+                                        ? undefined
+                                        : isDragActive
+                                          ? { y: [-2, 2, -2], scale: 1.06 }
+                                          : busy
+                                            ? { scale: [1, 1.04, 1] }
+                                            : { y: 0, scale: 1 }
+                                }
+                                transition={{
+                                    repeat: isDragActive || busy ? Infinity : 0,
+                                    duration: 1.2,
+                                    ease: 'easeInOut',
+                                }}
+                                className={cn(
+                                    'flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
+                                    isDragActive
+                                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                        : 'border-border bg-[var(--raised)] text-muted-foreground',
+                                )}
+                            >
+                                {busy ? (
+                                    <Loader2 className="size-4 animate-spin text-[var(--accent)]" />
+                                ) : (
+                                    <UploadCloud
+                                        className="size-4"
+                                        strokeWidth={1.75}
+                                    />
+                                )}
+                            </motion.div>
+                            <div className="space-y-0.5">
+                                <p className="font-medium text-foreground">
+                                    {isDragActive
+                                        ? 'Lepaskan berkas untuk memulai validasi & unggahan'
+                                        : title ||
+                                          'Tarik & letakkan berkas di sini, atau klik pilih'}
+                                </p>
+                                <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                                    <span>
+                                        {subtitle ||
+                                            'PDF, JPG, PNG, WEBP (maks 10 MB)'}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="inline-flex items-center gap-1 text-[var(--positive)]">
+                                        <ShieldCheck className="size-3.5" />
+                                        Magic Byte Validator aktif
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={open}
+                                disabled={busy || compressing}
+                            >
+                                {compressing
+                                    ? 'Mengompresi…'
+                                    : busy
+                                      ? 'Mengunggah…'
+                                      : 'Pilih berkas'}
+                            </Button>
+                            {lastStats && (
+                                <span className="font-mono text-[11px] text-muted-foreground">
+                                    {lastStats.originalKb} KB →{' '}
+                                    {lastStats.compressedKb} KB
                                 </span>
-                            </p>
+                            )}
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={open}
-                            disabled={busy || compressing}
-                        >
-                            {compressing
-                                ? 'Mengompresi…'
-                                : busy
-                                  ? 'Mengunggah…'
-                                  : 'Pilih berkas'}
-                        </Button>
-                        {lastStats && (
-                            <span className="font-mono text-[11px] text-muted-foreground">
-                                {lastStats.originalKb} KB → {lastStats.compressedKb} KB
-                            </span>
-                        )}
-                    </div>
-                </div>
                 </div>
             )}
 
@@ -482,7 +510,10 @@ export function AttachmentDropzone({
                                         ? { opacity: 0 }
                                         : { opacity: 0, x: 16, scale: 0.98 }
                                 }
-                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                transition={{
+                                    duration: 0.22,
+                                    ease: [0.22, 1, 0.36, 1],
+                                }}
                                 className={cn(
                                     'rounded-[var(--radius-control)] border p-2.5 text-[12.5px]',
                                     item.stage === 'error'
@@ -528,7 +559,11 @@ export function AttachmentDropzone({
                                                 type="button"
                                                 onClick={() =>
                                                     setQueue((prev) =>
-                                                        prev.filter((q) => q.id !== item.id),
+                                                        prev.filter(
+                                                            (q) =>
+                                                                q.id !==
+                                                                item.id,
+                                                        ),
                                                     )
                                                 }
                                                 className="rounded p-0.5 text-muted-foreground hover:text-foreground"
@@ -550,8 +585,13 @@ export function AttachmentDropzone({
                                                     : 'bg-[var(--accent)]',
                                             )}
                                             initial={{ width: '0%' }}
-                                            animate={{ width: `${item.progress}%` }}
-                                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                                            animate={{
+                                                width: `${item.progress}%`,
+                                            }}
+                                            transition={{
+                                                duration: 0.2,
+                                                ease: 'easeOut',
+                                            }}
                                         />
                                     </div>
                                 )}
@@ -569,7 +609,8 @@ export function AttachmentDropzone({
             ) : uploaded.length > 0 ? (
                 <div className="mt-3 space-y-2">
                     <p className="text-[11px] font-medium text-muted-foreground">
-                        {uploaded.length} berkas terlampir (klik &quot;Lihat Berkas&quot; untuk pratinjau langsung):
+                        {uploaded.length} berkas terlampir (klik &quot;Lihat
+                        Berkas&quot; untuk pratinjau langsung):
                     </p>
                     <ul
                         aria-live="polite"
@@ -586,7 +627,11 @@ export function AttachmentDropzone({
                                 return (
                                     <motion.li
                                         key={u.id}
-                                        initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                                        initial={
+                                            reduceMotion
+                                                ? false
+                                                : { opacity: 0, y: 4 }
+                                        }
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ duration: 0.18 }}
                                         className={cn(
@@ -607,8 +652,10 @@ export function AttachmentDropzone({
                                             ) : isImg ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => setPreviewItem(u)}
-                                                    className="group relative size-11 shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-muted/40 cursor-pointer"
+                                                    onClick={() =>
+                                                        setPreviewItem(u)
+                                                    }
+                                                    className="group relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-[var(--border)] bg-muted/40"
                                                     title="Klik untuk melihat foto"
                                                 >
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -618,8 +665,11 @@ export function AttachmentDropzone({
                                                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
                                                         loading="lazy"
                                                         onError={() =>
-                                                            setBrokenIds((prev) =>
-                                                                new Set(prev).add(u.id),
+                                                            setBrokenIds(
+                                                                (prev) =>
+                                                                    new Set(
+                                                                        prev,
+                                                                    ).add(u.id),
                                                             )
                                                         }
                                                     />
@@ -632,7 +682,7 @@ export function AttachmentDropzone({
 
                                             <div className="min-w-0 space-y-0.5">
                                                 <p
-                                                    className="truncate font-medium text-xs text-foreground max-w-[220px] sm:max-w-[340px]"
+                                                    className="max-w-[220px] truncate text-xs font-medium text-foreground sm:max-w-[340px]"
                                                     title={u.fileName}
                                                 >
                                                     {u.fileName}
@@ -644,7 +694,8 @@ export function AttachmentDropzone({
                                                     <span>·</span>
                                                     {isMissing ? (
                                                         <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
-                                                            File tidak ada di server
+                                                            File tidak ada di
+                                                            server
                                                         </span>
                                                     ) : (
                                                         <span>
@@ -659,15 +710,19 @@ export function AttachmentDropzone({
                                             </div>
                                         </div>
 
-                                        <div className="flex shrink-0 items-center gap-1.5 ml-auto sm:ml-0">
+                                        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:ml-0">
                                             {isMissing ? (
                                                 <Button
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    disabled={deletingId === u.id}
+                                                    disabled={
+                                                        deletingId === u.id
+                                                    }
                                                     onClick={() =>
-                                                        void handleDeleteMissing(u)
+                                                        void handleDeleteMissing(
+                                                            u,
+                                                        )
                                                     }
                                                     className="h-7 gap-1 border-destructive/40 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                 >
@@ -688,22 +743,34 @@ export function AttachmentDropzone({
                                                         type="button"
                                                         variant="outline"
                                                         size="sm"
-                                                        onClick={() => setPreviewItem(u)}
-                                                        className="h-7 text-xs font-medium gap-1 px-2.5 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] shadow-2xs"
+                                                        onClick={() =>
+                                                            setPreviewItem(u)
+                                                        }
+                                                        className="h-7 gap-1 border-[var(--border)] px-2.5 text-xs font-medium shadow-2xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
                                                     >
                                                         <Eye className="size-3.5" />
-                                                        <span>Lihat Berkas</span>
+                                                        <span>
+                                                            Lihat Berkas
+                                                        </span>
                                                     </Button>
 
                                                     <Button
                                                         asChild
                                                         variant="ghost"
                                                         size="sm"
-                                                        className="h-7 text-xs font-medium gap-1 px-2 text-muted-foreground hover:text-foreground"
+                                                        className="h-7 gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
                                                     >
-                                                        <a href={u.href} download={u.fileName} title="Unduh berkas ke perangkat">
+                                                        <a
+                                                            href={u.href}
+                                                            download={
+                                                                u.fileName
+                                                            }
+                                                            title="Unduh berkas ke perangkat"
+                                                        >
                                                             <FileDown className="size-3.5" />
-                                                            <span className="sr-only sm:not-sr-only">Unduh</span>
+                                                            <span className="sr-only sm:not-sr-only">
+                                                                Unduh
+                                                            </span>
                                                         </a>
                                                     </Button>
                                                 </>
@@ -741,21 +808,28 @@ export function AttachmentDropzone({
                 open={Boolean(previewItem)}
                 onOpenChange={(open) => !open && setPreviewItem(null)}
             >
-                <DialogContent className="sm:max-w-4xl max-w-full p-4 md:p-6">
+                <DialogContent className="max-w-full p-4 sm:max-w-4xl md:p-6">
                     {previewItem && (
                         <div className="space-y-4">
                             <DialogHeader>
                                 <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
                                     <div>
-                                        <DialogTitle className="text-sm font-semibold truncate max-w-[320px] sm:max-w-[480px]">
+                                        <DialogTitle className="max-w-[320px] truncate text-sm font-semibold sm:max-w-[480px]">
                                             {previewItem.fileName}
                                         </DialogTitle>
-                                        <p className="text-xs text-muted-foreground font-mono mt-0.5 tabular-nums">
-                                            Ukuran: {formatSize(previewItem.fileSize)} · Tipe: {previewItem.fileType}
+                                        <p className="mt-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                                            Ukuran:{' '}
+                                            {formatSize(previewItem.fileSize)} ·
+                                            Tipe: {previewItem.fileType}
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <Button asChild variant="outline" size="sm" className="h-7 text-xs gap-1">
+                                        <Button
+                                            asChild
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 gap-1 text-xs"
+                                        >
                                             <a
                                                 href={`${previewItem.href}&inline=true`}
                                                 target="_blank"
@@ -765,8 +839,15 @@ export function AttachmentDropzone({
                                                 <span>Buka Tab Penuh</span>
                                             </a>
                                         </Button>
-                                        <Button asChild size="sm" className="h-7 text-xs gap-1 bg-[var(--accent)] text-[var(--accent-ink)] hover:opacity-90">
-                                            <a href={previewItem.href} download={previewItem.fileName}>
+                                        <Button
+                                            asChild
+                                            size="sm"
+                                            className="h-7 gap-1 bg-[var(--accent)] text-xs text-[var(--accent-ink)] hover:opacity-90"
+                                        >
+                                            <a
+                                                href={previewItem.href}
+                                                download={previewItem.fileName}
+                                            >
                                                 <FileDown className="size-3" />
                                                 <span>Unduh</span>
                                             </a>
@@ -777,15 +858,16 @@ export function AttachmentDropzone({
 
                             <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-muted/20">
                                 {previewItem.fileType.startsWith('image/') ? (
-                                    <div className="flex max-h-[72vh] items-center justify-center p-2 bg-black/5 dark:bg-black/20">
+                                    <div className="flex max-h-[72vh] items-center justify-center bg-black/5 p-2 dark:bg-black/20">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                             src={`${previewItem.href}&inline=true`}
                                             alt={previewItem.fileName}
-                                            className="max-h-[70vh] w-auto max-w-full object-contain rounded"
+                                            className="max-h-[70vh] w-auto max-w-full rounded object-contain"
                                         />
                                     </div>
-                                ) : previewItem.fileType === 'application/pdf' ? (
+                                ) : previewItem.fileType ===
+                                  'application/pdf' ? (
                                     <iframe
                                         src={`${previewItem.href}&inline=true`}
                                         title={previewItem.fileName}
@@ -795,7 +877,9 @@ export function AttachmentDropzone({
                                     <div className="flex h-48 flex-col items-center justify-center gap-2 p-6 text-center">
                                         <FileText className="size-10 text-muted-foreground" />
                                         <p className="text-xs text-muted-foreground">
-                                            Pratinjau langsung tidak didukung untuk tipe file ini. Silakan unduh atau buka tab penuh.
+                                            Pratinjau langsung tidak didukung
+                                            untuk tipe file ini. Silakan unduh
+                                            atau buka tab penuh.
                                         </p>
                                     </div>
                                 )}

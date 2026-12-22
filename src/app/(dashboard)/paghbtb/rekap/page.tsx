@@ -1,7 +1,7 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { and, asc, eq } from 'drizzle-orm';
 import { Plus } from 'lucide-react';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { PaghbtbModuleNav } from '@/components/paghbtb/paghbtb-module-nav';
 import { PaghbtbRekapView } from '@/components/paghbtb/paghbtb-rekap-view';
 import { PageBody, PageHeader } from '@/components/shell/page';
@@ -38,6 +38,7 @@ const VALID_TABS = new Set<PaghbtbRekapTab>([
     'faskes',
     'epiweek',
     'daily',
+    'laporan-khusus',
     'stratification',
     'compliance',
 ]);
@@ -178,6 +179,7 @@ export default async function PaghbtbRekapPage({
                 dailyMonthOverride,
                 scope,
                 groupBy,
+                includeSpecial: activeTab === 'laporan-khusus',
                 filters: {
                     agentCategory,
                     agentType,

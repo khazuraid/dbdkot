@@ -28,8 +28,7 @@ export function RekapSummaryCards({
     const totalFemale = totals.totalGender.p_p + totals.totalGender.p_m;
     const deaths = totals.totalCases.m;
     const cfr = totalAll > 0 ? ((deaths / totalAll) * 100).toFixed(1) : '0.0';
-    const pePct =
-        totalAll > 0 ? Math.round((totals.diPe / totalAll) * 100) : 0;
+    const pePct = totalAll > 0 ? Math.round((totals.diPe / totalAll) * 100) : 0;
     const abj = totals.avgAbj;
 
     const dxCounts = totals.diagnosisCounts;
@@ -66,7 +65,7 @@ export function RekapSummaryCards({
     ];
 
     return (
-        <div className="print:hidden overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+        <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] print:hidden">
             <div className="grid grid-cols-2 divide-x divide-y divide-[var(--border)] lg:grid-cols-4 lg:divide-y-0">
                 {/* Total Kasus */}
                 <div className="px-4 py-3">

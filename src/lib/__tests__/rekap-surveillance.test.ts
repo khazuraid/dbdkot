@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { wibMidnight } from '../domain/report-period';
+import {
+    generateDailyWorkbook,
+    generateFaskesDiscoveryWorkbook,
+    generateSurveillanceWorkbook,
+} from '../domain/surveillance-excel';
 import {
     buildAgeReportFromRecords,
     buildDailyCaseReportsFromRecords,
@@ -10,18 +16,12 @@ import {
     computePeResponseHours,
     extractRtRw,
     formatRtRwLabel,
+    type NormalizedSurveillanceRecord,
     parseDiagnosisFilter,
     parseRtRwNumber,
     resolveFaskesPenemu,
-    type NormalizedSurveillanceRecord,
     type WilayahKelurahanOption,
 } from '../domain/surveillance-types';
-import {
-    generateDailyWorkbook,
-    generateFaskesDiscoveryWorkbook,
-    generateSurveillanceWorkbook,
-} from '../domain/surveillance-excel';
-import { wibMidnight } from '../domain/report-period';
 
 const SAMPLE_KEL: WilayahKelurahanOption[] = [
     {
@@ -139,7 +139,10 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
 
     it('resolves Faskes Penemu with sourceInstitution > sourceFacilityName > reporterInstitution', () => {
         const lookup = new Map([
-            ['rsd gunung jati', { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' }],
+            [
+                'rsd gunung jati',
+                { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' },
+            ],
         ]);
         expect(
             resolveFaskesPenemu({
@@ -164,17 +167,29 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
 
     it('classifies interval buckets including > 4 Minggu and negative dates as UNKNOWN', () => {
         const start = wibMidnight(2026, 11, 1);
-        expect(classifyDayInterval(start, wibMidnight(2026, 11, 5))).toBe('LT_1W');
-        expect(classifyDayInterval(start, wibMidnight(2026, 11, 10))).toBe('W1_2');
-        expect(classifyDayInterval(start, wibMidnight(2026, 11, 25))).toBe('W2_4');
-        expect(classifyDayInterval(start, wibMidnight(2026, 12, 5))).toBe('GT_4W');
-        expect(classifyDayInterval(wibMidnight(2026, 11, 10), start)).toBe('UNKNOWN');
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 5))).toBe(
+            'LT_1W',
+        );
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 10))).toBe(
+            'W1_2',
+        );
+        expect(classifyDayInterval(start, wibMidnight(2026, 11, 25))).toBe(
+            'W2_4',
+        );
+        expect(classifyDayInterval(start, wibMidnight(2026, 12, 5))).toBe(
+            'GT_4W',
+        );
+        expect(classifyDayInterval(wibMidnight(2026, 11, 10), start)).toBe(
+            'UNKNOWN',
+        );
         expect(classifyDayInterval(null, start)).toBe('UNKNOWN');
     });
 
     it('classifies canonical enum and legacy free-text dischargeStatus', () => {
         expect(classifyDischargeStatus('MENINGGAL')).toBe('MENINGGAL');
-        expect(classifyDischargeStatus('Pasien wafat di ICU')).toBe('MENINGGAL');
+        expect(classifyDischargeStatus('Pasien wafat di ICU')).toBe(
+            'MENINGGAL',
+        );
         expect(classifyDischargeStatus('MASIH_DIRAWAT')).toBe('MASIH_DIRAWAT');
         expect(classifyDischargeStatus(null)).toBe('TIDAK_DIKETAHUI');
     });
@@ -240,7 +255,9 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         for (const t of daily.tables) {
             const colSum = t.dailyTotals.reduce((a, b) => a + b, 0);
             expect(colSum).toBe(t.grandTotal);
-            const dataRows = t.rows.filter((row) => row.kind !== 'group_subtotal');
+            const dataRows = t.rows.filter(
+                (row) => row.kind !== 'group_subtotal',
+            );
             const rowSum = dataRows.reduce((a, row) => a + row.total, 0);
             expect(rowSum).toBe(t.grandTotal);
         }
@@ -256,7 +273,9 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
     });
 
     it('parses diagnosis filter aliases and computes per-diagnosis breakdown in AgeReport, Daily, and Excel', async () => {
-        expect(parseDiagnosisFilter('SUSPECTED_DENGUE')).toBe('SUSPECTED_DENGUE');
+        expect(parseDiagnosisFilter('SUSPECTED_DENGUE')).toBe(
+            'SUSPECTED_DENGUE',
+        );
         expect(parseDiagnosisFilter('dd')).toBe('SUSPECTED_DENGUE');
         expect(parseDiagnosisFilter('dbd')).toBe('DENGUE');
         expect(parseDiagnosisFilter('dhf')).toBe('DENGUE');
@@ -450,7 +469,10 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
 
     it('keeps PUSKESMAS_POLI reports in PUSKESMAS category even without lookup match', () => {
         const lookup = new Map([
-            ['rsd gunung jati', { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' }],
+            [
+                'rsd gunung jati',
+                { name: 'RSD Gunung Jati', type: 'RUMAH_SAKIT' },
+            ],
         ]);
 
         expect(
@@ -492,8 +514,16 @@ describe('rekap surveillance skeleton, drill-down & daily tables', () => {
         const res = buildAgeReportFromRecords({
             records: [
                 makeRecord({ id: 'k1', kelurahan: 'Kalijaga' }),
-                makeRecord({ id: 'k2', kelurahan: 'Kesambi', kecamatan: 'Kesambi' }),
-                makeRecord({ id: 'k3', kelurahan: 'Pekiringan', kecamatan: 'Kesambi' }),
+                makeRecord({
+                    id: 'k2',
+                    kelurahan: 'Kesambi',
+                    kecamatan: 'Kesambi',
+                }),
+                makeRecord({
+                    id: 'k3',
+                    kelurahan: 'Pekiringan',
+                    kecamatan: 'Kesambi',
+                }),
             ],
             level: 'kelurahan',
             skeleton: skel,

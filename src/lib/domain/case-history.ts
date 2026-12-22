@@ -1,13 +1,8 @@
 import { PAGHBTB_OUTCOME_LABEL, PAGHBTB_STATUS_LABEL } from './paghbtb-labels';
-import { STATUS_LABEL, type ReportStatus } from './report-labels';
+import { type ReportStatus, STATUS_LABEL } from './report-labels';
 
 export type CaseHandlingHistoryTone =
-    | 'accent'
-    | 'good'
-    | 'warn'
-    | 'bad'
-    | 'info'
-    | 'neutral';
+    'accent' | 'good' | 'warn' | 'bad' | 'info' | 'neutral';
 
 export type CaseHandlingHistoryItem = {
     id: string;
@@ -56,9 +51,7 @@ function formatDbdStatusLabel(status: string | null): string {
 
 function formatPaghbtbStatusLabel(status: string | null): string {
     if (!status) return '-';
-    return (
-        (PAGHBTB_STATUS_LABEL as Record<string, string>)[status] ?? status
-    );
+    return (PAGHBTB_STATUS_LABEL as Record<string, string>)[status] ?? status;
 }
 
 function formatPaghbtbOutcomeLabel(outcome: string | null): string | null {
@@ -265,8 +258,7 @@ export function formatPaghbtbAuditEntry(input: {
         }
         if (toStatus === 'ACCEPTED') {
             return {
-                description:
-                    'Penugasan kasus PAGHBTB diterima oleh Puskesmas.',
+                description: 'Penugasan kasus PAGHBTB diterima oleh Puskesmas.',
                 badge: 'Diterima',
                 tone: 'good',
             };
@@ -432,9 +424,7 @@ export function buildDbdHandlingHistory(input: {
         }
     }
 
-    return items.sort(
-        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-    );
+    return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 export function buildPaghbtbHandlingHistory(input: {
@@ -503,7 +493,5 @@ export function buildPaghbtbHandlingHistory(input: {
         }
     }
 
-    return items.sort(
-        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-    );
+    return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }

@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { afterEach, describe, expect, it } from 'vitest';
 import { proxy } from '../../proxy';
 
 describe('proxy CSP headers', () => {
@@ -28,7 +28,9 @@ describe('proxy CSP headers', () => {
             .find((part) => part.startsWith('script-src '));
 
         expect(scriptDirective).toBeDefined();
-        expect(scriptDirective).toMatch(/^script-src 'self' 'nonce-[A-Za-z0-9+/=]+'$/);
+        expect(scriptDirective).toMatch(
+            /^script-src 'self' 'nonce-[A-Za-z0-9+/=]+'$/,
+        );
         expect(scriptDirective).not.toContain("'strict-dynamic'");
         expect(scriptDirective).not.toContain("'unsafe-inline'");
         expect(csp).toContain('upgrade-insecure-requests');

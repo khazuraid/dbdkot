@@ -1,24 +1,24 @@
 'use client';
 
-import { useState } from 'react';
 import { Syringe } from 'lucide-react';
-import type { GhprReportDetail } from '@/lib/domain/ghpr';
-import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
-import {
-    GHPR_DOSE_DAY_DISPLAY,
-    GHPR_DOSE_STATUS_LABEL,
-    GHPR_VAR_REGIMENS,
-    GHPR_VAR_REGIMEN_LABEL,
-    type GhprVarRegimen,
-} from '@/lib/domain/ghpr-labels';
-import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
-import { formatDate } from '@/lib/format';
+import { useState } from 'react';
 import { Panel } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { toDateIsoJakarta } from '@/lib/domain/form-contracts';
+import type { GhprReportDetail } from '@/lib/domain/ghpr';
+import {
+    GHPR_DOSE_DAY_DISPLAY,
+    GHPR_DOSE_STATUS_LABEL,
+    GHPR_VAR_REGIMEN_LABEL,
+    GHPR_VAR_REGIMENS,
+    type GhprVarRegimen,
+} from '@/lib/domain/ghpr-labels';
+import type { VarStockInstitutionSummary } from '@/lib/domain/ghpr-serum';
+import { formatDate } from '@/lib/format';
 import {
     initiateGhprVarScheduleAction,
     recordVarDoseAction,
@@ -163,7 +163,9 @@ export function GhprVarTab({
                             <Button
                                 type="button"
                                 size="sm"
-                                variant={showInitiateBox ? 'secondary' : 'default'}
+                                variant={
+                                    showInitiateBox ? 'secondary' : 'default'
+                                }
                                 onClick={() => setShowInitiateBox((v) => !v)}
                             >
                                 {showInitiateBox
@@ -186,8 +188,7 @@ export function GhprVarTab({
                                         value={initActionType}
                                         onChange={(e) => {
                                             const next = e.target.value as
-                                                | 'VAR'
-                                                | 'BOOSTER';
+                                                'VAR' | 'BOOSTER';
                                             setInitActionType(next);
                                             if (next === 'BOOSTER') {
                                                 setInitRegimen('BOOSTER');
@@ -215,7 +216,8 @@ export function GhprVarTab({
                                         value={initRegimen}
                                         onChange={(e) =>
                                             setInitRegimen(
-                                                e.target.value as GhprVarRegimen,
+                                                e.target
+                                                    .value as GhprVarRegimen,
                                             )
                                         }
                                         className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px]"
@@ -343,13 +345,14 @@ export function GhprVarTab({
                                 disabled={pending}
                                 onClick={() =>
                                     runAction(async () => {
-                                        const r =
-                                            await stopVarHealthyHprAction({
+                                        const r = await stopVarHealthyHprAction(
+                                            {
                                                 reportId: detail.id,
                                                 disnakOfficerName:
                                                     disnakOfficer,
                                                 notes: stopNotes,
-                                            });
+                                            },
+                                        );
                                         if (r.ok) setShowStopBox(false);
                                         return r;
                                     }, 'Sisa dosis VAR dihentikan & observasi ditandai sehat 14 hari.')
@@ -398,7 +401,11 @@ export function GhprVarTab({
                                                       : 'neutral'
                                             }
                                         >
-                                            {GHPR_DOSE_STATUS_LABEL[dose.status]}
+                                            {
+                                                GHPR_DOSE_STATUS_LABEL[
+                                                    dose.status
+                                                ]
+                                            }
                                         </StatusText>
                                     </div>
 
@@ -597,7 +604,8 @@ export function GhprVarTab({
                                                     ]),
                                                 );
                                                 const targetFacilityId =
-                                                    facilityMode === 'REGISTERED'
+                                                    facilityMode ===
+                                                    'REGISTERED'
                                                         ? administeredInstitutionId
                                                         : actorInstitutionId;
                                                 const avail =
@@ -674,7 +682,8 @@ export function GhprVarTab({
                                                                             ? ' ★'
                                                                             : ''}
                                                                         {' · '}
-                                                                        Stok VAR:{' '}
+                                                                        Stok
+                                                                        VAR:{' '}
                                                                         {
                                                                             src.availableVarStock
                                                                         }{' '}
@@ -752,8 +761,7 @@ export function GhprVarTab({
                                                 onChange={(e) =>
                                                     setDoseRoute(
                                                         e.target.value as
-                                                            | 'IM'
-                                                            | 'ID',
+                                                            'IM' | 'ID',
                                                     )
                                                 }
                                                 className="h-9 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px]"

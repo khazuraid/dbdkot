@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { and, asc, eq } from 'drizzle-orm';
 import {
     AlertTriangle,
@@ -13,37 +12,36 @@ import {
     Plus,
     Users,
 } from 'lucide-react';
-import { getDb } from '@/db';
-import { institutions } from '@/db/schema';
-import { actorHasPermission, requirePermission } from '@/lib/session';
-import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
-import {
-    listPendingVerifications,
-    listPeTasks,
-    listReportsPE,
-    peOfficerStats,
-    type PeListFilters,
-} from '@/lib/domain/queries';
-import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
-import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
-import {
-    canManagePeRow,
-    CASE_TYPE_LABEL,
-} from '@/lib/domain/report-labels';
-import { formatDate, formatNumber } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import Link from 'next/link';
 import { PeOfflineToolbar } from '@/components/pe/pe-offline-toolbar';
+import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
+import { Dash, DataTable } from '@/components/shell/data-table';
 import {
     PageBody,
     PageContent,
     PageHeader,
     Panel,
 } from '@/components/shell/page';
-import { Stat, StatRow } from '@/components/shell/stat';
-import { DataTable, Dash } from '@/components/shell/data-table';
 import { Pager, readPage } from '@/components/shell/pager-view';
+import { Stat, StatRow } from '@/components/shell/stat';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
+import { getDb } from '@/db';
+import { institutions } from '@/db/schema';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import {
+    listPendingVerifications,
+    listPeTasks,
+    listReportsPE,
+    type PeListFilters,
+    peOfficerStats,
+} from '@/lib/domain/queries';
+import { CASE_TYPE_LABEL, canManagePeRow } from '@/lib/domain/report-labels';
+import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
+import { formatDate, formatNumber } from '@/lib/format';
+import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
+import { actorHasPermission, requirePermission } from '@/lib/session';
+import { cn } from '@/lib/utils';
 import { PeActionToolbar } from './pe-actions';
 import { PeFilterBar } from './pe-filter-bar';
 import { VerifyControl } from './verifikasi/verify-control';
@@ -99,6 +97,7 @@ export default async function PePage({
         puskesmasId?: string;
         status?: string;
         fogging?: string;
+        error?: string;
     }>;
 }) {
     const sp = await searchParams;
@@ -132,7 +131,12 @@ export default async function PePage({
                         ? [{ key: 'tugas' as const, label: 'Tugas PE Aktif' }]
                         : []),
                     ...(canUpdatePe
-                        ? [{ key: 'verifikasi' as const, label: 'Verifikasi PE' }]
+                        ? [
+                              {
+                                  key: 'verifikasi' as const,
+                                  label: 'Verifikasi PE',
+                              },
+                          ]
                         : []),
                     { key: 'analitik', label: 'Analitik Entomologi' },
                 ]
@@ -140,7 +144,12 @@ export default async function PePage({
                     { key: 'riwayat', label: 'Laporan PE' },
                     { key: 'tugas', label: 'Tugas PE Aktif' },
                     ...(canUpdatePe
-                        ? [{ key: 'verifikasi' as const, label: 'Verifikasi PE' }]
+                        ? [
+                              {
+                                  key: 'verifikasi' as const,
+                                  label: 'Verifikasi PE',
+                              },
+                          ]
                         : []),
                     { key: 'analitik', label: 'Analitik Entomologi' },
                 ];
@@ -207,7 +216,10 @@ export default async function PePage({
     );
 
     if (activeTab === 'tugas') {
-        const { rows, page, perPage, total } = await listPeTasks(actor, pageNum);
+        const { rows, page, perPage, total } = await listPeTasks(
+            actor,
+            pageNum,
+        );
         const late = rows.filter((t) => t.isLate).length;
 
         return (
@@ -230,6 +242,7 @@ export default async function PePage({
                     {tabStrip}
                 </PageHeader>
                 <PageContent>
+                    <AccessDeniedBanner code={sp.error} />
                     <Panel title={`${total} tugas aktif`}>
                         <DataTable<TaskRow>
                             rows={rows}
@@ -704,11 +717,11 @@ export default async function PePage({
 
     const hasActiveFilter = Boolean(
         filters.q ||
-            filters.kecamatan ||
-            filters.kelurahan ||
-            filters.puskesmasId ||
-            filters.status ||
-            filters.fogging,
+        filters.kecamatan ||
+        filters.kelurahan ||
+        filters.puskesmasId ||
+        filters.status ||
+        filters.fogging,
     );
 
     const buildPageHref = (n: number) => {
@@ -898,7 +911,7 @@ export default async function PePage({
                                               )
                                             : '-';
                                     return (
-                                        <span className="font-mono text-[12px] whitespace-nowrap tabular-nums text-muted-foreground">
+                                        <span className="font-mono text-[12px] whitespace-nowrap text-muted-foreground tabular-nums">
                                             {hiStr} / {ciStr}
                                         </span>
                                     );

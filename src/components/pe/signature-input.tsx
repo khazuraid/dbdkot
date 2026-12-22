@@ -1,8 +1,8 @@
 'use client';
 
-import * as React from 'react';
-import { useRef, useState } from 'react';
 import { Eraser, PenTool, Trash2, Upload } from 'lucide-react';
+import type * as React from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -44,7 +44,10 @@ async function resizeFileToDataUrl(
         maxWidth / Math.max(1, img.naturalWidth || maxWidth),
         maxHeight / Math.max(1, img.naturalHeight || maxHeight),
     );
-    const targetW = Math.max(1, Math.round((img.naturalWidth || maxWidth) * scale));
+    const targetW = Math.max(
+        1,
+        Math.round((img.naturalWidth || maxWidth) * scale),
+    );
     const targetH = Math.max(
         1,
         Math.round((img.naturalHeight || maxHeight) * scale),
@@ -166,7 +169,7 @@ export function SignatureInput({
         if (!drawingRef.current) return;
         drawingRef.current = false;
         const canvas = canvasRef.current;
-        if (canvas && canvas.hasPointerCapture(e.pointerId)) {
+        if (canvas?.hasPointerCapture(e.pointerId)) {
             canvas.releasePointerCapture(e.pointerId);
         }
     }
@@ -253,7 +256,7 @@ export function SignatureInput({
                         onPointerMove={handlePointerMove}
                         onPointerUp={handlePointerUp}
                         onPointerCancel={handlePointerUp}
-                        className="h-28 w-full touch-none rounded border border-dashed border-slate-300 bg-slate-50/40 cursor-crosshair"
+                        className="h-28 w-full cursor-crosshair touch-none rounded border border-dashed border-slate-300 bg-slate-50/40"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button
@@ -277,7 +280,11 @@ export function SignatureInput({
                             >
                                 Batal
                             </Button>
-                            <Button type="button" size="xs" onClick={applyCanvas}>
+                            <Button
+                                type="button"
+                                size="xs"
+                                onClick={applyCanvas}
+                            >
                                 Pakai TTD
                             </Button>
                         </div>

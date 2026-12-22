@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
 import {
     createColumnHelper,
     FlexRender,
@@ -13,6 +12,7 @@ import {
     ChevronRight,
     MoveHorizontal,
 } from 'lucide-react';
+import { useMemo } from 'react';
 import { tanStackSortableTableFeatures } from '@/components/shell/tanstack-table-client';
 import type {
     DrillKey,
@@ -44,11 +44,16 @@ const STICKY_RIGHT_SHADOW =
 const STICKY_LEFT_SHADOW =
     'shadow-[-4px_0_10px_-4px_rgb(15_23_42/0.14)] dark:shadow-[-4px_0_12px_-4px_rgb(0_0_0/0.45)]';
 
-const helper = createColumnHelper<typeof tanStackSortableTableFeatures, EpiWeekRow>();
+const helper = createColumnHelper<
+    typeof tanStackSortableTableFeatures,
+    EpiWeekRow
+>();
 
 function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }) {
-    if (sorted === 'asc') return <ArrowUp className="size-3 shrink-0" aria-hidden />;
-    if (sorted === 'desc') return <ArrowDown className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'asc')
+        return <ArrowUp className="size-3 shrink-0" aria-hidden />;
+    if (sorted === 'desc')
+        return <ArrowDown className="size-3 shrink-0" aria-hidden />;
     return <ArrowUpDown className="size-2.5 shrink-0 opacity-35" aria-hidden />;
 }
 
@@ -90,11 +95,12 @@ export function EpiweekTable({
                     header: locHeader(data.level),
                     cell: (info) => {
                         const row = info.row.original;
-                        if (row.drillKey) {
+                        const drillKey = row.drillKey;
+                        if (drillKey) {
                             return (
                                 <button
                                     type="button"
-                                    onClick={() => onDrillDown(row.drillKey!)}
+                                    onClick={() => onDrillDown(drillKey)}
                                     className={cn(
                                         'group flex w-full items-center justify-between gap-2 text-left font-medium transition-colors active:scale-[0.99]',
                                         row.total === 0
@@ -183,7 +189,7 @@ export function EpiweekTable({
                 </div>
             </div>
 
-            <div className="isolate relative max-h-[68vh] w-full overflow-auto">
+            <div className="relative isolate max-h-[68vh] w-full overflow-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0 text-center text-[11px]">
                     <thead className="sticky top-0 z-30 text-foreground">
                         {table.getHeaderGroups().map((hg) => (
@@ -198,12 +204,12 @@ export function EpiweekTable({
                                             'sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 whitespace-nowrap';
                                     } else if (cid === 'name') {
                                         thClass = cn(
-                                            'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                            'sticky left-[44px] z-40 w-[200px] max-w-[200px] min-w-[200px] border-r border-b border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                                             STICKY_RIGHT_SHADOW,
                                         );
                                     } else if (cid === 'total') {
                                         thClass = cn(
-                                            'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 text-[var(--accent)] whitespace-nowrap',
+                                            'sticky right-0 z-40 w-[68px] max-w-[68px] min-w-[68px] border-b border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 whitespace-nowrap text-[var(--accent)]',
                                             STICKY_LEFT_SHADOW,
                                         );
                                     } else {
@@ -240,7 +246,9 @@ export function EpiweekTable({
                                                             'mx-auto',
                                                     )}
                                                 >
-                                                    <FlexRender header={header} />
+                                                    <FlexRender
+                                                        header={header}
+                                                    />
                                                     {(cid === 'name' ||
                                                         cid === 'total' ||
                                                         sorted) && (
@@ -285,7 +293,7 @@ export function EpiweekTable({
                                                     <td
                                                         key={cell.id}
                                                         className={cn(
-                                                            'sticky left-0 z-20 w-[44px] min-w-[44px] max-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] text-muted-foreground tabular-nums whitespace-nowrap',
+                                                            'sticky left-0 z-20 w-[44px] max-w-[44px] min-w-[44px] border-r border-b border-[var(--border)] px-2 py-2 font-mono text-[10.5px] whitespace-nowrap text-muted-foreground tabular-nums',
                                                             rowBg,
                                                         )}
                                                     >
@@ -298,12 +306,14 @@ export function EpiweekTable({
                                                     <td
                                                         key={cell.id}
                                                         className={cn(
-                                                            'sticky left-[44px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
+                                                            'sticky left-[44px] z-20 w-[200px] max-w-[200px] min-w-[200px] border-r border-b border-[var(--border)] px-3 py-2 text-left',
                                                             STICKY_RIGHT_SHADOW,
                                                             rowBg,
                                                         )}
                                                     >
-                                                        <FlexRender cell={cell} />
+                                                        <FlexRender
+                                                            cell={cell}
+                                                        />
                                                     </td>
                                                 );
                                             }
@@ -312,7 +322,7 @@ export function EpiweekTable({
                                                     <td
                                                         key={cell.id}
                                                         className={cn(
-                                                            'sticky right-0 z-20 w-[68px] min-w-[68px] max-w-[68px] border-b border-l border-[var(--border)] px-2.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap',
+                                                            'sticky right-0 z-20 w-[68px] max-w-[68px] min-w-[68px] border-b border-l border-[var(--border)] px-2.5 py-2 font-mono font-semibold whitespace-nowrap tabular-nums',
                                                             STICKY_LEFT_SHADOW,
                                                             rowBg,
                                                             row.original.total >
@@ -321,7 +331,9 @@ export function EpiweekTable({
                                                                 : 'text-muted-foreground/60',
                                                         )}
                                                     >
-                                                        <FlexRender cell={cell} />
+                                                        <FlexRender
+                                                            cell={cell}
+                                                        />
                                                     </td>
                                                 );
                                             }
@@ -335,7 +347,7 @@ export function EpiweekTable({
                                                 <td
                                                     key={cell.id}
                                                     className={cn(
-                                                        'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2 font-mono tabular-nums whitespace-nowrap',
+                                                        'w-[42px] min-w-[42px] border-r border-b border-[var(--border)] px-1.5 py-2 font-mono whitespace-nowrap tabular-nums',
                                                         count >= 5
                                                             ? 'bg-[var(--pill-negative-bg)] font-semibold text-[var(--pill-negative-ink)]'
                                                             : count > 0
@@ -357,12 +369,12 @@ export function EpiweekTable({
 
                     <tfoot className="sticky bottom-0 z-30 font-semibold text-foreground">
                         <tr>
-                            <td className="sticky left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[10.5px] text-muted-foreground whitespace-nowrap">
+                            <td className="sticky left-0 z-40 w-[44px] max-w-[44px] min-w-[44px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-2 py-2.5 font-mono text-[10.5px] whitespace-nowrap text-muted-foreground">
                                 Σ
                             </td>
                             <td
                                 className={cn(
-                                    'sticky left-[44px] z-40 w-[200px] min-w-[200px] max-w-[200px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
+                                    'sticky left-[44px] z-40 w-[200px] max-w-[200px] min-w-[200px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-3 py-2.5 text-left whitespace-nowrap',
                                     STICKY_RIGHT_SHADOW,
                                 )}
                             >
@@ -372,7 +384,7 @@ export function EpiweekTable({
                                 <td
                                     key={i}
                                     className={cn(
-                                        'w-[42px] min-w-[42px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono tabular-nums whitespace-nowrap',
+                                        'w-[42px] min-w-[42px] border-t-2 border-r border-[var(--border)] bg-[var(--raised)] px-1.5 py-2.5 font-mono whitespace-nowrap tabular-nums',
                                         tot > 0
                                             ? 'text-foreground'
                                             : 'text-muted-foreground/55',
@@ -383,7 +395,7 @@ export function EpiweekTable({
                             ))}
                             <td
                                 className={cn(
-                                    'sticky right-0 z-40 w-[68px] min-w-[68px] max-w-[68px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono text-[var(--accent)] tabular-nums whitespace-nowrap',
+                                    'sticky right-0 z-40 w-[68px] max-w-[68px] min-w-[68px] border-t-2 border-l border-[var(--border)] bg-[var(--raised)] px-2.5 py-2.5 font-mono whitespace-nowrap text-[var(--accent)] tabular-nums',
                                     STICKY_LEFT_SHADOW,
                                 )}
                             >

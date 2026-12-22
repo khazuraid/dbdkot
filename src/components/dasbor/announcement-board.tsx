@@ -1,8 +1,5 @@
 'use client';
 
-import { useState, useSyncExternalStore, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     ChevronDown,
@@ -13,6 +10,9 @@ import {
     Plus,
     X,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useSyncExternalStore, useTransition } from 'react';
 import { toast } from 'sonner';
 import { createAnnouncementAction } from '@/app/(dashboard)/pengumuman/actions';
 import { dispatchNotificationsUpdated } from '@/components/shell/notification-bell';
@@ -35,10 +35,10 @@ import {
     ANNOUNCEMENT_PRIORITY_TONE,
     ANNOUNCEMENT_ROLE_LABEL,
     ANNOUNCEMENT_TARGET_ROLES,
-    canManageAnnouncements,
     type AnnouncementItem,
     type AnnouncementPriority,
     type AnnouncementTargetRole,
+    canManageAnnouncements,
 } from '@/lib/domain/announcement-contracts';
 import { formatDate } from '@/lib/format';
 import type { Role } from '@/lib/roles';
@@ -250,8 +250,8 @@ export function AnnouncementBoard({
                             <>
                                 <span>
                                     Semua pengumuman aktif (
-                                    {announcements.length}) sedang
-                                    disembunyikan sementara.
+                                    {announcements.length}) sedang disembunyikan
+                                    sementara.
                                 </span>
                                 <Button
                                     type="button"
@@ -314,7 +314,7 @@ export function AnnouncementBoard({
                                             </span>
                                         ) : null}
                                     </div>
-                                    <p className="whitespace-pre-line text-[12.5px] leading-relaxed text-foreground/90">
+                                    <p className="text-[12.5px] leading-relaxed whitespace-pre-line text-foreground/90">
                                         {item.content}
                                     </p>
                                     <p className="text-[11px] text-muted-foreground">

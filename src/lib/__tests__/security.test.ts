@@ -1,4 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+    assertInsideUploadRoot,
+    attachmentFileExists,
+    resolveUploadRoot,
+} from '../attachments';
+import { hashOtp } from '../rate-limit';
 import {
     escapeHtml,
     escapeLike,
@@ -20,12 +26,6 @@ import {
     isPrivateIp,
     sanitizeEmailHeaderValue,
 } from '../security-server';
-import {
-    assertInsideUploadRoot,
-    attachmentFileExists,
-    resolveUploadRoot,
-} from '../attachments';
-import { hashOtp } from '../rate-limit';
 
 describe('security client-safe helpers', () => {
     it('escapes HTML meta-characters against stored XSS', () => {
@@ -142,14 +142,20 @@ describe('security client-safe helpers', () => {
             expect(resolveUploadRoot()).toBe('/var/data/wali-epi-uploads');
 
             expect(
-                await attachmentFileExists('attachments/missing/none.pdf', true),
+                await attachmentFileExists(
+                    'attachments/missing/none.pdf',
+                    true,
+                ),
             ).toBe(true);
             expect(
-                await attachmentFileExists('attachments/missing/none.pdf', false),
+                await attachmentFileExists(
+                    'attachments/missing/none.pdf',
+                    false,
+                ),
             ).toBe(false);
-            expect(
-                await attachmentFileExists('../secret.pdf', false),
-            ).toBe(false);
+            expect(await attachmentFileExists('../secret.pdf', false)).toBe(
+                false,
+            );
         } finally {
             if (prev === undefined) delete process.env.UPLOAD_DIR;
             else process.env.UPLOAD_DIR = prev;
@@ -279,7 +285,7 @@ describe('security server-only helpers', () => {
             'postgres.internal',
             'smtp://smtp.example.org',
             'smtp.example.org:587',
-            "evil.com\r\nBcc: pwn@evil",
+            'evil.com\r\nBcc: pwn@evil',
         ]) {
             await expect(
                 assertSafeSmtpHost(bad, { skipDnsLookup: true }),
@@ -290,7 +296,9 @@ describe('security server-only helpers', () => {
             await assertSafeSmtpHost('8.8.8.8', { skipDnsLookup: true }),
         ).toBe('8.8.8.8');
         expect(
-            await assertSafeSmtpHost('smtp.sumopod.com', { skipDnsLookup: true }),
+            await assertSafeSmtpHost('smtp.sumopod.com', {
+                skipDnsLookup: true,
+            }),
         ).toBe('smtp.sumopod.com');
 
         const origSmtpAllowed = process.env.SMTP_ALLOWED_INTERNAL_HOSTS;
@@ -313,8 +321,8 @@ describe('security server-only helpers', () => {
     });
 
     it('strips CR/LF/NUL characters from email header values (CWE-93)', () => {
-        expect(sanitizeEmailHeaderValue("VEKTORIS\r\nBcc: attacker@evil.tld\n")).toBe(
-            'VEKTORIS Bcc: attacker@evil.tld',
-        );
+        expect(
+            sanitizeEmailHeaderValue('VEKTORIS\r\nBcc: attacker@evil.tld\n'),
+        ).toBe('VEKTORIS Bcc: attacker@evil.tld');
     });
 });

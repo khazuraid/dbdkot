@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import {
     Building2,
     CheckCircle2,
@@ -12,6 +11,13 @@ import {
     Star,
     XCircle,
 } from 'lucide-react';
+import { useState } from 'react';
+import { Panel } from '@/components/shell/page';
+import { StatusText } from '@/components/shell/status-text';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import type { GhprReportDetail } from '@/lib/domain/ghpr';
 import {
     GHPR_OBSERVATION_LABEL,
@@ -19,12 +25,6 @@ import {
     isGhprAnimalMonitoringCompleted,
 } from '@/lib/domain/ghpr-labels';
 import { formatDate } from '@/lib/format';
-import { Panel } from '@/components/shell/page';
-import { StatusText } from '@/components/shell/status-text';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
     acceptGhprAction,
     disposeCrossBorderGhprAction,
@@ -97,9 +97,12 @@ export function GhprWorkflowSidebar({
         );
     const needsVerify =
         canVerify &&
-        ['FOLLOW_UP_COMPLETED', 'VERIFIED', 'IN_FOLLOW_UP', 'ACCEPTED'].includes(
-            detail.status,
-        );
+        [
+            'FOLLOW_UP_COMPLETED',
+            'VERIFIED',
+            'IN_FOLLOW_UP',
+            'ACCEPTED',
+        ].includes(detail.status);
     const hasWorkflowActions =
         needsAccept || canRejectNow || needsDisposisi || needsVerify;
 
@@ -118,7 +121,7 @@ export function GhprWorkflowSidebar({
                 <ol className="relative ml-2 space-y-4 border-l border-[var(--border)] pl-5 text-[12.5px]">
                     <li className="relative">
                         <span
-                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-sky-500 ring-4 ring-[var(--surface)]"
+                            className="absolute top-1 -left-[25px] grid size-2.5 place-items-center rounded-full bg-sky-500 ring-4 ring-[var(--surface)]"
                             aria-hidden
                         />
                         <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
@@ -134,7 +137,7 @@ export function GhprWorkflowSidebar({
 
                     <li className="relative">
                         <span
-                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-emerald-500 ring-4 ring-[var(--surface)]"
+                            className="absolute top-1 -left-[25px] grid size-2.5 place-items-center rounded-full bg-emerald-500 ring-4 ring-[var(--surface)]"
                             aria-hidden
                         />
                         <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
@@ -148,7 +151,7 @@ export function GhprWorkflowSidebar({
 
                     <li className="relative">
                         <span
-                            className="absolute -left-[25px] top-1 grid size-2.5 place-items-center rounded-full bg-[var(--accent)] ring-4 ring-[var(--surface)]"
+                            className="absolute top-1 -left-[25px] grid size-2.5 place-items-center rounded-full bg-[var(--accent)] ring-4 ring-[var(--surface)]"
                             aria-hidden
                         />
                         <div className="flex items-center justify-between gap-2">
@@ -260,7 +263,8 @@ export function GhprWorkflowSidebar({
                                         disabled={pending}
                                         onClick={() =>
                                             runAction(
-                                                () => acceptGhprAction(detail.id),
+                                                () =>
+                                                    acceptGhprAction(detail.id),
                                                 'Penugasan GHPR diterima.',
                                             )
                                         }
@@ -400,7 +404,8 @@ export function GhprWorkflowSidebar({
                                                 () =>
                                                     reassignGhprAction({
                                                         id: detail.id,
-                                                        puskesmasId: targetPkmId,
+                                                        puskesmasId:
+                                                            targetPkmId,
                                                         rabiesCenterInstitutionId:
                                                             targetRcId ||
                                                             undefined,

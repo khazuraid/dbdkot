@@ -1,4 +1,3 @@
-import type { ReportDetail } from '../domain/report-detail';
 import {
     interpolatePeLetterTemplate,
     isValidPeBannerDataUrl,
@@ -7,6 +6,7 @@ import {
     type PeKopBorderStyle,
     type ResolvedPeDocumentMeta,
 } from '../domain/form-contracts';
+import type { ReportDetail } from '../domain/report-detail';
 import type { PeHouseholdPdfRow } from '../pdf/kemenkes-templates';
 import { buildZipBuffer, type ZipEntry } from './ooxml-zip';
 
@@ -103,7 +103,8 @@ function parseImageDimensions(
                 i += 1;
                 continue;
             }
-            const marker = buf[i + 1]!;
+            // Bounded by the `i + 9 < buf.length` loop guard.
+            const marker = buf[i + 1] ?? 0;
             if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
                 const h = buf.readUInt16BE(i + 5);
                 const w = buf.readUInt16BE(i + 7);
@@ -122,14 +123,18 @@ function parseImageDimensions(
     return { widthPx: 120, heightPx: 120 };
 }
 
-function parseDataUrlImage(dataUrl: string | null | undefined): ParsedImage | null {
+function parseDataUrlImage(
+    dataUrl: string | null | undefined,
+): ParsedImage | null {
     if (!dataUrl) return null;
     const match = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(
         dataUrl,
     );
     if (!match) return null;
     const ext = match[1] as 'png' | 'jpeg';
-    const buffer = Buffer.from(match[2]!, 'base64');
+    const base64Payload = match[2];
+    if (!base64Payload) return null;
+    const buffer = Buffer.from(base64Payload, 'base64');
     if (buffer.length === 0) return null;
     const { widthPx, heightPx } = parseImageDimensions(buffer, ext);
     return { ext, buffer, widthPx, heightPx };
@@ -339,7 +344,8 @@ function buildKopSuratXml(
     const isLeftAlign = meta.kopAlign === 'left';
     const textAlign: 'left' | 'center' = isLeftAlign ? 'left' : 'center';
 
-    const showLeftCol = Boolean(leftLogo) || (!isLeftAlign && Boolean(rightLogo));
+    const showLeftCol =
+        Boolean(leftLogo) || (!isLeftAlign && Boolean(rightLogo));
     const showRightCol =
         Boolean(rightLogo) || (!isLeftAlign && Boolean(leftLogo));
 
@@ -517,8 +523,7 @@ function buildVarsFromContext(params: {
         kelurahan: report.kelurahan ?? '-',
         kecamatan: report.kecamatan ?? '-',
         kota: report.kota ?? kota ?? 'Kabupaten/Kota',
-        puskesmas:
-            report.assignedPuskesmasName ?? puskesmasName ?? 'Puskesmas',
+        puskesmas: report.assignedPuskesmasName ?? puskesmasName ?? 'Puskesmas',
         tanggal_pe: peDateStr,
         tanggal_fogging: foggingDateDisplay,
         abj: report.pe?.abj ?? '-',
@@ -534,7 +539,12 @@ function buildVarsFromContext(params: {
 }
 
 function buildBorderlessMetaTable(
-    rows: Array<{ label: string; value: string; boldValue?: boolean; rightText?: string }>,
+    rows: Array<{
+        label: string;
+        value: string;
+        boldValue?: boolean;
+        rightText?: string;
+    }>,
     fontName: string,
     halfPt: number,
 ): string {
@@ -655,7 +665,9 @@ function buildEntomologyTableXml(
     const trXml = tableRows
         .map((row, rIdx) => {
             const fill =
-                rIdx === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="E5E7EB"/>' : '';
+                rIdx === 0
+                    ? '<w:shd w:val="clear" w:color="auto" w:fill="E5E7EB"/>'
+                    : '';
             const cells = row
                 .map(
                     (cell, cIdx) =>
@@ -831,8 +843,7 @@ function buildManualSignatureTableXml(params: {
         nip: string;
         dataUrl: string | null;
     }) => {
-        const cleanName =
-            sig.name && sig.name !== '—' ? sig.name.trim() : '';
+        const cleanName = sig.name && sig.name !== '—' ? sig.name.trim() : '';
         const cleanNip = sig.nip?.trim() ?? '';
         const img = isValidPeImageDataUrl(sig.dataUrl)
             ? parseDataUrlImage(sig.dataUrl)
@@ -876,9 +887,7 @@ function buildManualSignatureTableXml(params: {
                 ),
             );
         } else {
-            parts.push(
-                wPara('', { spaceAfter: 400, lineSpacing: 240 }),
-            );
+            parts.push(wPara('', { spaceAfter: 400, lineSpacing: 240 }));
         }
         parts.push(
             wPara(
@@ -918,7 +927,9 @@ function buildManualSignatureTableXml(params: {
     const emptyCell = `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${wPara('', { spaceAfter: 0 })}</w:tc>`;
 
     const rowCells =
-        mode === 'both' ? `${headCell}${officerCell}` : `${emptyCell}${headCell}`;
+        mode === 'both'
+            ? `${headCell}${officerCell}`
+            : `${emptyCell}${headCell}`;
 
     return (
         wPara('', { spaceAfter: 120, lineSpacing: 220 }) +
@@ -1034,50 +1045,54 @@ function buildSrikandiCaseDetailsXml(params: {
     const idCols = [720, 1900, 200, 6818];
     const dotLine =
         '........................................................................';
-    const identityRows: Array<{ label: string; colon: string; value: string; boldValue?: boolean }> =
-        report
-            ? [
-                  {
-                      label: 'Nama Penderita',
-                      colon: ':',
-                      value: report.patient.name || '-',
-                      boldValue: true,
-                  },
-                  {
-                      label: 'Umur',
-                      colon: ':',
-                      value:
-                          report.patient.age != null
-                              ? `${report.patient.age} tahun`
-                              : '-',
-                  },
-                  {
-                      label: 'Nama KK',
-                      colon: ':',
-                      value: report.pe?.respondentName?.trim() || '-',
-                  },
-                  {
-                      label: 'Alamat',
-                      colon: ':',
-                      value: report.patient.address || '-',
-                  },
-                  {
-                      label: '',
-                      colon: '',
-                      value: `RT : ${rtVal || '.......'}    RW : ${rwVal || '.......'}    Kel/Desa : ${report.kelurahan || '....................'}`,
-                  },
-              ]
-            : [
-                  { label: 'Nama Penderita', colon: ':', value: dotLine },
-                  { label: 'Umur', colon: ':', value: dotLine },
-                  { label: 'Nama KK', colon: ':', value: dotLine },
-                  { label: 'Alamat', colon: ':', value: dotLine },
-                  {
-                      label: '',
-                      colon: '',
-                      value: 'RT : ............    RW : ............    Kel/Desa : ....................................',
-                  },
-              ];
+    const identityRows: Array<{
+        label: string;
+        colon: string;
+        value: string;
+        boldValue?: boolean;
+    }> = report
+        ? [
+              {
+                  label: 'Nama Penderita',
+                  colon: ':',
+                  value: report.patient.name || '-',
+                  boldValue: true,
+              },
+              {
+                  label: 'Umur',
+                  colon: ':',
+                  value:
+                      report.patient.age != null
+                          ? `${report.patient.age} tahun`
+                          : '-',
+              },
+              {
+                  label: 'Nama KK',
+                  colon: ':',
+                  value: report.pe?.respondentName?.trim() || '-',
+              },
+              {
+                  label: 'Alamat',
+                  colon: ':',
+                  value: report.patient.address || '-',
+              },
+              {
+                  label: '',
+                  colon: '',
+                  value: `RT : ${rtVal || '.......'}    RW : ${rwVal || '.......'}    Kel/Desa : ${report.kelurahan || '....................'}`,
+              },
+          ]
+        : [
+              { label: 'Nama Penderita', colon: ':', value: dotLine },
+              { label: 'Umur', colon: ':', value: dotLine },
+              { label: 'Nama KK', colon: ':', value: dotLine },
+              { label: 'Alamat', colon: ':', value: dotLine },
+              {
+                  label: '',
+                  colon: '',
+                  value: 'RT : ............    RW : ............    Kel/Desa : ....................................',
+              },
+          ];
 
     const idTrXml = identityRows
         .map(
@@ -1085,11 +1100,15 @@ function buildSrikandiCaseDetailsXml(params: {
                 `<w:tr>` +
                 `<w:tc><w:tcPr><w:tcW w:w="${idCols[0]}" w:type="dxa"/></w:tcPr>${wPara('', { spaceAfter: 20, lineSpacing: 240 })}</w:tc>` +
                 `<w:tc><w:tcPr><w:tcW w:w="${idCols[1]}" w:type="dxa"/></w:tcPr>${wPara(
-                    r.label ? wRun(r.label, { font: fontName, sizeHalfPt: halfPt }) : '',
+                    r.label
+                        ? wRun(r.label, { font: fontName, sizeHalfPt: halfPt })
+                        : '',
                     { spaceAfter: 20, lineSpacing: 240 },
                 )}</w:tc>` +
                 `<w:tc><w:tcPr><w:tcW w:w="${idCols[2]}" w:type="dxa"/></w:tcPr>${wPara(
-                    r.colon ? wRun(r.colon, { font: fontName, sizeHalfPt: halfPt }) : '',
+                    r.colon
+                        ? wRun(r.colon, { font: fontName, sizeHalfPt: halfPt })
+                        : '',
                     { spaceAfter: 20, lineSpacing: 240 },
                 )}</w:tc>` +
                 `<w:tc><w:tcPr><w:tcW w:w="${idCols[3]}" w:type="dxa"/></w:tcPr>${wPara(
@@ -1117,23 +1136,54 @@ function buildSrikandiCaseDetailsXml(params: {
     // B. Kesimpulan Penularan
     const conclusionRuns = report
         ? isPositif
-            ? wRun('dapat disimpulkan bahwa ', { font: fontName, sizeHalfPt: halfPt }) +
-              wRun('terdapat', { font: fontName, sizeHalfPt: halfPt, bold: true }) +
-              wRun(' / ', { font: fontName, sizeHalfPt: halfPt }) +
-              wRun('tidak terdapat', { font: fontName, sizeHalfPt: halfPt, strike: true }) +
-              wRun('*) tanda-tanda penularan demam berdarah di wilayah tersebut.', {
+            ? wRun('dapat disimpulkan bahwa ', {
                   font: fontName,
                   sizeHalfPt: halfPt,
-              })
-            : wRun('dapat disimpulkan bahwa ', { font: fontName, sizeHalfPt: halfPt }) +
-              wRun('terdapat', { font: fontName, sizeHalfPt: halfPt, strike: true }) +
-              wRun(' / ', { font: fontName, sizeHalfPt: halfPt }) +
-              wRun('tidak terdapat', { font: fontName, sizeHalfPt: halfPt, bold: true }) +
-              wRun('*) tanda-tanda penularan demam berdarah di wilayah tersebut.', {
+              }) +
+              wRun('terdapat', {
                   font: fontName,
                   sizeHalfPt: halfPt,
-              })
-        : wRun('dapat disimpulkan bahwa ', { font: fontName, sizeHalfPt: halfPt }) +
+                  bold: true,
+              }) +
+              wRun(' / ', { font: fontName, sizeHalfPt: halfPt }) +
+              wRun('tidak terdapat', {
+                  font: fontName,
+                  sizeHalfPt: halfPt,
+                  strike: true,
+              }) +
+              wRun(
+                  '*) tanda-tanda penularan demam berdarah di wilayah tersebut.',
+                  {
+                      font: fontName,
+                      sizeHalfPt: halfPt,
+                  },
+              )
+            : wRun('dapat disimpulkan bahwa ', {
+                  font: fontName,
+                  sizeHalfPt: halfPt,
+              }) +
+              wRun('terdapat', {
+                  font: fontName,
+                  sizeHalfPt: halfPt,
+                  strike: true,
+              }) +
+              wRun(' / ', { font: fontName, sizeHalfPt: halfPt }) +
+              wRun('tidak terdapat', {
+                  font: fontName,
+                  sizeHalfPt: halfPt,
+                  bold: true,
+              }) +
+              wRun(
+                  '*) tanda-tanda penularan demam berdarah di wilayah tersebut.',
+                  {
+                      font: fontName,
+                      sizeHalfPt: halfPt,
+                  },
+              )
+        : wRun('dapat disimpulkan bahwa ', {
+              font: fontName,
+              sizeHalfPt: halfPt,
+          }) +
           wRun('terdapat / tidak terdapat*)', {
               font: fontName,
               sizeHalfPt: halfPt,
@@ -1419,7 +1469,10 @@ function buildLampiranJentikXml(params: {
 
     // 9-column household inspection table (sum = 9638 twips = CONTENT_WIDTH_TWIPS)
     const cols = [460, 2358, 520, 1600, 760, 760, 660, 620, 1900];
-    const headers: Array<{ text: string; align?: 'left' | 'center' | 'right' }> = [
+    const headers: Array<{
+        text: string;
+        align?: 'left' | 'center' | 'right';
+    }> = [
         { text: 'No', align: 'center' },
         { text: 'Nama KK / Alamat Rumah', align: 'left' },
         { text: 'Jiwa', align: 'right' },
@@ -1464,7 +1517,12 @@ function buildLampiranJentikXml(params: {
                         italic: true,
                         color: '4B5563',
                     }),
-                    { align: 'center', spaceBefore: 40, spaceAfter: 40, lineSpacing: 220 },
+                    {
+                        align: 'center',
+                        spaceBefore: 40,
+                        spaceAfter: 40,
+                        lineSpacing: 220,
+                    },
                 )}</w:tc></w:tr>`;
         } else {
             bodyRowsXml = households
@@ -1536,7 +1594,11 @@ function buildLampiranJentikXml(params: {
                                 font: fontName,
                                 sizeHalfPt: smallPt,
                             }),
-                            { align: 'center', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'center',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[1]}" w:type="dxa"/></w:tcPr>${wPara(
                             wRun(h.address, {
@@ -1550,7 +1612,11 @@ function buildLampiranJentikXml(params: {
                                 font: fontName,
                                 sizeHalfPt: smallPt,
                             }),
-                            { align: 'right', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'right',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[3]}" w:type="dxa"/></w:tcPr>${suspectParas}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[4]}" w:type="dxa"/></w:tcPr>${wPara(
@@ -1558,14 +1624,22 @@ function buildLampiranJentikXml(params: {
                                 font: fontName,
                                 sizeHalfPt: smallPt,
                             }),
-                            { align: 'center', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'center',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[5]}" w:type="dxa"/></w:tcPr>${wPara(
                             wRun(locLabel, {
                                 font: fontName,
                                 sizeHalfPt: smallPt,
                             }),
-                            { align: 'center', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'center',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[6]}" w:type="dxa"/></w:tcPr>${wPara(
                             wRun(isPos ? '+' : '-', {
@@ -1573,14 +1647,22 @@ function buildLampiranJentikXml(params: {
                                 sizeHalfPt: smallPt,
                                 bold: isPos,
                             }),
-                            { align: 'center', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'center',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[7]}" w:type="dxa"/></w:tcPr>${wPara(
                             wRun(h.abateUsed ? 'Ya' : 'Tdk', {
                                 font: fontName,
                                 sizeHalfPt: smallPt,
                             }),
-                            { align: 'center', spaceAfter: 10, lineSpacing: 210 },
+                            {
+                                align: 'center',
+                                spaceAfter: 10,
+                                lineSpacing: 210,
+                            },
                         )}</w:tc>` +
                         `<w:tc><w:tcPr><w:tcW w:w="${cols[8]}" w:type="dxa"/></w:tcPr>${wPara(
                             wRun(ketText, {
@@ -1951,8 +2033,11 @@ export function buildSuratSrikandiDocx(params: {
     );
 
     // Header metadata lines (Nomor, Sifat, Lampiran, Hal)
-    const metaRows: Array<{ label: string; value: string; boldValue?: boolean }> =
-        [{ label: 'Nomor', value: t(meta.srikandiNomor) }];
+    const metaRows: Array<{
+        label: string;
+        value: string;
+        boldValue?: boolean;
+    }> = [{ label: 'Nomor', value: t(meta.srikandiNomor) }];
     if (meta.srikandiSifat.trim()) {
         metaRows.push({ label: 'Sifat', value: t(meta.srikandiSifat) });
     }
@@ -1970,6 +2055,7 @@ export function buildSuratSrikandiDocx(params: {
         .map((l) => l.trim())
         .filter(Boolean);
     if (tujuanLines.length === 0) {
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: SRIKANDI TTE placeholder: the literal ${...} token must reach the exported PDF/DOCX unchanged so SRIKANDI can fill it with the signed value
         tujuanLines.push('${jabatan_tujuan}');
     }
     tujuanLines.forEach((line, idx) => {

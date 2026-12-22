@@ -27,6 +27,7 @@ export type AuditEntity =
     | 'GHPR_REPORT'
     | 'GHPR_SERUM_STOCK'
     | 'PAGHBTB_REPORT'
+    | 'LEPTO_REPORT'
     | 'ANNOUNCEMENT';
 
 type AuditInput = {

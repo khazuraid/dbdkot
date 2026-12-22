@@ -1,6 +1,8 @@
-import React from 'react';
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import { CONTAINER_TYPE_LABEL, type ContainerTypeKey } from '@/lib/abj-calculator';
+import {
+    CONTAINER_TYPE_LABEL,
+    type ContainerTypeKey,
+} from '@/lib/abj-calculator';
 import type { AbjAnalyticsData, AbjSurveyDetail } from '@/lib/domain/abj';
 import {
     ABJ_BUILDING_TYPE_LABEL,
@@ -243,7 +245,8 @@ export function AbjRekapPdfDocument({
                         </Text>
                         <Text style={styles.kpiValue}>
                             {s.kelurahanReported} / {s.kelurahanTotal} (
-                            {s.compliancePercent}%)
+                            {s.compliancePercent}
+                            %)
                         </Text>
                         <Text style={styles.kpiHint}>
                             {s.kelurahanMeetingTarget} kelurahan capai ≥ 95%
@@ -362,7 +365,8 @@ export function AbjRekapPdfDocument({
 
                 <View style={styles.footer} fixed>
                     <Text>
-                        {portalTitle} · Rekap ABJ SILANTOR ({analytics.periodShortLabel})
+                        {portalTitle} · Rekap ABJ SILANTOR (
+                        {analytics.periodShortLabel})
                     </Text>
                     <Text
                         render={({ pageNumber, totalPages }) =>
@@ -385,9 +389,9 @@ export function AbjSurveyDetailPdfDocument({
     portalTitle: string;
 }) {
     const surveyDateStr = toWibParts(survey.surveyDate).isoDate;
-    const breakdownEntries = Object.entries(survey.containerBreakdown ?? {}).filter(
-        ([, val]) => val && (val.inspected > 0 || val.positive > 0),
-    );
+    const breakdownEntries = Object.entries(
+        survey.containerBreakdown ?? {},
+    ).filter(([, val]) => val && (val.inspected > 0 || val.positive > 0));
 
     return (
         <Document>
@@ -412,7 +416,9 @@ export function AbjSurveyDetailPdfDocument({
 
                 <View style={styles.metaGrid}>
                     <View style={styles.metaRow}>
-                        <Text style={styles.metaLabel}>Wilayah &amp; Lokasi</Text>
+                        <Text style={styles.metaLabel}>
+                            Wilayah &amp; Lokasi
+                        </Text>
                         <Text style={styles.metaColon}>:</Text>
                         <Text style={styles.metaValue}>
                             Kel. {survey.kelurahanName}, Kec. {survey.kecamatan}{' '}
@@ -420,12 +426,16 @@ export function AbjSurveyDetailPdfDocument({
                         </Text>
                     </View>
                     <View style={styles.metaRow}>
-                        <Text style={styles.metaLabel}>Tanggal Pelaksanaan</Text>
+                        <Text style={styles.metaLabel}>
+                            Tanggal Pelaksanaan
+                        </Text>
                         <Text style={styles.metaColon}>:</Text>
                         <Text style={styles.metaValue}>{surveyDateStr}</Text>
                     </View>
                     <View style={styles.metaRow}>
-                        <Text style={styles.metaLabel}>Kategori &amp; Mode</Text>
+                        <Text style={styles.metaLabel}>
+                            Kategori &amp; Mode
+                        </Text>
                         <Text style={styles.metaColon}>:</Text>
                         <Text style={styles.metaValue}>
                             {ABJ_CATEGORY_LABEL[survey.category]} ·{' '}
@@ -445,7 +455,9 @@ export function AbjSurveyDetailPdfDocument({
                         </Text>
                     </View>
                     <View style={styles.metaRow}>
-                        <Text style={styles.metaLabel}>Intervensi Lapangan</Text>
+                        <Text style={styles.metaLabel}>
+                            Intervensi Lapangan
+                        </Text>
                         <Text style={styles.metaColon}>:</Text>
                         <Text style={styles.metaValue}>
                             PSN 3M+: {survey.psnDone ? 'Dilaksanakan' : 'Tidak'}{' '}
@@ -625,7 +637,9 @@ export function AbjSurveyDetailPdfDocument({
                                     ]}
                                     wrap={false}
                                 >
-                                    <Text style={[styles.cell, { width: '6%' }]}>
+                                    <Text
+                                        style={[styles.cell, { width: '6%' }]}
+                                    >
                                         {p.sequenceNumber}
                                     </Text>
                                     <Text
@@ -636,7 +650,11 @@ export function AbjSurveyDetailPdfDocument({
                                     <Text
                                         style={[styles.cell, { width: '18%' }]}
                                     >
-                                        {ABJ_BUILDING_TYPE_LABEL[p.buildingType]}
+                                        {
+                                            ABJ_BUILDING_TYPE_LABEL[
+                                                p.buildingType
+                                            ]
+                                        }
                                     </Text>
                                     <Text
                                         style={[

@@ -1,13 +1,13 @@
 'use server';
 
-import { and, eq, gt } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
+import { and, eq, gt } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { accounts, sessions, users, verifications } from '@/db/schema';
 import {
+    type ResetPasswordInput,
     requestResetSchema,
     resetPasswordSchema,
-    type ResetPasswordInput,
 } from '@/lib/auth-schemas';
 import { sendOtpEmail } from '@/lib/email';
 import {
@@ -53,7 +53,9 @@ export async function sendResetPasswordOtpAction(rawEmail: string) {
     if (!user) {
         // Equalize timing to avoid email enumeration via latency oracle
         hashOtp(`reset-otp:${email}`, generateOtpCode());
-        await new Promise((r) => setTimeout(r, 150 + Math.floor(Math.random() * 100)));
+        await new Promise((r) =>
+            setTimeout(r, 150 + Math.floor(Math.random() * 100)),
+        );
         return { ok: true as const };
     }
 
@@ -62,7 +64,9 @@ export async function sendResetPasswordOtpAction(rawEmail: string) {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
     const identifier = `reset-otp:${email}`;
 
-    await db.delete(verifications).where(eq(verifications.identifier, identifier));
+    await db
+        .delete(verifications)
+        .where(eq(verifications.identifier, identifier));
     await db.insert(verifications).values({
         identifier,
         value: hashOtp(identifier, otp),
@@ -77,8 +81,7 @@ export async function sendResetPasswordOtpAction(rawEmail: string) {
         console.error('Failed to send reset password OTP email:', err);
         return {
             ok: false as const,
-            error:
-                'Gagal mengirim kode OTP ke email. Pastikan koneksi server SMTP di pengaturan Admin sudah benar.',
+            error: 'Gagal mengirim kode OTP ke email. Pastikan koneksi server SMTP di pengaturan Admin sudah benar.',
         };
     }
 
@@ -94,11 +97,14 @@ export async function verifyAndResetPasswordAction(input: ResetPasswordInput) {
         return {
             ok: false as const,
             error: parsed.error.issues[0]?.message || 'Data tidak valid',
-            fieldErrors: parsed.error.issues.reduce<Record<string, string>>((acc, issue) => {
-                const key = String(issue.path[0]);
-                if (key) acc[key] = issue.message;
-                return acc;
-            }, {}),
+            fieldErrors: parsed.error.issues.reduce<Record<string, string>>(
+                (acc, issue) => {
+                    const key = String(issue.path[0]);
+                    if (key) acc[key] = issue.message;
+                    return acc;
+                },
+                {},
+            ),
         };
     }
 
@@ -141,7 +147,9 @@ export async function verifyAndResetPasswordAction(input: ResetPasswordInput) {
 
         const attempt = await recordOtpVerifyAttempt(identifier);
         if (attempt.exhausted) {
-            await db.delete(verifications).where(eq(verifications.id, existingOtp.id));
+            await db
+                .delete(verifications)
+                .where(eq(verifications.id, existingOtp.id));
             return {
                 ok: false as const,
                 error: 'Terlalu banyak percobaan OTP gagal. Silakan minta kode OTP baru.',
@@ -161,7 +169,10 @@ export async function verifyAndResetPasswordAction(input: ResetPasswordInput) {
         .limit(1);
 
     if (!user) {
-        return { ok: false as const, error: 'Kode OTP tidak valid atau sudah kadaluarsa. Silakan minta kode baru.' };
+        return {
+            ok: false as const,
+            error: 'Kode OTP tidak valid atau sudah kadaluarsa. Silakan minta kode baru.',
+        };
     }
 
     await clearOtpVerifyAttempts(identifier);
