@@ -29,19 +29,21 @@ import {
  * rule change had to be repeated in `assignment.ts`, `actions.ts`, `reports.ts`
  * and `notify.ts` and drifted between them.
  */
-export type ProgramOfficerProgram = 'DBD' | 'GHPR';
+export type ProgramOfficerProgram = 'DBD' | 'GHPR' | 'PAGHBTB';
 
 const PROGRAM_SCOPES_BY_PROGRAM: Record<
     ProgramOfficerProgram,
-    readonly ['ALL', 'ARBOVIROSIS' | 'ZOONOSIS']
+    readonly ProgramScope[]
 > = {
     DBD: ['ALL', 'ARBOVIROSIS'],
     GHPR: ['ALL', 'ZOONOSIS'],
+    PAGHBTB: ['ALL', 'PAGHBTB'],
 };
 
 const PROGRAM_PROFILES_BY_PROGRAM: Record<ProgramOfficerProgram, string[]> = {
     DBD: ['ARBOVIROSIS'],
-    GHPR: ['ZOONOSIS', 'PAGHBTB'],
+    GHPR: ['ZOONOSIS'],
+    PAGHBTB: ['PAGHBTB'],
 };
 
 const CITY_LEVEL_PROFILES = [
@@ -81,15 +83,28 @@ export function programOfficerProfileSql(program: ProgramOfficerProgram): SQL {
 export function puskesmasProgramOfficerSql(
     program: ProgramOfficerProgram,
 ): SQL {
+    // An account is an officer for `program` when its scope matches and it is
+    // not provably bound to a different program.
+    const excludedProfiles =
+        program === 'DBD'
+            ? ['ZOONOSIS', 'PAGHBTB']
+            : program === 'GHPR'
+              ? ['ARBOVIROSIS', 'PAGHBTB']
+              : ['ARBOVIROSIS', 'ZOONOSIS'];
+
     return orAny(
         andAll(
             eq(users.role, 'PUSKESMAS'),
             inArray(users.programScope, [
                 ...PROGRAM_SCOPES_BY_PROGRAM[program],
             ]),
-            program === 'DBD'
-                ? notPureZoonosisProfileSql()
-                : notPureArbovirosisProfileSql(),
+            sql`NOT (
+                ${profileArrayMatch(excludedProfiles)}
+                AND NOT ${profileArrayMatch([
+                    ...PROGRAM_PROFILES_BY_PROGRAM[program],
+                    ...GENERAL_OR_CITY_PROFILES,
+                ])}
+            )`,
         ),
         programOfficerProfileSql(program),
     );
@@ -118,12 +133,9 @@ export function activeApprovedOfficerSql(program?: ProgramOfficerProgram): SQL {
  */
 export type NotificationProgram = 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO';
 
-const ZOONOSIS_PROFILES = [
-    'ZOONOSIS',
-    'PAGHBTB',
-    'DINKES',
-    'DINKES_LINSEK',
-] as const;
+const ZOONOSIS_PROFILES = ['ZOONOSIS', 'DINKES', 'DINKES_LINSEK'] as const;
+
+const PAGHBTB_PROFILES = ['PAGHBTB', 'DINKES', 'DINKES_LINSEK'] as const;
 
 const ARBOVIROSIS_PROFILES = ['ARBOVIROSIS'] as const;
 
@@ -164,6 +176,22 @@ function notPureArbovirosisProfileSql(): SQL {
     )`;
 }
 
+/**
+ * True when the account is provably bound to the given program by its profiles.
+ * PAGHBTB and Zoonosis are separate desks, so an account carrying only
+ * `PAGHBTB` is not a GHPR/Lepto account and vice versa.
+ */
+function profileBoundToSql(profiles: readonly string[]): SQL {
+    return sql`(
+        ${profileArrayMatch(profiles)}
+        AND NOT ${profileArrayMatch(
+            ['ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB', ...GENERAL_OR_CITY_PROFILES].filter(
+                (p) => !profiles.includes(p),
+            ),
+        )}
+    )`;
+}
+
 function notDkpppOnlySql(): SQL {
     return sql`NOT (
         (
@@ -183,10 +211,11 @@ export function notificationProgramScopeSql(
 ): SQL | null {
     if (!program) return null;
     if (program === 'DBD') {
-        // Drop pure zoonosis accounts (by scope OR profile) and DKPPP-only accounts from DBD blasts.
+        // Drop pure zoonosis/PAGHBTB accounts (by scope OR profile) and DKPPP-only
+        // accounts from DBD blasts.
         return andAll(
             sql`NOT (
-                ${users.programScope} = 'ZOONOSIS'
+                ${users.programScope} IN ('ZOONOSIS', 'PAGHBTB')
                 AND NOT ${profileArrayMatch(ARBOVIROSIS_PROFILES)}
             )`,
             notPureZoonosisProfileSql(),
@@ -194,22 +223,38 @@ export function notificationProgramScopeSql(
         );
     }
     if (program === 'GHPR') {
-        // Drop pure arbovirosis accounts (by scope OR profile) from GHPR blasts (DKPPP stays eligible).
+        // Drop pure arbovirosis and pure PAGHBTB accounts from GHPR blasts
+        // (DKPPP stays eligible).
         return andAll(
             sql`NOT (
-                ${users.programScope} = 'ARBOVIROSIS'
+                ${users.programScope} IN ('ARBOVIROSIS', 'PAGHBTB')
                 AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
             )`,
             notPureArbovirosisProfileSql(),
+            sql`NOT ${profileBoundToSql(['PAGHBTB'])}`,
         );
     }
-    // PAGHBTB / LEPTO: drop pure arbovirosis accounts AND DKPPP-only accounts.
+    if (program === 'LEPTO') {
+        // Leptospirosis is the Zoonosis desk only; PAGHBTB officers no longer
+        // receive it.
+        return andAll(
+            sql`NOT (
+                ${users.programScope} IN ('ARBOVIROSIS', 'PAGHBTB')
+                AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
+            )`,
+            notPureArbovirosisProfileSql(),
+            sql`NOT ${profileBoundToSql(['PAGHBTB'])}`,
+            notDkpppOnlySql(),
+        );
+    }
+    // PAGHBTB desk: drop pure arbovirosis and pure zoonosis accounts.
     return andAll(
         sql`NOT (
-            ${users.programScope} = 'ARBOVIROSIS'
-            AND NOT ${profileArrayMatch(ZOONOSIS_PROFILES)}
+            ${users.programScope} IN ('ARBOVIROSIS', 'ZOONOSIS')
+            AND NOT ${profileArrayMatch(PAGHBTB_PROFILES)}
         )`,
         notPureArbovirosisProfileSql(),
+        sql`NOT ${profileBoundToSql(['ZOONOSIS'])}`,
         notDkpppOnlySql(),
     );
 }

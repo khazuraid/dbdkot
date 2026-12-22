@@ -13,6 +13,7 @@ export const ROLE_PROFILES = [
 ] as const;
 export type RoleProfile = (typeof ROLE_PROFILES)[number];
 
+
 export const SELF_REGISTER_ROLE_PROFILES = [
     'SURVEILANS_PUSKESMAS',
     'SURVEILANS_RS',
@@ -93,16 +94,18 @@ export function roleProfileNeedsInstitution(profile: RoleProfile): boolean {
 
 /**
  * Program scope implied purely by the profile list. Arbovirosis-only officers
- * are DBD officers, Zoonosis-only officers are GHPR/PAGHBTB officers, and an
- * account carrying both spans both programs.
+ * are DBD officers, PAGHBTB-only officers run the venomous-animal desk, and a
+ * Zoonosis officer covers the GHPR/Lepto queues.
  */
 export function deriveProgramScopeFromProfiles(
     profiles: readonly string[],
 ): ProgramScope {
     const hasArbo = profiles.includes('ARBOVIROSIS');
-    const hasZoo = profiles.some((p) => p === 'ZOONOSIS' || p === 'PAGHBTB');
-    if (hasArbo && !hasZoo) return 'ARBOVIROSIS';
-    if (hasZoo && !hasArbo) return 'ZOONOSIS';
+    const hasPaghbtb = profiles.includes('PAGHBTB');
+    const hasZoo = profiles.includes('ZOONOSIS');
+    if (hasArbo && !hasZoo && !hasPaghbtb) return 'ARBOVIROSIS';
+    if (hasPaghbtb && !hasZoo && !hasArbo) return 'PAGHBTB';
+    if ((hasZoo || hasPaghbtb) && !hasArbo) return 'ZOONOSIS';
     return 'ALL';
 }
 
@@ -238,8 +241,9 @@ export function normalizeRoleProfile(raw?: string | null): RoleProfile | null {
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (trimmed === 'DINKES_ADMIN') return 'SUPER_ADMIN';
-    // PAGHBTB sudah digabung ke Zoonosis; akun lama dibaca sebagai Zoonosis.
-    if (trimmed === 'PAGHBTB') return 'ZOONOSIS';
+    // `PAGHBTB` is its own profile — officers handling venomous animals and
+    // poisonous plants are distinct from the GHPR/Zoonosis desk. Rows saved
+    // while it was briefly merged already hold `ZOONOSIS`, so nothing is lost.
     return isValidRoleProfile(trimmed) ? trimmed : null;
 }
 
@@ -597,8 +601,28 @@ export function isPuskesmasZoonosisProfile(
             : normalizedPrimary
               ? [normalizedPrimary]
               : [];
+    // PAGHBTB is its own desk — it must not unlock the GHPR/Lepto queues.
     return (
-        (profiles.includes('ZOONOSIS') || profiles.includes('PAGHBTB')) &&
+        profiles.includes('ZOONOSIS') &&
+        roleProfilesInstitutionFilter(profiles) === 'PUSKESMAS'
+    );
+}
+
+/** PAGHBTB desk officer (venomous animals, poisonous plants, SABU stock). */
+export function isPuskesmasPaghbtbProfile(
+    roleProfiles?: readonly string[] | null,
+    roleProfile?: string | null,
+): boolean {
+    const sanitized = sanitizeRoleProfiles(roleProfiles);
+    const normalizedPrimary = normalizeRoleProfile(roleProfile);
+    const profiles =
+        sanitized.length > 0
+            ? sanitized
+            : normalizedPrimary
+              ? [normalizedPrimary]
+              : [];
+    return (
+        profiles.includes('PAGHBTB') &&
         roleProfilesInstitutionFilter(profiles) === 'PUSKESMAS'
     );
 }
@@ -959,6 +983,19 @@ export function resolveEffectivePermissions(opts: {
                     k !== 'dasbor:export',
             );
         }
+        if (opts.programScope === 'PAGHBTB') {
+            // The PAGHBTB desk keeps its own module, stock, recap and a landing
+            // dashboard. Rabies (GHPR), leptospirosis, and DBD are other desks.
+            return base.filter(
+                (k) =>
+                    k.startsWith('paghbtb:') ||
+                    k.startsWith('stok:') ||
+                    k.startsWith('rekap:') ||
+                    k.startsWith('dasbor:') ||
+                    k.startsWith('pengumuman:') ||
+                    k.startsWith('pesan:'),
+            );
+        }
     }
 
     return base;
@@ -970,13 +1007,16 @@ export function deriveProgramScopeFromPermissions(
 ): ProgramScope {
     if (role === 'ADMIN' || role === 'DINKES') return 'ALL';
     const hasDbd = perms.includes('dbd:view');
-    const hasZoonosis =
-        perms.includes('ghpr:view') ||
-        perms.includes('paghbtb:view') ||
-        perms.includes('lepto:view');
-    if (hasDbd && hasZoonosis) return 'ALL';
+    const hasGhpr = perms.includes('ghpr:view');
+    const hasLepto = perms.includes('lepto:view');
+    const hasPaghbtb = perms.includes('paghbtb:view');
+    const hasZoonosis = hasGhpr || hasLepto;
+    if (hasDbd && (hasZoonosis || hasPaghbtb)) return 'ALL';
     if (hasDbd) return 'ARBOVIROSIS';
+    // PAGHBTB without GHPR/Lepto is its own desk, not a Zoonosis subset.
+    if (hasPaghbtb && !hasZoonosis) return 'PAGHBTB';
     if (hasZoonosis) return 'ZOONOSIS';
+    if (hasPaghbtb) return 'PAGHBTB';
     return 'ALL';
 }
 

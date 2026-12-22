@@ -27,16 +27,14 @@ describe('notification program filter (cross-program fan-out regression)', () =>
 
         // A DBD officer has program_scope ARBOVIROSIS and no zoonosis profile,
         // so the predicate must evaluate to false for that account.
-        expect(sqlText).toContain(`"users"."program_scope" = 'ARBOVIROSIS'`);
+        expect(sqlText).toContain(
+            `"users"."program_scope" IN ('ARBOVIROSIS', 'PAGHBTB')`,
+        );
         expect(sqlText).toContain('NOT');
         expect(sqlText).toMatch(/role_profiles/);
-        // Zoonosis + city-wide profiles count as zoonosis-capable accounts.
-        for (const profile of [
-            'ZOONOSIS',
-            'PAGHBTB',
-            'DINKES',
-            'DINKES_LINSEK',
-        ]) {
+        // GHPR counts Zoonosis and city-wide profiles as zoonosis-capable.
+        // PAGHBTB is a separate desk and must not be treated as GHPR-capable.
+        for (const profile of ['ZOONOSIS', 'DINKES', 'DINKES_LINSEK']) {
             expect(sqlText).toContain(`'${profile}'`);
         }
     });
@@ -46,8 +44,11 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         const paghbtb = toSql(notificationProgramScopeSql('PAGHBTB')!);
         const lepto = toSql(notificationProgramScopeSql('LEPTO')!);
 
-        expect(paghbtb).toBe(lepto);
-        expect(paghbtb).toContain(`"users"."program_scope" = 'ARBOVIROSIS'`);
+        // PAGHBTB and Lepto are no longer the same desk, so their predicates
+        // differ, but both must still drop pure Arbovirosis accounts.
+        expect(paghbtb).not.toBe(lepto);
+        expect(paghbtb).toContain(`"users"."program_scope" IN ('ARBOVIROSIS', 'ZOONOSIS')`);
+        expect(lepto).toContain(`"users"."program_scope" IN ('ARBOVIROSIS', 'PAGHBTB')`);
         expect(paghbtb).toContain(`'DKPPP'`);
         expect(ghpr).not.toContain(`'DKPPP'`);
     });
@@ -55,10 +56,12 @@ describe('notification program filter (cross-program fan-out regression)', () =>
     it('excludes Zoonosis-only and DKPPP-only accounts from DBD notifications', () => {
         const sqlText = toSql(notificationProgramScopeSql('DBD')!);
 
-        expect(sqlText).toContain(`"users"."program_scope" = 'ZOONOSIS'`);
+        expect(sqlText).toContain(
+            `"users"."program_scope" IN ('ZOONOSIS', 'PAGHBTB')`,
+        );
         expect(sqlText).toContain('NOT');
         expect(sqlText).toContain(`'ARBOVIROSIS'`);
-        // The ZOONOSIS-scope clause itself must NOT let SURVEILANS_PUSKESMAS/SURVEILANS_RS bypass it.
+        // The zoonosis-scope clause itself must NOT let SURVEILANS_PUSKESMAS/SURVEILANS_RS bypass it.
         const [zoonosisScopeClause] = sqlText.split(' and NOT (');
         expect(zoonosisScopeClause).toContain(`ARRAY['ARBOVIROSIS']`);
         expect(zoonosisScopeClause).not.toContain(`'SURVEILANS_PUSKESMAS'`);
@@ -216,12 +219,16 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         const dbdNotifSql = toSql(notificationProgramScopeSql('DBD')!);
         const dbdOfficerSql = toSql(puskesmasProgramOfficerSql('DBD'));
         expect(dbdNotifSql).toContain(`ARRAY['ZOONOSIS', 'PAGHBTB']`);
+        // The DBD officer lookup proves "not a zoonosis/PAGHBTB account" the same way.
         expect(dbdOfficerSql).toContain(`ARRAY['ZOONOSIS', 'PAGHBTB']`);
 
         const ghprNotifSql = toSql(notificationProgramScopeSql('GHPR')!);
         const ghprOfficerSql = toSql(puskesmasProgramOfficerSql('GHPR'));
         expect(ghprNotifSql).toContain(`ARRAY['ARBOVIROSIS']`);
-        expect(ghprOfficerSql).toContain(`ARRAY['ARBOVIROSIS']`);
+        // GHPR officers are bound out by BOTH arbovirosis and PAGHBTB profiles:
+        // PAGHBTB is a separate desk and no longer a GHPR officer.
+        expect(ghprOfficerSql).toContain(`ARRAY['ARBOVIROSIS', 'PAGHBTB']`);
+        expect(ghprOfficerSql).toContain(`ARRAY['ZOONOSIS']`);
 
         expect(
             isUserEligibleForProgramNotification(
@@ -380,8 +387,10 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         expect(ghprQuery.params).toContain('PUSKESMAS');
         expect(ghprQuery.params).toContain('ALL');
         expect(ghprQuery.params).toContain('ZOONOSIS');
-        // Zoonosis program profiles are matched by name.
-        expect(ghprQuery.sql).toContain(`ARRAY['ZOONOSIS', 'PAGHBTB']`);
+        // Zoonosis program profile is matched by name; PAGHBTB is excluded as a
+        // different desk rather than being treated as a GHPR officer.
+        expect(ghprQuery.sql).toContain(`ARRAY['ZOONOSIS']`);
+        expect(ghprQuery.sql).toContain(`ARRAY['ARBOVIROSIS', 'PAGHBTB']`);
 
         // City-level accounts are never program officers.
         const profileQuery = dialect.sqlToQuery(

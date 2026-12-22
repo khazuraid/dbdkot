@@ -25,6 +25,8 @@ import {
 } from '@/lib/permissions';
 import { PermissionMatrixTable } from '@/components/admin/permission-matrix-table';
 import { RoleProfileMultiSelect } from '@/components/admin/role-profile-multi-select';
+import { ProgramScopeSelect } from '@/components/admin/program-scope-select';
+import type { ProgramScope } from '@/lib/roles';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -82,6 +84,7 @@ function useCreateAccountForm(
             ),
     );
     const [institutionId, setInstitutionId] = useState('');
+    const [programScope, setProgramScope] = useState<ProgramScope>('ALL');
     const [actAsDinkes, setActAsDinkes] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -155,6 +158,8 @@ function useCreateAccountForm(
         setCustomPermissions,
         institutionId,
         setInstitutionId,
+        programScope,
+        setProgramScope,
         actAsDinkes,
         setActAsDinkes,
         password,
@@ -253,6 +258,18 @@ function CreateAccountFields({
                         onChange={form.setRoleProfiles}
                     />
                 </div>
+
+                <ProgramScopeSelect
+                    id={fieldId('programScope')}
+                    profiles={form.roleProfiles}
+                    value={form.programScope}
+                    onChange={form.setProgramScope}
+                />
+                <input
+                    type="hidden"
+                    name="programScope"
+                    value={form.programScope}
+                />
 
                 {instFilter !== null ? (
                     <div className="space-y-1.5">

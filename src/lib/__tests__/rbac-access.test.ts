@@ -539,16 +539,19 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(zooPerms, 'stok:view')).toBe(true);
         expect(hasPermission(zooPerms, 'dbd:create')).toBe(false);
 
-        // 6. Legacy PAGHBTB profile is merged into ZOONOSIS
+        // 6. PAGHBTB is its own desk: SABU/venomous-animal work only
         const pagPerms = resolveEffectivePermissions({
             role: 'PUSKESMAS',
             roleProfile: 'PAGHBTB',
-            programScope: 'ZOONOSIS',
+            programScope: 'PAGHBTB',
         });
-        expect(canAccessPaghbtb('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(true);
-        expect(canAccessGhpr('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(true);
-        expect(canAccessDbd('PUSKESMAS', 'ZOONOSIS', pagPerms)).toBe(false);
+        expect(canAccessPaghbtb('PUSKESMAS', 'PAGHBTB', pagPerms)).toBe(true);
+        expect(canAccessGhpr('PUSKESMAS', 'PAGHBTB', pagPerms)).toBe(false);
+        expect(canAccessLepto('PUSKESMAS', 'PAGHBTB', pagPerms)).toBe(false);
+        expect(canAccessDbd('PUSKESMAS', 'PAGHBTB', pagPerms)).toBe(false);
         expect(hasPermission(pagPerms, 'stok:view')).toBe(true);
+        expect(hasPermission(pagPerms, 'ghpr:view')).toBe(false);
+        expect(hasPermission(pagPerms, 'lepto:view')).toBe(false);
 
         // 7. Multi-role union combines permissions across selected profiles
         const arboZooPerms = resolveEffectivePermissions({
@@ -671,7 +674,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         ).toBe('ARBOVIROSIS');
         expect(
             deriveProgramScopeFromPermissions('PUSKESMAS', ['paghbtb:view']),
-        ).toBe('ZOONOSIS');
+        ).toBe('PAGHBTB');
 
         // 9. DKPPP (Keswan): city-wide GHPR view + animal monitoring update only (no clinical ghpr:update, DBD, PAGHBTB, or Admin)
         const dkpppPerms = resolveEffectivePermissions({

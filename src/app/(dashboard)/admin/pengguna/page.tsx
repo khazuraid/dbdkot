@@ -525,6 +525,26 @@ export default async function PenggunaPage({
                                     const hasCustom = Array.isArray(
                                         u.customPermissions,
                                     );
+                                    // The scope badge repeats program wording the
+                                    // profile badges already carry ("Zoonosis" on a
+                                    // Zoonosis officer). Hide it only when the label
+                                    // genuinely duplicates one on screen; a Dinkes
+                                    // account scoped to Arbovirosis still needs it.
+                                    const visibleProfileLabels = new Set(
+                                        profiles.map(
+                                            (prof) => ROLE_PROFILE_LABEL[prof],
+                                        ),
+                                    );
+                                    const scopeShortLabel = u.programScope
+                                        ? PROGRAM_SCOPE_SHORT_LABEL[
+                                              u.programScope
+                                          ]
+                                        : null;
+                                    const showScopeBadge =
+                                        scopeShortLabel !== null &&
+                                        !visibleProfileLabels.has(
+                                            scopeShortLabel,
+                                        );
                                     return (
                                         <div className="space-y-1">
                                             <div className="flex flex-wrap items-center gap-1.5">
@@ -548,17 +568,13 @@ export default async function PenggunaPage({
                                                 ) &&
                                                     u.programScope &&
                                                     u.programScope !==
-                                                        'ALL' && (
+                                                        'ALL' &&
+                                                    showScopeBadge && (
                                                         <Badge
                                                             variant="outline"
                                                             className="border-[var(--pill-info-border)] bg-[var(--pill-info-bg)] text-[var(--pill-info-ink)]"
                                                         >
-                                                            {
-                                                                PROGRAM_SCOPE_SHORT_LABEL[
-                                                                    u
-                                                                        .programScope
-                                                                ]
-                                                            }
+                                                            {scopeShortLabel}
                                                         </Badge>
                                                     )}
                                                 {u.role === 'ADMIN' &&

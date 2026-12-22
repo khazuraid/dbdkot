@@ -655,7 +655,11 @@ const IDEMPOTENT_SCHEMA_GUARDS: ReadonlyArray<{
     },
     {
         label: 'program_scope_enum',
-        sqlText: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ProgramScope') THEN CREATE TYPE "public"."ProgramScope" AS ENUM ('ALL', 'ARBOVIROSIS', 'ZOONOSIS'); END IF; END $$`,
+        sqlText: `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ProgramScope') THEN CREATE TYPE "public"."ProgramScope" AS ENUM ('ALL', 'ARBOVIROSIS', 'ZOONOSIS', 'PAGHBTB'); END IF; END $$`,
+    },
+    {
+        label: 'program_scope_enum_add_paghbtb',
+        sqlText: `ALTER TYPE "public"."ProgramScope" ADD VALUE IF NOT EXISTS 'PAGHBTB'`,
     },
     {
         label: 'program_scope_enum_rename_values',

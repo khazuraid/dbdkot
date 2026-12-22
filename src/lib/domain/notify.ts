@@ -382,11 +382,17 @@ export async function resolveWaRecipients(params: {
         }
         const isPuskesmasDbd =
             targetRole === 'PUSKESMAS' && params.program === 'DBD';
-        const isPuskesmasZoonosis =
-            targetRole === 'PUSKESMAS' &&
-            (params.program === 'GHPR' ||
-                params.program === 'PAGHBTB' ||
-                params.program === 'LEPTO');
+        const puskesmasOfficerProgram =
+            targetRole === 'PUSKESMAS' && params.program
+                ? params.program === 'DBD'
+                    ? ('DBD' as const)
+                    : params.program === 'PAGHBTB'
+                      ? ('PAGHBTB' as const)
+                      : params.program === 'GHPR' || params.program === 'LEPTO'
+                        ? ('GHPR' as const)
+                        : null
+                : null;
+        const isPuskesmasZoonosis = puskesmasOfficerProgram !== null;
         const scopeFilter =
             !isPuskesmasDbd &&
             !isPuskesmasZoonosis &&
@@ -394,7 +400,11 @@ export async function resolveWaRecipients(params: {
             (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
                 ? inArray(users.programScope, [
                       'ALL',
-                      params.program === 'DBD' ? 'ARBOVIROSIS' : 'ZOONOSIS',
+                      params.program === 'DBD'
+                          ? 'ARBOVIROSIS'
+                          : params.program === 'PAGHBTB'
+                            ? 'PAGHBTB'
+                            : 'ZOONOSIS',
                   ])
                 : undefined;
 

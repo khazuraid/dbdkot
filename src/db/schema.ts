@@ -64,6 +64,7 @@ export const programScope = pgEnum('ProgramScope', [
     'ALL',
     'ARBOVIROSIS',
     'ZOONOSIS',
+    'PAGHBTB',
 ]);
 /**
  * Account lifecycle, separate from `isActive`. `isActive` already means
