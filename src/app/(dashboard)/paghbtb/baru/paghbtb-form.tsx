@@ -1,6 +1,16 @@
 'use client';
 
-import { AlertTriangle, Loader2, Save, Send } from 'lucide-react';
+import {
+    AlertTriangle,
+    Bug,
+    Building2,
+    Loader2,
+    Paperclip,
+    Save,
+    Send,
+    Stethoscope,
+    User,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { PatternFormat } from 'react-number-format';
@@ -59,6 +69,7 @@ import {
 } from '@/lib/domain/paghbtb-labels';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
+import { StepNavigator, type FormStep } from '@/components/forms/step-navigator';
 import {
     PaghbtbFormRow,
     PaghbtbFormSection,
@@ -686,9 +697,63 @@ export function PaghbtbForm({
     const isCityActor = actorRole === 'DINKES' || actorRole === 'ADMIN';
     const errorEntries = Object.entries(fieldErrors);
 
+    // Completion signals come from the same fields validation requires, so the
+    // navigator never claims a section is finished while save still rejects it.
+    const steps = useMemo<FormStep[]>(
+        () => [
+            {
+                id: 'sec-a',
+                num: 1,
+                label: 'Identitas Pasien',
+                done:
+                    patientName.trim().length >= 3 &&
+                    (patientNik.replace(/\D/g, '').length === 16 ||
+                        Boolean(patientBirthDate)),
+            },
+            {
+                id: 'sec-b',
+                num: 2,
+                label: 'Kejadian & Agen',
+                done: Boolean(agentType) && Boolean(incidentAt),
+            },
+            {
+                id: 'sec-c',
+                num: 3,
+                label: 'Klinis & SABU',
+                done: Boolean(envenomationGrade) && symptomTags.length > 0,
+            },
+            {
+                id: 'sec-lampiran',
+                num: 4,
+                label: 'Lampiran',
+                done: stagedAttachments.length > 0,
+            },
+        ],
+        [
+            patientName,
+            patientNik,
+            patientBirthDate,
+            agentType,
+            incidentAt,
+            envenomationGrade,
+            symptomTags,
+            stagedAttachments,
+        ],
+    );
+
     return (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
-            <div className="min-w-0 space-y-5">
+        <form
+            noValidate
+            onSubmit={(e) => {
+                e.preventDefault();
+                submitForm('SUBMIT');
+            }}
+            className="space-y-5"
+        >
+            <StepNavigator steps={steps} />
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+            <div className="min-w-0 space-y-5 lg:col-start-1">
                 {errorEntries.length > 0 && (
                     <div
                         role="alert"
@@ -715,6 +780,7 @@ export function PaghbtbForm({
                     <PaghbtbFormSection
                         title="Faskes Pelapor"
                         hint="Opsional: pilih fasilitas pengirim apabila Dinkes mencatat atas nama RS/Puskesmas."
+                        icon={<Building2 className="size-4" aria-hidden />}
                     >
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <PaghbtbFormRow label="Asal Faskes">
@@ -771,6 +837,7 @@ export function PaghbtbForm({
                     id="sec-a"
                     title="A. Identitas Pasien & Kontak (Baris 1–5 Formulir Kemenkes)"
                     hint="Sesuai formulir PAGHBTB Kemenkes RI: Nama, NIK, TTL, No. HP (minimal 2 nomor berbeda), dan Alamat Domisili."
+                    icon={<User className="size-4" aria-hidden />}
                 >
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow
@@ -1036,6 +1103,7 @@ export function PaghbtbForm({
                     id="sec-b"
                     title="B. Kejadian, Agen Penyebab & Kronologi (Baris 6–11)"
                     hint="Waktu kejadian, lokasi kejadian, jenis hewan berbisa/tumbuhan beracun, mekanisme, jumlah gigitan/sengatan, dan lokasi tubuh."
+                    icon={<Bug className="size-4" aria-hidden />}
                 >
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <PaghbtbFormRow
@@ -1307,6 +1375,7 @@ export function PaghbtbForm({
                     id="sec-c"
                     title="C. Gejala Klinis, Tatalaksana IGD, DPJP & Anti Venom (SABU) (Baris 12–15 + Kemenkes)"
                     hint="Mencakup derajat envenomasi, tatalaksana awal IGD, rencana perawatan, instruksi DPJP, pemberian SABU, dan outcome pasien."
+                    icon={<Stethoscope className="size-4" aria-hidden />}
                 >
                     <PaghbtbFormRow label="Derajat Klinis / Envenomasi (Kemenkes RI)">
                         <Select
@@ -1724,6 +1793,7 @@ export function PaghbtbForm({
                     id="sec-lampiran"
                     title="Lampiran Berkas PAGHBTB (Opsional)"
                     hint="Foto luka/gigitan, foto hewan atau tumbuhan penyebab, hasil lab, atau dokumen klinis SABU (PDF/JPG/PNG/WEBP, maks. 10 MB)."
+                    icon={<Paperclip className="size-4" aria-hidden />}
                 >
                     {mode === 'edit' && initialData?.id ? (
                         <AttachmentDropzone
@@ -1801,6 +1871,7 @@ export function PaghbtbForm({
                 guidance={guidance}
                 onJumpSection={scrollToSection}
             />
-        </div>
+            </div>
+        </form>
     );
 }

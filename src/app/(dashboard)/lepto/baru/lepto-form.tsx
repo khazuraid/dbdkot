@@ -1,7 +1,19 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Save, Send } from 'lucide-react';
+import {
+    AlertTriangle,
+    Building2,
+    ClipboardList,
+    FileCheck2,
+    Loader2,
+    Paperclip,
+    Save,
+    Send,
+    ShieldCheck,
+    Stethoscope,
+    User,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
@@ -18,6 +30,12 @@ import {
     type WilayahSelection,
 } from '@/components/geo/wilayah-cascading-select';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import {
+    FormSection,
+    FormSummaryPanel,
+    StepNavigator,
+    type FormStep,
+} from '@/components/forms/step-navigator';
 import {
     type StagedAttachment,
     StagedAttachmentPicker,
@@ -49,6 +67,7 @@ import {
     LEPTO_OCCUPATIONS,
     LEPTO_OUTCOME_LABEL,
     LEPTO_OUTCOMES,
+    type LeptoCaseClass,
 } from '@/lib/domain/lepto-labels';
 import type { Role } from '@/lib/roles';
 import { cn } from '@/lib/utils';
@@ -151,10 +170,6 @@ const SYMPTOM_CHECKS: Array<{ key: SymptomFieldKey; label: string }> = [
     { key: 'symArrhythmia', label: 'Aritmia Jantung' },
     { key: 'symRenalFailure', label: 'Gagal Ginjal' },
 ];
-
-const SECTION_CLS = 'surface p-4 md:p-5 space-y-4';
-const SECTION_TITLE_CLS =
-    'text-[13.5px] font-semibold text-foreground flex items-center gap-2';
 
 const FIELD_ORDER: Array<keyof LeptoReportFormValues> = [
     'sourceType',
@@ -584,6 +599,77 @@ export function LeptoForm({
         void handleSubmit(onValid, onInvalid)();
     }
 
+    const patientNameVal = String(watched.patientName ?? '').trim();
+    const caseClassVal = (watched.caseClass ?? 'SUSPEK') as LeptoCaseClass;
+    const hasSevereSign =
+        Boolean(watched.symRenalFailure) ||
+        Boolean(watched.symHemorrhage) ||
+        Boolean(watched.symJaundice) ||
+        Boolean(watched.symAnuriaAlogoria);
+
+    // Completion mirrors the form's own required fields so the navigator never
+    // reports "done" for a section that save still rejects.
+    const steps = useMemo<FormStep[]>(
+        () => [
+            {
+                id: 'sec-sumber',
+                num: 1,
+                label: 'Sumber Laporan',
+                done: Boolean(watched.sourceType),
+            },
+            {
+                id: 'sec-identitas',
+                num: 2,
+                label: 'Identitas Penderita',
+                done:
+                    patientNameVal.length >= 3 &&
+                    (isValid16Nik || Boolean(birthDateVal)),
+            },
+            {
+                id: 'sec-riwayat',
+                num: 3,
+                label: 'Riwayat Sakit',
+                done: Boolean(watched.onsetDate),
+            },
+            {
+                id: 'sec-gejala',
+                num: 4,
+                label: 'Gejala & Penunjang',
+                done: SYMPTOM_CHECKS.some((s) => Boolean(watched[s.key])),
+            },
+            {
+                id: 'sec-klasifikasi',
+                num: 5,
+                label: 'Klasifikasi',
+                done: Boolean(watched.caseClass),
+            },
+            {
+                id: 'sec-lampiran',
+                num: 6,
+                label: 'Lampiran',
+                done: stagedAttachments.length > 0,
+            },
+        ],
+        [
+            patientNameVal,
+            isValid16Nik,
+            birthDateVal,
+            stagedAttachments,
+            watched,
+        ],
+    );
+
+    const guidanceTone: 'bad' | 'warn' | 'positive' = hasSevereSign
+        ? 'bad'
+        : caseClassVal === 'KONFIRMASI'
+          ? 'positive'
+          : 'warn';
+    const guidanceText = hasSevereSign
+        ? 'Terdapat tanda berat (gagal ginjal, perdarahan, ikterik, atau anuria). Pastikan rujukan dan tatalaksana segera terdokumentasi.'
+        : caseClassVal === 'KONFIRMASI'
+          ? 'Klasifikasi konfirmasi: lengkapi hasil laboratorium/RDT dan riwayat paparan sebagai dasar bukti.'
+          : 'Belum ada tanda berat. Lengkapi riwayat paparan (air/genangan, hewan, pekerjaan) dan hasil pemeriksaan penunjang.';
+
     return (
         <form
             noValidate
@@ -591,8 +677,12 @@ export function LeptoForm({
                 e.preventDefault();
                 submitWithMode(isEdit ? 'SUBMIT' : 'SUBMIT');
             }}
-            className="space-y-4"
+            className="space-y-5 pb-20 sm:pb-6"
         >
+            <StepNavigator steps={steps} />
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
+            <div className="min-w-0 space-y-4 lg:col-start-1">
             {formError && (
                 <div
                     role="alert"
@@ -603,8 +693,11 @@ export function LeptoForm({
             )}
 
             {/* Sumber laporan */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>1. Sumber Laporan</h2>
+            <FormSection
+                id="sec-sumber"
+                title="1. Sumber Laporan"
+                icon={<Building2 className="size-4" aria-hidden />}
+            >
                 <div className="grid gap-3 md:grid-cols-2">
                     <div>
                         <Label htmlFor="sourceType">Sumber Kasus</Label>
@@ -740,11 +833,14 @@ export function LeptoForm({
                         </div>
                     )}
                 </div>
-            </section>
+            </FormSection>
 
             {/* Identitas penderita */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>2. Identitas Penderita</h2>
+            <FormSection
+                id="sec-identitas"
+                title="2. Identitas Penderita"
+                icon={<User className="size-4" aria-hidden />}
+            >
                 <div className="grid gap-3 md:grid-cols-3">
                     <div className="md:col-span-2">
                         <Label htmlFor="patientName">Nama Pasien *</Label>
@@ -1177,11 +1273,14 @@ export function LeptoForm({
                         />
                     </div>
                 </div>
-            </section>
+            </FormSection>
 
             {/* Riwayat sakit */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>3. Riwayat Sakit</h2>
+            <FormSection
+                id="sec-riwayat"
+                title="3. Riwayat Sakit"
+                icon={<ClipboardList className="size-4" aria-hidden />}
+            >
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
                         <Label htmlFor="onsetDate">
@@ -1402,13 +1501,14 @@ export function LeptoForm({
                         + Tambah Klinik/RS
                     </Button>
                 </div>
-            </section>
+            </FormSection>
 
             {/* Gejala & penunjang */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>
-                    4. Gejala dan Hasil Pemeriksaan Penunjang
-                </h2>
+            <FormSection
+                id="sec-gejala"
+                title="4. Gejala dan Hasil Pemeriksaan Penunjang"
+                icon={<Stethoscope className="size-4" aria-hidden />}
+            >
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {SYMPTOM_CHECKS.map((s) => {
                         const checked = Boolean(watched[s.key]);
@@ -1486,11 +1586,14 @@ export function LeptoForm({
                         />
                     </div>
                 </div>
-            </section>
+            </FormSection>
 
             {/* Klasifikasi */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>5. Klasifikasi & Catatan</h2>
+            <FormSection
+                id="sec-klasifikasi"
+                title="5. Klasifikasi & Catatan"
+                icon={<FileCheck2 className="size-4" aria-hidden />}
+            >
                 <div className="grid gap-3 md:grid-cols-3">
                     <div>
                         <Label htmlFor="caseClass">Klasifikasi Kasus</Label>
@@ -1552,13 +1655,14 @@ export function LeptoForm({
                         />
                     </div>
                 </div>
-            </section>
+            </FormSection>
 
             {/* Lampiran berkas */}
-            <section className={SECTION_CLS}>
-                <h2 className={SECTION_TITLE_CLS}>
-                    6. Lampiran Berkas (Opsional)
-                </h2>
+            <FormSection
+                id="sec-lampiran"
+                title="6. Lampiran Berkas (Opsional)"
+                icon={<Paperclip className="size-4" aria-hidden />}
+            >
                 <p className="text-[12.5px] text-muted-foreground">
                     Unggah hasil lab/RDT, foto rontgen paru, surat rujukan, atau
                     dokumentasi PE (PDF/JPG/PNG/WEBP, maks. 10 MB).
@@ -1577,7 +1681,7 @@ export function LeptoForm({
                         description="Seret & lepas hasil lab/RDT, rontgen paru, atau surat rujukan (PDF/JPG/PNG)"
                     />
                 )}
-            </section>
+            </FormSection>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pb-4">
                 {reportId ? (
@@ -1637,6 +1741,53 @@ export function LeptoForm({
                         </Button>
                     </>
                 )}
+            </div>
+            </div>
+
+            <FormSummaryPanel
+                headline={patientNameVal || null}
+                subheadline={LEPTO_CASE_CLASS_LABEL[caseClassVal]}
+                badge={
+                    hasSevereSign
+                        ? 'Tanda berat'
+                        : LEPTO_CASE_CLASS_LABEL[caseClassVal]
+                }
+                badgeTone={guidanceTone}
+                checklist={steps.map((s) => ({
+                    key: s.id,
+                    label: s.label,
+                    done: s.done,
+                    sectionId: s.id,
+                }))}
+                extra={
+                    <div
+                        className={cn(
+                            'space-y-1.5 rounded-lg border p-3 text-[12px]',
+                            hasSevereSign
+                                ? 'border-[var(--pill-negative-border)] bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]'
+                                : caseClassVal === 'KONFIRMASI'
+                                  ? 'border-[var(--pill-positive-border)] bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]'
+                                  : 'border-[var(--pill-warning-border)] bg-[var(--pill-warning-bg)] text-[var(--pill-warning-ink)]',
+                        )}
+                    >
+                        <div className="flex items-center gap-2 font-semibold">
+                            {hasSevereSign ? (
+                                <AlertTriangle
+                                    className="size-3.5 shrink-0"
+                                    aria-hidden
+                                />
+                            ) : (
+                                <ShieldCheck
+                                    className="size-3.5 shrink-0"
+                                    aria-hidden
+                                />
+                            )}
+                            <span>Panduan Klinis</span>
+                        </div>
+                        <p className="leading-relaxed">{guidanceText}</p>
+                    </div>
+                }
+            />
             </div>
         </form>
     );
