@@ -30,6 +30,10 @@ import {
     type CaseHandlingHistoryItem,
 } from './case-history';
 import { parseWibDateOnly } from './form-contracts';
+import {
+    type CrossBorderDispatchSummary,
+    triggerAutoCrossBorderReferral,
+} from './cross-border-referral';
 import { ensureDinkesInstitution } from './master';
 import { resolveRevisedDomicileMutation } from './revised-domicile';
 import { appendReasonWithRevision } from './revised-domicile-contracts';
@@ -2307,7 +2311,23 @@ export async function disposeCrossBorderPaghbtb(
         },
     });
 
-    return updated;
+    let crossBorderReferral: CrossBorderDispatchSummary | null = null;
+    try {
+        crossBorderReferral = await triggerAutoCrossBorderReferral(actor, {
+            program: 'PAGHBTB',
+            reportId,
+            reportNumber: updated.reportNumber,
+            targetCity: updated.crossBorderTargetCity,
+            dispositionNotes: effectiveNotes,
+        });
+    } catch (err) {
+        console.error(
+            '[disposeCrossBorderPaghbtb] auto referral dispatch failed:',
+            err,
+        );
+    }
+
+    return { ...updated, crossBorderReferral };
 }
 
 export async function updatePaghbtbClinical(actor: Actor, rawInput: unknown) {

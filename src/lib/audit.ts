@@ -28,7 +28,9 @@ export type AuditEntity =
     | 'GHPR_SERUM_STOCK'
     | 'PAGHBTB_REPORT'
     | 'LEPTO_REPORT'
-    | 'ANNOUNCEMENT';
+    | 'ANNOUNCEMENT'
+    | 'CROSS_BORDER_WA_CONTACT'
+    | 'CROSS_BORDER_REFERRAL';
 
 type AuditInput = {
     actor: Actor;

@@ -19,6 +19,7 @@ export type WaTemplateEventKind =
     | 'FOGGING_DAY_0'
     | 'FOGGING_COMPLETED'
     | 'CROSS_BORDER'
+    | 'CROSS_BORDER_REFERRAL'
     | 'MANUAL_ALERT'
     | 'TEST';
 
@@ -60,6 +61,7 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     ASSIGNMENT: 'Penugasan Puskesmas',
     NEW_REPORT: 'Laporan Kasus Baru',
     CROSS_BORDER: 'Kasus Lintas Wilayah',
+    CROSS_BORDER_REFERRAL: 'Rujukan Lintas Wilayah (Dinkes Luar)',
     REPORT_REJECTED: 'Laporan Ditolak Puskesmas',
     CLUSTER_ALERT: 'Peringatan Klaster <=100m',
     PE_COMPLETED: 'Hasil PE Selesai',
@@ -325,6 +327,12 @@ const EVENT_HEADERS: Record<WaTemplateEventKind, EventHeaderMeta> = {
         salutation: 'Yth. Tim Surveilans Dinas Kesehatan,',
         intro: 'Dengan hormat, terdeteksi laporan kasus DBD dengan domisili luar wilayah yang memerlukan disposisi:',
         defaultStatus: 'Menunggu disposisi Dinas Kesehatan',
+    },
+    CROSS_BORDER_REFERRAL: {
+        title: '[VEKTORIS] Rujukan Surveilans Lintas Wilayah',
+        salutation: 'Yth. Tim Surveilans Dinas Kesehatan Daerah Tujuan,',
+        intro: 'Dengan hormat, berikut kami teruskan rujukan kasus lintas wilayah yang telah diverifikasi oleh Dinas Kesehatan:',
+        defaultStatus: 'Terverifikasi Dinas Kesehatan — diteruskan ke daerah tujuan',
     },
     REPORT_REJECTED: {
         title: '[VEKTORIS] Laporan Dikembalikan Puskesmas',

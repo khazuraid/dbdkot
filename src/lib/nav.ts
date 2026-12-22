@@ -189,6 +189,10 @@ export const NAV: Record<Role, NavGroup[]> = {
                     label: 'Institusi & Rabies Center',
                 },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Zonasi' },
+                {
+                    href: '/admin/rujukan-luar-wilayah',
+                    label: 'Rujukan Luar Wilayah',
+                },
             ],
         },
         {
@@ -262,6 +266,10 @@ export const NAV: Record<Role, NavGroup[]> = {
                     label: 'Institusi & Rabies Center',
                 },
                 { href: '/admin/kelurahan', label: 'Kelurahan & Batas' },
+                {
+                    href: '/admin/rujukan-luar-wilayah',
+                    label: 'Rujukan Luar Wilayah',
+                },
                 { href: '/admin/audit-log', label: 'Audit Log Keamanan' },
                 { href: '/admin/berkas', label: 'Berkas Unggahan' },
             ],
@@ -366,6 +374,11 @@ function isNavItemPermitted(
         case '/admin/institusi':
         case '/admin/kelurahan':
             return hasPermission(perms, 'master:view');
+        case '/admin/rujukan-luar-wilayah':
+            return (
+                hasPermission(perms, 'master:view') ||
+                hasPermission(perms, 'admin:view')
+            );
         case '/admin/pengguna':
         case '/admin/hak-akses':
         case '/admin/audit-log':
@@ -503,8 +516,12 @@ export function getNavForActor(
         return mergedGroups
             .map((group) => ({
                 label: group.label,
-                items: group.items.filter((item) =>
-                    isNavItemPermitted(item.href, permissions),
+                items: group.items.filter(
+                    (item) =>
+                        (item.href !== '/admin/rujukan-luar-wilayah' ||
+                            role === 'ADMIN' ||
+                            role === 'DINKES') &&
+                        isNavItemPermitted(item.href, permissions),
                 ),
             }))
             .filter((group) => group.items.length > 0);

@@ -241,7 +241,21 @@ export async function dispatchLeptoSubmissionSideEffects(params: {
 }
 
 export type LeptoMutationResult =
-    | { ok: true; id: string; reportNumber: string }
+    | {
+          ok: true;
+          id: string;
+          reportNumber: string;
+          crossBorderReferral?: {
+              referralId: string;
+              waStatus: string;
+              matchedContacts: number;
+              sentCount: number;
+              pdfSentCount: number;
+              publicUrl: string;
+              pin: string;
+              expiresAt: Date;
+          } | null;
+      }
     | { ok: false; error: string };
 
 export type LeptoListRow = {

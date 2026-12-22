@@ -44,6 +44,7 @@ export type WaEventKind =
     | 'FOGGING_DAY_0'
     | 'FOGGING_COMPLETED'
     | 'CROSS_BORDER'
+    | 'CROSS_BORDER_REFERRAL'
     | 'MANUAL_ALERT'
     | 'TEST'
     | 'GHPR_ASSIGNMENT'
@@ -133,6 +134,7 @@ export function getCooldownMs(eventKind: WaEventKind): number {
     if (
         eventKind === 'TEST' ||
         eventKind === 'MANUAL_ALERT' ||
+        eventKind === 'CROSS_BORDER_REFERRAL' ||
         eventKind === 'GHPR_LYSSA_KLB_ALERT' ||
         eventKind === 'PAGHBTB_SEVERE_ALERT' ||
         eventKind === 'LEPTO_KLB_ALERT'
@@ -392,6 +394,71 @@ export function buildWhatsAppRequest(
             target: phone,
             phone,
             message: input.message,
+            eventKind: input.eventKind,
+            reportRSId: input.reportRSId ?? null,
+        }),
+    };
+}
+
+export type DispatchWhatsAppDocumentInput = DispatchWhatsAppInput & {
+    documentBase64: string;
+    filename: string;
+    mimetype?: string;
+    caption?: string;
+};
+
+export function buildWhatsAppDocumentRequest(
+    gateway: Pick<GatewayConfig, 'provider' | 'url' | 'sessionId' | 'token'>,
+    phone: string,
+    input: Pick<
+        DispatchWhatsAppDocumentInput,
+        | 'documentBase64'
+        | 'filename'
+        | 'mimetype'
+        | 'caption'
+        | 'message'
+        | 'eventKind'
+        | 'reportRSId'
+    >,
+): { url: string; headers: Record<string, string>; body: string } {
+    const mimetype = input.mimetype?.trim() || 'application/pdf';
+    if (gateway.provider === 'openwa') {
+        const sessionId = gateway.sessionId?.trim() ?? '';
+        if (!SESSION_ID_RE.test(sessionId)) {
+            throw new Error('Session ID OpenWA tidak valid atau belum diisi.');
+        }
+        const base = gateway.url.trim().replace(/\/+$/, '');
+        return {
+            url: `${base}/api/sessions/${encodeURIComponent(sessionId)}/messages/send-document`,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(gateway.token ? { 'X-API-Key': gateway.token } : {}),
+            },
+            body: JSON.stringify({
+                chatId: `${phone}@c.us`,
+                base64: input.documentBase64,
+                mimetype,
+                filename: input.filename,
+                ...(input.caption ? { caption: input.caption } : {}),
+            }),
+        };
+    }
+
+    return {
+        url: gateway.url.trim(),
+        headers: {
+            'Content-Type': 'application/json',
+            ...(gateway.token
+                ? { Authorization: `Bearer ${gateway.token}` }
+                : {}),
+        },
+        body: JSON.stringify({
+            target: phone,
+            phone,
+            message: input.caption ?? input.message,
+            documentBase64: input.documentBase64,
+            filename: input.filename,
+            mimetype,
             eventKind: input.eventKind,
             reportRSId: input.reportRSId ?? null,
         }),
@@ -846,6 +913,246 @@ export async function dispatchWhatsApp(
             detail: reason,
             errorDetail: reason,
             retryable,
+        };
+    }
+}
+
+const DOCUMENT_DISPATCH_TIMEOUT_MS = 25_000;
+
+/**
+ * Dispatches a document/PDF attachment via OpenWA `send-document` (or generic webhook).
+ * Never throws: returns structured delivery status and records into `wa_dispatches`.
+ */
+export async function dispatchWhatsAppDocument(
+    input: DispatchWhatsAppDocumentInput,
+): Promise<DispatchWhatsAppResult> {
+    const db = getDb();
+    const phone = normalizeIndonesianPhone(input.recipientPhone);
+    if (!phone || phone.length < 9 || phone.length > 16) {
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: input.recipientPhone || '-',
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
+                paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
+                eventKind: input.eventKind,
+                message: `[PDF: ${input.filename}] ${input.caption ?? input.message}`,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FAILED',
+                responseMeta: { reason: 'Nomor WhatsApp kosong/tidak valid' },
+            })
+            .returning({ id: waDispatches.id });
+        return {
+            id: row.id,
+            providerMode: 'LOCAL_FALLBACK',
+            deliveryStatus: 'FAILED',
+            detail: 'Nomor WhatsApp kosong/tidak valid',
+            errorDetail: 'Nomor WhatsApp kosong/tidak valid',
+            retryable: false,
+        };
+    }
+
+    const gateway = await resolveGatewayConfig();
+    if (!gateway.enabled) {
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: phone,
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
+                paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
+                eventKind: input.eventKind,
+                message: `[PDF: ${input.filename}] ${input.caption ?? input.message}`,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FALLBACK_LOGGED',
+                responseMeta: {
+                    note: 'Gateway webhook belum dikonfigurasi; dokumen dicatat pada log lokal.',
+                    filename: input.filename,
+                },
+            })
+            .returning({ id: waDispatches.id });
+        return {
+            id: row.id,
+            providerMode: 'LOCAL_FALLBACK',
+            deliveryStatus: 'FALLBACK_LOGGED',
+            detail: 'Gateway WA belum aktif; dicatat pada log lokal.',
+            retryable: false,
+        };
+    }
+
+    const [antiBanConfig, sessionState, contactTrust, usage] =
+        await Promise.all([
+            readAntiBanConfig(),
+            readSessionState(),
+            getContactTrustState(phone),
+            getTodaySendUsage(),
+        ]);
+
+    const guard = evaluateAntiBanGuard({
+        eventKind: input.eventKind,
+        config: antiBanConfig,
+        sessionState,
+        isWarmContact: contactTrust.isWarm,
+        isContactSuppressed: contactTrust.isSuppressed,
+        suppressReason: contactTrust.suppressReason,
+        todaySentTotal: usage.todaySentTotal,
+        todaySentCold: usage.todaySentCold,
+    });
+
+    if (!guard.allowed) {
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: phone,
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
+                paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
+                eventKind: input.eventKind,
+                message: `[PDF: ${input.filename}] ${input.caption ?? input.message}`,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FALLBACK_LOGGED',
+                responseMeta: {
+                    antiBanCode: guard.code,
+                    reason: guard.reason,
+                    filename: input.filename,
+                },
+            })
+            .returning({ id: waDispatches.id });
+        return {
+            id: row.id,
+            providerMode: 'LOCAL_FALLBACK',
+            deliveryStatus: 'FALLBACK_LOGGED',
+            detail: guard.reason,
+            retryable: false,
+        };
+    }
+
+    try {
+        const resolvedGateway = await resolveOpenWaSessionId(gateway);
+        const req = buildWhatsAppDocumentRequest(resolvedGateway, phone, input);
+        const controller = new AbortController();
+        const timer = setTimeout(
+            () => controller.abort(),
+            DOCUMENT_DISPATCH_TIMEOUT_MS,
+        );
+        let res: Response;
+        try {
+            res = await safeFetch(
+                req.url,
+                {
+                    method: 'POST',
+                    headers: req.headers,
+                    body: req.body,
+                    signal: controller.signal,
+                },
+                { allowedInternalOrigins: getTrustedWhatsAppOrigins() },
+            );
+        } finally {
+            clearTimeout(timer);
+        }
+
+        const bodyText = await res.text().catch(() => '');
+        const status = res.ok ? 'SENT' : 'FAILED';
+        const externalMessageId = res.ok
+            ? extractOpenWaMessageId(bodyText)
+            : null;
+        const rateLimit = parseRateLimitMeta(
+            res.status,
+            bodyText,
+            res.headers.get('retry-after'),
+        );
+
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: phone,
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
+                paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
+                eventKind: input.eventKind,
+                message: `[PDF: ${input.filename}] ${input.caption ?? input.message}`,
+                providerMode: 'WEBHOOK',
+                deliveryStatus: status,
+                externalMessageId,
+                responseMeta: {
+                    provider: gateway.provider,
+                    mediaType: 'document',
+                    filename: input.filename,
+                    httpStatus: res.status,
+                    contactWarmth: guard.contactWarmth,
+                    ...(externalMessageId ? { externalMessageId } : {}),
+                    ...(rateLimit.rateLimited ? rateLimit : {}),
+                    body: bodyText.slice(0, 500),
+                },
+            })
+            .returning({ id: waDispatches.id });
+
+        const detail = res.ok
+            ? undefined
+            : rateLimit.rateLimited
+              ? `Rate limited (${rateLimit.code ?? 'HTTP 429'})`
+              : extractGatewayErrorDetail(res.status, bodyText);
+        const retryable = res.ok
+            ? false
+            : isRetryableGatewayFailure(res.status, rateLimit.code);
+
+        if (res.ok) {
+            await recordContactOutbound(phone);
+        }
+
+        return {
+            id: row.id,
+            providerMode: 'WEBHOOK',
+            deliveryStatus: status,
+            detail,
+            errorDetail: detail,
+            retryable,
+            retryAfterSeconds: rateLimit.retryAfterSeconds,
+        };
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Network error';
+        const [row] = await db
+            .insert(waDispatches)
+            .values({
+                recipientPhone: phone,
+                recipientRole: input.recipientRole ?? null,
+                institutionId: input.institutionId ?? null,
+                reportRSId: input.reportRSId ?? null,
+                ghprReportId: input.ghprReportId ?? null,
+                paghbtbReportId: input.paghbtbReportId ?? null,
+                leptoReportId: input.leptoReportId ?? null,
+                eventKind: input.eventKind,
+                message: `[PDF: ${input.filename}] ${input.caption ?? input.message}`,
+                providerMode: 'WEBHOOK',
+                deliveryStatus: 'FAILED',
+                responseMeta: {
+                    provider: gateway.provider,
+                    mediaType: 'document',
+                    filename: input.filename,
+                    error: reason,
+                },
+            })
+            .returning({ id: waDispatches.id });
+        return {
+            id: row.id,
+            providerMode: 'WEBHOOK',
+            deliveryStatus: 'FAILED',
+            detail: reason,
+            errorDetail: reason,
+            retryable: true,
         };
     }
 }

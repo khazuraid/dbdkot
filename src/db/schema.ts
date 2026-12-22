@@ -2068,6 +2068,86 @@ export const session = sessions;
 export const account = accounts;
 export const verification = verifications;
 
+export const crossBorderWaContacts = pgTable(
+    'cross_border_wa_contacts',
+    {
+        id: id(),
+        targetCity: text('target_city').notNull(),
+        targetCityNorm: text('target_city_norm').notNull(),
+        institutionName: text('institution_name').notNull(),
+        picName: text('pic_name'),
+        whatsappPhone: text('whatsapp_phone').notNull(),
+        programScope: text('program_scope').notNull().default('ALL'),
+        isActive: boolean('is_active').notNull().default(true),
+        notes: text('notes'),
+        createdById: uuid('created_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        updatedById: uuid('updated_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('cross_border_wa_contacts_city_active_idx').on(
+            t.targetCityNorm,
+            t.isActive,
+        ),
+        index('cross_border_wa_contacts_phone_idx').on(t.whatsappPhone),
+    ],
+);
+
+export const crossBorderReferrals = pgTable(
+    'cross_border_referrals',
+    {
+        id: id(),
+        program: text('program').notNull(),
+        reportId: uuid('report_id').notNull(),
+        reportNumber: text('report_number').notNull(),
+        targetCity: text('target_city').notNull(),
+        dispositionNotes: text('disposition_notes'),
+        verifiedById: uuid('verified_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        verifiedByName: text('verified_by_name'),
+        verifiedAt: timestamp('verified_at', { withTimezone: true }),
+        tokenHash: text('token_hash').notNull().unique(),
+        tokenPrefix: text('token_prefix').notNull(),
+        pinHash: text('pin_hash').notNull(),
+        failedPinAttempts: integer('failed_pin_attempts').notNull().default(0),
+        pinLockedUntil: timestamp('pin_locked_until', { withTimezone: true }),
+        expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+        revokedAt: timestamp('revoked_at', { withTimezone: true }),
+        revokedById: uuid('revoked_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        viewCount: integer('view_count').notNull().default(0),
+        downloadCount: integer('download_count').notNull().default(0),
+        lastAccessedAt: timestamp('last_accessed_at', { withTimezone: true }),
+        acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+        acknowledgedByName: text('acknowledged_by_name'),
+        acknowledgedInstitution: text('acknowledged_institution'),
+        acknowledgedNote: text('acknowledged_note'),
+        waStatus: text('wa_status').notNull().default('PENDING'),
+        waRecipientsJson: jsonb('wa_recipients_json'),
+        waLastSentAt: timestamp('wa_last_sent_at', { withTimezone: true }),
+        createdById: uuid('created_by_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        index('cross_border_referrals_program_report_idx').on(
+            t.program,
+            t.reportId,
+        ),
+        index('cross_border_referrals_expires_idx').on(t.expiresAt),
+        index('cross_border_referrals_created_idx').on(t.createdAt),
+    ],
+);
+
 export const schema = {
     user,
     session,
@@ -2117,6 +2197,8 @@ export const schema = {
     shortLinks,
     announcements,
     rolePermissions,
+    crossBorderWaContacts,
+    crossBorderReferrals,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

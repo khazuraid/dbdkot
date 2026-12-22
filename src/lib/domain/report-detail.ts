@@ -18,6 +18,10 @@ import { isValidUuid, maskPhone } from '@/lib/security';
 import type { Actor } from '@/lib/session';
 import { extractWaErrorSummary } from '@/lib/whatsapp';
 import {
+    type CrossBorderDispatchSummary,
+    triggerAutoCrossBorderReferral,
+} from './cross-border-referral';
+import {
     enqueueWaSafe,
     insertNotifications,
     notifySubmittedReport,
@@ -473,7 +477,11 @@ export async function getReport(
 }
 
 export type TransitionResult =
-    | { ok: true; status: ReportStatus }
+    | {
+          ok: true;
+          status: ReportStatus;
+          crossBorderReferral?: CrossBorderDispatchSummary | null;
+      }
     | {
           ok: false;
           reason:
@@ -1024,6 +1032,7 @@ export async function disposeCrossBorder(
     const db = getDb();
     const [existing] = await db
         .select({
+            reportNumber: reportsRS.reportNumber,
             status: reportsRS.status,
             provinsi: reportsRS.provinsi,
             kota: reportsRS.kota,
@@ -1148,7 +1157,23 @@ export async function disposeCrossBorder(
         },
     });
 
-    return { ok: true, status: updated.status };
+    let crossBorderReferral: CrossBorderDispatchSummary | null = null;
+    try {
+        crossBorderReferral = await triggerAutoCrossBorderReferral(actor, {
+            program: 'DBD',
+            reportId: id,
+            reportNumber: existing.reportNumber,
+            targetCity: cleanTargetCity,
+            dispositionNotes: finalNotes,
+        });
+    } catch (err) {
+        console.error(
+            '[disposeCrossBorder] auto referral dispatch failed:',
+            err,
+        );
+    }
+
+    return { ok: true, status: updated.status, crossBorderReferral };
 }
 
 const FACILITY_MUTABLE_STATUSES = FACILITY_MUTABLE_REPORT_STATUSES;

@@ -24,6 +24,7 @@ import { audit } from '@/lib/audit';
 import { encryptPii, hashPii } from '@/lib/crypto';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { type Actor, scopeToInstitution } from '@/lib/session';
+import { triggerAutoCrossBorderReferral } from './cross-border-referral';
 import { findPuskesmasByKelurahan } from './assignment';
 import {
     calculateAgeFromBirthDate,
@@ -1654,7 +1655,28 @@ export async function disposeCrossBorderLepto(
         },
     });
 
-    return { ok: true, id: reportId, reportNumber: row.reportNumber };
+    let crossBorderReferral = null;
+    try {
+        crossBorderReferral = await triggerAutoCrossBorderReferral(actor, {
+            program: 'LEPTO',
+            reportId,
+            reportNumber: row.reportNumber,
+            targetCity: effectiveCity,
+            dispositionNotes: effectiveNotes,
+        });
+    } catch (err) {
+        console.error(
+            '[disposeCrossBorderLepto] auto referral dispatch failed:',
+            err,
+        );
+    }
+
+    return {
+        ok: true,
+        id: reportId,
+        reportNumber: row.reportNumber,
+        crossBorderReferral,
+    };
 }
 
 export async function verifyLeptoReport(

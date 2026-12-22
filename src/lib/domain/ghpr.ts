@@ -34,6 +34,10 @@ import {
 import type { Role } from '@/lib/roles';
 import { escapeLike, isValidUuid } from '@/lib/security';
 import { type Actor, scopeToInstitution } from '@/lib/session';
+import {
+    type CrossBorderDispatchSummary,
+    triggerAutoCrossBorderReferral,
+} from './cross-border-referral';
 import { findPuskesmasByKelurahan } from './assignment';
 import {
     calculateAgeFromBirthDate,
@@ -315,7 +319,13 @@ export type GhprReportDetail = {
 };
 
 export type GhprMutationResult =
-    | { ok: true; id: string; reportNumber?: string; stockNote?: string }
+    | {
+          ok: true;
+          id: string;
+          reportNumber?: string;
+          stockNote?: string;
+          crossBorderReferral?: CrossBorderDispatchSummary | null;
+      }
     | { ok: false; error: string };
 
 type ResolvedGhprSource =
@@ -3291,7 +3301,28 @@ export async function disposeCrossBorderGhpr(
         },
     });
 
-    return { ok: true, id: reportId, reportNumber: row.reportNumber };
+    let crossBorderReferral: CrossBorderDispatchSummary | null = null;
+    try {
+        crossBorderReferral = await triggerAutoCrossBorderReferral(actor, {
+            program: 'GHPR',
+            reportId,
+            reportNumber: row.reportNumber,
+            targetCity: effectiveCity,
+            dispositionNotes: effectiveNotes,
+        });
+    } catch (err) {
+        console.error(
+            '[disposeCrossBorderGhpr] auto referral dispatch failed:',
+            err,
+        );
+    }
+
+    return {
+        ok: true,
+        id: reportId,
+        reportNumber: row.reportNumber,
+        crossBorderReferral,
+    };
 }
 
 export async function initiateGhprVarSchedule(
