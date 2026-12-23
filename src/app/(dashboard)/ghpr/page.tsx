@@ -9,6 +9,10 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import {
+    ModuleAiWarningBanner,
+    RowAiWarningBadges,
+} from '@/components/ai/module-ai-warnings';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
@@ -30,6 +34,8 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { buildModuleAiWarnings } from '@/lib/ai/module-warnings';
+import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import {
     type GhprWilayahFilter,
@@ -107,6 +113,7 @@ export default async function GhprWorkspacePage({
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const canCreateGhpr = actorHasPermission(actor, 'ghpr:create');
+    const canUpdateGhpr = actorHasPermission(actor, 'ghpr:update');
     const canManageAnnouncements = actorHasPermission(
         actor,
         'pengumuman:create',
@@ -141,7 +148,7 @@ export default async function GhprWorkspacePage({
     const search = sp.q?.trim() || undefined;
     const page = readPage(sp.page);
 
-    const [stats, list, activeAnnouncements] = await Promise.all([
+    const [stats, list, activeAnnouncements, aiSnapshot] = await Promise.all([
         getGhprStats(actor, { wilayah }),
         listGhprReports(actor, {
             tab,
@@ -154,7 +161,14 @@ export default async function GhprWorkspacePage({
             perPage: 25,
         }),
         listActiveAnnouncementsForActor(actor),
+        getAiRadarSnapshotForActor(actor),
     ]);
+    const moduleAi = buildModuleAiWarnings({
+        snapshot: aiSnapshot,
+        program: 'GHPR',
+        visibleRowIds: list.rows.map((r) => r.id),
+        canEdit: canUpdateGhpr,
+    });
 
     function buildHref(overrides: {
         tab?: TabKey;
@@ -259,6 +273,11 @@ export default async function GhprWorkspacePage({
                         }
                     />
                 </StatRow>
+
+                <ModuleAiWarningBanner
+                    summary={moduleAi.summary}
+                    moduleLabel="GHPR"
+                />
 
                 <Panel>
                     <div className="divide-y divide-[var(--rule)] border-b border-[var(--rule)]">
@@ -497,6 +516,14 @@ export default async function GhprWorkspacePage({
                                                             KLB LYSSA
                                                         </Badge>
                                                     )}
+                                                    <RowAiWarningBadges
+                                                        warnings={
+                                                            moduleAi
+                                                                .warningsById[
+                                                                r.id
+                                                            ]
+                                                        }
+                                                    />
                                                 </div>
                                                 <p className="truncate font-mono text-[11.5px] text-muted-foreground tabular-nums">
                                                     {r.reportNumber}{' '}

@@ -78,6 +78,11 @@ export function FoggingCard({
         item.status === 'SIKLUS_2_DONE' ||
         (item.cycles.length >= 2 &&
             item.cycles.every((c) => c.status === 'DONE'));
+    const realizedBudget = item.cycles.reduce(
+        (sum, c) => sum + c.totalBudget,
+        0,
+    );
+    const showRealizedBudget = isDoneAll && item.cycles.length > 0;
 
     function handleExecute(e: React.FormEvent) {
         e.preventDefault();
@@ -162,13 +167,17 @@ export function FoggingCard({
                     )}
                     <div className="rounded-[var(--radius-control)] border border-[var(--rule)] bg-[var(--raised)]/60 px-3 py-1.5 text-right">
                         <p className="text-[10.5px] text-muted-foreground">
-                            Proyeksi Budget 2 Siklus
+                            {showRealizedBudget
+                                ? 'Total Realisasi Fogging'
+                                : 'Proyeksi Budget 2 Siklus'}
                         </p>
                         <p
                             data-numeric
                             className="font-mono text-[13.5px] font-semibold"
                         >
-                            {budget.formattedTwoCycles}
+                            {showRealizedBudget
+                                ? formatIdr(realizedBudget)
+                                : budget.formattedTwoCycles}
                         </p>
                     </div>
                 </div>

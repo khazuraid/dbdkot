@@ -133,7 +133,10 @@ export const NAV: Record<Role, NavGroup[]> = {
     DINKES: [
         {
             label: 'Ringkasan',
-            items: [{ href: '/dasbor', label: 'Dasbor' }],
+            items: [
+                { href: '/dasbor', label: 'Dasbor' },
+                { href: '/radar-ai', label: 'Radar AI & EWS' },
+            ],
         },
         {
             label: 'Surveilans DBD',
@@ -207,7 +210,10 @@ export const NAV: Record<Role, NavGroup[]> = {
     ADMIN: [
         {
             label: 'Ringkasan',
-            items: [{ href: '/dasbor', label: 'Dasbor' }],
+            items: [
+                { href: '/dasbor', label: 'Dasbor' },
+                { href: '/radar-ai', label: 'Radar AI & EWS' },
+            ],
         },
         {
             label: 'Surveilans DBD',

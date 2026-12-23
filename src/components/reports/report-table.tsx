@@ -46,7 +46,9 @@ import {
     useState,
 } from 'react';
 import { toast } from 'sonner';
+import { RowAiWarningBadges } from '@/components/ai/module-ai-warnings';
 import { SlaCountdown } from '@/components/reports/sla-countdown';
+import type { ModuleRowWarning } from '@/lib/ai/module-warnings';
 import { Dash } from '@/components/shell/data-table';
 import { Empty } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -190,6 +192,7 @@ export function ReportTable({
     activeStage,
     stageCounts: externalStageCounts,
     stageHrefMap,
+    aiWarningsById,
 }: {
     rows: ReportListRow[];
     empty: string;
@@ -207,6 +210,8 @@ export function ReportTable({
     stageCounts?: Record<ReportStageKey, number>;
     /** URL map per stage tab for server-backed navigation. */
     stageHrefMap?: Record<ReportStageKey, string>;
+    /** Inline AI warnings keyed by report ID (strictly tenant-scoped). */
+    aiWarningsById?: Record<string, ModuleRowWarning[]>;
 }) {
     const router = useRouter();
     const reduce = Boolean(useReducedMotion());
@@ -354,6 +359,9 @@ export function ReportTable({
                                     Klaster 100m
                                 </span>
                             ) : null}
+                            <RowAiWarningBadges
+                                warnings={aiWarningsById?.[row.id]}
+                            />
                         </div>
                     );
                 },
@@ -658,7 +666,7 @@ export function ReportTable({
         ];
 
         return helper.columns(base);
-    }, [compact, onSelectRow, router, canCreatePe, userRole]);
+    }, [compact, onSelectRow, router, canCreatePe, userRole, aiWarningsById]);
 
     const table = useTable({
         features,
@@ -1149,6 +1157,11 @@ export function ReportTable({
                                                     Klaster 100m
                                                 </span>
                                             )}
+                                            <RowAiWarningBadges
+                                                warnings={
+                                                    aiWarningsById?.[orig.id]
+                                                }
+                                            />
                                             {orig.status ===
                                                 'PUSKESMAS_REJECTED' &&
                                                 orig.rejectionReason && (

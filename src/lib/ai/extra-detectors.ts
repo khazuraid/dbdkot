@@ -69,6 +69,7 @@ export function predictSlaRisks(
         reportNumber: string;
         program: Exclude<AiProgram, 'ALL'>;
         institutionId: string | null;
+        reporterInstitutionId?: string | null;
         institutionName: string | null;
         kelurahan: string | null;
         stage: 'ACCEPT_24H' | 'PE_72H';
@@ -112,6 +113,9 @@ export function predictSlaRisks(
             reportNumber: item.reportNumber,
             program: item.program,
             institutionId: item.institutionId,
+            ...(item.reporterInstitutionId !== undefined
+                ? { reporterInstitutionId: item.reporterInstitutionId }
+                : {}),
             institutionName: item.institutionName,
             kelurahan: item.kelurahan,
             stage: item.stage,
@@ -260,6 +264,8 @@ export function predictVarDropouts(
         ghprReportId: string;
         reportNumber: string;
         institutionId: string | null;
+        reporterInstitutionId?: string | null;
+        assignedPuskesmasId?: string | null;
         kelurahan: string | null;
         exposureCategory: string;
         isHighRiskWound: boolean;
@@ -315,6 +321,12 @@ export function predictVarDropouts(
             ghprReportId: d.ghprReportId,
             reportNumber: d.reportNumber,
             institutionId: d.institutionId,
+            ...(d.reporterInstitutionId !== undefined
+                ? { reporterInstitutionId: d.reporterInstitutionId }
+                : {}),
+            ...(d.assignedPuskesmasId !== undefined
+                ? { assignedPuskesmasId: d.assignedPuskesmasId }
+                : {}),
             kelurahan: d.kelurahan,
             exposureCategory: d.exposureCategory,
             nextDoseLabel: d.doseLabel,

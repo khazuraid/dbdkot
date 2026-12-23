@@ -548,6 +548,7 @@ describe('institution selection & onboarding helpers', () => {
         ).flatMap((g) => g.items.map((i) => i.href));
         expect(navHrefs).toEqual([
             '/dasbor',
+            '/radar-ai',
             '/ghpr/pemantauan',
             '/pengumuman',
             '/panduan',

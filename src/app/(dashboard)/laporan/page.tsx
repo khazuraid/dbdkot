@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ModuleAiWarningBanner } from '@/components/ai/module-ai-warnings';
 import { ReportFilterBar } from '@/components/reports/report-filter-bar';
 import { ReportTable } from '@/components/reports/report-table';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
@@ -10,6 +11,8 @@ import {
     Panel,
 } from '@/components/shell/page';
 import { Pager, readPage } from '@/components/shell/pager-view';
+import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
+import { buildModuleAiWarnings } from '@/lib/ai/module-warnings';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
     type ActiveReportFilters,
@@ -103,32 +106,34 @@ export default async function LaporanPage({
         slaOverdueOnly: slaOverdueOnly || undefined,
     };
 
-    const [{ rows, total, perPage }, stageCounts] = await Promise.all([
-        listReports(actor, {
-            status,
-            stage,
-            search,
-            period,
-            caseType,
-            gender,
-            ageGroup,
-            sourceType,
-            clusterOnly,
-            slaOverdueOnly,
-            page,
-        }),
-        listReportStageCounts(actor, {
-            status,
-            search,
-            period,
-            caseType,
-            gender,
-            ageGroup,
-            sourceType,
-            clusterOnly,
-            slaOverdueOnly,
-        }),
-    ]);
+    const [{ rows, total, perPage }, stageCounts, aiSnapshot] =
+        await Promise.all([
+            listReports(actor, {
+                status,
+                stage,
+                search,
+                period,
+                caseType,
+                gender,
+                ageGroup,
+                sourceType,
+                clusterOnly,
+                slaOverdueOnly,
+                page,
+            }),
+            listReportStageCounts(actor, {
+                status,
+                search,
+                period,
+                caseType,
+                gender,
+                ageGroup,
+                sourceType,
+                clusterOnly,
+                slaOverdueOnly,
+            }),
+            getAiRadarSnapshotForActor(actor),
+        ]);
     const renderedAt = formatTime(new Date());
 
     function buildHref(targetPage: number) {
@@ -173,6 +178,12 @@ export default async function LaporanPage({
     const canCreateDbd = actorHasPermission(actor, 'dbd:create');
     const canUpdateDbd = actorHasPermission(actor, 'dbd:update');
     const canViewPe = actorHasPermission(actor, 'pe:view');
+    const moduleAi = buildModuleAiWarnings({
+        snapshot: aiSnapshot,
+        program: 'DBD',
+        visibleRowIds: rows.map((r) => r.id),
+        canEdit: canUpdateDbd,
+    });
 
     return (
         <PageBody>
@@ -196,6 +207,11 @@ export default async function LaporanPage({
                 <ReportFilterBar
                     filters={activeFilters}
                     excelExportUrl={excelExportUrl}
+                />
+
+                <ModuleAiWarningBanner
+                    summary={moduleAi.summary}
+                    moduleLabel="DBD"
                 />
 
                 {/* Table Data Panel */}
@@ -236,6 +252,7 @@ export default async function LaporanPage({
                         activeStage={stage}
                         stageCounts={stageCounts}
                         stageHrefMap={stageHrefMap}
+                        aiWarningsById={moduleAi.warningsById}
                     />
                     <Pager
                         info={{ page, perPage, total }}

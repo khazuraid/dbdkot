@@ -1,10 +1,27 @@
+import { detailPathForEntity, safeHrefForEntity } from './module-warnings';
 import type { AiRadarSnapshot } from './types';
+
+export type LocalQaItem = {
+    title: string;
+    badge?: string;
+    detail: string;
+    href?: string;
+    actionLabel?: string;
+};
 
 export type LocalQaResult = {
     intent: string;
     answer: string;
     bullets: string[];
+    items?: LocalQaItem[];
     links: Array<{ label: string; href: string }>;
+};
+
+export type LocalQaOptions = {
+    isSuperAdmin?: boolean;
+    canEditPrograms?: Partial<
+        Record<'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO', boolean>
+    >;
 };
 
 function normalizeQuestion(raw: string): string {
@@ -22,10 +39,12 @@ function normalizeQuestion(raw: string): string {
 export function answerLocalQa(
     rawQuestion: string,
     snapshot: AiRadarSnapshot,
-    opts?: { isSuperAdmin?: boolean },
+    opts?: LocalQaOptions,
 ): LocalQaResult {
     const q = normalizeQuestion(rawQuestion);
     const isSuperAdmin = Boolean(opts?.isSuperAdmin);
+    const canEdit = (program: 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO') =>
+        Boolean(opts?.canEditPrograms?.[program]);
 
     if (!q) {
         return {
@@ -102,12 +121,30 @@ export function answerLocalQa(
                 links: [],
             };
         }
+        const topErrs = snapshot.inputErrorFindings.slice(0, 5);
         return {
             intent: 'INPUT_ERROR',
             answer: `Terdapat ${snapshot.inputErrorFindings.length} laporan yang memiliki temuan kesalahan input menunggu perbaikan:`,
-            bullets: snapshot.inputErrorFindings
-                .slice(0, 5)
-                .map((e) => `${e.reportNumber} (${e.program}): ${e.summary}`),
+            bullets: topErrs.map(
+                (e) => `${e.reportNumber} (${e.program}): ${e.summary}`,
+            ),
+            items: topErrs.map((e) => {
+                const prog =
+                    e.program === 'ALL' ? 'DBD' : e.program;
+                const allowEdit = canEdit(prog);
+                return {
+                    title: e.reportNumber,
+                    badge: e.program,
+                    detail: e.summary,
+                    href: safeHrefForEntity(
+                        e.entityType,
+                        e.entityId,
+                        allowEdit,
+                        true,
+                    ),
+                    actionLabel: allowEdit ? 'Perbaiki' : 'Buka',
+                };
+            }),
             links: [{ label: 'Buka Antrean Koreksi', href: '/radar-ai' }],
         };
     }
@@ -178,6 +215,23 @@ export function answerLocalQa(
             `Proyeksi kebutuhan fogging 30 hari: ${snapshot.vectorLogistics.estimatedMonthlyAbateKg} kg abate, ${snapshot.vectorLogistics.estimatedMonthlyInsecticideLiter} L insektisida (~Rp ${snapshot.vectorLogistics.estimatedNextMonthBudgetIdr.toLocaleString('id-ID')}).`,
         );
 
+        const stockItems: LocalQaItem[] = [
+            ...lowSerum.slice(0, 4).map((s) => ({
+                title: s.productType,
+                badge: s.riskLevel,
+                detail: `${s.institutionName}: sisa ${s.currentStock} (DoS ${s.daysOfSupply ?? '-'} hari)`,
+                href: '/ghpr/stok',
+                actionLabel: 'Stok',
+            })),
+            ...lowVec.slice(0, 4).map((v) => ({
+                title: v.name,
+                badge: v.riskLevel,
+                detail: `${v.institutionName}: sisa ${v.currentStock} ${v.unit} (DoS ${v.daysOfSupply ?? '-'} hari)`,
+                href: '/aset',
+                actionLabel: 'Aset',
+            })),
+        ];
+
         return {
             intent: 'STOCK_AND_LOGISTICS',
             answer:
@@ -185,6 +239,7 @@ export function answerLocalQa(
                     ? `Terdapat ${lowSerum.length} stok serum/vaksin dan ${lowVec.length} item logistik vektor yang perlu perhatian:`
                     : 'Seluruh stok VAR/SAR/SABU dan logistik vektor berada pada level aman.',
             bullets,
+            ...(stockItems.length > 0 ? { items: stockItems } : {}),
             links: [
                 { label: 'Stok SAR/VAR/SABU', href: '/ghpr/stok' },
                 { label: 'Logistik Vektor', href: '/aset' },
@@ -223,15 +278,21 @@ export function answerLocalQa(
                 links: [{ label: 'Buka Fogging', href: '/tindak-lanjut' }],
             };
         }
+        const topRebound = snapshot.foggingRebounds.slice(0, 5);
         return {
             intent: 'FOGGING_REBOUND',
             answer: `Terdeteksi ${snapshot.foggingRebounds.length} lokasi yang masih memunculkan kasus pasca-fogging:`,
-            bullets: snapshot.foggingRebounds
-                .slice(0, 5)
-                .map(
-                    (f) =>
-                        `Kel. ${f.kelurahan ?? '-'}: ${f.newCasesAfterFogging} kasus baru (${f.daysSinceFogging} hari pasca-fogging) — ${f.recommendation}`,
-                ),
+            bullets: topRebound.map(
+                (f) =>
+                    `Kel. ${f.kelurahan ?? '-'}: ${f.newCasesAfterFogging} kasus baru (${f.daysSinceFogging} hari pasca-fogging) — ${f.recommendation}`,
+            ),
+            items: topRebound.map((f) => ({
+                title: `Kel. ${f.kelurahan ?? '-'}`,
+                badge: `${f.newCasesAfterFogging} kasus baru`,
+                detail: `${f.daysSinceFogging} hari pasca-fogging — ${f.recommendation}`,
+                href: detailPathForEntity('REPORT_RS', f.reportRSId),
+                actionLabel: 'Lihat Kasus',
+            })),
             links: [{ label: 'Evaluasi Fogging', href: '/tindak-lanjut' }],
         };
     }
@@ -246,15 +307,21 @@ export function answerLocalQa(
                 links: [{ label: 'Buka Kasus GHPR', href: '/ghpr' }],
             };
         }
+        const topDropouts = snapshot.varDropouts.slice(0, 5);
         return {
             intent: 'VAR_DROPOUT',
             answer: `Ada ${snapshot.varDropouts.length} kasus GHPR berisiko putus dosis VAR:`,
-            bullets: snapshot.varDropouts
-                .slice(0, 5)
-                .map(
-                    (d) =>
-                        `${d.reportNumber} (${d.nextDoseLabel}): skor risiko ${d.riskScore}/100 — ${d.reasons.join('; ')}`,
-                ),
+            bullets: topDropouts.map(
+                (d) =>
+                    `${d.reportNumber} (${d.nextDoseLabel}): skor risiko ${d.riskScore}/100 — ${d.reasons.join('; ')}`,
+            ),
+            items: topDropouts.map((d) => ({
+                title: d.reportNumber,
+                badge: d.nextDoseLabel,
+                detail: `Skor risiko ${d.riskScore}/100 — ${d.reasons.join('; ')}`,
+                href: detailPathForEntity('GHPR_REPORT', d.ghprReportId),
+                actionLabel: 'Buka Kasus',
+            })),
             links: [{ label: 'Tindak Lanjut GHPR', href: '/ghpr' }],
         };
     }
@@ -269,15 +336,21 @@ export function answerLocalQa(
                 links: [{ label: 'Buka Kasus DBD', href: '/laporan' }],
             };
         }
+        const topSla = snapshot.slaRisks.slice(0, 5);
         return {
             intent: 'SLA_RISK',
             answer: `Ada ${snapshot.slaRisks.length} laporan yang berisiko melewati batas SLA:`,
-            bullets: snapshot.slaRisks
-                .slice(0, 5)
-                .map(
-                    (r) =>
-                        `${r.reportNumber} (${r.institutionName ?? '-'}): sisa ${r.remainingHours} jam (${r.stage})`,
-                ),
+            bullets: topSla.map(
+                (r) =>
+                    `${r.reportNumber} (${r.institutionName ?? '-'}): sisa ${r.remainingHours} jam (${r.stage})`,
+            ),
+            items: topSla.map((r) => ({
+                title: r.reportNumber,
+                badge: `Sisa ${Math.max(0, Math.round(r.remainingHours))}j`,
+                detail: `${r.institutionName ?? '-'} · ${r.stage === 'ACCEPT_24H' ? 'SLA Terima 24j' : 'SLA PE 72j'}`,
+                href: detailPathForEntity(r.entityType, r.entityId),
+                actionLabel: 'Buka',
+            })),
             links: [{ label: 'Percepat Tindak Lanjut', href: '/laporan' }],
         };
     }
@@ -303,15 +376,31 @@ export function answerLocalQa(
                 links: [{ label: 'Buka Radar AI', href: '/radar-ai' }],
             };
         }
+        const topClusters = filtered.slice(0, 5);
         return {
             intent: 'CLUSTERS',
             answer: `Ditemukan ${filtered.length} klaster aktif${mod ? ` (${mod})` : ''}:`,
-            bullets: filtered
-                .slice(0, 5)
-                .map(
-                    (c) =>
-                        `[${c.program} · ${c.severity}] Kel. ${c.kelurahan ?? '-'}: ${c.caseCount} kasus dalam radius ≤${c.radiusMeters} m`,
-                ),
+            bullets: topClusters.map(
+                (c) =>
+                    `[${c.program} · ${c.severity}] Kel. ${c.kelurahan ?? '-'}: ${c.caseCount} kasus dalam radius ≤${c.radiusMeters} m`,
+            ),
+            items: topClusters.map((c) => {
+                const modHref =
+                    c.program === 'GHPR'
+                        ? `/ghpr${c.kelurahan ? `?q=${encodeURIComponent(c.kelurahan)}` : ''}`
+                        : c.program === 'PAGHBTB'
+                          ? `/paghbtb${c.kelurahan ? `?q=${encodeURIComponent(c.kelurahan)}` : ''}`
+                          : c.program === 'LEPTO'
+                            ? `/lepto${c.kelurahan ? `?q=${encodeURIComponent(c.kelurahan)}` : ''}`
+                            : `/laporan?clusterOnly=1${c.kelurahan ? `&search=${encodeURIComponent(c.kelurahan)}` : ''}`;
+                return {
+                    title: `Kel. ${c.kelurahan ?? '-'}`,
+                    badge: `${c.program} · ${c.severity}`,
+                    detail: `${c.caseCount} kasus dalam radius ≤${c.radiusMeters} m`,
+                    href: modHref,
+                    actionLabel: 'Lihat Daftar',
+                };
+            }),
             links: [{ label: 'Lihat Detail Klaster', href: '/radar-ai' }],
         };
     }
@@ -337,6 +426,13 @@ export function answerLocalQa(
                 (k) =>
                     `${k.kelurahan} (${k.program}): skor ${k.score}/100 [${k.category}] · ${k.cases14d} kasus/14h${k.latestAbj !== null ? `, ABJ ${k.latestAbj.toFixed(1)}%` : ''}`,
             ),
+            items: top.map((k) => ({
+                title: k.kelurahan,
+                badge: `${k.score}/100 · ${k.category}`,
+                detail: `${k.cases14d} kasus/14h${k.latestAbj !== null ? ` · ABJ ${k.latestAbj.toFixed(1)}%` : ''}`,
+                href: `/laporan?search=${encodeURIComponent(k.kelurahan)}`,
+                actionLabel: 'Lihat Kasus',
+            })),
             links: [{ label: 'Buka Peta & Radar AI', href: '/radar-ai' }],
         };
     }

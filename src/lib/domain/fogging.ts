@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
     assets,
@@ -44,6 +44,25 @@ export type FoggingQueueItem = {
     }>;
 };
 
+export const ACTIVE_FOGGING_STATUSES = [
+    'FOGGING_REQUIRED',
+    'SIKLUS_1_DONE',
+    'SIKLUS_2_SCHEDULED',
+    'SIKLUS_2_DONE',
+] as const;
+
+export function shouldIncludeInFoggingQueue(params: {
+    status: string;
+    hasFoggingCycles: boolean;
+}): boolean {
+    if (
+        (ACTIVE_FOGGING_STATUSES as readonly string[]).includes(params.status)
+    ) {
+        return true;
+    }
+    return params.status === 'CLOSED' && params.hasFoggingCycles;
+}
+
 export async function listFoggingQueue(
     actor: Actor,
 ): Promise<FoggingQueueItem[]> {
@@ -74,13 +93,20 @@ export async function listFoggingQueue(
         .leftJoin(reportsPE, eq(reportsPE.reportRSId, reportsRS.id))
         .where(
             and(
-                inArray(reportsRS.status, [
-                    'FOGGING_REQUIRED',
-                    'SIKLUS_1_DONE',
-                    'SIKLUS_2_SCHEDULED',
-                    'SIKLUS_2_DONE',
-                    'CLOSED',
-                ]),
+                or(
+                    inArray(reportsRS.status, [...ACTIVE_FOGGING_STATUSES]),
+                    and(
+                        eq(reportsRS.status, 'CLOSED'),
+                        exists(
+                            db
+                                .select({ id: foggingCycles.id })
+                                .from(foggingCycles)
+                                .where(
+                                    eq(foggingCycles.reportRSId, reportsRS.id),
+                                ),
+                        ),
+                    ),
+                ),
                 institutionId
                     ? sql`(${reportsRS.assignedPuskesmasId} = ${institutionId} or ${reportsRS.institutionId} = ${institutionId})`
                     : sql`true`,

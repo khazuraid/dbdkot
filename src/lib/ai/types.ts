@@ -222,6 +222,7 @@ export type SlaRiskFinding = {
     reportNumber: string;
     program: Exclude<AiProgram, 'ALL'>;
     institutionId: string | null;
+    reporterInstitutionId?: string | null;
     institutionName: string | null;
     kelurahan: string | null;
     stage: 'ACCEPT_24H' | 'PE_72H';
@@ -262,6 +263,8 @@ export type VarDropoutFinding = {
     ghprReportId: string;
     reportNumber: string;
     institutionId: string | null;
+    reporterInstitutionId?: string | null;
+    assignedPuskesmasId?: string | null;
     kelurahan: string | null;
     exposureCategory: string;
     nextDoseLabel: string;
@@ -330,6 +333,7 @@ export type PostInputErrorFinding = {
     reportNumber: string;
     program: AiProgram;
     institutionId: string | null;
+    assignedPuskesmasId?: string | null;
     kelurahan: string | null;
     severity: AiAlertSeverity;
     errorCodes: string[];
@@ -426,6 +430,7 @@ export type AiRadarSnapshot = {
         }
     >;
     securityAnomalies: SecurityAnomalyFinding[];
+    puskesmasKelurahanMap?: Record<string, string[]>;
     webhookHealth: OpenWaWebhookHealth;
     executiveSummary: ExecutiveSummary;
     rolePriorities: Record<

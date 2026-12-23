@@ -8,6 +8,10 @@ import {
     Edit3,
 } from 'lucide-react';
 import Link from 'next/link';
+import {
+    ModuleAiWarningBanner,
+    RowAiWarningBadges,
+} from '@/components/ai/module-ai-warnings';
 import { AnnouncementBoard } from '@/components/dasbor/announcement-board';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
@@ -29,6 +33,8 @@ import {
     InputGroupAddon,
     InputGroupInput,
 } from '@/components/ui/input-group';
+import { buildModuleAiWarnings } from '@/lib/ai/module-warnings';
+import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getPaghbtbStats, listPaghbtbReports } from '@/lib/domain/paghbtb';
 import {
@@ -106,6 +112,7 @@ export default async function PaghbtbWorkspacePage({
     const sp = await searchParams;
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
     const canCreatePaghbtb = actorHasPermission(actor, 'paghbtb:create');
+    const canUpdatePaghbtb = actorHasPermission(actor, 'paghbtb:update');
     const canManageAnnouncements = actorHasPermission(
         actor,
         'pengumuman:create',
@@ -135,7 +142,7 @@ export default async function PaghbtbWorkspacePage({
     const search = sp.q?.trim() || undefined;
     const page = readPage(sp.page);
 
-    const [stats, list, activeAnnouncements] = await Promise.all([
+    const [stats, list, activeAnnouncements, aiSnapshot] = await Promise.all([
         getPaghbtbStats(actor),
         listPaghbtbReports(actor, {
             tab,
@@ -147,7 +154,14 @@ export default async function PaghbtbWorkspacePage({
             limit: 25,
         }),
         listActiveAnnouncementsForActor(actor),
+        getAiRadarSnapshotForActor(actor),
     ]);
+    const moduleAi = buildModuleAiWarnings({
+        snapshot: aiSnapshot,
+        program: 'PAGHBTB',
+        visibleRowIds: list.items.map((r) => r.id),
+        canEdit: canUpdatePaghbtb,
+    });
 
     function buildHref(overrides: {
         tab?: TabKey;
@@ -258,6 +272,11 @@ export default async function PaghbtbWorkspacePage({
                         }
                     />
                 </StatRow>
+
+                <ModuleAiWarningBanner
+                    summary={moduleAi.summary}
+                    moduleLabel="PAGHBTB"
+                />
 
                 <Panel>
                     <div className="divide-y divide-[var(--rule)] border-b border-[var(--rule)]">
@@ -438,6 +457,14 @@ export default async function PaghbtbWorkspacePage({
                                                             BERAT
                                                         </Badge>
                                                     )}
+                                                    <RowAiWarningBadges
+                                                        warnings={
+                                                            moduleAi
+                                                                .warningsById[
+                                                                r.id
+                                                            ]
+                                                        }
+                                                    />
                                                 </div>
                                                 <p className="truncate font-mono text-[11.5px] text-muted-foreground tabular-nums">
                                                     {r.reportNumber}{' '}

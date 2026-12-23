@@ -10,6 +10,10 @@ import {
     Stethoscope,
 } from 'lucide-react';
 import Link from 'next/link';
+import {
+    ModuleAiWarningBanner,
+    RowAiWarningBadges,
+} from '@/components/ai/module-ai-warnings';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import { AutoFilterForm } from '@/components/shell/auto-filter-form';
 import { Dash, DataTable } from '@/components/shell/data-table';
@@ -31,6 +35,8 @@ import {
     InputGroupInput,
 } from '@/components/ui/input-group';
 import type { StatusTone } from '@/lib/domain/account-labels';
+import { buildModuleAiWarnings } from '@/lib/ai/module-warnings';
+import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
 import { getLeptoStats, listLeptoReports } from '@/lib/domain/lepto';
 import {
     LEPTO_CASE_CLASS_LABEL,
@@ -79,7 +85,7 @@ export default async function LeptoPage({
             : 'all';
 
     const page = readPage(sp.page);
-    const [{ rows, total }, stats] = await Promise.all([
+    const [{ rows, total }, stats, aiSnapshot] = await Promise.all([
         listLeptoReports(actor, {
             tab,
             status: sp.status,
@@ -89,7 +95,14 @@ export default async function LeptoPage({
             perPage: 25,
         }),
         getLeptoStats(actor),
+        getAiRadarSnapshotForActor(actor),
     ]);
+    const moduleAi = buildModuleAiWarnings({
+        snapshot: aiSnapshot,
+        program: 'LEPTO',
+        visibleRowIds: rows.map((r) => r.id),
+        canEdit: canUpdate,
+    });
 
     const hasFilters = Boolean(sp.q?.trim() || sp.status || sp.caseClass);
 
@@ -184,6 +197,11 @@ export default async function LeptoPage({
                         hint="Outcome fatal tercatat"
                     />
                 </StatRow>
+
+                <ModuleAiWarningBanner
+                    summary={moduleAi.summary}
+                    moduleLabel="Leptospirosis"
+                />
 
                 <Panel>
                     <div className="space-y-3 border-b border-[var(--rule)] px-4 py-3">
@@ -338,6 +356,14 @@ export default async function LeptoPage({
                                                             KLB
                                                         </Badge>
                                                     )}
+                                                    <RowAiWarningBadges
+                                                        warnings={
+                                                            moduleAi
+                                                                .warningsById[
+                                                                r.id
+                                                            ]
+                                                        }
+                                                    />
                                                 </div>
                                                 <p className="text-[12.5px] font-medium text-foreground">
                                                     {r.patientName}{' '}

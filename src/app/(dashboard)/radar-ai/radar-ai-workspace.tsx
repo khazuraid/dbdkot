@@ -7,7 +7,6 @@ import {
     Bug,
     CheckCircle2,
     Copy,
-    MessageSquareText,
     Package,
     Radar,
     RefreshCw,
@@ -30,10 +29,9 @@ import {
     YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
-import { VoiceDictationButton } from '@/components/ai/voice-dictation-button';
+import { LocalQaPanel } from '@/components/ai/local-qa-panel';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type {
     AiAlertRecord,
@@ -66,15 +64,6 @@ const SEV_STYLE: Record<string, string> = {
     LOW: 'border-[var(--border)] bg-[var(--raised)] text-[var(--muted)]',
 };
 
-const QUICK_QUESTIONS = [
-    'Kelurahan mana paling rawan DBD?',
-    'Bagaimana proyeksi tren DBD 2 minggu ke depan?',
-    'Stok VAR, SABU, abate, atau insektisida mana yang mau habis?',
-    'Ada laporan yang salah input atau perlu diperbaiki?',
-    'Ada klaster rabies bulan ini?',
-    'Ada fogging yang kasusnya muncul lagi?',
-];
-
 export function RadarAiWorkspace({
     snapshot,
     initialAlerts,
@@ -92,15 +81,17 @@ export function RadarAiWorkspace({
     canReassignWilayah: boolean;
     initialTab?: string;
 }) {
+    const defaultTab =
+        initialTab === 'koreksi'
+            ? 'koreksi'
+            : initialTab === 'logistik'
+              ? 'logistik'
+              : initialTab === 'keamanan' && isSuperAdmin
+                ? 'keamanan'
+                : 'ringkasan';
+
     const [alerts, setAlerts] = useState<AiAlertRecord[]>(initialAlerts);
-    const [question, setQuestion] = useState('');
-    const [qaLoading, setQaLoading] = useState(false);
-    const [qaResult, setQaResult] = useState<{
-        answer: string;
-        bullets: string[];
-        links: Array<{ label: string; href: string }>;
-        durationMs: number;
-    } | null>(null);
+    const [activeTab, setActiveTab] = useState(defaultTab);
     const [isPending, startTransition] = useTransition();
 
     const activeAlerts = alerts.filter((a) => a.status !== 'RESOLVED');
@@ -128,35 +119,6 @@ export function RadarAiWorkspace({
                 proyeksi: fw.predicted,
             })),
         );
-
-    const askLocalAi = async (rawQ: string) => {
-        const clean = rawQ.trim();
-        if (!clean) return;
-        setQuestion(clean);
-        setQaLoading(true);
-        try {
-            const res = await fetch('/api/ai/ask', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ question: clean }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                toast.error(data.error ?? 'Gagal memproses pertanyaan.');
-                return;
-            }
-            setQaResult({
-                answer: data.answer,
-                bullets: data.bullets ?? [],
-                links: data.links ?? [],
-                durationMs: data.durationMs ?? 0,
-            });
-        } catch {
-            toast.error('Tidak dapat terhubung ke layanan Tanya Data lokal.');
-        } finally {
-            setQaLoading(false);
-        }
-    };
 
     const handleCopyBriefing = async () => {
         try {
@@ -231,15 +193,6 @@ export function RadarAiWorkspace({
         });
     };
 
-    const defaultTab =
-        initialTab === 'koreksi'
-            ? 'koreksi'
-            : initialTab === 'logistik'
-              ? 'logistik'
-              : initialTab === 'keamanan' && isSuperAdmin
-                ? 'keamanan'
-                : 'ringkasan';
-
     return (
         <div className="space-y-5">
             {/* Status Strip */}
@@ -310,7 +263,7 @@ export function RadarAiWorkspace({
                     </div>
                 )}
 
-            <Tabs defaultValue={defaultTab}>
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
                 <TabsList className="flex-wrap">
                     <TabsTrigger value="ringkasan">
                         Ringkasan &amp; Risiko
@@ -432,81 +385,7 @@ export function RadarAiWorkspace({
                     </div>
 
                     {/* Tanya Data VEKTORIS */}
-                    <Panel className="space-y-3 p-5">
-                        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text)]">
-                            <MessageSquareText className="size-4 text-[var(--accent)]" />
-                            Tanya Data VEKTORIS (Lokal · &lt;10 ms · 0 PII)
-                        </h2>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                void askLocalAi(question);
-                            }}
-                            className="flex flex-wrap gap-2"
-                        >
-                            <Input
-                                value={question}
-                                onChange={(e) => setQuestion(e.target.value)}
-                                placeholder="Contoh: Kelurahan mana paling rawan DBD?"
-                                className="min-w-[240px] flex-1"
-                            />
-                            <VoiceDictationButton
-                                label="Dikte Pertanyaan"
-                                onTranscript={(text) => {
-                                    setQuestion(text);
-                                    void askLocalAi(text);
-                                }}
-                            />
-                            <Button type="submit" disabled={qaLoading}>
-                                {qaLoading ? 'Mencari…' : 'Tanya'}
-                            </Button>
-                        </form>
-                        <div className="flex flex-wrap gap-1.5">
-                            {QUICK_QUESTIONS.map((q) => (
-                                <button
-                                    key={q}
-                                    type="button"
-                                    onClick={() => void askLocalAi(q)}
-                                    className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2.5 py-1 text-[11.5px] text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)]"
-                                >
-                                    {q}
-                                </button>
-                            ))}
-                        </div>
-                        {qaResult && (
-                            <div className="rounded-[var(--radius-control)] border border-[var(--accent)]/30 bg-[var(--active)] p-3.5 text-[13px]">
-                                <div className="flex items-start justify-between gap-2">
-                                    <p className="font-medium text-[var(--text)]">
-                                        {qaResult.answer}
-                                    </p>
-                                    <span className="shrink-0 font-mono text-[10px] text-[var(--muted)] tabular-nums">
-                                        {qaResult.durationMs} ms
-                                    </span>
-                                </div>
-                                {qaResult.bullets.length > 0 && (
-                                    <ul className="mt-2 list-disc space-y-1 pl-5 text-[12.5px] text-[var(--muted)]">
-                                        {qaResult.bullets.map((b, i) => (
-                                            <li key={i}>{b}</li>
-                                        ))}
-                                    </ul>
-                                )}
-                                {qaResult.links.length > 0 && (
-                                    <div className="mt-2.5 flex flex-wrap gap-2">
-                                        {qaResult.links.map((lnk) => (
-                                            <Link
-                                                key={lnk.href}
-                                                href={lnk.href}
-                                                className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--control)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text)] hover:bg-[var(--raised)]"
-                                            >
-                                                {lnk.label}
-                                                <ArrowRight className="size-3" />
-                                            </Link>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </Panel>
+                    <LocalQaPanel onSelectTab={setActiveTab} />
 
                     {/* Endemic Channel & Kelurahan Risk */}
                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { answerLocalQa } from '@/lib/ai/local-qa';
 import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
 import { isSuperAdminAccount } from '@/lib/permissions';
-import { requireActor, type Actor } from '@/lib/session';
+import { actorHasPermission, requireActor, type Actor } from '@/lib/session';
 
 const askSchema = z.object({
     question: z.string().trim().min(1).max(300),
@@ -43,6 +43,12 @@ export async function POST(request: Request) {
     const snapshot = await getAiRadarSnapshotForActor(actor);
     const result = answerLocalQa(parsed.data.question, snapshot, {
         isSuperAdmin: isSuperAdminAccount(actor),
+        canEditPrograms: {
+            DBD: actorHasPermission(actor, 'dbd:update'),
+            GHPR: actorHasPermission(actor, 'ghpr:update'),
+            PAGHBTB: actorHasPermission(actor, 'paghbtb:update'),
+            LEPTO: actorHasPermission(actor, 'lepto:update'),
+        },
     });
 
     return NextResponse.json(

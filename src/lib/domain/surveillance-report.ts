@@ -841,9 +841,10 @@ async function fetchNormalizedReports(
                 ? parseFloat(String(pe.abj))
                 : NaN;
 
-        const hasDoneFogging =
-            Boolean(fog?.hasDoneFogging) ||
-            ['SIKLUS_1_DONE', 'SIKLUS_2_DONE', 'CLOSED'].includes(r.status);
+        const hasDoneFogging = resolveHasDoneFogging(
+            r.status,
+            Boolean(fog?.hasDoneFogging),
+        );
 
         const validAdmission = toValidDateOrNull(r.admissionDate);
         if (!validAdmission) continue;
@@ -881,6 +882,18 @@ async function fetchNormalizedReports(
     }
 
     return result;
+}
+
+export function resolveHasDoneFogging(
+    status: string,
+    hasDoneCycle: boolean,
+): boolean {
+    return (
+        hasDoneCycle ||
+        ['SIKLUS_1_DONE', 'SIKLUS_2_SCHEDULED', 'SIKLUS_2_DONE'].includes(
+            status,
+        )
+    );
 }
 
 /* ── 1. Golongan Umur × L/P (Main Drill-down / RS Daily) ───────────────── */

@@ -72,7 +72,11 @@ import type {
 import { analyzeVectorLogistics } from '@/lib/ai/vector-logistics-forecast';
 import { audit } from '@/lib/audit';
 import { getOpenWaWebhookHealthSummary } from '@/lib/openwa-webhook';
-import { isSuperAdminAccount } from '@/lib/permissions';
+import {
+    hasPermission,
+    isSuperAdminAccount,
+    type PermissionKey,
+} from '@/lib/permissions';
 import type { Actor } from '@/lib/session';
 import {
     buildZeroPiiWebhookPayload,
@@ -82,6 +86,18 @@ import { insertNotifications } from './notify';
 import { buildWaAiAlertMessage } from './wa-templates';
 
 export const AI_RADAR_CACHE_KEY = 'wali-epi:ai:radar:v1';
+
+/**
+ * Mirrors `reportTenantScopeSql` kelurahan normalization so snapshot filtering
+ * matches SQL tenant scoping verbatim.
+ */
+export function normalizeKelurahanName(raw?: string | null): string {
+    return (raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/^(kelurahan|kel\.?|desa|ds\.?)\s+/, '')
+        .replace(/\s+/g, ' ');
+}
 export const AI_RADAR_LOCK_KEY = 'wali-epi:ai:radar:lock';
 export const AI_RADAR_DEBOUNCE_KEY = 'wali-epi:ai:radar:debounce';
 export const AI_RADAR_TTL_SEC = 600; // 10 minutes
@@ -552,14 +568,20 @@ export async function runAiRadarSweep(): Promise<{
 
     const instMap = new Map(instRows.map((i) => [i.id, i]));
     const kelToPuskesmas = new Map<string, { id: string; name: string }>();
+    const puskesmasKelurahanMap: Record<string, string[]> = {};
     for (const inst of instRows) {
         if (inst.type !== 'PUSKESMAS') continue;
+        const normalizedList: string[] = [];
         for (const k of inst.kelurahanList ?? []) {
+            const norm = normalizeKelurahanName(k);
+            if (!norm) continue;
+            normalizedList.push(norm);
             kelToPuskesmas.set(k.trim().toLowerCase(), {
                 id: inst.id,
                 name: inst.name,
             });
         }
+        puskesmasKelurahanMap[inst.id] = Array.from(new Set(normalizedList));
     }
 
     // Latest ABJ per kelurahan
@@ -870,6 +892,7 @@ export async function runAiRadarSweep(): Promise<{
                 reportNumber: r.reportNumber,
                 program: 'DBD' as const,
                 institutionId: r.assignedPuskesmasId,
+                reporterInstitutionId: r.institutionId,
                 institutionName: r.assignedPuskesmasId
                     ? (instMap.get(r.assignedPuskesmasId)?.name ?? null)
                     : null,
@@ -963,6 +986,8 @@ export async function runAiRadarSweep(): Promise<{
                     ghprReportId: rep.id,
                     reportNumber: rep.reportNumber,
                     institutionId: rep.assignedPuskesmasId ?? rep.institutionId,
+                    reporterInstitutionId: rep.institutionId,
+                    assignedPuskesmasId: rep.assignedPuskesmasId,
                     kelurahan: rep.kelurahan,
                     exposureCategory: rep.exposureCategory,
                     isHighRiskWound: rep.isHighRiskWound,
@@ -1089,6 +1114,7 @@ export async function runAiRadarSweep(): Promise<{
                 reportNumber: r.reportNumber,
                 program: 'DBD',
                 institutionId: r.institutionId,
+                assignedPuskesmasId: r.assignedPuskesmasId,
                 kelurahan: r.kelurahan,
                 severity: errs.some((e) => e.severity === 'CRITICAL_ERROR')
                     ? 'HIGH'
@@ -1125,6 +1151,7 @@ export async function runAiRadarSweep(): Promise<{
                 reportNumber: g.reportNumber,
                 program: 'GHPR',
                 institutionId: g.institutionId,
+                assignedPuskesmasId: g.assignedPuskesmasId,
                 kelurahan: g.kelurahan,
                 severity: errs.some((e) => e.severity === 'CRITICAL_ERROR')
                     ? 'HIGH'
@@ -1164,6 +1191,70 @@ export async function runAiRadarSweep(): Promise<{
                 summary: errs[0].message,
                 createdAt: p.peDate.toISOString(),
                 editPath: editPathForEntity('REPORT_PE', p.id),
+            });
+        }
+    }
+    for (const pg of paghbtbRows) {
+        const errs = evaluateInputErrors({
+            module: 'PAGHBTB',
+            now,
+            values: {
+                incidentAt: pg.incidentAt,
+                treatmentDate: pg.treatmentDate,
+                antivenomGiven: pg.antivenomGiven,
+                antivenomVialCount: pg.antivenomVialCount,
+                antivenomTotalVials: pg.antivenomTotalVials,
+                biteCount: pg.biteCount,
+            },
+        });
+        if (errs.length > 0) {
+            inputErrorFindings.push({
+                entityType: 'PAGHBTB_REPORT',
+                entityId: pg.id,
+                reportNumber: pg.reportNumber,
+                program: 'PAGHBTB',
+                institutionId: pg.institutionId,
+                assignedPuskesmasId: pg.assignedPuskesmasId,
+                kelurahan: pg.kelurahan,
+                severity: errs.some((e) => e.severity === 'CRITICAL_ERROR')
+                    ? 'HIGH'
+                    : 'MEDIUM',
+                errorCodes: errs.map((e) => e.code),
+                fields: errs.map((e) => e.field),
+                summary: errs[0].message,
+                createdAt: pg.createdAt.toISOString(),
+                editPath: editPathForEntity('PAGHBTB_REPORT', pg.id),
+            });
+        }
+    }
+    for (const lp of leptoRows) {
+        const errs = evaluateInputErrors({
+            module: 'LEPTO',
+            now,
+            values: {
+                onsetDate: lp.onsetDate,
+                admissionDate: lp.admissionDate,
+                outcomeDate: lp.outcomeDate,
+                medicationDate: lp.medicationDate,
+            },
+        });
+        if (errs.length > 0) {
+            inputErrorFindings.push({
+                entityType: 'LEPTO_REPORT',
+                entityId: lp.id,
+                reportNumber: lp.reportNumber,
+                program: 'LEPTO',
+                institutionId: lp.institutionId,
+                assignedPuskesmasId: lp.assignedPuskesmasId,
+                kelurahan: lp.kelurahan,
+                severity: errs.some((e) => e.severity === 'CRITICAL_ERROR')
+                    ? 'HIGH'
+                    : 'MEDIUM',
+                errorCodes: errs.map((e) => e.code),
+                fields: errs.map((e) => e.field),
+                summary: errs[0].message,
+                createdAt: lp.createdAt.toISOString(),
+                editPath: editPathForEntity('LEPTO_REPORT', lp.id),
             });
         }
     }
@@ -1781,6 +1872,7 @@ export async function runAiRadarSweep(): Promise<{
         facilityQualityScores,
         autoRoutingSuggestions,
         securityAnomalies,
+        puskesmasKelurahanMap,
         webhookHealth,
     };
 
@@ -1851,6 +1943,7 @@ function buildEmptySnapshot(now: Date = new Date()): AiRadarSnapshot {
         facilityQualityScores: [],
         autoRoutingSuggestions: [],
         securityAnomalies: [],
+        puskesmasKelurahanMap: {},
         webhookHealth: {
             healthy: true,
             sessionStatus: null,
@@ -1867,12 +1960,72 @@ function buildEmptySnapshot(now: Date = new Date()): AiRadarSnapshot {
     };
 }
 
+export type SnapshotFilterActor = Pick<
+    Actor,
+    'role' | 'roleProfile' | 'roleProfiles' | 'institutionId'
+> & {
+    permissions?: readonly PermissionKey[];
+};
+
+function applyProgramPermissionGate(
+    snapshot: AiRadarSnapshot,
+    actor: SnapshotFilterActor,
+    isSuper: boolean,
+): AiRadarSnapshot {
+    if (isSuper || !actor.permissions) return snapshot;
+    const perms = actor.permissions;
+    const allowedPrograms = new Set<AiProgram>(['ALL']);
+    if (hasPermission(perms, 'dbd:view')) allowedPrograms.add('DBD');
+    if (hasPermission(perms, 'ghpr:view')) allowedPrograms.add('GHPR');
+    if (hasPermission(perms, 'paghbtb:view')) allowedPrograms.add('PAGHBTB');
+    if (hasPermission(perms, 'lepto:view')) allowedPrograms.add('LEPTO');
+
+    const allow = (p: AiProgram) => allowedPrograms.has(p);
+    const filtered: Omit<AiRadarSnapshot, 'executiveSummary' | 'rolePriorities'> = {
+        ...snapshot,
+        kelurahanRisks: snapshot.kelurahanRisks.filter((k) => allow(k.program)),
+        clusters: snapshot.clusters.filter((c) => allow(c.program)),
+        stockForecasts: snapshot.stockForecasts.filter((s) =>
+            s.productType === 'SABU' ? allow('PAGHBTB') : allow('GHPR'),
+        ),
+        stockReallocations: snapshot.stockReallocations.filter((r) =>
+            r.productType === 'SABU' ? allow('PAGHBTB') : allow('GHPR'),
+        ),
+        silentFacilities: snapshot.silentFacilities.filter((f) =>
+            allow(f.program),
+        ),
+        slaRisks: snapshot.slaRisks.filter((s) => allow(s.program)),
+        multiHazards:
+            allow('DBD') || allow('LEPTO') ? snapshot.multiHazards : [],
+        foggingRebounds: allow('DBD') ? snapshot.foggingRebounds : [],
+        varDropouts: allow('GHPR') ? snapshot.varDropouts : [],
+        crossBorderSurges: snapshot.crossBorderSurges.filter((c) =>
+            allow(c.program),
+        ),
+        containerIntel: allow('DBD') ? snapshot.containerIntel : [],
+        dataQualityFindings: allow('DBD') ? snapshot.dataQualityFindings : [],
+        inputErrorFindings: snapshot.inputErrorFindings.filter((e) =>
+            allow(e.program),
+        ),
+        autoRoutingSuggestions: snapshot.autoRoutingSuggestions.filter((s) =>
+            allow(s.program),
+        ),
+    };
+    const executiveSummary = generateExecutiveSummary(filtered);
+    const withSummary = { ...filtered, executiveSummary };
+    return {
+        ...withSummary,
+        rolePriorities: buildAllRolePriorities(withSummary),
+    };
+}
+
 /**
- * Strict fail-closed tenant isolation filter over the citywide Redis snapshot.
+ * Strict fail-closed tenant, wilayah, and reporter isolation filter over the
+ * citywide Redis snapshot.
  */
 export function filterSnapshotForActor(
     snapshot: AiRadarSnapshot,
-    actor: Pick<Actor, 'role' | 'roleProfile' | 'roleProfiles' | 'institutionId'>,
+    actor: SnapshotFilterActor,
 ): AiRadarSnapshot {
     const isSuper = isSuperAdminAccount(actor);
     const profiles = new Set([
@@ -1887,10 +2040,14 @@ export function filterSnapshotForActor(
     const isCityWide = isSuper || actor.role === 'DINKES';
 
     if (isCityWide && !isDkpppOnly) {
-        return {
-            ...snapshot,
-            securityAnomalies: isSuper ? snapshot.securityAnomalies : [],
-        };
+        return applyProgramPermissionGate(
+            {
+                ...snapshot,
+                securityAnomalies: isSuper ? snapshot.securityAnomalies : [],
+            },
+            actor,
+            isSuper,
+        );
     }
 
     if (isDkpppOnly) {
@@ -1923,25 +2080,105 @@ export function filterSnapshotForActor(
         };
         const executiveSummary = generateExecutiveSummary(filtered);
         const withSummary = { ...filtered, executiveSummary };
-        return {
-            ...withSummary,
-            rolePriorities: buildAllRolePriorities(withSummary),
-        };
+        return applyProgramPermissionGate(
+            {
+                ...withSummary,
+                rolePriorities: buildAllRolePriorities(withSummary),
+            },
+            actor,
+            false,
+        );
     }
 
-    // PUSKESMAS / RUMAH_SAKIT: fail-closed strictly by actor.institutionId
+    // Fail-closed: both RUMAH_SAKIT and PUSKESMAS require an institutionId
     const instId = actor.institutionId;
     if (!instId) {
         return buildEmptySnapshot();
     }
 
     const matchInst = (id: string | null | undefined) => id === instId;
+
+    // RUMAH_SAKIT: strictly own reported cases & own stocks/quality only.
+    // Zero wilayah-level intelligence, zero clusters, zero other facilities' data.
+    if (actor.role === 'RUMAH_SAKIT') {
+        const filtered: Omit<
+            AiRadarSnapshot,
+            'executiveSummary' | 'rolePriorities'
+        > = {
+            ...snapshot,
+            kelurahanRisks: [],
+            clusters: [],
+            stockForecasts: snapshot.stockForecasts.filter((s) =>
+                matchInst(s.institutionId),
+            ),
+            stockReallocations: snapshot.stockReallocations.filter(
+                (r) =>
+                    matchInst(r.fromInstitutionId) ||
+                    matchInst(r.toInstitutionId),
+            ),
+            vectorLogistics: {
+                ...snapshot.vectorLogistics,
+                items: snapshot.vectorLogistics.items.filter((i) =>
+                    matchInst(i.institutionId),
+                ),
+            },
+            silentFacilities: snapshot.silentFacilities.filter((f) =>
+                matchInst(f.institutionId),
+            ),
+            slaRisks: snapshot.slaRisks.filter((s) =>
+                matchInst(s.reporterInstitutionId),
+            ),
+            multiHazards: [],
+            foggingRebounds: [],
+            varDropouts: snapshot.varDropouts.filter((v) =>
+                matchInst(v.reporterInstitutionId),
+            ),
+            crossBorderSurges: [],
+            containerIntel: [],
+            dataQualityFindings: snapshot.dataQualityFindings.filter((d) =>
+                matchInst(d.institutionId),
+            ),
+            inputErrorFindings: snapshot.inputErrorFindings.filter((e) =>
+                matchInst(e.institutionId),
+            ),
+            facilityQualityScores: snapshot.facilityQualityScores.filter((f) =>
+                matchInst(f.institutionId),
+            ),
+            autoRoutingSuggestions: [],
+            securityAnomalies: [],
+        };
+        const executiveSummary = generateExecutiveSummary(filtered);
+        const withSummary = { ...filtered, executiveSummary };
+        return applyProgramPermissionGate(
+            {
+                ...withSummary,
+                rolePriorities: buildAllRolePriorities(withSummary),
+            },
+            actor,
+            false,
+        );
+    }
+
+    // PUSKESMAS: strictly own institution/assigned/reported AND within kelurahan coverage list
+    const allowedKelSet = new Set(
+        (snapshot.puskesmasKelurahanMap?.[instId] ?? [])
+            .map((k) => normalizeKelurahanName(k))
+            .filter(Boolean),
+    );
+    const inWilayah = (kel: string | null | undefined): boolean => {
+        if (allowedKelSet.size === 0) return true;
+        const norm = normalizeKelurahanName(kel);
+        return Boolean(norm && allowedKelSet.has(norm));
+    };
+
     const filtered: Omit<AiRadarSnapshot, 'executiveSummary' | 'rolePriorities'> = {
         ...snapshot,
-        kelurahanRisks: snapshot.kelurahanRisks.filter((k) =>
-            matchInst(k.puskesmasId),
+        kelurahanRisks: snapshot.kelurahanRisks.filter(
+            (k) => matchInst(k.puskesmasId) && inWilayah(k.kelurahan),
         ),
-        clusters: snapshot.clusters.filter((c) => matchInst(c.institutionId)),
+        clusters: snapshot.clusters.filter(
+            (c) => matchInst(c.institutionId) && inWilayah(c.kelurahan),
+        ),
         stockForecasts: snapshot.stockForecasts.filter((s) =>
             matchInst(s.institutionId),
         ),
@@ -1958,26 +2195,42 @@ export function filterSnapshotForActor(
         silentFacilities: snapshot.silentFacilities.filter((f) =>
             matchInst(f.institutionId),
         ),
-        slaRisks: snapshot.slaRisks.filter((s) => matchInst(s.institutionId)),
-        multiHazards: snapshot.multiHazards.filter((m) =>
-            matchInst(m.institutionId),
+        slaRisks: snapshot.slaRisks.filter((s) => {
+            const owned =
+                matchInst(s.institutionId) ||
+                matchInst(s.reporterInstitutionId);
+            if (!owned) return false;
+            return s.program === 'DBD' ? inWilayah(s.kelurahan) : true;
+        }),
+        multiHazards: snapshot.multiHazards.filter(
+            (m) => matchInst(m.institutionId) && inWilayah(m.kelurahan),
         ),
-        foggingRebounds: snapshot.foggingRebounds.filter((f) =>
-            matchInst(f.institutionId),
+        foggingRebounds: snapshot.foggingRebounds.filter(
+            (f) => matchInst(f.institutionId) && inWilayah(f.kelurahan),
         ),
-        varDropouts: snapshot.varDropouts.filter((v) =>
-            matchInst(v.institutionId),
+        varDropouts: snapshot.varDropouts.filter(
+            (v) =>
+                matchInst(v.institutionId) ||
+                matchInst(v.assignedPuskesmasId) ||
+                matchInst(v.reporterInstitutionId),
         ),
         crossBorderSurges: [],
-        containerIntel: snapshot.containerIntel.filter((c) =>
-            matchInst(c.institutionId),
+        containerIntel: snapshot.containerIntel.filter(
+            (c) => matchInst(c.institutionId) && inWilayah(c.kelurahan),
         ),
-        dataQualityFindings: snapshot.dataQualityFindings.filter((d) =>
-            matchInst(d.institutionId),
-        ),
-        inputErrorFindings: snapshot.inputErrorFindings.filter((e) =>
-            matchInst(e.institutionId),
-        ),
+        dataQualityFindings: snapshot.dataQualityFindings.filter((d) => {
+            if (!matchInst(d.institutionId)) return false;
+            return d.kelurahan ? inWilayah(d.kelurahan) : true;
+        }),
+        inputErrorFindings: snapshot.inputErrorFindings.filter((e) => {
+            const owned =
+                matchInst(e.institutionId) || matchInst(e.assignedPuskesmasId);
+            if (!owned) return false;
+            if (e.program === 'DBD' && e.entityType !== 'REPORT_PE') {
+                return inWilayah(e.kelurahan);
+            }
+            return true;
+        }),
         facilityQualityScores: snapshot.facilityQualityScores.filter((f) =>
             matchInst(f.institutionId),
         ),
@@ -1986,17 +2239,21 @@ export function filterSnapshotForActor(
     };
     const executiveSummary = generateExecutiveSummary(filtered);
     const withSummary = { ...filtered, executiveSummary };
-    return {
-        ...withSummary,
-        rolePriorities: buildAllRolePriorities(withSummary),
-    };
+    return applyProgramPermissionGate(
+        {
+            ...withSummary,
+            rolePriorities: buildAllRolePriorities(withSummary),
+        },
+        actor,
+        false,
+    );
 }
 
 /**
  * Reads snapshot from Redis (< 2 ms). Falls back to a single-flight locked sweep if cache is cold.
  */
 export async function getAiRadarSnapshotForActor(
-    actor: Pick<Actor, 'role' | 'roleProfile' | 'roleProfiles' | 'institutionId'>,
+    actor: SnapshotFilterActor,
 ): Promise<AiRadarSnapshot> {
     const cached = await redisGet(AI_RADAR_CACHE_KEY);
     if (cached) {
