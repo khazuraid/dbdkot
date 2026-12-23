@@ -271,6 +271,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
                 },
             ],
             history: [],
+            handlingHistory: [],
         };
 
         const doc = React.createElement(GhprFormPdfDocument, {

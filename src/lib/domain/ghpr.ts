@@ -13,6 +13,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { type DB, getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
+    auditLogs,
     entityHistory,
     ghprReports,
     ghprVarDoses,
@@ -39,6 +40,10 @@ import {
     triggerAutoCrossBorderReferral,
 } from './cross-border-referral';
 import { findPuskesmasByKelurahan } from './assignment';
+import {
+    buildGhprHandlingHistory,
+    type CaseHandlingHistoryItem,
+} from './case-history';
 import {
     calculateAgeFromBirthDate,
     normalizeRtRw,
@@ -316,6 +321,7 @@ export type GhprReportDetail = {
         performedByName: string | null;
         createdAt: Date;
     }>;
+    handlingHistory: CaseHandlingHistoryItem[];
 };
 
 export type GhprMutationResult =
@@ -2423,7 +2429,7 @@ export async function getGhprReportDetail(
 
     if (!row) return null;
 
-    const [doses, historyRows] = await Promise.all([
+    const [doses, historyRows, auditRows] = await Promise.all([
         db
             .select()
             .from(ghprVarDoses)
@@ -2435,6 +2441,7 @@ export async function getGhprReportDetail(
                 eventType: entityHistory.eventType,
                 description: entityHistory.description,
                 performedByName: users.name,
+                actorRole: users.role,
                 createdAt: entityHistory.createdAt,
             })
             .from(entityHistory)
@@ -2447,6 +2454,25 @@ export async function getGhprReportDetail(
             )
             .orderBy(desc(entityHistory.createdAt))
             .limit(40),
+        db
+            .select({
+                id: auditLogs.id,
+                action: auditLogs.action,
+                actorName: users.name,
+                actorRole: users.role,
+                changes: auditLogs.changes,
+                createdAt: auditLogs.createdAt,
+            })
+            .from(auditLogs)
+            .leftJoin(users, eq(users.id, auditLogs.userId))
+            .where(
+                and(
+                    eq(auditLogs.entityType, 'GHPR_REPORT'),
+                    eq(auditLogs.entityId, id),
+                ),
+            )
+            .orderBy(desc(auditLogs.createdAt))
+            .limit(60),
     ]);
 
     const r = row.r;
@@ -2569,7 +2595,31 @@ export async function getGhprReportDetail(
             stockSourceInstitutionId: d.stockSourceInstitutionId ?? null,
             stockDeductedQty: d.stockDeductedQty,
         })),
-        history: historyRows,
+        history: historyRows.map((h) => ({
+            id: h.id,
+            eventType: h.eventType,
+            description: h.description,
+            performedByName: h.performedByName,
+            createdAt: h.createdAt,
+        })),
+        handlingHistory: buildGhprHandlingHistory({
+            auditRows,
+            entityHistoryRows: historyRows.map((h) => ({
+                id: h.id,
+                eventType: h.eventType,
+                description: h.description,
+                actorName: h.performedByName,
+                actorRole: h.actorRole,
+                createdAt: h.createdAt,
+            })),
+            fallback: {
+                reportNumber: r.reportNumber,
+                createdAt: r.createdAt,
+                acceptedAt: r.acceptedAt,
+                animalMonitoringCompletedAt: r.animalMonitoringCompletedAt,
+                verifiedAt: r.verifiedAt,
+            },
+        }),
     };
 }
 

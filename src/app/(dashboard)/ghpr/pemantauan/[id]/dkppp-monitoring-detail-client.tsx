@@ -7,7 +7,6 @@ import {
     Clock,
     ExternalLink,
     FlaskConical,
-    History,
     Loader2,
     MapPin,
     PawPrint,
@@ -21,6 +20,7 @@ import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { completeAnimalMonitoringAction } from '@/app/(dashboard)/ghpr/actions';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import { PatientMapPanel } from '@/components/reports/patient-map-panel';
 import { Panel } from '@/components/shell/page';
 import { StatusText } from '@/components/shell/status-text';
@@ -1216,50 +1216,11 @@ export function DkpppMonitoringDetailClient({
                     </Panel>
 
                     {/* Panel B: Monitoring & Audit Timeline */}
-                    <Panel
-                        padded
-                        title={
-                            <span className="flex items-center gap-2">
-                                <History
-                                    className="size-4 text-muted-foreground"
-                                    aria-hidden
-                                />
-                                <span>Riwayat Pemantauan &amp; Audit</span>
-                            </span>
-                        }
-                    >
-                        {detail.history.length === 0 ? (
-                            <p className="text-[12px] text-muted-foreground">
-                                Belum ada riwayat tercatat pada kasus ini.
-                            </p>
-                        ) : (
-                            <ol className="relative space-y-4 border-l border-[var(--rule)] pl-4">
-                                {detail.history.map((item) => (
-                                    <li key={item.id} className="relative">
-                                        <span
-                                            aria-hidden
-                                            className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-[var(--surface)] bg-[var(--accent)]"
-                                        />
-                                        <p className="text-[12.5px] leading-snug text-foreground">
-                                            {item.description}
-                                        </p>
-                                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                                            {item.performedByName ?? 'Sistem'} ·{' '}
-                                            {item.createdAt.toLocaleString(
-                                                'id-ID',
-                                                {
-                                                    timeZone: 'Asia/Jakarta',
-                                                    dateStyle: 'medium',
-                                                    timeStyle: 'short',
-                                                },
-                                            )}{' '}
-                                            WIB
-                                        </p>
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </Panel>
+                    <CaseHandlingTimeline
+                        title="Riwayat Penanganan & Pemantauan"
+                        entries={detail.handlingHistory}
+                        emptyText="Belum ada riwayat tercatat pada kasus ini."
+                    />
                 </aside>
             </div>
         </div>

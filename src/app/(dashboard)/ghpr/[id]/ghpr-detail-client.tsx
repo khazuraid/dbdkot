@@ -3,6 +3,7 @@
 import {
     AlertTriangle,
     ClipboardList,
+    History,
     MessageSquare,
     Stethoscope,
     Syringe,
@@ -11,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import {
     WaDispatchLog,
     type WaDispatchLogEntry,
@@ -37,7 +39,7 @@ import { GhprSummaryTab } from './ghpr-summary-tab';
 import { GhprVarTab } from './ghpr-var-tab';
 import { GhprWorkflowSidebar } from './ghpr-workflow-sidebar';
 
-type DetailTab = 'summary' | 'var' | 'observation' | 'wa';
+type DetailTab = 'summary' | 'var' | 'observation' | 'wa' | 'history';
 
 export function GhprDetailClient({
     detail,
@@ -166,7 +168,7 @@ export function GhprDetailClient({
         },
         {
             id: 'observation',
-            label: 'Status Pasien & Riwayat',
+            label: 'Status Pasien',
             icon: Stethoscope,
         },
         {
@@ -174,6 +176,12 @@ export function GhprDetailClient({
             label: 'Log WhatsApp',
             badge: String(waRows.length),
             icon: MessageSquare,
+        },
+        {
+            id: 'history',
+            label: 'Riwayat Penanganan',
+            badge: String(detail.handlingHistory.length),
+            icon: History,
         },
     ];
 
@@ -507,6 +515,12 @@ export function GhprDetailClient({
                             reportId={detail.id}
                             entries={waRows}
                             gatewayEnabled={gatewayEnabled}
+                        />
+                    )}
+                    {activeTab === 'history' && (
+                        <CaseHandlingTimeline
+                            entries={detail.handlingHistory}
+                            subtitle="Kronologi pelaporan, penerimaan Puskesmas, rujukan Rabies Center, jadwal VAR/SAR, pemantauan hewan 14 hari, dan verifikasi kasus GHPR"
                         />
                     )}
                 </div>

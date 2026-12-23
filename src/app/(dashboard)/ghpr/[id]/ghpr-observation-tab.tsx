@@ -2,7 +2,6 @@
 
 import {
     ExternalLink,
-    History,
     Loader2,
     PawPrint,
     Stethoscope,
@@ -288,54 +287,6 @@ export function GhprObservationTab({
                         </div>
                     )}
                 </div>
-            </Panel>
-
-            <Panel
-                padded
-                title={
-                    <span className="flex items-center gap-2">
-                        <History
-                            className="size-4 text-muted-foreground"
-                            aria-hidden
-                        />
-                        <span>Riwayat Penanganan Kasus</span>
-                    </span>
-                }
-            >
-                {detail.history.length === 0 ? (
-                    <p className="text-[12.5px] text-muted-foreground">
-                        Belum ada riwayat tercatat.
-                    </p>
-                ) : (
-                    <ol className="relative ml-2 space-y-4 border-l border-[var(--border)] pl-5 text-[12.5px]">
-                        {detail.history.map((h, idx) => (
-                            <li key={h.id} className="relative">
-                                <span
-                                    className={cn(
-                                        'absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-[var(--surface)]',
-                                        idx === 0
-                                            ? 'bg-[var(--accent)]'
-                                            : 'bg-muted-foreground/45',
-                                    )}
-                                    aria-hidden
-                                />
-                                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <strong className="text-foreground">
-                                        {h.performedByName ?? 'Sistem'}
-                                    </strong>
-                                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                                        {h.createdAt.toLocaleString('id-ID', {
-                                            timeZone: 'Asia/Jakarta',
-                                        })}
-                                    </span>
-                                </div>
-                                <p className="mt-0.5 text-muted-foreground">
-                                    {h.description}
-                                </p>
-                            </li>
-                        ))}
-                    </ol>
-                )}
             </Panel>
         </div>
     );

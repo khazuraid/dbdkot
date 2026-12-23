@@ -1,3 +1,8 @@
+import {
+    GHPR_OBSERVATION_LABEL,
+    GHPR_PATIENT_OUTCOME_LABEL,
+    GHPR_STATUS_LABEL,
+} from './ghpr-labels';
 import { LEPTO_STATUS_LABEL } from './lepto-labels';
 import { PAGHBTB_OUTCOME_LABEL, PAGHBTB_STATUS_LABEL } from './paghbtb-labels';
 import { type ReportStatus, STATUS_LABEL } from './report-labels';
@@ -65,6 +70,26 @@ function formatPaghbtbOutcomeLabel(outcome: string | null): string | null {
 function formatLeptoStatusLabel(status: string | null): string {
     if (!status) return '-';
     return (LEPTO_STATUS_LABEL as Record<string, string>)[status] ?? status;
+}
+
+function formatGhprStatusLabel(status: string | null): string {
+    if (!status) return '-';
+    return (GHPR_STATUS_LABEL as Record<string, string>)[status] ?? status;
+}
+
+function formatGhprObservationLabel(result: string | null): string | null {
+    if (!result) return null;
+    return (
+        (GHPR_OBSERVATION_LABEL as Record<string, string>)[result] ?? result
+    );
+}
+
+function formatGhprOutcomeLabel(outcome: string | null): string | null {
+    if (!outcome) return null;
+    return (
+        (GHPR_PATIENT_OUTCOME_LABEL as Record<string, string>)[outcome] ??
+        outcome
+    );
 }
 
 export function formatDbdAuditEntry(input: {
@@ -742,6 +767,279 @@ export function buildLeptoHandlingHistory(input: {
                 id: 'fallback-verified',
                 actorName: 'Dinkes',
                 description: 'Kasus Leptospirosis diverifikasi Dinkes.',
+                badge: 'Terverifikasi',
+                tone: 'good',
+                createdAt: input.fallback.verifiedAt,
+            });
+        }
+    }
+
+    return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+function formatGhprEntityHistoryMeta(eventType: string): {
+    badge: string;
+    tone: CaseHandlingHistoryTone;
+} {
+    switch (eventType) {
+        case 'REPORT_CREATED':
+        case 'CREATE':
+            return { badge: 'Laporan Baru', tone: 'info' };
+        case 'REPORT_UPDATED':
+            return { badge: 'Perubahan Data', tone: 'neutral' };
+        case 'CORRECTION':
+            return { badge: 'Koreksi Wilayah', tone: 'warn' };
+        case 'ASSIGNMENT':
+            return { badge: 'Disposisi / Rujukan', tone: 'info' };
+        case 'FINDINGS_RECORDED':
+            return { badge: 'Tindak Lanjut', tone: 'accent' };
+        case 'VERIFICATION':
+            return { badge: 'Verifikasi', tone: 'good' };
+        case 'STATUS_CHANGE':
+            return { badge: 'Perubahan Status', tone: 'accent' };
+        default:
+            return { badge: 'Aktivitas', tone: 'accent' };
+    }
+}
+
+export function formatGhprAuditEntry(input: {
+    action: string;
+    changes: unknown;
+}): {
+    description: string;
+    badge: string;
+    tone: CaseHandlingHistoryTone;
+} {
+    const map = asChangeMap(input.changes);
+
+    if (input.action === 'CREATE') {
+        const reportNumber = asString(map.reportNumber?.to);
+        const initialStatus = asString(map.status?.to);
+        return {
+            description: `Laporan kasus GHPR dibuat${reportNumber ? ` (${reportNumber})` : ''}${initialStatus ? ` · Status: ${formatGhprStatusLabel(initialStatus)}` : ''}.`,
+            badge: 'Laporan Baru',
+            tone: 'info',
+        };
+    }
+
+    if (input.action === 'DELETE') {
+        return {
+            description: 'Laporan kasus GHPR dihapus.',
+            badge: 'Dihapus',
+            tone: 'bad',
+        };
+    }
+
+    if (map.status) {
+        const fromStatus = asString(map.status.from);
+        const toStatus = asString(map.status.to);
+        const fromLabel = formatGhprStatusLabel(fromStatus);
+        const toLabel = formatGhprStatusLabel(toStatus);
+        const reason = asString(map.rejectionReason?.to);
+        const notes =
+            asString(map.notes?.to) ?? asString(map.crossBorderNotes?.to);
+        const city = asString(map.crossBorderTargetCity?.to);
+
+        if (fromStatus === 'DRAFT') {
+            return {
+                description: `Draf laporan GHPR dikirim (${toLabel}).`,
+                badge: 'Dikirim',
+                tone: 'info',
+            };
+        }
+        if (toStatus === 'ACCEPTED') {
+            return {
+                description: 'Penugasan kasus GHPR diterima oleh Puskesmas.',
+                badge: 'Diterima',
+                tone: 'good',
+            };
+        }
+        if (toStatus === 'PUSKESMAS_REJECTED') {
+            return {
+                description: `Kasus GHPR dikembalikan oleh Puskesmas${reason ? `: ${reason}` : '.'}`,
+                badge: 'Dikembalikan',
+                tone: 'bad',
+            };
+        }
+        if (toStatus === 'ARCHIVED_CROSS_BORDER') {
+            return {
+                description: `Kasus lintas wilayah diteruskan / diarsipkan${city ? ` (${city})` : ''}${notes ? `. Catatan: ${notes}` : '.'}`,
+                badge: 'Lintas Wilayah',
+                tone: 'warn',
+            };
+        }
+        if (
+            input.action === 'VERIFY' ||
+            toStatus === 'VERIFIED' ||
+            toStatus === 'CLOSED'
+        ) {
+            return {
+                description: `Kasus GHPR ${toStatus === 'CLOSED' ? 'ditutup & diarsipkan' : 'diverifikasi Dinkes'}${notes ? `. Catatan: ${notes}` : '.'}`,
+                badge: toStatus === 'CLOSED' ? 'Ditutup' : 'Terverifikasi',
+                tone: 'good',
+            };
+        }
+        return {
+            description: `Status kasus diperbarui dari ${fromLabel} menjadi ${toLabel}.`,
+            badge: 'Status',
+            tone: 'accent',
+        };
+    }
+
+    if (map.rabiesCenterInstitutionId) {
+        return {
+            description: 'Rujukan Rabies Center diperbarui.',
+            badge: 'Rujukan RC',
+            tone: 'info',
+        };
+    }
+
+    if (map.assignedPuskesmasId) {
+        return {
+            description: 'Kasus didisposisikan ke Puskesmas wilayah.',
+            badge: 'Disposisi',
+            tone: 'info',
+        };
+    }
+
+    if (map.observationResult || map.labSpecimenResult) {
+        const obsLabel = formatGhprObservationLabel(
+            asString(map.observationResult?.to),
+        );
+        const labResult = asString(map.labSpecimenResult?.to);
+        return {
+            description: `Pemantauan hewan (HPR) diperbarui${obsLabel ? `: ${obsLabel}` : ''}${labResult ? ` · Lab: ${labResult}` : ''}.`,
+            badge: 'Pemantauan HPR',
+            tone: 'accent',
+        };
+    }
+
+    if (map.patientOutcome) {
+        const outcomeLabel = formatGhprOutcomeLabel(
+            asString(map.patientOutcome.to),
+        );
+        return {
+            description: `Status akhir pasien diperbarui${outcomeLabel ? ` (${outcomeLabel})` : ''}.`,
+            badge: 'Status Pasien',
+            tone: 'accent',
+        };
+    }
+
+    if (map.varRegimen || map.doseId || map.varGiven) {
+        return {
+            description: 'Jadwal atau pemberian dosis VAR/SAR diperbarui.',
+            badge: 'VAR / SAR',
+            tone: 'accent',
+        };
+    }
+
+    return {
+        description: 'Data laporan kasus GHPR diperbarui.',
+        badge: 'Perubahan Data',
+        tone: 'neutral',
+    };
+}
+
+export function buildGhprHandlingHistory(input: {
+    auditRows: Array<{
+        id: string;
+        action: string;
+        actorName: string | null;
+        actorRole: string | null;
+        changes: unknown;
+        createdAt: Date;
+    }>;
+    entityHistoryRows?: Array<{
+        id: string;
+        eventType: string;
+        description: string;
+        actorName: string | null;
+        actorRole: string | null;
+        createdAt: Date;
+    }>;
+    fallback?: {
+        reportNumber: string;
+        createdAt: Date;
+        acceptedAt?: Date | null;
+        animalMonitoringCompletedAt?: Date | null;
+        verifiedAt?: Date | null;
+    };
+}): CaseHandlingHistoryItem[] {
+    const items: CaseHandlingHistoryItem[] = [];
+    const entityKeys = new Set<string>();
+
+    for (const row of input.entityHistoryRows ?? []) {
+        const meta = formatGhprEntityHistoryMeta(row.eventType);
+        const secBucket = Math.floor(row.createdAt.getTime() / 1000);
+        entityKeys.add(
+            `${secBucket}:${(row.actorName ?? 'Sistem').toLowerCase()}`,
+        );
+        items.push({
+            id: `eh-${row.id}`,
+            actorName: row.actorName ?? 'Sistem',
+            actorRole: row.actorRole,
+            description: row.description,
+            badge: meta.badge,
+            tone: meta.tone,
+            createdAt: row.createdAt,
+        });
+    }
+
+    for (const row of input.auditRows) {
+        if (row.action === 'READ_PII') continue;
+        const secBucket = Math.floor(row.createdAt.getTime() / 1000);
+        const actorKey = (row.actorName ?? 'Sistem').toLowerCase();
+        // Prefer richer entityHistory descriptions when both rows fire for the same click.
+        if (entityKeys.has(`${secBucket}:${actorKey}`)) continue;
+        const formatted = formatGhprAuditEntry({
+            action: row.action,
+            changes: row.changes,
+        });
+        items.push({
+            id: `al-${row.id}`,
+            actorName: row.actorName ?? 'Sistem',
+            actorRole: row.actorRole,
+            description: formatted.description,
+            badge: formatted.badge,
+            tone: formatted.tone,
+            createdAt: row.createdAt,
+        });
+    }
+
+    if (items.length === 0 && input.fallback) {
+        items.push({
+            id: 'fallback-created',
+            actorName: 'Sistem',
+            description: `Laporan kasus GHPR (${input.fallback.reportNumber}) tercatat.`,
+            badge: 'Laporan Baru',
+            tone: 'info',
+            createdAt: input.fallback.createdAt,
+        });
+        if (input.fallback.acceptedAt) {
+            items.push({
+                id: 'fallback-accepted',
+                actorName: 'Puskesmas Wilayah',
+                description: 'Penugasan kasus GHPR diterima oleh Puskesmas.',
+                badge: 'Diterima',
+                tone: 'good',
+                createdAt: input.fallback.acceptedAt,
+            });
+        }
+        if (input.fallback.animalMonitoringCompletedAt) {
+            items.push({
+                id: 'fallback-animal-monitoring',
+                actorName: 'DKPPP',
+                description: 'Pemantauan hewan (HPR) 14 hari selesai dicatat.',
+                badge: 'Pemantauan HPR',
+                tone: 'accent',
+                createdAt: input.fallback.animalMonitoringCompletedAt,
+            });
+        }
+        if (input.fallback.verifiedAt) {
+            items.push({
+                id: 'fallback-verified',
+                actorName: 'Dinkes',
+                description: 'Kasus GHPR diverifikasi Dinkes.',
                 badge: 'Terverifikasi',
                 tone: 'good',
                 createdAt: input.fallback.verifiedAt,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
     buildDbdHandlingHistory,
+    buildGhprHandlingHistory,
     buildLeptoHandlingHistory,
     buildPaghbtbHandlingHistory,
     formatDbdAuditEntry,
+    formatGhprAuditEntry,
     formatLeptoAuditEntry,
     formatPaghbtbAuditEntry,
 } from '../domain/case-history';
@@ -245,5 +247,116 @@ describe('case handling history formatters & builders', () => {
         expect(fallback[0].badge).toBe('PE Dicatat');
         expect(fallback[1].badge).toBe('Diterima');
         expect(fallback[2].badge).toBe('Laporan Baru');
+    });
+
+    it('formats GHPR audit entries, merges entityHistory and auditLogs, deduplicates same-second actor writes, skips READ_PII, and builds fallback timeline', () => {
+        const t1 = new Date('2026-12-10T08:00:00Z');
+        const t2 = new Date('2026-12-11T09:00:00Z');
+        const t3 = new Date('2026-12-12T10:00:00Z');
+        const t4 = new Date('2026-12-13T11:00:00Z');
+
+        const created = formatGhprAuditEntry({
+            action: 'CREATE',
+            changes: {
+                reportNumber: { from: null, to: 'GHPR-2026-0001' },
+                status: { from: null, to: 'ASSIGNED' },
+            },
+        });
+        expect(created.badge).toBe('Laporan Baru');
+        expect(created.description).toContain('GHPR-2026-0001');
+
+        const verified = formatGhprAuditEntry({
+            action: 'VERIFY',
+            changes: {
+                status: { from: 'FOLLOW_UP_COMPLETED', to: 'VERIFIED' },
+                notes: { from: null, to: 'Berkas lengkap' },
+            },
+        });
+        expect(verified.badge).toBe('Terverifikasi');
+        expect(verified.tone).toBe('good');
+        expect(verified.description).toContain('Berkas lengkap');
+
+        const obs = formatGhprAuditEntry({
+            action: 'UPDATE',
+            changes: {
+                observationResult: { from: 'OBSERVING', to: 'HEALTHY_14D' },
+                labSpecimenResult: { from: 'PENDING', to: 'NEGATIVE' },
+            },
+        });
+        expect(obs.badge).toBe('Pemantauan HPR');
+        expect(obs.description).toContain('NEGATIVE');
+
+        const rc = formatGhprAuditEntry({
+            action: 'UPDATE',
+            changes: {
+                rabiesCenterInstitutionId: { from: null, to: 'inst-rc-1' },
+            },
+        });
+        expect(rc.badge).toBe('Rujukan RC');
+
+        const merged = buildGhprHandlingHistory({
+            entityHistoryRows: [
+                {
+                    id: 'gh-eh-1',
+                    eventType: 'FINDINGS_RECORDED',
+                    description: 'Dosis H-0 VAR dicatat di Rabies Center.',
+                    actorName: 'PKM Kesambi',
+                    actorRole: 'PUSKESMAS',
+                    createdAt: t2,
+                },
+            ],
+            auditRows: [
+                {
+                    id: 'gh-al-read',
+                    action: 'READ_PII',
+                    actorName: 'Admin',
+                    actorRole: 'ADMIN',
+                    changes: null,
+                    createdAt: t3,
+                },
+                {
+                    id: 'gh-al-dup',
+                    action: 'UPDATE',
+                    actorName: 'PKM Kesambi',
+                    actorRole: 'PUSKESMAS',
+                    changes: {
+                        varGiven: { from: false, to: true },
+                    },
+                    createdAt: t2,
+                },
+                {
+                    id: 'gh-al-create',
+                    action: 'CREATE',
+                    actorName: 'RS Gunung Jati',
+                    actorRole: 'RUMAH_SAKIT',
+                    changes: {
+                        reportNumber: { from: null, to: 'GHPR-2026-0001' },
+                        status: { from: null, to: 'ASSIGNED' },
+                    },
+                    createdAt: t1,
+                },
+            ],
+        });
+
+        expect(merged).toHaveLength(2);
+        expect(merged[0].id).toBe('eh-gh-eh-1');
+        expect(merged[0].badge).toBe('Tindak Lanjut');
+        expect(merged[1].id).toBe('al-gh-al-create');
+
+        const fallback = buildGhprHandlingHistory({
+            auditRows: [],
+            fallback: {
+                reportNumber: 'GHPR-LEGACY-01',
+                createdAt: t1,
+                acceptedAt: t2,
+                animalMonitoringCompletedAt: t3,
+                verifiedAt: t4,
+            },
+        });
+        expect(fallback).toHaveLength(4);
+        expect(fallback[0].badge).toBe('Terverifikasi');
+        expect(fallback[1].badge).toBe('Pemantauan HPR');
+        expect(fallback[2].badge).toBe('Diterima');
+        expect(fallback[3].badge).toBe('Laporan Baru');
     });
 });

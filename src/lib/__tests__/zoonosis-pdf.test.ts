@@ -229,6 +229,7 @@ describe('GHPR & PAGHBTB PDF generation & WinAnsi text safety', () => {
                 },
             ],
             history: [],
+            handlingHistory: [],
         };
 
         const doc = React.createElement(GhprFormPdfDocument, {
