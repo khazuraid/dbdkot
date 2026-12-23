@@ -136,6 +136,7 @@ describe('manual notification targets & default messages', () => {
             puskesmasName: 'PKM Kejaksan',
         });
         expect(rsTargets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'PUSKESMAS_AND_DINKES',
             'DINKES',
@@ -149,7 +150,10 @@ describe('manual notification targets & default messages', () => {
             puskesmasId: null,
             puskesmasName: null,
         });
-        expect(rsUnassigned.map((t) => t.value)).toEqual(['DINKES']);
+        expect(rsUnassigned.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
+            'DINKES',
+        ]);
 
         const pkmTargets = buildManualNotifyTargets({
             actorRole: 'PUSKESMAS',
@@ -160,6 +164,7 @@ describe('manual notification targets & default messages', () => {
             puskesmasName: 'PKM Kejaksan',
         });
         expect(pkmTargets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
             'FASKES',
@@ -174,7 +179,11 @@ describe('manual notification targets & default messages', () => {
             puskesmasId: null,
             puskesmasName: null,
         });
-        expect(pkmUnassigned.map((t) => t.value)).toEqual(['DINKES', 'FASKES']);
+        expect(pkmUnassigned.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
+            'DINKES',
+            'FASKES',
+        ]);
 
         const dinkesTargets = buildManualNotifyTargets({
             actorRole: 'DINKES',
@@ -185,6 +194,7 @@ describe('manual notification targets & default messages', () => {
             puskesmasName: 'PKM Kejaksan',
         });
         expect(dinkesTargets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'FASKES',
             'DINKES',

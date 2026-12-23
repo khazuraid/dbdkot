@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { orAny } from '@/db/sql-helpers';
 import { getDb } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
@@ -47,7 +47,15 @@ import {
     type GhprManualNotifyTarget,
     type GhprManualNotifyTargetOption,
 } from './ghpr-labels';
-import { canManageLeptoPe } from './lepto-labels';
+import {
+    buildLeptoManualNotifyTargets,
+    canManageLeptoPe,
+    LEPTO_CASE_CLASS_LABEL,
+    LEPTO_OUTCOME_LABEL,
+    LEPTO_STATUS_LABEL,
+    type LeptoManualNotifyTarget,
+    type LeptoManualNotifyTargetOption,
+} from './lepto-labels';
 import {
     buildPaghbtbManualNotifyTargets,
     canManagePaghbtbReport,
@@ -65,8 +73,6 @@ import {
     isUserEligibleForProgramNotification,
     type NotificationProgram,
     prioritizePuskesmasWaRecipients,
-    programOfficerProfileSql,
-    puskesmasProgramOfficerSql,
 } from './program-officers';
 import { getRolePermissionsMap } from './role-permissions';
 import {
@@ -83,6 +89,7 @@ import { resolveNewCaseWaTargets } from './wa-routing';
 import {
     buildManualWaTemplate,
     buildWaGhprMessage,
+    buildWaLeptoMessage,
     buildWaPaghbtbMessage,
     buildWaReportMessage,
 } from './wa-templates';
@@ -972,26 +979,157 @@ function roleForInstitutionType(
     return 'RUMAH_SAKIT';
 }
 
+type ManualTargetScope = {
+    notifyTarget?: NotifyTarget;
+    waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' | 'PATIENT';
+    waInstitutionId: string | null;
+    waPhoneOverride?: string;
+};
+
+async function executeManualWaTargets(params: {
+    program: NotificationProgram;
+    targets: ManualTargetScope[];
+    isRoleMatrix: boolean;
+    sendInApp: boolean;
+    sendWhatsApp: boolean;
+    title: string;
+    message: string;
+    notifType: string;
+    entityType:
+        | 'REPORT_RS'
+        | 'GHPR_REPORT'
+        | 'PAGHBTB_REPORT'
+        | 'LEPTO_REPORT';
+    entityId: string;
+    reportIds: {
+        reportRSId?: string;
+        ghprReportId?: string;
+        paghbtbReportId?: string;
+        leptoReportId?: string;
+    };
+}): Promise<{
+    inAppCount: number;
+    waOptInCount: number;
+    waQueuedCount: number;
+    waDirectCount: number;
+    waSentCount: number;
+    waFailedCount: number;
+    waFallbackCount: number;
+    waSkippedCount: number;
+    waErrorSummary: string | null;
+}> {
+    let inAppCount = 0;
+    const optInPhonesSet = new Set<string>();
+    const sentPhonesAcrossTargets = new Set<string>();
+    let waDirectCount = 0;
+    let waSentCount = 0;
+    let waFailedCount = 0;
+    let waFallbackCount = 0;
+    let waSkippedCount = 0;
+    let waErrorSummary: string | null = null;
+    let dispatchedAnyScope = false;
+
+    for (const t of params.targets) {
+        if (params.sendInApp && t.notifyTarget) {
+            inAppCount += await insertNotifications(t.notifyTarget, {
+                title: params.title,
+                message: params.message,
+                type: params.notifType,
+                entityType: params.entityType,
+                entityId: params.entityId,
+            });
+        }
+
+        if (params.sendWhatsApp) {
+            const resolvedPhones = await resolveWaRecipients({
+                recipientPhone: t.waPhoneOverride ?? '',
+                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                institutionId: t.waInstitutionId,
+                program: params.program,
+                eventKind: 'MANUAL_ALERT',
+            });
+            for (const p of resolvedPhones) optInPhonesSet.add(p);
+
+            if (params.isRoleMatrix && resolvedPhones.length === 0) {
+                continue;
+            }
+
+            dispatchedAnyScope = true;
+            const directRes = await dispatchWaJobDirect({
+                recipientPhone: t.waPhoneOverride ?? '',
+                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                institutionId: t.waInstitutionId,
+                ...params.reportIds,
+                eventKind: 'MANUAL_ALERT',
+                message: params.message,
+                bypassCooldown: true,
+                alreadySentPhones: Array.from(sentPhonesAcrossTargets),
+            });
+
+            for (const p of directRes.succeededPhones) {
+                sentPhonesAcrossTargets.add(p);
+            }
+            waDirectCount += directRes.results.length;
+            waSentCount += directRes.sentCount;
+            waFailedCount += directRes.failedCount;
+            waFallbackCount += directRes.fallbackCount;
+            waSkippedCount += directRes.skippedCount;
+            if (directRes.errorSummary) {
+                waErrorSummary ??= directRes.errorSummary;
+            }
+        }
+    }
+
+    if (
+        params.sendWhatsApp &&
+        params.isRoleMatrix &&
+        !dispatchedAnyScope &&
+        optInPhonesSet.size === 0
+    ) {
+        const reasonText = `Belum ada sasaran aktif modul ${params.program} dengan ceklis WhatsApp di Matriks Role & Hak Akses dan nomor WA opt-in.`;
+        await getDb()
+            .insert(waDispatches)
+            .values({
+                recipientPhone: '-',
+                recipientRole: 'DINKES',
+                institutionId: null,
+                reportRSId: params.reportIds.reportRSId ?? null,
+                ghprReportId: params.reportIds.ghprReportId ?? null,
+                paghbtbReportId: params.reportIds.paghbtbReportId ?? null,
+                leptoReportId: params.reportIds.leptoReportId ?? null,
+                eventKind: 'MANUAL_ALERT',
+                message: params.message,
+                providerMode: 'LOCAL_FALLBACK',
+                deliveryStatus: 'FALLBACK_LOGGED',
+                responseMeta: {
+                    reason: 'NO_MATRIX_WA_RECIPIENT',
+                    note: reasonText,
+                },
+            });
+        waDirectCount += 1;
+        waFallbackCount += 1;
+        waErrorSummary = reasonText;
+    }
+
+    return {
+        inAppCount,
+        waOptInCount: optInPhonesSet.size,
+        waQueuedCount: 0,
+        waDirectCount,
+        waSentCount,
+        waFailedCount,
+        waFallbackCount,
+        waSkippedCount,
+        waErrorSummary,
+    };
+}
+
 export async function listPuskesmasWaOfficers(
     puskesmasIds: string[],
-    program?: 'DBD' | 'GHPR' | 'PAGHBTB',
+    program?: NotificationProgram,
 ): Promise<Record<string, PuskesmasOfficerOption[]>> {
     const uniqueIds = Array.from(new Set(puskesmasIds.filter(isValidUuid)));
     if (uniqueIds.length === 0) return {};
-
-    const officerRoleFilter =
-        program === 'DBD'
-            ? puskesmasProgramOfficerSql('DBD')
-            : program === 'PAGHBTB'
-              ? puskesmasProgramOfficerSql('PAGHBTB')
-              : program === 'GHPR'
-                ? puskesmasProgramOfficerSql('GHPR')
-                : or(
-                      eq(users.role, 'PUSKESMAS'),
-                      programOfficerProfileSql('DBD'),
-                      programOfficerProfileSql('GHPR'),
-                      programOfficerProfileSql('PAGHBTB'),
-                  );
 
     const templateByProfile = await getRolePermissionsMap();
 
@@ -1010,7 +1148,7 @@ export async function listPuskesmasWaOfficers(
         .from(users)
         .where(
             and(
-                officerRoleFilter,
+                eq(users.role, 'PUSKESMAS'),
                 inArray(users.institutionId, uniqueIds),
                 eq(users.isActive, true),
                 eq(users.status, 'APPROVED'),
@@ -1193,15 +1331,47 @@ export async function sendManualNotification(
               ? 'FOGGING_MANUAL'
               : 'MANUAL_ALERT';
 
-    const targets: Array<{
-        notifyTarget: NotifyTarget;
-        waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT';
-        waInstitutionId: string | null;
-        waPhoneOverride?: string;
-    }> = [];
+    const targets: ManualTargetScope[] = [];
 
     let selectedOfficer: { id: string; name: string; phone: string } | null =
         null;
+
+    const isRoleMatrix = input.target === 'ROLE_MATRIX';
+    const templateByProfile = await getRolePermissionsMap();
+
+    if (isRoleMatrix) {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+        if (puskesmas) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: puskesmas.id,
+                    program: 'DBD',
+                },
+                waRole: 'PUSKESMAS',
+                waInstitutionId: puskesmas.id,
+            });
+        }
+        if (
+            row.institutionId &&
+            row.institutionId !== puskesmas?.id &&
+            row.institutionType !== 'DINAS_KESEHATAN'
+        ) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: row.institutionId,
+                    program: 'DBD',
+                },
+                waRole: roleForInstitutionType(row.institutionType),
+                waInstitutionId: row.institutionId,
+            });
+        }
+    }
 
     if (
         input.target === 'PUSKESMAS' ||
@@ -1218,7 +1388,7 @@ export async function sendManualNotification(
             if (!isValidUuid(input.puskesmasOfficerId)) {
                 return {
                     ok: false,
-                    error: 'Petugas Arbovirosis Puskesmas tidak valid.',
+                    error: 'Petugas Puskesmas tidak valid.',
                 };
             }
             const [officer] = await db
@@ -1227,12 +1397,17 @@ export async function sendManualNotification(
                     name: users.name,
                     phone: users.whatsappPhone,
                     optIn: users.whatsappOptIn,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
                 })
                 .from(users)
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
-                        puskesmasProgramOfficerSql('DBD'),
+                        eq(users.role, 'PUSKESMAS'),
                         eq(users.institutionId, puskesmas.id),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
@@ -1240,10 +1415,21 @@ export async function sendManualNotification(
                 )
                 .limit(1);
 
-            if (!officer) {
+            if (
+                !officer ||
+                !isUserEligibleForProgramNotification(
+                    officer,
+                    'DBD',
+                    'PUSKESMAS',
+                    {
+                        channel: sendWhatsApp ? 'WA' : 'IN_APP',
+                        templateByProfile,
+                    },
+                )
+            ) {
                 return {
                     ok: false,
-                    error: 'Petugas Arbovirosis Puskesmas tidak ditemukan pada wilayah laporan ini.',
+                    error: 'Petugas Puskesmas tidak memenuhi sasaran modul DBD di Matriks Role & Hak Akses.',
                 };
             }
 
@@ -1296,57 +1482,19 @@ export async function sendManualNotification(
         });
     }
 
-    let inAppCount = 0;
-    let waOptInCount = 0;
-    const waQueuedCount = 0;
-    let waDirectCount = 0;
-    let waSentCount = 0;
-    let waFailedCount = 0;
-    let waFallbackCount = 0;
-    let waSkippedCount = 0;
-    let waErrorSummary: string | null = null;
-
-    for (const t of targets) {
-        if (sendInApp) {
-            inAppCount += await insertNotifications(t.notifyTarget, {
-                title,
-                message: finalMessage,
-                type: notifType,
-                entityType: 'REPORT_RS',
-                entityId: row.id,
-            });
-        }
-
-        if (sendWhatsApp) {
-            const resolvedPhones = await resolveWaRecipients({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waRole,
-                institutionId: t.waInstitutionId,
-                program: 'DBD',
-                eventKind: 'MANUAL_ALERT',
-            });
-            waOptInCount += resolvedPhones.length;
-
-            const directRes = await dispatchWaJobDirect({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waRole,
-                institutionId: t.waInstitutionId,
-                reportRSId: row.id,
-                eventKind: 'MANUAL_ALERT',
-                message: finalMessage,
-                bypassCooldown: true,
-            });
-
-            waDirectCount += directRes.results.length;
-            waSentCount += directRes.sentCount;
-            waFailedCount += directRes.failedCount;
-            waFallbackCount += directRes.fallbackCount;
-            waSkippedCount += directRes.skippedCount;
-            if (directRes.errorSummary) {
-                waErrorSummary ??= directRes.errorSummary;
-            }
-        }
-    }
+    const dispatchSummary = await executeManualWaTargets({
+        program: 'DBD',
+        targets,
+        isRoleMatrix,
+        sendInApp,
+        sendWhatsApp,
+        title,
+        message: finalMessage,
+        notifType,
+        entityType: 'REPORT_RS',
+        entityId: row.id,
+        reportIds: { reportRSId: row.id },
+    });
 
     await audit({
         actor,
@@ -1360,14 +1508,7 @@ export async function sendManualNotification(
                     context: input.context,
                     target: input.target,
                     puskesmasOfficerId: selectedOfficer?.id ?? null,
-                    inAppCount,
-                    waOptInCount,
-                    waQueuedCount,
-                    waDirectCount,
-                    waSentCount,
-                    waFailedCount,
-                    waFallbackCount,
-                    waSkippedCount,
+                    ...dispatchSummary,
                 },
             },
         },
@@ -1375,15 +1516,7 @@ export async function sendManualNotification(
 
     return {
         ok: true,
-        inAppCount,
-        waOptInCount,
-        waQueuedCount,
-        waDirectCount,
-        waSentCount,
-        waFailedCount,
-        waFallbackCount,
-        waSkippedCount,
-        waErrorSummary,
+        ...dispatchSummary,
         targetLabel: selectedOfficer
             ? `${selectedOption.label} · ${selectedOfficer.name}`
             : selectedOption.label,
@@ -1563,15 +1696,59 @@ export async function sendGhprManualNotification(
     const finalMessage = input.message?.trim() || defaultMessage;
     const title = `Notifikasi GHPR · ${row.reportNumber}`;
 
-    const targets: Array<{
-        notifyTarget?: NotifyTarget;
-        waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' | 'PATIENT';
-        waInstitutionId: string | null;
-        waPhoneOverride?: string;
-    }> = [];
+    const targets: ManualTargetScope[] = [];
 
     let selectedOfficer: { id: string; name: string; phone: string } | null =
         null;
+
+    const isRoleMatrix = input.target === 'ROLE_MATRIX';
+    const templateByProfile = await getRolePermissionsMap();
+
+    if (isRoleMatrix) {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+        if (pkmRow) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: pkmRow.id,
+                    program: 'GHPR',
+                },
+                waRole: 'PUSKESMAS',
+                waInstitutionId: pkmRow.id,
+            });
+        }
+        if (rcRow && rcRow.id !== pkmRow?.id) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: rcRow.id,
+                    program: 'GHPR',
+                },
+                waRole: roleForInstitutionType(rcRow.type),
+                waInstitutionId: rcRow.id,
+            });
+        }
+        if (
+            row.institutionId &&
+            row.institutionId !== pkmRow?.id &&
+            row.institutionId !== rcRow?.id &&
+            row.institutionType !== 'DINAS_KESEHATAN'
+        ) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: row.institutionId,
+                    program: 'GHPR',
+                },
+                waRole: roleForInstitutionType(row.institutionType),
+                waInstitutionId: row.institutionId,
+            });
+        }
+    }
 
     if (
         input.target === 'PUSKESMAS' ||
@@ -1587,7 +1764,7 @@ export async function sendGhprManualNotification(
             if (!isValidUuid(input.puskesmasOfficerId)) {
                 return {
                     ok: false,
-                    error: 'Petugas Zoonosis Puskesmas tidak valid.',
+                    error: 'Petugas Puskesmas tidak valid.',
                 };
             }
             const [officer] = await db
@@ -1596,23 +1773,39 @@ export async function sendGhprManualNotification(
                     name: users.name,
                     phone: users.whatsappPhone,
                     optIn: users.whatsappOptIn,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
                 })
                 .from(users)
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        puskesmasProgramOfficerSql('PAGHBTB'),
+                        eq(users.role, 'PUSKESMAS'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
                 )
                 .limit(1);
 
-            if (!officer) {
+            if (
+                !officer ||
+                !isUserEligibleForProgramNotification(
+                    officer,
+                    'GHPR',
+                    'PUSKESMAS',
+                    {
+                        channel: sendWhatsApp ? 'WA' : 'IN_APP',
+                        templateByProfile,
+                    },
+                )
+            ) {
                 return {
                     ok: false,
-                    error: 'Petugas Zoonosis Puskesmas tidak ditemukan pada wilayah ini.',
+                    error: 'Petugas Puskesmas tidak memenuhi sasaran modul GHPR di Matriks Role & Hak Akses.',
                 };
             }
             const officerPhone =
@@ -1720,56 +1913,19 @@ export async function sendGhprManualNotification(
         });
     }
 
-    let inAppCount = 0;
-    let waOptInCount = 0;
-    let waDirectCount = 0;
-    let waSentCount = 0;
-    let waFailedCount = 0;
-    let waFallbackCount = 0;
-    let waSkippedCount = 0;
-    let waErrorSummary: string | null = null;
-
-    for (const t of targets) {
-        if (sendInApp && t.notifyTarget) {
-            inAppCount += await insertNotifications(t.notifyTarget, {
-                title,
-                message: finalMessage,
-                type: 'GHPR_MANUAL',
-                entityType: 'GHPR_REPORT',
-                entityId: row.id,
-            });
-        }
-
-        if (sendWhatsApp) {
-            const resolvedPhones = await resolveWaRecipients({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
-                institutionId: t.waInstitutionId,
-                program: 'GHPR',
-                eventKind: 'MANUAL_ALERT',
-            });
-            waOptInCount += resolvedPhones.length;
-
-            const directRes = await dispatchWaJobDirect({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
-                institutionId: t.waInstitutionId,
-                ghprReportId: row.id,
-                eventKind: 'MANUAL_ALERT',
-                message: finalMessage,
-                bypassCooldown: true,
-            });
-
-            waDirectCount += directRes.results.length;
-            waSentCount += directRes.sentCount;
-            waFailedCount += directRes.failedCount;
-            waFallbackCount += directRes.fallbackCount;
-            waSkippedCount += directRes.skippedCount;
-            if (directRes.errorSummary) {
-                waErrorSummary ??= directRes.errorSummary;
-            }
-        }
-    }
+    const dispatchSummary = await executeManualWaTargets({
+        program: 'GHPR',
+        targets,
+        isRoleMatrix,
+        sendInApp,
+        sendWhatsApp,
+        title,
+        message: finalMessage,
+        notifType: 'GHPR_MANUAL',
+        entityType: 'GHPR_REPORT',
+        entityId: row.id,
+        reportIds: { ghprReportId: row.id },
+    });
 
     await audit({
         actor,
@@ -1782,13 +1938,7 @@ export async function sendGhprManualNotification(
                 to: {
                     target: input.target,
                     puskesmasOfficerId: selectedOfficer?.id ?? null,
-                    inAppCount,
-                    waOptInCount,
-                    waDirectCount,
-                    waSentCount,
-                    waFailedCount,
-                    waFallbackCount,
-                    waSkippedCount,
+                    ...dispatchSummary,
                 },
             },
         },
@@ -1796,15 +1946,7 @@ export async function sendGhprManualNotification(
 
     return {
         ok: true,
-        inAppCount,
-        waOptInCount,
-        waQueuedCount: 0,
-        waDirectCount,
-        waSentCount,
-        waFailedCount,
-        waFallbackCount,
-        waSkippedCount,
-        waErrorSummary,
+        ...dispatchSummary,
         targetLabel: resolvedCustomOrPatientLabel
             ? resolvedCustomOrPatientLabel
             : selectedOfficer
@@ -1980,15 +2122,47 @@ export async function sendPaghbtbManualNotification(
     const finalMessage = input.message?.trim() || defaultMessage;
     const title = `Notifikasi PAGHBTB · ${row.reportNumber}`;
 
-    const targets: Array<{
-        notifyTarget?: NotifyTarget;
-        waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' | 'PATIENT';
-        waInstitutionId: string | null;
-        waPhoneOverride?: string;
-    }> = [];
+    const targets: ManualTargetScope[] = [];
 
     let selectedOfficer: { id: string; name: string; phone: string } | null =
         null;
+
+    const isRoleMatrix = input.target === 'ROLE_MATRIX';
+    const templateByProfile = await getRolePermissionsMap();
+
+    if (isRoleMatrix) {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+        if (pkmRow) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: pkmRow.id,
+                    program: 'PAGHBTB',
+                },
+                waRole: 'PUSKESMAS',
+                waInstitutionId: pkmRow.id,
+            });
+        }
+        if (
+            row.institutionId &&
+            row.institutionId !== pkmRow?.id &&
+            row.institutionType !== 'DINAS_KESEHATAN'
+        ) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: row.institutionId,
+                    program: 'PAGHBTB',
+                },
+                waRole: roleForInstitutionType(row.institutionType),
+                waInstitutionId: row.institutionId,
+            });
+        }
+    }
 
     if (
         input.target === 'PUSKESMAS' ||
@@ -2004,7 +2178,7 @@ export async function sendPaghbtbManualNotification(
             if (!isValidUuid(input.puskesmasOfficerId)) {
                 return {
                     ok: false,
-                    error: 'Petugas Zoonosis Puskesmas tidak valid.',
+                    error: 'Petugas Puskesmas tidak valid.',
                 };
             }
             const [officer] = await db
@@ -2013,23 +2187,39 @@ export async function sendPaghbtbManualNotification(
                     name: users.name,
                     phone: users.whatsappPhone,
                     optIn: users.whatsappOptIn,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
                 })
                 .from(users)
                 .where(
                     and(
                         eq(users.id, input.puskesmasOfficerId),
                         eq(users.institutionId, pkmRow.id),
-                        puskesmasProgramOfficerSql('PAGHBTB'),
+                        eq(users.role, 'PUSKESMAS'),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
                     ),
                 )
                 .limit(1);
 
-            if (!officer) {
+            if (
+                !officer ||
+                !isUserEligibleForProgramNotification(
+                    officer,
+                    'PAGHBTB',
+                    'PUSKESMAS',
+                    {
+                        channel: sendWhatsApp ? 'WA' : 'IN_APP',
+                        templateByProfile,
+                    },
+                )
+            ) {
                 return {
                     ok: false,
-                    error: 'Petugas Zoonosis Puskesmas tidak ditemukan pada wilayah ini.',
+                    error: 'Petugas Puskesmas tidak memenuhi sasaran modul PAGHBTB di Matriks Role & Hak Akses.',
                 };
             }
             const officerPhone =
@@ -2123,56 +2313,19 @@ export async function sendPaghbtbManualNotification(
         });
     }
 
-    let inAppCount = 0;
-    let waOptInCount = 0;
-    let waDirectCount = 0;
-    let waSentCount = 0;
-    let waFailedCount = 0;
-    let waFallbackCount = 0;
-    let waSkippedCount = 0;
-    let waErrorSummary: string | null = null;
-
-    for (const t of targets) {
-        if (sendInApp && t.notifyTarget) {
-            inAppCount += await insertNotifications(t.notifyTarget, {
-                title,
-                message: finalMessage,
-                type: 'PAGHBTB_MANUAL',
-                entityType: 'PAGHBTB_REPORT',
-                entityId: row.id,
-            });
-        }
-
-        if (sendWhatsApp) {
-            const resolvedPhones = await resolveWaRecipients({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
-                institutionId: t.waInstitutionId,
-                program: 'PAGHBTB',
-                eventKind: 'MANUAL_ALERT',
-            });
-            waOptInCount += resolvedPhones.length;
-
-            const directRes = await dispatchWaJobDirect({
-                recipientPhone: t.waPhoneOverride ?? '',
-                recipientRole: t.waPhoneOverride ? undefined : t.waRole,
-                institutionId: t.waInstitutionId,
-                paghbtbReportId: row.id,
-                eventKind: 'MANUAL_ALERT',
-                message: finalMessage,
-                bypassCooldown: true,
-            });
-
-            waDirectCount += directRes.results.length;
-            waSentCount += directRes.sentCount;
-            waFailedCount += directRes.failedCount;
-            waFallbackCount += directRes.fallbackCount;
-            waSkippedCount += directRes.skippedCount;
-            if (directRes.errorSummary) {
-                waErrorSummary ??= directRes.errorSummary;
-            }
-        }
-    }
+    const dispatchSummary = await executeManualWaTargets({
+        program: 'PAGHBTB',
+        targets,
+        isRoleMatrix,
+        sendInApp,
+        sendWhatsApp,
+        title,
+        message: finalMessage,
+        notifType: 'PAGHBTB_MANUAL',
+        entityType: 'PAGHBTB_REPORT',
+        entityId: row.id,
+        reportIds: { paghbtbReportId: row.id },
+    });
 
     await audit({
         actor,
@@ -2185,13 +2338,7 @@ export async function sendPaghbtbManualNotification(
                 to: {
                     target: input.target,
                     puskesmasOfficerId: selectedOfficer?.id ?? null,
-                    inAppCount,
-                    waOptInCount,
-                    waDirectCount,
-                    waSentCount,
-                    waFailedCount,
-                    waFallbackCount,
-                    waSkippedCount,
+                    ...dispatchSummary,
                 },
             },
         },
@@ -2199,15 +2346,398 @@ export async function sendPaghbtbManualNotification(
 
     return {
         ok: true,
-        inAppCount,
-        waOptInCount,
-        waQueuedCount: 0,
-        waDirectCount,
-        waSentCount,
-        waFailedCount,
-        waFallbackCount,
-        waSkippedCount,
-        waErrorSummary,
+        ...dispatchSummary,
+        targetLabel: resolvedCustomOrPatientLabel
+            ? resolvedCustomOrPatientLabel
+            : selectedOfficer
+              ? `${selectedOption.label} · ${selectedOfficer.name}`
+              : selectedOption.label,
+    };
+}
+
+export async function sendLeptoManualNotification(
+    actor: Actor,
+    input: {
+        leptoReportId: string;
+        target: LeptoManualNotifyTarget;
+        puskesmasOfficerId?: string;
+        customPhone?: string;
+        patientPhoneChoice?: 'PRIMARY' | 'SECONDARY';
+        message?: string;
+        sendInApp?: boolean;
+        sendWhatsApp?: boolean;
+    },
+): Promise<ManualNotifyResult> {
+    if (!isValidUuid(input.leptoReportId)) {
+        return { ok: false, error: 'ID laporan Leptospirosis tidak valid.' };
+    }
+    if (actor.isReadOnly || !actorHasPermission(actor, 'lepto:update')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus Leptospirosis.',
+        };
+    }
+
+    const sendInApp = input.sendInApp ?? true;
+    const sendWhatsApp = input.sendWhatsApp ?? true;
+    if (!sendInApp && !sendWhatsApp) {
+        return {
+            ok: false,
+            error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
+        };
+    }
+    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
+        return {
+            ok: false,
+            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
+        };
+    }
+
+    const db = getDb();
+    const [row] = await db
+        .select({
+            id: leptospirosisReports.id,
+            reportNumber: leptospirosisReports.reportNumber,
+            status: leptospirosisReports.status,
+            kelurahan: leptospirosisReports.kelurahan,
+            kecamatan: leptospirosisReports.kecamatan,
+            kota: leptospirosisReports.kota,
+            rt: leptospirosisReports.rt,
+            rw: leptospirosisReports.rw,
+            institutionId: leptospirosisReports.institutionId,
+            sourceInstitutionId: leptospirosisReports.sourceInstitutionId,
+            assignedPuskesmasId: leptospirosisReports.assignedPuskesmasId,
+            sourceFacilityName: leptospirosisReports.sourceFacilityName,
+            onsetDate: leptospirosisReports.onsetDate,
+            caseClass: leptospirosisReports.caseClass,
+            outcome: leptospirosisReports.outcome,
+            isKlbAlert: leptospirosisReports.isKlbAlert,
+            patientNameEncrypted: leptospirosisReports.patientNameEncrypted,
+            patientNikEncrypted: leptospirosisReports.patientNikEncrypted,
+            patientAddressEncrypted:
+                leptospirosisReports.patientAddressEncrypted,
+            phoneEncrypted: leptospirosisReports.phoneEncrypted,
+            relativePhoneEncrypted:
+                leptospirosisReports.relativePhoneEncrypted,
+            institutionName: institutions.name,
+            institutionType: institutions.type,
+        })
+        .from(leptospirosisReports)
+        .leftJoin(
+            institutions,
+            eq(institutions.id, leptospirosisReports.institutionId),
+        )
+        .where(eq(leptospirosisReports.id, input.leptoReportId))
+        .limit(1);
+
+    if (!row) {
+        return { ok: false, error: 'Laporan Leptospirosis tidak ditemukan.' };
+    }
+
+    const allowedActor =
+        actor.role === 'ADMIN' ||
+        actor.role === 'DINKES' ||
+        Boolean(
+            actor.institutionId &&
+                (actor.institutionId === row.institutionId ||
+                    actor.institutionId === row.sourceInstitutionId ||
+                    actor.institutionId === row.assignedPuskesmasId),
+        );
+    if (!allowedActor) {
+        return {
+            ok: false,
+            error: 'Anda tidak berwenang mengirim notifikasi untuk laporan Leptospirosis ini.',
+        };
+    }
+
+    const pkmRow = row.assignedPuskesmasId
+        ? await db
+              .select({ id: institutions.id, name: institutions.name })
+              .from(institutions)
+              .where(eq(institutions.id, row.assignedPuskesmasId))
+              .limit(1)
+              .then((r) => r[0] ?? null)
+        : await findPuskesmasByKelurahan(row.kelurahan);
+
+    const phone1 = decryptPiiSafe(row.phoneEncrypted);
+    const phone2 = decryptPiiSafe(row.relativePhoneEncrypted);
+    const hasPatientPhone = Boolean(
+        normalizeIndonesianPhone(phone1 ?? '') ||
+        normalizeIndonesianPhone(phone2 ?? ''),
+    );
+
+    const allowed: LeptoManualNotifyTargetOption[] =
+        buildLeptoManualNotifyTargets({
+            actorRole: actor.role,
+            actorInstitutionId: actor.institutionId,
+            reportInstitutionId: row.institutionId,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            puskesmasId: pkmRow?.id ?? null,
+            puskesmasName: pkmRow?.name ?? null,
+            hasPatientPhone,
+        });
+
+    const selectedOption = allowed.find((o) => o.value === input.target);
+    if (!selectedOption) {
+        return {
+            ok: false,
+            error: 'Target notifikasi Leptospirosis tidak tersedia untuk laporan ini.',
+        };
+    }
+
+    const patientName = decryptPiiSafe(row.patientNameEncrypted);
+    const patientNik = decryptPiiSafe(row.patientNikEncrypted);
+    const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
+
+    const defaultMessage = buildWaLeptoMessage({
+        eventKind: 'LEPTO_ASSIGNMENT',
+        leptoReportId: row.id,
+        reportNumber: row.reportNumber,
+        patientNik,
+        patientName,
+        patientAddress,
+        patientPhone: phone1 ?? phone2,
+        kelurahan: row.kelurahan,
+        kecamatan: row.kecamatan,
+        kota: row.kota,
+        rt: row.rt,
+        rw: row.rw,
+        onsetDate: row.onsetDate,
+        caseClassLabel: LEPTO_CASE_CLASS_LABEL[row.caseClass],
+        outcomeLabel: LEPTO_OUTCOME_LABEL[row.outcome],
+        isKlbAlert: row.isKlbAlert,
+        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+        statusOrSla: LEPTO_STATUS_LABEL[row.status],
+        includeReplyInstructions: row.status === 'ASSIGNED',
+    });
+
+    const finalMessage = input.message?.trim() || defaultMessage;
+    const title = `Notifikasi Leptospirosis · ${row.reportNumber}`;
+
+    const targets: ManualTargetScope[] = [];
+    let selectedOfficer: { id: string; name: string; phone: string } | null =
+        null;
+
+    const isRoleMatrix = input.target === 'ROLE_MATRIX';
+    const templateByProfile = await getRolePermissionsMap();
+
+    if (isRoleMatrix) {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'LEPTO' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+        if (pkmRow) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: pkmRow.id,
+                    program: 'LEPTO',
+                },
+                waRole: 'PUSKESMAS',
+                waInstitutionId: pkmRow.id,
+            });
+        }
+        if (
+            row.institutionId &&
+            row.institutionId !== pkmRow?.id &&
+            row.institutionType !== 'DINAS_KESEHATAN'
+        ) {
+            targets.push({
+                notifyTarget: {
+                    kind: 'INSTITUTION',
+                    institutionId: row.institutionId,
+                    program: 'LEPTO',
+                },
+                waRole: roleForInstitutionType(row.institutionType),
+                waInstitutionId: row.institutionId,
+            });
+        }
+    }
+
+    if (
+        input.target === 'PUSKESMAS' ||
+        input.target === 'PUSKESMAS_AND_DINKES'
+    ) {
+        if (!pkmRow) {
+            return {
+                ok: false,
+                error: 'Puskesmas domisili belum terpetakan untuk kasus Leptospirosis ini.',
+            };
+        }
+        if (input.puskesmasOfficerId) {
+            if (!isValidUuid(input.puskesmasOfficerId)) {
+                return {
+                    ok: false,
+                    error: 'Petugas Puskesmas tidak valid.',
+                };
+            }
+            const [officer] = await db
+                .select({
+                    id: users.id,
+                    name: users.name,
+                    phone: users.whatsappPhone,
+                    optIn: users.whatsappOptIn,
+                    role: users.role,
+                    roleProfile: users.roleProfile,
+                    roleProfiles: users.roleProfiles,
+                    programScope: users.programScope,
+                    customPermissions: users.customPermissions,
+                })
+                .from(users)
+                .where(
+                    and(
+                        eq(users.id, input.puskesmasOfficerId),
+                        eq(users.institutionId, pkmRow.id),
+                        eq(users.role, 'PUSKESMAS'),
+                        eq(users.isActive, true),
+                        eq(users.status, 'APPROVED'),
+                    ),
+                )
+                .limit(1);
+
+            if (
+                !officer ||
+                !isUserEligibleForProgramNotification(
+                    officer,
+                    'LEPTO',
+                    'PUSKESMAS',
+                    {
+                        channel: sendWhatsApp ? 'WA' : 'IN_APP',
+                        templateByProfile,
+                    },
+                )
+            ) {
+                return {
+                    ok: false,
+                    error: 'Petugas Puskesmas tidak memenuhi sasaran modul Leptospirosis di Matriks Role & Hak Akses.',
+                };
+            }
+            const officerPhone =
+                officer.optIn && officer.phone
+                    ? normalizeIndonesianPhone(officer.phone)
+                    : '';
+            if (sendWhatsApp && !officerPhone) {
+                return {
+                    ok: false,
+                    error: 'Petugas terpilih belum mengaktifkan nomor WhatsApp opt-in.',
+                };
+            }
+            selectedOfficer = {
+                id: officer.id,
+                name: officer.name,
+                phone: officerPhone,
+            };
+        }
+        targets.push({
+            notifyTarget: selectedOfficer
+                ? {
+                      kind: 'USER',
+                      userId: selectedOfficer.id,
+                      program: 'LEPTO',
+                  }
+                : {
+                      kind: 'INSTITUTION',
+                      institutionId: pkmRow.id,
+                      program: 'LEPTO',
+                  },
+            waRole: 'PUSKESMAS',
+            waInstitutionId: pkmRow.id,
+            waPhoneOverride: selectedOfficer?.phone || undefined,
+        });
+    }
+
+    if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
+        targets.push({
+            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'LEPTO' },
+            waRole: 'DINKES',
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'FASKES') {
+        targets.push({
+            notifyTarget: {
+                kind: 'INSTITUTION',
+                institutionId: row.institutionId,
+                program: 'LEPTO',
+            },
+            waRole: roleForInstitutionType(row.institutionType),
+            waInstitutionId: row.institutionId,
+        });
+    }
+
+    let resolvedCustomOrPatientLabel: string | null = null;
+    if (input.target === 'PATIENT') {
+        const chosenRaw =
+            input.patientPhoneChoice === 'SECONDARY'
+                ? (phone2 ?? phone1)
+                : (phone1 ?? phone2);
+        const normPatient = normalizeIndonesianPhone(chosenRaw ?? '');
+        if (!normPatient || normPatient.length < 10) {
+            return {
+                ok: false,
+                error: 'Nomor HP pasien / keluarga pada laporan tidak valid atau kosong.',
+            };
+        }
+        resolvedCustomOrPatientLabel = `${selectedOption.label} (${normPatient})`;
+        targets.push({
+            waRole: 'PATIENT',
+            waInstitutionId: null,
+            waPhoneOverride: normPatient,
+        });
+    }
+
+    if (input.target === 'CUSTOM_PHONE') {
+        const normCustom = normalizeIndonesianPhone(input.customPhone ?? '');
+        if (!normCustom || normCustom.length < 10 || normCustom.length > 15) {
+            return {
+                ok: false,
+                error: 'Masukkan nomor WhatsApp tujuan yang valid (contoh: 0812xxxx atau 62812xxxx).',
+            };
+        }
+        resolvedCustomOrPatientLabel = `WA Manual (${normCustom})`;
+        targets.push({
+            waRole: 'PATIENT',
+            waInstitutionId: null,
+            waPhoneOverride: normCustom,
+        });
+    }
+
+    const dispatchSummary = await executeManualWaTargets({
+        program: 'LEPTO',
+        targets,
+        isRoleMatrix,
+        sendInApp,
+        sendWhatsApp,
+        title,
+        message: finalMessage,
+        notifType: 'LEPTO_MANUAL',
+        entityType: 'LEPTO_REPORT',
+        entityId: row.id,
+        reportIds: { leptoReportId: row.id },
+    });
+
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'LEPTO_REPORT',
+        entityId: row.id,
+        changes: {
+            manualNotification: {
+                from: null,
+                to: {
+                    target: input.target,
+                    puskesmasOfficerId: selectedOfficer?.id ?? null,
+                    ...dispatchSummary,
+                },
+            },
+        },
+    });
+
+    return {
+        ok: true,
+        ...dispatchSummary,
         targetLabel: resolvedCustomOrPatientLabel
             ? resolvedCustomOrPatientLabel
             : selectedOfficer

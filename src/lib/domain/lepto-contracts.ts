@@ -601,3 +601,45 @@ export const leptoWeeklyMonitoringSchema = z
 export type LeptoWeeklyMonitoringInput = z.infer<
     typeof leptoWeeklyMonitoringSchema
 >;
+
+export const sendLeptoManualNotifySchema = z
+    .object({
+        leptoReportId: z.uuid(),
+        target: z.enum([
+            'ROLE_MATRIX',
+            'PUSKESMAS',
+            'DINKES',
+            'PUSKESMAS_AND_DINKES',
+            'FASKES',
+            'PATIENT',
+            'CUSTOM_PHONE',
+        ]),
+        puskesmasOfficerId: z.uuid().optional(),
+        customPhone: z.string().trim().max(30).optional(),
+        patientPhoneChoice: z.enum(['PRIMARY', 'SECONDARY']).optional(),
+        message: z.string().trim().max(2000).optional(),
+        sendInApp: z.boolean().default(true),
+        sendWhatsApp: z.boolean().default(true),
+    })
+    .superRefine((data, ctx) => {
+        if (data.target === 'CUSTOM_PHONE') {
+            const raw = (data.customPhone ?? '').trim().replace(/[\s\-()]/g, '');
+            if (!raw || !INDONESIA_PHONE_RE.test(raw)) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['customPhone'],
+                    message:
+                        'Masukkan nomor WhatsApp tujuan yang valid (contoh: 0812xxxx atau 62812xxxx)',
+                });
+            }
+        }
+        const isDirect =
+            data.target === 'PATIENT' || data.target === 'CUSTOM_PHONE';
+        if (!isDirect && !data.sendInApp && !data.sendWhatsApp) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['sendWhatsApp'],
+                message: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
+            });
+        }
+    });

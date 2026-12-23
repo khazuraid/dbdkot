@@ -19,6 +19,7 @@ import {
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LeptoCrudToolbar } from '@/components/lepto/lepto-crud-toolbar';
+import { LeptoManualNotifyButton } from '@/components/lepto/lepto-manual-notify-button';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import { PatientMapPanel } from '@/components/reports/patient-map-panel';
@@ -35,6 +36,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getLeptoReportDetail } from '@/lib/domain/lepto';
 import {
+    buildLeptoManualNotifyTargets,
     canEditOrDeleteLeptoReport,
     canManageLeptoPe,
     LEPTO_CASE_CLASS_LABEL,
@@ -49,10 +51,17 @@ import {
     listActivePuskesmasWithCoverageOptions,
     listKelurahanOptions,
 } from '@/lib/domain/master';
+import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate } from '@/lib/format';
+import { getModuleMatrixTargets } from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
+import { getOrCreateShortPath } from '@/lib/short-links';
 import { cn } from '@/lib/utils';
-import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
+import {
+    getWhatsAppGatewaySummary,
+    normalizeIndonesianPhone,
+} from '@/lib/whatsapp';
 
 export const instant = false;
 
@@ -154,13 +163,52 @@ export default async function LeptoDetailPage({
             (actor.institutionId === detail.assignedPuskesmasId ||
                 actor.institutionId === detail.sourceInstitutionId));
 
-    const [puskesmasOptions, kelurahanOptions, waGateway] = await Promise.all([
+    const [
+        puskesmasOptions,
+        kelurahanOptions,
+        waGateway,
+        rolePermissionsMap,
+        puskesmasOfficersMap,
+        leptoShortPath,
+    ] = await Promise.all([
         canVerify || canReject
             ? listActivePuskesmasWithCoverageOptions()
             : Promise.resolve([]),
         canVerify || canReject ? listKelurahanOptions() : Promise.resolve([]),
         getWhatsAppGatewaySummary(),
+        getRolePermissionsMap(),
+        listPuskesmasWaOfficers(
+            detail.assignedPuskesmasId ? [detail.assignedPuskesmasId] : [],
+            'LEPTO',
+        ),
+        getOrCreateShortPath(`/lepto/${detail.id}`),
     ]);
+    const leptoMatrixSummary = getModuleMatrixTargets(
+        'LEPTO',
+        rolePermissionsMap,
+    ).summaryText;
+    const puskesmasOfficers = detail.assignedPuskesmasId
+        ? (puskesmasOfficersMap[detail.assignedPuskesmasId] ?? [])
+        : [];
+    const hasPatientPhone = Boolean(
+        normalizeIndonesianPhone(detail.phone ?? '') ||
+        (canSeeFamilyContact &&
+            normalizeIndonesianPhone(detail.relativePhone ?? '')),
+    );
+    const manualTargets = buildLeptoManualNotifyTargets({
+        actorRole: actor.role,
+        actorInstitutionId: actor.institutionId,
+        reportInstitutionId: detail.institutionId,
+        sourceFacilityName: detail.sourceFacilityName ?? detail.institutionName,
+        puskesmasId: detail.assignedPuskesmasId,
+        puskesmasName: detail.assignedPuskesmasName,
+        hasPatientPhone,
+    });
+    const canSendLeptoWa =
+        canUpdate &&
+        actorHasPermission(actor, 'wa:view') &&
+        detail.status !== 'DRAFT' &&
+        manualTargets.length > 0;
 
     const symptomEntries = (
         Object.entries(LEPTO_SYMPTOM_KEY_LABEL) as Array<[string, string]>
@@ -344,6 +392,47 @@ export default async function LeptoDetailPage({
                                     Cetak PE
                                 </a>
                             </Button>
+                        )}
+                        {canSendLeptoWa && (
+                            <LeptoManualNotifyButton
+                                reportId={detail.id}
+                                reportNumber={detail.reportNumber}
+                                patientNik={detail.patientNik}
+                                patientName={detail.patientName}
+                                patientAddress={detail.patientAddress}
+                                patientPhonePrimary={detail.phone}
+                                patientPhoneSecondary={
+                                    canSeeFamilyContact
+                                        ? detail.relativePhone
+                                        : null
+                                }
+                                kelurahan={detail.kelurahan}
+                                kecamatan={detail.kecamatan}
+                                kota={detail.kota}
+                                rt={detail.rt}
+                                rw={detail.rw}
+                                onsetDate={detail.onsetDate}
+                                caseClassLabel={
+                                    LEPTO_CASE_CLASS_LABEL[detail.caseClass]
+                                }
+                                outcomeLabel={
+                                    LEPTO_OUTCOME_LABEL[detail.outcome]
+                                }
+                                isKlbAlert={detail.isKlbAlert}
+                                shortPath={leptoShortPath}
+                                sourceFacilityName={
+                                    detail.sourceFacilityName ??
+                                    detail.institutionName
+                                }
+                                puskesmasName={detail.assignedPuskesmasName}
+                                puskesmasOfficers={puskesmasOfficers}
+                                targets={manualTargets}
+                                matrixSummary={leptoMatrixSummary}
+                                includeReplyInstructions={
+                                    detail.status === 'ASSIGNED'
+                                }
+                                gatewayEnabled={waGateway.enabled}
+                            />
                         )}
                     </div>
                 </div>
@@ -1035,6 +1124,54 @@ export default async function LeptoDetailPage({
                                 </span>
                             }
                             subtitle="Pemberitahuan otomatis sesuai wilayah, rujukan lintas wilayah & pengiriman ulang ke petugas"
+                            aside={
+                                canSendLeptoWa ? (
+                                    <LeptoManualNotifyButton
+                                        reportId={detail.id}
+                                        reportNumber={detail.reportNumber}
+                                        patientNik={detail.patientNik}
+                                        patientName={detail.patientName}
+                                        patientAddress={detail.patientAddress}
+                                        patientPhonePrimary={detail.phone}
+                                        patientPhoneSecondary={
+                                            canSeeFamilyContact
+                                                ? detail.relativePhone
+                                                : null
+                                        }
+                                        kelurahan={detail.kelurahan}
+                                        kecamatan={detail.kecamatan}
+                                        kota={detail.kota}
+                                        rt={detail.rt}
+                                        rw={detail.rw}
+                                        onsetDate={detail.onsetDate}
+                                        caseClassLabel={
+                                            LEPTO_CASE_CLASS_LABEL[
+                                                detail.caseClass
+                                            ]
+                                        }
+                                        outcomeLabel={
+                                            LEPTO_OUTCOME_LABEL[detail.outcome]
+                                        }
+                                        isKlbAlert={detail.isKlbAlert}
+                                        shortPath={leptoShortPath}
+                                        sourceFacilityName={
+                                            detail.sourceFacilityName ??
+                                            detail.institutionName
+                                        }
+                                        puskesmasName={
+                                            detail.assignedPuskesmasName
+                                        }
+                                        puskesmasOfficers={puskesmasOfficers}
+                                        targets={manualTargets}
+                                        matrixSummary={leptoMatrixSummary}
+                                        includeReplyInstructions={
+                                            detail.status === 'ASSIGNED'
+                                        }
+                                        gatewayEnabled={waGateway.enabled}
+                                        size="xs"
+                                    />
+                                ) : undefined
+                            }
                         >
                             <WaDispatchLog
                                 reportId={detail.id}

@@ -496,6 +496,7 @@ export function canEditOrDeletePaghbtbReport(params: {
 }
 
 export type PaghbtbManualNotifyTarget =
+    | 'ROLE_MATRIX'
     | 'PUSKESMAS'
     | 'DINKES'
     | 'PUSKESMAS_AND_DINKES'
@@ -518,7 +519,14 @@ export function buildPaghbtbManualNotifyTargets(params: {
     puskesmasName: string | null;
     hasPatientPhone: boolean;
 }): PaghbtbManualNotifyTargetOption[] {
-    const out: PaghbtbManualNotifyTargetOption[] = [];
+    const out: PaghbtbManualNotifyTargetOption[] = [
+        {
+            value: 'ROLE_MATRIX',
+            label: 'Semua Sasaran Modul PAGHBTB (Matriks Hak Akses)',
+            description:
+                'Kirim otomatis ke seluruh role sasaran modul PAGHBTB yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, Puskesmas wilayah & Faskes pelapor).',
+        },
+    ];
 
     if (params.puskesmasId) {
         out.push({
@@ -529,16 +537,14 @@ export function buildPaghbtbManualNotifyTargets(params: {
         });
     }
 
-    if (params.actorRole !== 'DINKES') {
-        out.push({
-            value: 'DINKES',
-            label: 'Dinas Kesehatan Kota',
-            description:
-                'Kirim WA & notifikasi ke tim surveilans Dinas Kesehatan',
-        });
-    }
+    out.push({
+        value: 'DINKES',
+        label: 'Dinas Kesehatan Kota',
+        description:
+            'Kirim WA & notifikasi ke role tingkat kota aktif modul PAGHBTB (Dinkes, Linsek & Super Admin)',
+    });
 
-    if (params.puskesmasId && params.actorRole !== 'DINKES') {
+    if (params.puskesmasId) {
         out.push({
             value: 'PUSKESMAS_AND_DINKES',
             label: 'Puskesmas & Dinas Kesehatan',

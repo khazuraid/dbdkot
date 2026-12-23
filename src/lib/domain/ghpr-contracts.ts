@@ -475,6 +475,7 @@ export const sendGhprManualNotifySchema = z
     .object({
         ghprReportId: z.uuid(),
         target: z.enum([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'RABIES_CENTER',
             'DINKES',

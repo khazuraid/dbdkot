@@ -6,6 +6,7 @@ import {
     MessageSquare,
     Phone,
     Send,
+    Users,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -62,6 +63,7 @@ export function PaghbtbManualNotifyButton({
     puskesmasName,
     puskesmasOfficers = [],
     targets,
+    matrixSummary,
     gatewayEnabled = true,
     label = 'Kirim WA & Notif',
     size = 'sm',
@@ -86,6 +88,7 @@ export function PaghbtbManualNotifyButton({
     puskesmasName?: string | null;
     puskesmasOfficers?: PaghbtbOfficerOption[];
     targets: PaghbtbManualNotifyTargetOption[];
+    matrixSummary?: string;
     gatewayEnabled?: boolean;
     label?: string;
     size?: 'xs' | 'sm' | 'default';
@@ -240,6 +243,16 @@ export function PaghbtbManualNotifyButton({
                                 ({agentInfo}).
                             </DialogDescription>
                         </DialogHeader>
+
+                        {matrixSummary && (
+                            <div className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--accent)]/30 bg-[var(--active)] px-3 py-2 text-[12px] text-foreground">
+                                <Users
+                                    className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]"
+                                    aria-hidden
+                                />
+                                <span>{matrixSummary}</span>
+                            </div>
+                        )}
 
                         {!gatewayEnabled && (
                             <div className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--warn)]/40 bg-[var(--warn-tint)] px-3 py-2 text-[12px] text-[var(--warn-ink)]">

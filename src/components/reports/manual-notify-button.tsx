@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Loader2, MessageSquare, Send } from 'lucide-react';
+import { AlertTriangle, Loader2, MessageSquare, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,6 +57,7 @@ export function ManualNotifyButton({
     targets,
     puskesmasName,
     puskesmasOfficers = [],
+    matrixSummary,
     locationUnconfirmed = false,
     includeReplyInstructions = false,
     gatewayEnabled = true,
@@ -84,6 +85,7 @@ export function ManualNotifyButton({
     targets: ManualNotifyTargetOption[];
     puskesmasName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
+    matrixSummary?: string;
     locationUnconfirmed?: boolean;
     includeReplyInstructions?: boolean;
     gatewayEnabled?: boolean;
@@ -132,6 +134,7 @@ export function ManualNotifyButton({
 
     const targetsPuskesmas =
         target === 'PUSKESMAS' || target === 'PUSKESMAS_AND_DINKES';
+    const selectedTargetInfo = targets.find((t) => t.value === target);
 
     function handleOpenChange(next: boolean) {
         if (!next && pending) return;
@@ -250,6 +253,16 @@ export function ManualNotifyButton({
                             </DialogDescription>
                         </DialogHeader>
 
+                        {matrixSummary && (
+                            <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--accent)]/30 bg-[var(--active)] px-3 py-2 text-[12px] text-foreground">
+                                <Users
+                                    className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]"
+                                    aria-hidden
+                                />
+                                <span>{matrixSummary}</span>
+                            </div>
+                        )}
+
                         {!gatewayEnabled && sendWhatsApp && (
                             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
                                 <AlertTriangle
@@ -308,6 +321,11 @@ export function ManualNotifyButton({
                                     ))}
                                 </SelectContent>
                             </Select>
+                            {selectedTargetInfo?.description && (
+                                <p className="text-[11.5px] text-muted-foreground">
+                                    {selectedTargetInfo.description}
+                                </p>
+                            )}
                         </div>
 
                         {targetsPuskesmas && (

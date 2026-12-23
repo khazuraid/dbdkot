@@ -16,6 +16,7 @@ import {
     verifyLeptoWeeklyMonitoring,
 } from '@/lib/domain/lepto';
 import {
+    sendLeptoManualNotifySchema,
     createLeptoReportSchema,
     disposeCrossBorderLeptoSchema,
     leptoPeSchema,
@@ -25,6 +26,10 @@ import {
     updateLeptoReportSchema,
     verifyLeptoSchema,
 } from '@/lib/domain/lepto-contracts';
+import {
+    type ManualNotifyResult,
+    sendLeptoManualNotification,
+} from '@/lib/domain/notify';
 import type { PermissionKey } from '@/lib/permissions';
 import { canAccessLepto } from '@/lib/roles';
 import { actorHasPermission, requireActor } from '@/lib/session';
@@ -296,5 +301,27 @@ export async function verifyLeptoWeeklyAction(raw: unknown) {
         notes: parsed.data.notes,
     });
     if (res.ok) revalidateLepto();
+    return res;
+}
+
+export async function sendLeptoManualNotificationAction(
+    raw: unknown,
+): Promise<ManualNotifyResult> {
+    const gate = await requireLeptoActor('lepto:update');
+    if (!gate.ok) return gate;
+    const parsed = sendLeptoManualNotifySchema.safeParse(raw);
+    if (!parsed.success) {
+        return {
+            ok: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Periksa kembali tujuan dan isi pesan notifikasi.',
+        };
+    }
+    const res = await sendLeptoManualNotification(gate.actor, parsed.data);
+    if (res.ok) {
+        revalidatePath(`/lepto/${parsed.data.leptoReportId}`);
+        revalidatePath('/notifikasi');
+    }
     return res;
 }

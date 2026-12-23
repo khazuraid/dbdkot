@@ -8,6 +8,7 @@ import {
     MessageSquare,
     Phone,
     Send,
+    Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { sendGhprManualNotifyAction } from '@/app/(dashboard)/ghpr/actions';
@@ -60,6 +61,7 @@ export function GhprManualNotifyButton({
     puskesmasName,
     puskesmasOfficers = [],
     targets,
+    matrixSummary,
     gatewayEnabled = true,
     label = 'Kirim WA & Notif',
     size = 'sm',
@@ -84,6 +86,7 @@ export function GhprManualNotifyButton({
     puskesmasName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
     targets: GhprManualNotifyTargetOption[];
+    matrixSummary?: string;
     gatewayEnabled?: boolean;
     label?: string;
     size?: 'xs' | 'sm' | 'default';
@@ -271,6 +274,16 @@ export function GhprManualNotifyButton({
                                 ({patientName} · Kel. {kelurahan ?? '-'}).
                             </DialogDescription>
                         </DialogHeader>
+
+                        {matrixSummary && (
+                            <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--accent)]/30 bg-[var(--active)] px-3 py-2 text-[12px] text-foreground">
+                                <Users
+                                    className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]"
+                                    aria-hidden
+                                />
+                                <span>{matrixSummary}</span>
+                            </div>
+                        )}
 
                         {!gatewayEnabled && (isDirectPhoneTarget || sendWhatsApp) && (
                             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">

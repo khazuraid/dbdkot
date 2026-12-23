@@ -395,3 +395,92 @@ export function currentYearWib(date = new Date()): number {
     const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
     return wib.getUTCFullYear();
 }
+
+export type LeptoManualNotifyTarget =
+    | 'ROLE_MATRIX'
+    | 'PUSKESMAS'
+    | 'DINKES'
+    | 'PUSKESMAS_AND_DINKES'
+    | 'FASKES'
+    | 'PATIENT'
+    | 'CUSTOM_PHONE';
+
+export type LeptoManualNotifyTargetOption = {
+    value: LeptoManualNotifyTarget;
+    label: string;
+    description: string;
+};
+
+export function buildLeptoManualNotifyTargets(params: {
+    actorRole: Role;
+    actorInstitutionId: string | null;
+    reportInstitutionId: string;
+    sourceFacilityName: string | null;
+    puskesmasId: string | null;
+    puskesmasName: string | null;
+    hasPatientPhone: boolean;
+}): LeptoManualNotifyTargetOption[] {
+    const out: LeptoManualNotifyTargetOption[] = [
+        {
+            value: 'ROLE_MATRIX',
+            label: 'Semua Sasaran Modul Leptospirosis (Matriks Hak Akses)',
+            description:
+                'Kirim otomatis ke seluruh role sasaran modul Leptospirosis yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, Puskesmas wilayah & Faskes pelapor).',
+        },
+    ];
+
+    if (params.puskesmasId) {
+        out.push({
+            value: 'PUSKESMAS',
+            label: params.puskesmasName ?? 'Puskesmas Domisili',
+            description:
+                'Kirim WA & notifikasi ke petugas sasaran modul Leptospirosis di Puskesmas domisili',
+        });
+    }
+
+    out.push({
+        value: 'DINKES',
+        label: 'Dinas Kesehatan Kota',
+        description:
+            'Kirim WA & notifikasi ke role tingkat kota aktif modul Leptospirosis (Dinkes, Linsek & Super Admin)',
+    });
+
+    if (params.puskesmasId) {
+        out.push({
+            value: 'PUSKESMAS_AND_DINKES',
+            label: 'Puskesmas & Dinas Kesehatan',
+            description:
+                'Kirim WA & notifikasi ke Puskesmas domisili sekaligus Dinkes',
+        });
+    }
+
+    if (
+        params.actorRole !== 'RUMAH_SAKIT' &&
+        params.reportInstitutionId &&
+        params.reportInstitutionId !== params.actorInstitutionId
+    ) {
+        out.push({
+            value: 'FASKES',
+            label: `Faskes Pelapor · ${params.sourceFacilityName ?? 'Pengirim'}`,
+            description: 'Kirim WA & notifikasi ke fasilitas pengirim laporan',
+        });
+    }
+
+    if (params.hasPatientPhone) {
+        out.push({
+            value: 'PATIENT',
+            label: 'Nomor HP Pasien / Keluarga',
+            description:
+                'Push pesan WhatsApp tindak lanjut / edukasi ke pasien atau keluarga',
+        });
+    }
+
+    out.push({
+        value: 'CUSTOM_PHONE',
+        label: 'Nomor WA Tujuan Manual',
+        description:
+            'Push pesan WhatsApp langsung ke nomor HP/WA tertentu (08xx / 628xx)',
+    });
+
+    return out;
+}

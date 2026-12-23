@@ -349,8 +349,11 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             hasPatientPhone: true,
         });
         expect(targets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'RABIES_CENTER',
+            'DINKES',
+            'PUSKESMAS_AND_DINKES',
             'FASKES',
             'PATIENT',
             'CUSTOM_PHONE',
@@ -368,6 +371,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             hasPatientPhone: false,
         });
         expect(sameRcTargets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
             'PUSKESMAS_AND_DINKES',

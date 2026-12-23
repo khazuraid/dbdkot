@@ -522,11 +522,16 @@ export function validateTransitionNote(
 
 export type ManualNotifyContext = 'REPORT' | 'PE' | 'FOGGING';
 export type ManualNotifyTarget =
-    'DINKES' | 'PUSKESMAS' | 'FASKES' | 'PUSKESMAS_AND_DINKES';
+    | 'ROLE_MATRIX'
+    | 'DINKES'
+    | 'PUSKESMAS'
+    | 'FASKES'
+    | 'PUSKESMAS_AND_DINKES';
 
 export type ManualNotifyTargetOption = {
     value: ManualNotifyTarget;
     label: string;
+    description?: string;
 };
 
 export type PuskesmasOfficerOption = {
@@ -543,7 +548,14 @@ export function buildManualNotifyTargets(params: {
     puskesmasId: string | null;
     puskesmasName: string | null;
 }): ManualNotifyTargetOption[] {
-    const options: ManualNotifyTargetOption[] = [];
+    const options: ManualNotifyTargetOption[] = [
+        {
+            value: 'ROLE_MATRIX',
+            label: 'Semua Sasaran Modul DBD (Matriks Hak Akses)',
+            description:
+                'Kirim otomatis ke seluruh role sasaran modul DBD yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, Puskesmas wilayah & Faskes pelapor).',
+        },
+    ];
     const pkmLabel = `Puskesmas Wilayah (${params.puskesmasName ?? 'Puskesmas'})`;
     const faskesLabel = `Faskes Pelapor (${params.reportInstitutionName ?? 'Faskes'})`;
 

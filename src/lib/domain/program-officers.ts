@@ -151,6 +151,8 @@ const DKPPP_GHPR_EVENTS = new Set([
     'GHPR_OBS_14D_REMINDER',
     'GHPR_OBS_14D',
     'GHPR_LYSSA_KLB_ALERT',
+    'MANUAL_ALERT',
+    'GHPR_MANUAL',
 ]);
 
 function profileArrayMatch(profiles: readonly string[]): SQL {

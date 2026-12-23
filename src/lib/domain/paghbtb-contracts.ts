@@ -532,6 +532,7 @@ export const sendPaghbtbManualNotifySchema = z
     .object({
         paghbtbReportId: z.uuid(),
         target: z.enum([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
             'PUSKESMAS_AND_DINKES',

@@ -20,7 +20,9 @@ import {
     PAGHBTB_STATUS_LABEL,
     PAGHBTB_STATUS_TONE,
 } from '@/lib/domain/paghbtb-labels';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate } from '@/lib/format';
+import { getModuleMatrixTargets } from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import {
@@ -40,10 +42,15 @@ export default async function PaghbtbDetailPage({
     const { id } = await params;
 
     const isCity = actor.role === 'DINKES' || actor.role === 'ADMIN';
-    const [detail, gwSummary] = await Promise.all([
+    const [detail, gwSummary, rolePermissionsMap] = await Promise.all([
         getPaghbtbReportDetail(actor, id),
         getWhatsAppGatewaySummary(),
+        getRolePermissionsMap(),
     ]);
+    const paghbtbMatrixSummary = getModuleMatrixTargets(
+        'PAGHBTB',
+        rolePermissionsMap,
+    ).summaryText;
 
     if (!detail) {
         notFound();
@@ -187,6 +194,7 @@ export default async function PaghbtbDetailPage({
                                 puskesmasName={detail.assignedPuskesmasName}
                                 puskesmasOfficers={detail.puskesmasOfficers}
                                 targets={manualTargets}
+                                matrixSummary={paghbtbMatrixSummary}
                                 gatewayEnabled={gwSummary.enabled}
                             />
                         )}

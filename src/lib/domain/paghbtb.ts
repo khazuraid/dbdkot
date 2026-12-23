@@ -42,10 +42,8 @@ import {
     insertNotifications,
     type NotifyTarget,
 } from './notify';
-import {
-    notificationProgramScopeSql,
-    puskesmasProgramOfficerSql,
-} from './program-officers';
+import { isUserEligibleForProgramNotification } from './program-officers';
+import { getRolePermissionsMap } from './role-permissions';
 import {
     createPaghbtbReportSchema,
     disposeCrossBorderPaghbtbSchema,
@@ -1645,25 +1643,48 @@ export async function getPaghbtbReportDetail(
             .orderBy(desc(auditLogs.createdAt))
             .limit(40),
         r.assignedPuskesmasId
-            ? db
-                  .select({
-                      id: users.id,
-                      name: users.name,
-                      role: users.role,
-                      whatsappOptIn: users.whatsappOptIn,
-                  })
-                  .from(users)
-                  .where(
-                      and(
-                          eq(users.institutionId, r.assignedPuskesmasId),
-                          puskesmasProgramOfficerSql('PAGHBTB'),
-                          ...(notificationProgramScopeSql('PAGHBTB')
-                              ? [notificationProgramScopeSql('PAGHBTB')!]
-                              : []),
-                          eq(users.isActive, true),
-                          eq(users.status, 'APPROVED'),
+            ? getRolePermissionsMap().then((templateByProfile) =>
+                  db
+                      .select({
+                          id: users.id,
+                          name: users.name,
+                          role: users.role,
+                          roleProfile: users.roleProfile,
+                          roleProfiles: users.roleProfiles,
+                          programScope: users.programScope,
+                          customPermissions: users.customPermissions,
+                          whatsappOptIn: users.whatsappOptIn,
+                      })
+                      .from(users)
+                      .where(
+                          and(
+                              eq(users.institutionId, r.assignedPuskesmasId!),
+                              eq(users.role, 'PUSKESMAS'),
+                              eq(users.isActive, true),
+                              eq(users.status, 'APPROVED'),
+                          ),
+                      )
+                      .then((rows) =>
+                          rows
+                              .filter((o) =>
+                                  isUserEligibleForProgramNotification(
+                                      o,
+                                      'PAGHBTB',
+                                      'PUSKESMAS',
+                                      {
+                                          channel: 'WA',
+                                          templateByProfile,
+                                      },
+                                  ),
+                              )
+                              .map((o) => ({
+                                  id: o.id,
+                                  name: o.name,
+                                  role: o.role,
+                                  whatsappOptIn: o.whatsappOptIn,
+                              })),
                       ),
-                  )
+              )
             : Promise.resolve([]),
     ]);
 

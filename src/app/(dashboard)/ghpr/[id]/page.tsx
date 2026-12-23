@@ -24,6 +24,7 @@ import {
     listKelurahanOptions,
 } from '@/lib/domain/master';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { maskPhone } from '@/lib/security';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { actorHasPermission, requireProgram } from '@/lib/session';
@@ -35,6 +36,7 @@ import { GhprCrudToolbar } from '@/components/ghpr/ghpr-crud-toolbar';
 import { GhprManualNotifyButton } from '@/components/ghpr/ghpr-manual-notify-button';
 import {
     canViewGhprAnimalMonitoring,
+    getModuleMatrixTargets,
     isDkpppOnlyActor,
     isPuskesmasZoonosisProfile,
 } from '@/lib/permissions';
@@ -143,29 +145,35 @@ export default async function GhprDetailPage({
 
     const canViewAnimalMonitoring = canViewGhprAnimalMonitoring(actor);
 
-    const [waGateway, puskesmasOfficersMap, rawWaRows] = await Promise.all([
-        getWhatsAppGatewaySummary(),
-        listPuskesmasWaOfficers(
-            detail.assignedPuskesmasId ? [detail.assignedPuskesmasId] : [],
-            'GHPR',
-        ),
-        getDb()
-            .select({
-                id: waDispatches.id,
-                eventKind: waDispatches.eventKind,
-                recipientPhone: waDispatches.recipientPhone,
-                recipientRole: waDispatches.recipientRole,
-                providerMode: waDispatches.providerMode,
-                status: waDispatches.deliveryStatus,
-                message: waDispatches.message,
-                responseMeta: waDispatches.responseMeta,
-                createdAt: waDispatches.createdAt,
-            })
-            .from(waDispatches)
-            .where(eq(waDispatches.ghprReportId, detail.id))
-            .orderBy(desc(waDispatches.createdAt))
-            .limit(20),
-    ]);
+    const [waGateway, puskesmasOfficersMap, rawWaRows, rolePermissionsMap] =
+        await Promise.all([
+            getWhatsAppGatewaySummary(),
+            listPuskesmasWaOfficers(
+                detail.assignedPuskesmasId ? [detail.assignedPuskesmasId] : [],
+                'GHPR',
+            ),
+            getDb()
+                .select({
+                    id: waDispatches.id,
+                    eventKind: waDispatches.eventKind,
+                    recipientPhone: waDispatches.recipientPhone,
+                    recipientRole: waDispatches.recipientRole,
+                    providerMode: waDispatches.providerMode,
+                    status: waDispatches.deliveryStatus,
+                    message: waDispatches.message,
+                    responseMeta: waDispatches.responseMeta,
+                    createdAt: waDispatches.createdAt,
+                })
+                .from(waDispatches)
+                .where(eq(waDispatches.ghprReportId, detail.id))
+                .orderBy(desc(waDispatches.createdAt))
+                .limit(20),
+            getRolePermissionsMap(),
+        ]);
+    const ghprMatrixSummary = getModuleMatrixTargets(
+        'GHPR',
+        rolePermissionsMap,
+    ).summaryText;
 
     const waRows = rawWaRows.map((w) => ({
         id: w.id,
@@ -338,6 +346,7 @@ export default async function GhprDetailPage({
                                     puskesmasName={detail.assignedPuskesmasName}
                                     puskesmasOfficers={puskesmasOfficers}
                                     targets={notifyTargets}
+                                    matrixSummary={ghprMatrixSummary}
                                     gatewayEnabled={waGateway.enabled}
                                 />
                             )}

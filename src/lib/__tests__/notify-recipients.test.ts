@@ -8,7 +8,10 @@ vi.mock('@/db/ensure-schema', () => ({
     ensureDatabaseSchema: vi.fn(async () => {}),
 }));
 
+import { buildGhprManualNotifyTargets } from '../domain/ghpr-labels';
+import { buildLeptoManualNotifyTargets } from '../domain/lepto-labels';
 import { inferWaJobProgram, resolveWaRecipients } from '../domain/notify';
+import { buildPaghbtbManualNotifyTargets } from '../domain/paghbtb-labels';
 import {
     isUserEligibleForProgramNotification,
     notificationProgramScopeSql,
@@ -16,6 +19,8 @@ import {
     programOfficerProfileSql,
     puskesmasProgramOfficerSql,
 } from '../domain/program-officers';
+import { buildManualNotifyTargets } from '../domain/report-labels';
+import { getModuleMatrixTargets } from '../permissions';
 
 const dialect = new PgDialect();
 const toSql = (q: Parameters<PgDialect['sqlToQuery']>[0]) =>
@@ -203,7 +208,6 @@ describe('notification program filter (cross-program fan-out regression)', () =>
             'GHPR_SLA_BREACH',
             'GHPR_UNMAPPED',
             'GHPR_CROSS_BORDER',
-            'MANUAL_ALERT',
         ]) {
             expect(
                 isUserEligibleForProgramNotification(dkppp, 'GHPR', 'DINKES', {
@@ -217,6 +221,8 @@ describe('notification program filter (cross-program fan-out regression)', () =>
             'GHPR_ASSIGNMENT',
             'GHPR_OBS_14D_REMINDER',
             'GHPR_LYSSA_KLB_ALERT',
+            'MANUAL_ALERT',
+            'GHPR_MANUAL',
         ]) {
             expect(
                 isUserEligibleForProgramNotification(dkppp, 'GHPR', 'DINKES', {
@@ -225,6 +231,17 @@ describe('notification program filter (cross-program fan-out regression)', () =>
                 }),
             ).toBe(true);
         }
+
+        // Unchecked wa_ghpr:view in Role Matrix blocks DKPPP manual GHPR WA.
+        expect(
+            isUserEligibleForProgramNotification(dkppp, 'GHPR', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'MANUAL_ALERT',
+                templateByProfile: {
+                    DKPPP: ['dasbor:view', 'ghpr_hewan:view', 'wa:view'],
+                },
+            }),
+        ).toBe(false);
     });
 
     it('excludes legacy programScope ALL accounts holding opposite-program profiles', () => {
@@ -835,5 +852,99 @@ describe('notification program filter (cross-program fan-out regression)', () =>
                 templateByProfile: linsekOnlyPaghbtb,
             }),
         ).toBe(false);
+    });
+
+    it('computes active Role Matrix targets per module and prepends ROLE_MATRIX to all 4 manual notify builders', () => {
+        const customMatrix = {
+            SUPER_ADMIN: ['wa:view', 'wa_lepto:view', 'notif:view', 'notif_lepto:view'] as const,
+            DINKES: ['wa:view', 'wa_lepto:view', 'wa_dbd:view'] as const,
+            DINKES_LINSEK: ['wa:view', 'wa_lepto:view', 'notif:view', 'notif_dbd:view'] as const,
+            DKPPP: ['wa:view', 'wa_ghpr:view', 'notif:view', 'notif_ghpr:view'] as const,
+            SURVEILANS_RS: [] as const,
+            SURVEILANS_PUSKESMAS: ['wa:view', 'wa_dbd:view'] as const,
+            ARBOVIROSIS: ['wa:view', 'wa_dbd:view'] as const,
+            ZOONOSIS: ['wa:view', 'wa_lepto:view'] as const,
+            PAGHBTB: ['wa:view', 'wa_paghbtb:view'] as const,
+        };
+
+        const leptoTargets = getModuleMatrixTargets('LEPTO', customMatrix);
+        expect(leptoTargets.waRoles).toEqual([
+            'SUPER_ADMIN',
+            'DINKES',
+            'ZOONOSIS',
+            'DINKES_LINSEK',
+        ]);
+        expect(leptoTargets.notifRoles).toEqual(['SUPER_ADMIN']);
+        expect(leptoTargets.summaryText).toBe(
+            'Sasaran WA Modul LEPTO: Super Admin, Dinkes, Zoonosis, Dinkes Linsek',
+        );
+
+        const ghprTargets = getModuleMatrixTargets('GHPR', customMatrix);
+        expect(ghprTargets.waRoles).toEqual(['DKPPP']);
+        expect(ghprTargets.summaryText).toContain('DKPPP (Keswan)');
+
+        const emptyDbd = getModuleMatrixTargets('DBD', {
+            SUPER_ADMIN: [],
+            DINKES: [],
+            DINKES_LINSEK: [],
+            DKPPP: [],
+            SURVEILANS_RS: [],
+            SURVEILANS_PUSKESMAS: [],
+            ARBOVIROSIS: [],
+            ZOONOSIS: [],
+            PAGHBTB: [],
+        });
+        expect(emptyDbd.waRoles).toEqual([]);
+        expect(emptyDbd.summaryText).toContain('Belum ada role');
+
+        const dbdOptions = buildManualNotifyTargets({
+            actorRole: 'DINKES',
+            actorInstitutionId: 'dinkes-1',
+            reportInstitutionId: 'rs-1',
+            reportInstitutionName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+        });
+        expect(dbdOptions[0]?.value).toBe('ROLE_MATRIX');
+
+        const ghprOptions = buildGhprManualNotifyTargets({
+            actorRole: 'DINKES',
+            actorInstitutionId: 'dinkes-1',
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            rabiesCenterId: 'rc-1',
+            rabiesCenterName: 'PKM Sitopeng',
+            hasPatientPhone: true,
+        });
+        expect(ghprOptions[0]?.value).toBe('ROLE_MATRIX');
+        expect(ghprOptions.some((o) => o.value === 'DINKES')).toBe(true);
+
+        const paghbtbOptions = buildPaghbtbManualNotifyTargets({
+            actorRole: 'DINKES',
+            actorInstitutionId: 'dinkes-1',
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            hasPatientPhone: true,
+        });
+        expect(paghbtbOptions[0]?.value).toBe('ROLE_MATRIX');
+        expect(paghbtbOptions.some((o) => o.value === 'DINKES')).toBe(true);
+
+        const leptoOptions = buildLeptoManualNotifyTargets({
+            actorRole: 'DINKES',
+            actorInstitutionId: 'dinkes-1',
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            hasPatientPhone: true,
+        });
+        expect(leptoOptions[0]?.value).toBe('ROLE_MATRIX');
+        expect(leptoOptions.some((o) => o.value === 'DINKES')).toBe(true);
+        expect(leptoOptions.some((o) => o.value === 'PATIENT')).toBe(true);
+        expect(leptoOptions.some((o) => o.value === 'CUSTOM_PHONE')).toBe(true);
     });
 });

@@ -47,6 +47,7 @@ import {
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getPuskesmasPeDefaults } from '@/lib/domain/pe';
 import { getReport } from '@/lib/domain/report-detail';
+import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import {
     buildManualNotifyTargets,
     CASE_TYPE_LABEL,
@@ -57,7 +58,10 @@ import {
     STATUS_TONE,
 } from '@/lib/domain/report-labels';
 import { formatDate, formatNumber } from '@/lib/format';
-import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
+import {
+    getModuleMatrixTargets,
+    isPuskesmasArbovirosisProfile,
+} from '@/lib/permissions';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
@@ -178,22 +182,28 @@ export default async function LaporanDetailPage({
         report.assignedPuskesmasId ?? fallbackPuskesmas?.id ?? null;
     const resolvedPuskesmasName =
         report.assignedPuskesmasName ?? fallbackPuskesmas?.name ?? null;
-    const [officersByPkm, waGateway, puskesmasDefaults] = await Promise.all([
-        resolvedPuskesmasId
-            ? listPuskesmasWaOfficers([resolvedPuskesmasId])
-            : Promise.resolve(
-                  {} as Record<
-                      string,
-                      { id: string; name: string; phone: string }[]
-                  >,
-              ),
-        getWhatsAppGatewaySummary(),
-        report.pe
-            ? getPuskesmasPeDefaults(
-                  report.pe.institutionId ?? resolvedPuskesmasId,
-              )
-            : Promise.resolve(null),
-    ]);
+    const [officersByPkm, waGateway, puskesmasDefaults, rolePermissionsMap] =
+        await Promise.all([
+            resolvedPuskesmasId
+                ? listPuskesmasWaOfficers([resolvedPuskesmasId], 'DBD')
+                : Promise.resolve(
+                      {} as Record<
+                          string,
+                          { id: string; name: string; phone: string }[]
+                      >,
+                  ),
+            getWhatsAppGatewaySummary(),
+            report.pe
+                ? getPuskesmasPeDefaults(
+                      report.pe.institutionId ?? resolvedPuskesmasId,
+                  )
+                : Promise.resolve(null),
+            getRolePermissionsMap(),
+        ]);
+    const dbdMatrixSummary = getModuleMatrixTargets(
+        'DBD',
+        rolePermissionsMap,
+    ).summaryText;
     const resolvedPeMeta = report.pe
         ? resolvePeDocumentMeta({
               formData: report.pe.formData,
@@ -316,6 +326,7 @@ export default async function LaporanDetailPage({
                                 includeReplyInstructions={
                                     report.status === 'ASSIGNED'
                                 }
+                                matrixSummary={dbdMatrixSummary}
                                 gatewayEnabled={waGateway.enabled}
                             />
                         )}
@@ -1215,6 +1226,7 @@ export default async function LaporanDetailPage({
                                         targets={manualNotifyTargets}
                                         puskesmasName={resolvedPuskesmasName}
                                         puskesmasOfficers={puskesmasOfficers}
+                                        matrixSummary={dbdMatrixSummary}
                                         gatewayEnabled={waGateway.enabled}
                                         label="Kirim Notif PE"
                                         size="xs"
@@ -1463,6 +1475,7 @@ export default async function LaporanDetailPage({
                                         targets={manualNotifyTargets}
                                         puskesmasName={resolvedPuskesmasName}
                                         puskesmasOfficers={puskesmasOfficers}
+                                        matrixSummary={dbdMatrixSummary}
                                         gatewayEnabled={waGateway.enabled}
                                         label="Kirim Notif Fogging"
                                         size="xs"

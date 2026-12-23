@@ -211,6 +211,7 @@ describe('PAGHBTB contracts & Kemenkes clinical guidance', () => {
             hasPatientPhone: true,
         });
         expect(targets.map((t) => t.value)).toEqual([
+            'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
             'PUSKESMAS_AND_DINKES',

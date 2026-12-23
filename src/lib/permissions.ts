@@ -1200,3 +1200,65 @@ export function defaultHomeForPermissions(
     if (permissions.includes('admin:view')) return '/admin/pengguna';
     return '/pengumuman';
 }
+
+const MATRIX_MODULE_WA_KEY: Record<
+    'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO',
+    PermissionKey
+> = {
+    DBD: 'wa_dbd:view',
+    GHPR: 'wa_ghpr:view',
+    PAGHBTB: 'wa_paghbtb:view',
+    LEPTO: 'wa_lepto:view',
+};
+
+const MATRIX_MODULE_NOTIF_KEY: Record<
+    'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO',
+    PermissionKey
+> = {
+    DBD: 'notif_dbd:view',
+    GHPR: 'notif_ghpr:view',
+    PAGHBTB: 'notif_paghbtb:view',
+    LEPTO: 'notif_lepto:view',
+};
+
+export function getModuleMatrixTargets(
+    program: 'DBD' | 'GHPR' | 'PAGHBTB' | 'LEPTO',
+    templateByProfile?: Partial<Record<RoleProfile, readonly PermissionKey[]>>,
+): {
+    waRoles: RoleProfile[];
+    notifRoles: RoleProfile[];
+    waRoleLabels: string[];
+    notifRoleLabels: string[];
+    summaryText: string;
+} {
+    const waKey = MATRIX_MODULE_WA_KEY[program];
+    const notifKey = MATRIX_MODULE_NOTIF_KEY[program];
+    const waRoles: RoleProfile[] = [];
+    const notifRoles: RoleProfile[] = [];
+
+    for (const profile of ROLE_PROFILES) {
+        const list =
+            templateByProfile?.[profile] ?? DEFAULT_ROLE_PERMISSIONS[profile];
+        if (list.includes('wa:view') && list.includes(waKey)) {
+            waRoles.push(profile);
+        }
+        if (list.includes('notif:view') && list.includes(notifKey)) {
+            notifRoles.push(profile);
+        }
+    }
+
+    const waRoleLabels = waRoles.map((p) => ROLE_PROFILE_LABEL[p]);
+    const notifRoleLabels = notifRoles.map((p) => ROLE_PROFILE_LABEL[p]);
+    const summaryText =
+        waRoleLabels.length > 0
+            ? `Sasaran WA Modul ${program}: ${waRoleLabels.join(', ')}`
+            : `Belum ada role dengan ceklis WhatsApp aktif untuk modul ${program} di Matriks Role & Hak Akses.`;
+
+    return {
+        waRoles,
+        notifRoles,
+        waRoleLabels,
+        notifRoleLabels,
+        summaryText,
+    };
+}
