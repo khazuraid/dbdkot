@@ -216,7 +216,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
 
         const adminHrefs = NAV.ADMIN.flatMap((g) => g.items.map((i) => i.href));
         for (const requiredHref of [
-            '/laporan/baru',
+            '/laporan',
             '/laporan/analitik',
             '/pe',
             '/abj',
@@ -229,6 +229,7 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         ]) {
             expect(adminHrefs).toContain(requiredHref);
         }
+        expect(adminHrefs).not.toContain('/laporan/baru');
         expect(adminHrefs).not.toContain('/admin');
 
         const rsHrefs = NAV.RUMAH_SAKIT.flatMap((g) =>
@@ -501,8 +502,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
         expect(hasPermission(linsekPerms, 'ghpr:update')).toBe(false);
         expect(hasPermission(linsekPerms, 'paghbtb:update')).toBe(false);
 
-        // 4. ARBOVIROSIS is a Puskesmas officer: DBD/PE/ABJ/Fogging (incl. create
-        //    & /laporan/baru), excluding GHPR/PAGHBTB/Stok.
+        // 4. ARBOVIROSIS is a Puskesmas officer: DBD/PE/ABJ/Fogging (incl. create),
+        //    excluding GHPR/PAGHBTB/Stok. `/laporan/baru` lives on the list page CTA.
         const arboPerms = resolveEffectivePermissions({
             role: 'PUSKESMAS',
             roleProfile: 'ARBOVIROSIS',
@@ -528,7 +529,8 @@ describe('RBAC matrix contracts across ADMIN, DINKES, PUSKESMAS, and RUMAH_SAKIT
             'ARBOVIROSIS',
             arboPerms,
         ).flatMap((g) => g.items.map((i) => i.href));
-        expect(arboNavHrefs).toContain('/laporan/baru');
+        expect(arboNavHrefs).toContain('/laporan');
+        expect(arboNavHrefs).not.toContain('/laporan/baru');
         expect(arboNavHrefs).not.toContain('/ghpr');
 
         // 5. ZOONOSIS is a Puskesmas officer: GHPR + PAGHBTB + Stok, excluding DBD

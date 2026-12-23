@@ -33,12 +33,11 @@ export const NAV: Record<Role, NavGroup[]> = {
             items: [{ href: '/dasbor', label: 'Dasbor' }],
         },
         {
-            label: 'Pelaporan DBD',
+            label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Daftar Kasus DBD' },
-                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
+                { href: '/laporan', label: 'Kasus DBD' },
                 { href: '/laporan/analitik', label: 'Peta & Tren DBD' },
-                { href: '/laporan/rekap', label: 'Rekap DBD RS' },
+                { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
@@ -52,11 +51,11 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+                { href: '/lepto/rekap', label: 'Rekap Leptospirosis' },
             ],
         },
         {
-            label: 'Surveilans PAGHBTB',
+            label: 'Hewan Berbisa (PAGHBTB)',
             items: [
                 { href: '/paghbtb', label: 'Kasus PAGHBTB' },
                 { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
@@ -79,18 +78,17 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Daftar Kasus DBD' },
-                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
-                { href: '/laporan/analitik', label: 'Peta & Klaster' },
+                { href: '/laporan', label: 'Kasus DBD' },
+                { href: '/laporan/analitik', label: 'Peta & Klaster DBD' },
                 { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
-            label: 'PE, ABJ & Vektor',
+            label: 'Pengendalian Vektor & PE',
             items: [
-                { href: '/pe', label: 'Penyelidikan Epidemiologi' },
-                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
-                { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
+                { href: '/pe', label: 'PE DBD' },
+                { href: '/abj', label: 'Survei Jentik (ABJ)' },
+                { href: '/tindak-lanjut', label: 'Fogging & Tindak Lanjut' },
                 { href: '/aset', label: 'Logistik & Aset Vektor' },
             ],
         },
@@ -105,16 +103,13 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Leptospirosis',
             items: [
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
-                {
-                    href: '/lepto/pe',
-                    label: 'Penyelidikan Epidemiologi (PE)',
-                },
+                { href: '/lepto/pe', label: 'PE Leptospirosis' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
-                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+                { href: '/lepto/rekap', label: 'Rekap Leptospirosis' },
             ],
         },
         {
-            label: 'Surveilans PAGHBTB',
+            label: 'Hewan Berbisa (PAGHBTB)',
             items: [
                 { href: '/paghbtb', label: 'Kasus PAGHBTB' },
                 { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
@@ -137,22 +132,21 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Semua Kasus DBD' },
-                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
+                { href: '/laporan', label: 'Kasus DBD' },
                 {
                     href: '/admin/koreksi-wilayah',
-                    label: 'Koreksi & Lintas Wilayah',
+                    label: 'Koreksi Wilayah DBD',
                 },
-                { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
-                { href: '/laporan/rekap', label: 'Rekap DBD Kemenkes' },
+                { href: '/laporan/analitik', label: 'Peta & Klaster DBD' },
+                { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
-            label: 'PE, ABJ & Vektor',
+            label: 'Pengendalian Vektor & PE',
             items: [
-                { href: '/pe', label: 'PE & Verifikasi' },
-                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
-                { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
+                { href: '/pe', label: 'PE & Verifikasi DBD' },
+                { href: '/abj', label: 'Survei Jentik (ABJ)' },
+                { href: '/tindak-lanjut', label: 'Fogging & Tindak Lanjut' },
                 { href: '/aset', label: 'Logistik & Aset Vektor' },
             ],
         },
@@ -160,7 +154,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
-                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
+                { href: '/ghpr/pemantauan', label: 'Observasi Hewan (14 Hr)' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
                 { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
             ],
@@ -171,11 +165,11 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
                 { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
-                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+                { href: '/lepto/rekap', label: 'Rekap Leptospirosis' },
             ],
         },
         {
-            label: 'Surveilans PAGHBTB',
+            label: 'Hewan Berbisa (PAGHBTB)',
             items: [
                 { href: '/paghbtb', label: 'Kasus PAGHBTB' },
                 { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
@@ -191,7 +185,7 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/admin/kelurahan', label: 'Kelurahan & Zonasi' },
                 {
                     href: '/admin/rujukan-luar-wilayah',
-                    label: 'Rujukan Luar Wilayah',
+                    label: 'Rujukan WA Luar Wilayah',
                 },
             ],
         },
@@ -212,22 +206,21 @@ export const NAV: Record<Role, NavGroup[]> = {
         {
             label: 'Surveilans DBD',
             items: [
-                { href: '/laporan', label: 'Semua Kasus DBD' },
-                { href: '/laporan/baru', label: 'Lapor DBD Baru' },
+                { href: '/laporan', label: 'Kasus DBD' },
                 {
                     href: '/admin/koreksi-wilayah',
-                    label: 'Koreksi & Lintas Wilayah',
+                    label: 'Koreksi Wilayah DBD',
                 },
-                { href: '/laporan/analitik', label: 'Peta & Klaster Kota' },
+                { href: '/laporan/analitik', label: 'Peta & Klaster DBD' },
                 { href: '/laporan/rekap', label: 'Rekap DBD' },
             ],
         },
         {
-            label: 'PE, ABJ & Vektor',
+            label: 'Pengendalian Vektor & PE',
             items: [
-                { href: '/pe', label: 'PE & Verifikasi' },
-                { href: '/abj', label: 'Surveilans ABJ (SILANTOR)' },
-                { href: '/tindak-lanjut', label: 'Tindak Lanjut & Fogging' },
+                { href: '/pe', label: 'PE & Verifikasi DBD' },
+                { href: '/abj', label: 'Survei Jentik (ABJ)' },
+                { href: '/tindak-lanjut', label: 'Fogging & Tindak Lanjut' },
                 { href: '/aset', label: 'Logistik & Aset Vektor' },
             ],
         },
@@ -235,13 +228,13 @@ export const NAV: Record<Role, NavGroup[]> = {
             label: 'Surveilans Rabies (GHPR)',
             items: [
                 { href: '/ghpr', label: 'Kasus GHPR' },
-                { href: '/ghpr/pemantauan', label: 'Pemantauan Hewan' },
+                { href: '/ghpr/pemantauan', label: 'Observasi Hewan (14 Hr)' },
                 { href: '/ghpr/rekap', label: 'Rekap GHPR' },
                 { href: '/ghpr/stok', label: 'Stok SAR, VAR & SABU' },
             ],
         },
         {
-            label: 'Surveilans PAGHBTB',
+            label: 'Hewan Berbisa (PAGHBTB)',
             items: [
                 { href: '/paghbtb', label: 'Kasus PAGHBTB' },
                 { href: '/paghbtb/rekap', label: 'Rekap PAGHBTB' },
@@ -253,25 +246,25 @@ export const NAV: Record<Role, NavGroup[]> = {
                 { href: '/lepto', label: 'Kasus Leptospirosis' },
                 { href: '/lepto/pe', label: 'PE & Verifikasi Lepto' },
                 { href: '/lepto/pemantauan', label: 'Pemantauan Mingguan' },
-                { href: '/lepto/rekap', label: 'Rekap Lepto' },
+                { href: '/lepto/rekap', label: 'Rekap Leptospirosis' },
             ],
         },
         {
             label: 'Master Data & Keamanan',
             items: [
-                { href: '/admin/pengguna', label: 'Pengguna & Hak Akses' },
-                { href: '/admin/hak-akses', label: 'Matriks Role & Ceklis' },
+                { href: '/admin/pengguna', label: 'Pengguna & Akun' },
+                { href: '/admin/hak-akses', label: 'Hak Akses & Role' },
                 {
                     href: '/admin/institusi',
                     label: 'Institusi & Rabies Center',
                 },
-                { href: '/admin/kelurahan', label: 'Kelurahan & Batas' },
+                { href: '/admin/kelurahan', label: 'Kelurahan & Zonasi' },
                 {
                     href: '/admin/rujukan-luar-wilayah',
-                    label: 'Rujukan Luar Wilayah',
+                    label: 'Rujukan WA Luar Wilayah',
                 },
                 { href: '/admin/audit-log', label: 'Audit Log Keamanan' },
-                { href: '/admin/berkas', label: 'Berkas Unggahan' },
+                { href: '/admin/berkas', label: 'Arsip Lampiran' },
             ],
         },
         {
@@ -285,6 +278,70 @@ export const NAV: Record<Role, NavGroup[]> = {
     ],
 };
 
+export const ROUTE_TITLES: Record<string, string> = {
+    dasbor: 'Dasbor',
+    laporan: 'Surveilans DBD',
+    'perlu-action': 'Perlu Tindakan',
+    analitik: 'Peta & Klaster',
+    rekap: 'Rekap Surveilans',
+    baru: 'Formulir Baru',
+    edit: 'Ubah Data',
+    ghpr: 'Surveilans GHPR (Rabies)',
+    lepto: 'Surveilans Leptospirosis',
+    pemantauan: 'Pemantauan',
+    paghbtb: 'Hewan Berbisa (PAGHBTB)',
+    stok: 'Stok SAR, VAR & SABU',
+    pe: 'Penyelidikan Epidemiologi',
+    abj: 'Survei Jentik (ABJ)',
+    tugas: 'Daftar Tugas',
+    verifikasi: 'Verifikasi',
+    'tindak-lanjut': 'Fogging & Tindak Lanjut',
+    aset: 'Logistik & Aset Vektor',
+    notifikasi: 'Notifikasi',
+    pengumuman: 'Pengumuman',
+    pesan: 'Pesan Lapangan',
+    pengaturan: 'Pengaturan',
+    panduan: 'Panduan Pemula',
+    admin: 'Administrasi',
+    pengguna: 'Pengguna & Akun',
+    'hak-akses': 'Hak Akses & Role',
+    institusi: 'Institusi & Rabies Center',
+    kelurahan: 'Kelurahan & Zonasi',
+    'koreksi-wilayah': 'Koreksi Wilayah DBD',
+    'rujukan-luar-wilayah': 'Rujukan WA Luar Wilayah',
+    berkas: 'Arsip Lampiran',
+    'audit-log': 'Audit Log Keamanan',
+};
+
+const UUID_LIKE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const DETAIL_PARENT_LABEL: Record<string, string> = {
+    laporan: 'Detail Laporan DBD',
+    ghpr: 'Detail Kasus GHPR',
+    lepto: 'Detail Kasus Leptospirosis',
+    paghbtb: 'Detail Kasus PAGHBTB',
+    pe: 'Detail PE',
+    abj: 'Detail Survei ABJ',
+    pesan: 'Percakapan',
+};
+
+export function resolveBreadcrumbs(
+    pathname: string,
+): Array<{ href: string; label: string }> {
+    const segments = pathname.split('/').filter(Boolean);
+    return segments.map((seg, idx) => {
+        const href = `/${segments.slice(0, idx + 1).join('/')}`;
+        const prev = idx > 0 ? segments[idx - 1] : '';
+        const label =
+            ROUTE_TITLES[seg] ??
+            (UUID_LIKE.test(seg)
+                ? (DETAIL_PARENT_LABEL[prev] ?? 'Detail')
+                : seg);
+        return { href, label };
+    });
+}
+
 export const ROLE_LABEL: Record<Role, string> = {
     ADMIN: 'Administrator',
     DINKES: 'Dinas Kesehatan',
@@ -293,9 +350,8 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 const DBD_GROUP_LABELS = new Set([
-    'Pelaporan DBD',
     'Surveilans DBD',
-    'PE, ABJ & Vektor',
+    'Pengendalian Vektor & PE',
 ]);
 
 const GHPR_GROUP_LABELS = new Set([
@@ -303,7 +359,7 @@ const GHPR_GROUP_LABELS = new Set([
     'Surveilans Leptospirosis',
 ]);
 
-const PAGHBTB_GROUP_LABELS = new Set(['Surveilans PAGHBTB']);
+const PAGHBTB_GROUP_LABELS = new Set(['Hewan Berbisa (PAGHBTB)']);
 
 function isNavItemPermitted(
     href: string,
@@ -508,7 +564,7 @@ export function getNavForActor(
             if (dbdGroup) {
                 dbdGroup.items.push({
                     href: '/admin/koreksi-wilayah',
-                    label: 'Koreksi & Lintas Wilayah',
+                    label: 'Koreksi Wilayah DBD',
                 });
             }
         }

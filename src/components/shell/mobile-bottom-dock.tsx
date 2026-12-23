@@ -10,6 +10,7 @@ import {
     PlusCircle,
     ScrollText,
     Search,
+    Send,
     ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
@@ -74,11 +75,11 @@ const DKPPP_DOCK: DockItem[] = [
     { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
     {
         href: '/ghpr/pemantauan',
-        label: 'Pantau HPR',
+        label: 'Hewan',
         icon: ShieldAlert,
         primary: true,
     },
-    { href: '/pengumuman', label: 'Pengumuman', icon: ScrollText },
+    { href: '/pengumuman', label: 'Info', icon: ScrollText },
     { href: '/pesan', label: 'Pesan', icon: MessageSquare },
 ];
 
@@ -93,7 +94,7 @@ const LINSEK_DOCK: DockItem[] = [
 const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
     RUMAH_SAKIT: [
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
-        { href: '/laporan', label: 'Laporan', icon: FileText },
+        { href: '/laporan', label: 'DBD', icon: FileText },
         {
             href: '/laporan/baru',
             label: 'Lapor',
@@ -104,17 +105,17 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
     ],
     PUSKESMAS: [
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
-        { href: '/laporan', label: 'Kasus', icon: FileText },
+        { href: '/laporan', label: 'DBD', icon: FileText },
         { href: '/pe/baru', label: 'Buat PE', icon: PlusCircle, primary: true },
         { href: '/abj', label: 'ABJ', icon: ShieldCheck },
         { href: '/tindak-lanjut', label: 'Fogging', icon: Activity },
     ],
     DINKES: [
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
-        { href: '/laporan', label: 'Kasus', icon: FileText },
+        { href: '/laporan', label: 'DBD', icon: FileText },
         {
             href: '/pe?tab=verifikasi',
-            label: 'Verifikasi',
+            label: 'Verif PE',
             icon: Search,
             primary: true,
         },
@@ -123,12 +124,17 @@ const DOCK_BY_ROLE: Record<Role, DockItem[]> = {
     ],
     ADMIN: [
         { href: '/dasbor', label: 'Dasbor', icon: LayoutDashboard },
-        { href: '/laporan', label: 'Kasus', icon: FileText },
+        { href: '/laporan', label: 'DBD', icon: FileText },
         {
             href: '/admin/pengguna',
             label: 'Pengguna',
             icon: ShieldCheck,
             primary: true,
+        },
+        {
+            href: '/admin/rujukan-luar-wilayah',
+            label: 'Rujukan',
+            icon: Send,
         },
         { href: '/tindak-lanjut', label: 'Fogging', icon: Activity },
     ],
@@ -239,16 +245,24 @@ export function MobileBottomDock({
                         <li key={item.href}>
                             <Link
                                 href={item.href}
+                                title={item.label}
+                                aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] px-2 py-1 text-[11px] font-medium transition-colors active:scale-[0.98]',
+                                    'flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] px-1 py-1.5 text-[11px] leading-none tracking-[-0.01em] transition-colors active:scale-[0.97]',
                                     item.primary
-                                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-2xs'
                                         : active
-                                          ? 'bg-[var(--active)] text-[var(--accent)]'
-                                          : 'text-muted-foreground hover:text-foreground',
+                                          ? 'bg-[var(--active)] font-semibold text-[var(--accent)]'
+                                          : 'font-medium text-foreground/80 hover:bg-[var(--raised)] hover:text-foreground',
                                 )}
                             >
-                                <Icon className="size-4" aria-hidden />
+                                <Icon
+                                    className="size-[18px] shrink-0"
+                                    strokeWidth={
+                                        item.primary || active ? 2.1 : 1.75
+                                    }
+                                    aria-hidden
+                                />
                                 <span className="truncate">{item.label}</span>
                             </Link>
                         </li>
