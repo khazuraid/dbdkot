@@ -18,6 +18,9 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { SmartTriageBanner } from '@/components/ai/smart-triage-banner';
+import { VoiceDictationButton } from '@/components/ai/voice-dictation-button';
 import { DomicileGeotagPanel } from '@/components/geo/domicile-geotag-panel';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
@@ -953,6 +956,48 @@ export function GhprForm({
 
     return (
         <div className="space-y-5 pb-16 sm:pb-6">
+            <InputErrorBanner
+                module="GHPR"
+                entityId={initialData?.id}
+                kelurahanOptions={kelurahanOptions}
+                values={{
+                    patientNik,
+                    patientName,
+                    patientGender,
+                    patientBirthDate,
+                    incidentAt,
+                    treatmentDate,
+                    varGiven,
+                    varRegimen,
+                    sarGiven,
+                    sarType,
+                    sarDose,
+                    exposureCategory,
+                    animalType,
+                    animalTypeOther,
+                    kelurahan,
+                    kecamatan,
+                    kota,
+                    latitude,
+                    longitude,
+                }}
+            />
+            <SmartTriageBanner
+                module="GHPR"
+                excludeReportId={initialData?.id}
+                values={{
+                    patientNik,
+                    patientName,
+                    kelurahan,
+                    incidentAt,
+                    exposureCategory,
+                    isHighRiskWound,
+                    varGiven,
+                    sarGiven,
+                    latitude,
+                    longitude,
+                }}
+            />
             {/* Step Navigator */}
             <nav
                 aria-label="Navigasi bagian formulir GHPR"
@@ -2183,15 +2228,27 @@ export function GhprForm({
                                 label="Kronologi Kejadian"
                                 htmlFor="ghpr-chronology"
                             >
-                                <Textarea
-                                    id="ghpr-chronology"
-                                    rows={2}
-                                    value={chronology}
-                                    onChange={(e) =>
-                                        setChronology(e.target.value)
-                                    }
-                                    placeholder="Ceritakan kronologi singkat kejadian gigitan atau cakaran…"
-                                />
+                                <div className="space-y-1.5">
+                                    <div className="flex justify-end">
+                                        <VoiceDictationButton
+                                            label="Dikte Kronologi"
+                                            onTranscript={(txt) =>
+                                                setChronology((prev) =>
+                                                    [prev, txt].filter(Boolean).join(' '),
+                                                )
+                                            }
+                                        />
+                                    </div>
+                                    <Textarea
+                                        id="ghpr-chronology"
+                                        rows={2}
+                                        value={chronology}
+                                        onChange={(e) =>
+                                            setChronology(e.target.value)
+                                        }
+                                        placeholder="Ceritakan kronologi singkat kejadian gigitan atau cakaran…"
+                                    />
+                                </div>
                             </FormField>
                         </div>
                     </Panel>

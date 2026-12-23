@@ -2148,6 +2148,82 @@ export const crossBorderReferrals = pgTable(
     ],
 );
 
+// ---------------------------------------------------------------------------
+// VEKTORIS Radar AI tables (Zero PII, lightweight)
+// ---------------------------------------------------------------------------
+
+export const aiAlerts = pgTable(
+    'ai_alerts',
+    {
+        id: id(),
+        alertKey: text('alert_key').notNull(),
+        category: text('category').notNull(),
+        program: text('program').notNull(),
+        severity: text('severity').notNull(),
+        entityType: text('entity_type'),
+        entityId: uuid('entity_id'),
+        kelurahan: text('kelurahan'),
+        institutionId: uuid('institution_id').references(
+            () => institutions.id,
+            { onDelete: 'set null' },
+        ),
+        title: text('title').notNull(),
+        summary: text('summary').notNull(),
+        factorsJson: jsonb('factors_json')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        status: text('status').notNull().default('ACTIVE'),
+        notifiedAt: timestamp('notified_at', { withTimezone: true }),
+        acknowledgedBy: text('acknowledged_by'),
+        acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (t) => [
+        unique('ai_alerts_alert_key_unique').on(t.alertKey),
+        index('ai_alerts_status_severity_idx').on(
+            t.status,
+            t.severity,
+            t.createdAt,
+        ),
+        index('ai_alerts_inst_program_idx').on(
+            t.institutionId,
+            t.program,
+            t.status,
+        ),
+        index('ai_alerts_entity_status_idx').on(
+            t.entityType,
+            t.entityId,
+            t.status,
+        ),
+    ],
+);
+
+export const aiWebhookEndpoints = pgTable('ai_webhook_endpoints', {
+    id: id(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    secretEncrypted: text('secret_encrypted').notNull(),
+    events: text('events')
+        .array()
+        .notNull()
+        .default(sql`'{}'::text[]`),
+    minSeverity: text('min_severity').notNull().default('HIGH'),
+    isActive: boolean('is_active').notNull().default(true),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
+    lastDeliveryAt: timestamp('last_delivery_at', { withTimezone: true }),
+    lastStatusCode: integer('last_status_code'),
+    recentDeliveriesJson: jsonb('recent_deliveries_json')
+        .notNull()
+        .default(sql`'[]'::jsonb`),
+    createdById: uuid('created_by_id').references(() => users.id, {
+        onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+});
+
 export const schema = {
     user,
     session,
@@ -2199,6 +2275,8 @@ export const schema = {
     rolePermissions,
     crossBorderWaContacts,
     crossBorderReferrals,
+    aiAlerts,
+    aiWebhookEndpoints,
 };
 
 export const institutionsRelations = relations(institutions, ({ many }) => ({

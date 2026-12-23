@@ -125,7 +125,8 @@ export type SlaJob = {
         | 'GHPR_VAR_H1'
         | 'GHPR_VAR_DAY0'
         | 'GHPR_OBS_14D'
-        | 'LEPTO_WEEKLY_REMINDER';
+        | 'LEPTO_WEEKLY_REMINDER'
+        | 'AI_RADAR_SWEEP';
 };
 export type WhatsAppDispatchJob = {
     recipientPhone: string;
@@ -138,10 +139,19 @@ export type WhatsAppDispatchJob = {
     paghbtbReportId?: string | null;
     leptoReportId?: string | null;
     eventKind: WaEventKind;
+    alertSeverity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+    alertCode?: string;
     message: string;
     bypassCooldown?: boolean;
     /** Normalized phones that already succeeded on an earlier retry attempt. */
     alreadySentPhones?: string[];
+};
+export type AiWebhookDispatchJob = {
+    kind: 'AI_WEBHOOK';
+    endpointId: string;
+    event: 'ai_alert.created' | 'ai_alert.test';
+    alertKey?: string | null;
+    payload: Record<string, unknown>;
 };
 export type ClusterDetectorJob = { reportId: string };
 export type FoggingSchedulerJob = {
@@ -299,4 +309,21 @@ export async function enqueueGhprObservationReminder(
         { ghprReportId, phase: 'GHPR_OBS_14D' } satisfies SlaJob,
         { delay, jobId: `ghpr-obs-14d-${ghprReportId}` },
     );
+}
+
+export async function enqueueAiRadarSweep() {
+    return getQueue(QUEUE_NAMES.sla).add(
+        'ai-radar-sweep',
+        { phase: 'AI_RADAR_SWEEP' } satisfies SlaJob,
+        { jobId: `ai-radar-sweep-${Math.floor(Date.now() / 60_000)}` },
+    );
+}
+
+export async function enqueueAiWebhookDispatch(
+    job: Omit<AiWebhookDispatchJob, 'kind'>,
+) {
+    return getQueue(QUEUE_NAMES.notify).add('ai-webhook-dispatch', {
+        kind: 'AI_WEBHOOK',
+        ...job,
+    } satisfies AiWebhookDispatchJob);
 }

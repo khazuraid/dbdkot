@@ -466,4 +466,75 @@ describe('2-Way WhatsApp Reply Confirmation Parser', () => {
             }).isGroup,
         ).toBe(true);
     });
+
+    it('parses VEKTORIS Radar AI 2-way commands and rejects casual chat', () => {
+        expect(parseWaReplyCommand('RADAR')).toEqual({ action: 'AI_RADAR' });
+        expect(parseWaReplyCommand('ringkasan!')).toEqual({ action: 'AI_RADAR' });
+        expect(parseWaReplyCommand('AKSI')).toEqual({ action: 'AI_ACTIONS' });
+        expect(parseWaReplyCommand('prioritas')).toEqual({ action: 'AI_ACTIONS' });
+        expect(parseWaReplyCommand('TANYA kelurahan mana paling rawan DBD?')).toEqual({
+            action: 'AI_ASK',
+            question: 'kelurahan mana paling rawan DBD?',
+        });
+        expect(parseWaReplyCommand('ACK A1B2C3')).toEqual({
+            action: 'AI_ACK',
+            alertCode: 'A1B2C3',
+        });
+        expect(parseWaReplyCommand('SELESAI A1B2C3')).toEqual({
+            action: 'AI_RESOLVE',
+            alertCode: 'A1B2C3',
+        });
+        expect(parseWaReplyCommand('Selesai')).toEqual({
+            action: 'AI_RESOLVE',
+            alertCode: null,
+        });
+        // Anti-false-positive on casual messages
+        expect(parseWaReplyCommand('Terima kasih sudah radar info')).toBeNull();
+        expect(parseWaReplyCommand('Saya mau tanya sebentar pak')).toBeNull();
+        expect(parseWaReplyCommand('Pekerjaan sudah selesai semua terima kasih')).toBeNull();
+    });
+
+    it('allows only CRITICAL AI_EWS_ALERT to bypass quiet hours and daily cap', () => {
+        const quietNightUtc = new Date('2026-12-23T16:00:00Z'); // 23:00 WIB
+        const baseParams = {
+            now: quietNightUtc,
+            config: {
+                gatewayPhone: '',
+                dailyLimit: 10,
+                dailyColdLimit: 5,
+                quietHoursEnabled: true,
+                quietStartHourWib: 21,
+                quietEndHourWib: 6,
+                autoSuppressEnabled: true,
+                suppressAfterFailures: 3,
+            },
+            sessionState: { status: 'ready', updatedAt: quietNightUtc.toISOString() },
+            isWarmContact: true,
+            isContactSuppressed: false,
+            todaySentTotal: 15,
+            todaySentCold: 0,
+        };
+
+        const critical = evaluateAntiBanGuard({
+            ...baseParams,
+            eventKind: 'AI_EWS_ALERT',
+            alertSeverity: 'CRITICAL',
+        });
+        expect(critical.allowed).toBe(true);
+
+        const high = evaluateAntiBanGuard({
+            ...baseParams,
+            eventKind: 'AI_EWS_ALERT',
+            alertSeverity: 'HIGH',
+        });
+        expect(high.allowed).toBe(false);
+        if (!high.allowed) expect(high.code).toBe('QUIET_HOURS');
+
+        const medium = evaluateAntiBanGuard({
+            ...baseParams,
+            eventKind: 'AI_EWS_ALERT',
+            alertSeverity: 'MEDIUM',
+        });
+        expect(medium.allowed).toBe(false);
+    });
 });

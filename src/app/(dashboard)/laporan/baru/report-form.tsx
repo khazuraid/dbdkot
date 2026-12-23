@@ -28,6 +28,9 @@ import { useForm, useWatch } from 'react-hook-form';
 import { NumericFormat, PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { LabOcrScanner } from '@/components/ai/lab-ocr-scanner';
+import { SmartTriageBanner } from '@/components/ai/smart-triage-banner';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import {
     type StagedAttachment,
@@ -1225,6 +1228,49 @@ export function ReportForm({
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
                 <div className="min-w-0 space-y-5">
+                    <LabOcrScanner
+                        module="DBD"
+                        onApply={(ocr) => {
+                            if (ocr.nik) setValue('patientNik', ocr.nik, { shouldValidate: true });
+                            if (ocr.patientName) setValue('patientName', ocr.patientName, { shouldValidate: true });
+                            if (ocr.testDateIso) setValue('admissionDate', ocr.testDateIso, { shouldValidate: true });
+                            if (ocr.plateletCount !== null) setValue('plateletCount', String(ocr.plateletCount), { shouldValidate: true });
+                            if (ocr.hematocrit !== null) setValue('hematocrit', String(ocr.hematocrit), { shouldValidate: true });
+                            if (ocr.ns1Result) setValue('ns1Result', ocr.ns1Result, { shouldValidate: true });
+                            if (ocr.igmResult) setValue('igmResult', ocr.igmResult, { shouldValidate: true });
+                            if (ocr.iggResult) setValue('iggResult', ocr.iggResult, { shouldValidate: true });
+                        }}
+                    />
+                    <InputErrorBanner
+                        module="DBD"
+                        values={watched as Record<string, unknown>}
+                        kelurahanOptions={kelurahanOptions}
+                        onApplyFix={(fix) => {
+                            if (fix.field === 'coordinates' && fix.value && typeof fix.value === 'object') {
+                                const c = fix.value as { latitude: number; longitude: number };
+                                setValue('latitude', c.latitude.toFixed(6), { shouldValidate: true });
+                                setValue('longitude', c.longitude.toFixed(6), { shouldValidate: true });
+                            } else {
+                                setValue(
+                                    fix.field as keyof FormValues,
+                                    String(fix.value) as never,
+                                    { shouldValidate: true },
+                                );
+                            }
+                        }}
+                    />
+                    <SmartTriageBanner
+                        module="DBD"
+                        values={watched as Record<string, unknown>}
+                        onApplyCoordinates={(lat, lng) => {
+                            setValue('latitude', lat.toFixed(6), { shouldValidate: true });
+                            setValue('longitude', lng.toFixed(6), { shouldValidate: true });
+                        }}
+                        onApplyRouting={(kel, kec) => {
+                            setValue('kelurahan', kel, { shouldValidate: true });
+                            if (kec) setValue('kecamatan', kec, { shouldValidate: true });
+                        }}
+                    />
                     {((hasAttemptedSubmit && errorEntries.length > 0) ||
                         formError) && (
                         <div

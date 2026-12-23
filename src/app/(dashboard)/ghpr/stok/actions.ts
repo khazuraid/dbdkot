@@ -14,6 +14,9 @@ function revalidateSerum() {
     revalidatePath('/ghpr/stok');
     revalidatePath('/ghpr/baru');
     revalidatePath('/ghpr');
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 }
 
 export async function createSerumStockAction(raw: unknown) {

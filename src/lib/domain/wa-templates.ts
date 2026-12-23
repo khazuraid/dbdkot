@@ -226,6 +226,7 @@ export const WA_EVENT_LABELS: Record<string, string> = {
     LEPTO_PE_REJECTED: 'PE Leptospirosis Dikembalikan Dinkes',
     LEPTO_KLB_ALERT: 'ALERT KLB Leptospirosis',
     LEPTO_WEEKLY_REMINDER: 'Pengingat Laporan Mingguan Leptospirosis',
+    AI_EWS_ALERT: 'Peringatan Dini VEKTORIS Radar AI',
 };
 
 export function getWaEventLabel(eventKind: string): string {
@@ -1314,5 +1315,43 @@ export function buildWaLeptoMessage(input: WaLeptoTemplateInput): string {
     lines.push('Atas perhatian dan kerja samanya, kami ucapkan terima kasih.');
     lines.push('_Tim Surveilans Zoonosis — Dinas Kesehatan (VEKTORIS)_');
 
+    return lines.join('\n');
+}
+
+/**
+ * Zero-PII WhatsApp template for VEKTORIS Radar AI alerts.
+ * Includes shortCode so officers can reply `ACK <kode>` or `SELESAI <kode>`.
+ */
+export function buildWaAiAlertMessage(params: {
+    shortCode: string;
+    category: string;
+    program: string;
+    severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+    title: string;
+    summary: string;
+    kelurahan?: string | null;
+    origin?: string;
+}): string {
+    const url = buildAppUrl('/radar-ai', params.origin);
+    const lines = [
+        `*[VEKTORIS RADAR AI · ${params.severity}]*`,
+        `Kode Alert: *${params.shortCode}*`,
+        `Modul: ${params.program} · Kategori: ${params.category}`,
+        '',
+        `*${params.title}*`,
+        params.summary,
+    ];
+    if (params.kelurahan?.trim()) {
+        lines.push(`Wilayah: Kel. ${params.kelurahan.trim()}`);
+    }
+    lines.push('');
+    lines.push(`Detail & Dashboard: ${url}`);
+    lines.push('');
+    lines.push('*Balasan Cepat Petugas:*');
+    lines.push(`• Balas *ACK ${params.shortCode}* untuk konfirmasi diterima.`);
+    lines.push(`• Balas *SELESAI ${params.shortCode}* jika sudah ditindaklanjuti.`);
+    lines.push('• Balas *RADAR* atau *AKSI* untuk ringkasan terbaru.');
+    lines.push('');
+    lines.push('_Peringatan otomatis lokal (0 PII pasien) — VEKTORIS Radar AI_');
     return lines.join('\n');
 }

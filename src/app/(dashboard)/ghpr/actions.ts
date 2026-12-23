@@ -48,7 +48,13 @@ function revalidateGhpr(id?: string) {
     if (id) {
         revalidatePath(`/ghpr/${id}`);
         revalidatePath(`/ghpr/pemantauan/${id}`);
+        void import('@/lib/domain/ai-radar').then((m) =>
+            m.resolveInputErrorAlertsForEntity('GHPR_REPORT', id),
+        );
     }
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 }
 
 async function requireGhprActor(requiredPermission?: PermissionKey) {

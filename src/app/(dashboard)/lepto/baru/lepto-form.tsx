@@ -31,6 +31,9 @@ import {
 } from 'react-hook-form';
 import { PatternFormat } from 'react-number-format';
 import { toast } from 'sonner';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { LabOcrScanner } from '@/components/ai/lab-ocr-scanner';
+import { SmartTriageBanner } from '@/components/ai/smart-triage-banner';
 import { DomicileGeotagPanel } from '@/components/geo/domicile-geotag-panel';
 import {
     WilayahCascadingSelect,
@@ -1305,6 +1308,32 @@ export function LeptoForm({
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="min-w-0 space-y-5 lg:col-start-1">
+            <LabOcrScanner
+                module="LEPTO"
+                onApply={(ocr) => {
+                    if (ocr.nik) setValue('patientNik', ocr.nik, { shouldValidate: true });
+                    if (ocr.patientName) setValue('patientName', ocr.patientName, { shouldValidate: true });
+                    if (ocr.testDateIso) setValue('admissionDate', ocr.testDateIso, { shouldValidate: true });
+                    if (ocr.plateletCount !== null) setValue('labPlateletMin', String(ocr.plateletCount), { shouldValidate: true });
+                    if (ocr.leukocyte !== null) setValue('labLeukocyte', String(ocr.leukocyte), { shouldValidate: true });
+                }}
+            />
+            <InputErrorBanner
+                module="LEPTO"
+                values={watched as Record<string, unknown>}
+                kelurahanOptions={kelurahanOptions}
+                onApplyFix={(fix) => {
+                    setValue(
+                        fix.field as keyof LeptoReportFormValues,
+                        String(fix.value) as never,
+                        { shouldValidate: true },
+                    );
+                }}
+            />
+            <SmartTriageBanner
+                module="LEPTO"
+                values={watched as Record<string, unknown>}
+            />
             {((hasAttemptedSubmit && errorEntries.length > 0) || formError) && (
                 <div
                     ref={errorSummaryRef}

@@ -53,7 +53,9 @@ import { RegionalApiSettings } from './regional-api-settings';
 import { BrandingSettings } from './branding-settings';
 import { SmtpSettings } from './smtp-settings';
 import { WhatsAppSettings } from './whatsapp-settings';
+import { AiWebhookSettings } from './ai-webhook-settings';
 import { PuskesmasRtRwSettings } from './puskesmas-rtrw-settings';
+import type { AiWebhookEndpointView } from '@/lib/domain/ai-webhook';
 import type { PuskesmasRtRwStatus } from '@/lib/domain/master';
 import type { WilayahDbStats } from '@/lib/services/sumopod';
 import type { WaWebhookDashboardData } from '@/lib/openwa-webhook';
@@ -119,6 +121,7 @@ export function SettingsClient({
     isAdmin = false,
     whatsappGateway,
     waWebhookDashboard,
+    aiWebhooks = [],
     appOrigin = '',
     userWaWarmth,
     puskesmasRtRw,
@@ -134,6 +137,7 @@ export function SettingsClient({
     isAdmin?: boolean;
     whatsappGateway?: WhatsAppGatewaySummary;
     waWebhookDashboard?: WaWebhookDashboardData;
+    aiWebhooks?: AiWebhookEndpointView[];
     appOrigin?: string;
     userWaWarmth?: {
         isWarm: boolean;
@@ -1106,6 +1110,7 @@ export function SettingsClient({
                             appOrigin={appOrigin}
                             canManage={canManageSystem}
                         />
+                        <AiWebhookSettings initialEndpoints={aiWebhooks} />
                     </TabsContent>
                 )}
 

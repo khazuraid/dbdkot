@@ -74,7 +74,8 @@ export type WaEventKind =
     | 'LEPTO_PE_VERIFIED'
     | 'LEPTO_PE_REJECTED'
     | 'LEPTO_KLB_ALERT'
-    | 'LEPTO_WEEKLY_REMINDER';
+    | 'LEPTO_WEEKLY_REMINDER'
+    | 'AI_EWS_ALERT';
 
 export type DispatchWhatsAppInput = {
     recipientPhone: string;
@@ -85,6 +86,8 @@ export type DispatchWhatsAppInput = {
     paghbtbReportId?: string | null;
     leptoReportId?: string | null;
     eventKind: WaEventKind;
+    alertSeverity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+    alertCode?: string;
     message: string;
     bypassCooldown?: boolean;
 };
@@ -714,6 +717,7 @@ export async function dispatchWhatsApp(
 
     const guard = evaluateAntiBanGuard({
         eventKind: input.eventKind,
+        alertSeverity: input.alertSeverity,
         config: antiBanConfig,
         sessionState,
         isWarmContact: contactTrust.isWarm,
@@ -806,6 +810,8 @@ export async function dispatchWhatsApp(
                     httpStatus: res.status,
                     contactWarmth: guard.contactWarmth,
                     ...(externalMessageId ? { externalMessageId } : {}),
+                    ...(input.alertCode ? { alertCode: input.alertCode } : {}),
+                    ...(input.alertSeverity ? { alertSeverity: input.alertSeverity } : {}),
                     ...(rateLimit.rateLimited ? rateLimit : {}),
                     body: bodyText.slice(0, 500),
                 },
@@ -997,6 +1003,7 @@ export async function dispatchWhatsAppDocument(
 
     const guard = evaluateAntiBanGuard({
         eventKind: input.eventKind,
+        alertSeverity: input.alertSeverity,
         config: antiBanConfig,
         sessionState,
         isWarmContact: contactTrust.isWarm,

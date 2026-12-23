@@ -1380,3 +1380,102 @@ export async function savePuskesmasRtRwAction(input: {
         };
     }
 }
+
+// ---------------------------------------------------------------------------
+// Outbound AI Webhook Endpoints (ADMIN only)
+// ---------------------------------------------------------------------------
+const aiWebhookCreateSchema = z.object({
+    name: z.string().trim().min(2, 'Nama integrasi minimal 2 karakter').max(80),
+    url: z.string().trim().url('URL webhook tidak valid').max(500),
+    secret: z.string().trim().max(256).optional().default(''),
+    events: z.array(z.string()).max(20).optional().default([]),
+    minSeverity: z.enum(['MEDIUM', 'HIGH', 'CRITICAL']).default('HIGH'),
+});
+
+export async function createAiWebhookAction(input: {
+    name: string;
+    url: string;
+    secret?: string;
+    events?: string[];
+    minSeverity?: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+}) {
+    const actor = await requireRole('ADMIN');
+    const parsed = aiWebhookCreateSchema.safeParse(input);
+    if (!parsed.success) {
+        return {
+            ok: false as const,
+            error:
+                parsed.error.issues[0]?.message ?? 'Input webhook tidak valid.',
+        };
+    }
+    const { createAiWebhookEndpoint } = await import('@/lib/domain/ai-webhook');
+    const res = await createAiWebhookEndpoint({
+        name: parsed.data.name,
+        url: parsed.data.url,
+        secret: parsed.data.secret,
+        events: parsed.data.events,
+        minSeverity: parsed.data.minSeverity,
+        createdById: actor.userId,
+    });
+    if (!res.ok) return res;
+    await audit({
+        actor,
+        action: 'CREATE',
+        entityType: 'AI_WEBHOOK',
+        entityId: res.endpoint.id,
+        changes: { name: { from: null, to: res.endpoint.name } },
+    });
+    revalidatePath('/pengaturan');
+    return res;
+}
+
+export async function toggleOrResetAiWebhookAction(input: {
+    id: string;
+    isActive?: boolean;
+    resetCircuitBreaker?: boolean;
+}) {
+    const actor = await requireRole('ADMIN');
+    const { updateAiWebhookEndpoint } = await import('@/lib/domain/ai-webhook');
+    const res = await updateAiWebhookEndpoint(input.id, {
+        isActive: input.isActive,
+        resetCircuitBreaker: input.resetCircuitBreaker,
+    });
+    if (!res.ok) return res;
+    await audit({
+        actor,
+        action: 'UPDATE',
+        entityType: 'AI_WEBHOOK',
+        entityId: res.endpoint.id,
+        changes: {
+            isActive: { from: null, to: res.endpoint.isActive },
+            resetCircuitBreaker: { from: null, to: Boolean(input.resetCircuitBreaker) },
+        },
+    });
+    revalidatePath('/pengaturan');
+    return res;
+}
+
+export async function deleteAiWebhookAction(id: string) {
+    const actor = await requireRole('ADMIN');
+    const { deleteAiWebhookEndpoint } = await import('@/lib/domain/ai-webhook');
+    const ok = await deleteAiWebhookEndpoint(id);
+    if (!ok) {
+        return { ok: false as const, error: 'Endpoint webhook tidak ditemukan.' };
+    }
+    await audit({
+        actor,
+        action: 'DELETE',
+        entityType: 'AI_WEBHOOK',
+        entityId: id,
+    });
+    revalidatePath('/pengaturan');
+    return { ok: true as const };
+}
+
+export async function testAiWebhookAction(id: string) {
+    await requireRole('ADMIN');
+    const { sendTestAiWebhook } = await import('@/lib/domain/ai-webhook');
+    const delivery = await sendTestAiWebhook(id);
+    revalidatePath('/pengaturan');
+    return { ok: true as const, delivery };
+}

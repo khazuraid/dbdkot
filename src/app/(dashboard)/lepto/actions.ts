@@ -44,7 +44,13 @@ function revalidateLepto(id?: string) {
         revalidatePath(`/lepto/${id}`);
         revalidatePath(`/lepto/${id}/edit`);
         revalidatePath(`/lepto/${id}/pe`);
+        void import('@/lib/domain/ai-radar').then((m) =>
+            m.resolveInputErrorAlertsForEntity('LEPTO_REPORT', id),
+        );
     }
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 }
 
 async function requireLeptoActor(requiredPermission?: PermissionKey) {

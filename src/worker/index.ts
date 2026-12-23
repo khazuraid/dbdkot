@@ -40,6 +40,7 @@ import {
     buildWaReportMessage,
 } from '@/lib/domain/wa-templates';
 import type {
+    AiWebhookDispatchJob,
     AssignJob,
     ClusterDetectorJob,
     ExportJob,
@@ -179,6 +180,17 @@ async function handleSla(job: Job<SlaJob>) {
 
     if (phase === 'LEPTO_WEEKLY_REMINDER') {
         return handleLeptoWeeklyReminder();
+    }
+
+    if (phase === 'AI_RADAR_SWEEP') {
+        const { runAiRadarSweep } = await import('@/lib/domain/ai-radar');
+        const res = await runAiRadarSweep();
+        return {
+            sweepDurationMs: res.sweepDurationMs,
+            alertsUpserted: res.alertsUpserted,
+            alertsResolved: res.alertsResolved,
+            purgedCount: res.purgedCount,
+        };
     }
 
     if (
@@ -769,19 +781,34 @@ async function handleReconcile() {
     return { found: ids.length, requeued };
 }
 
-async function handleNotify(job: Job<NotifyJob>) {
-    if (!job.data.userId) {
+async function handleNotify(job: Job<NotifyJob | AiWebhookDispatchJob>) {
+    if ('kind' in job.data && job.data.kind === 'AI_WEBHOOK') {
+        const { deliverAiWebhook } = await import('@/lib/domain/ai-webhook');
+        const delivery = await deliverAiWebhook({
+            endpointId: job.data.endpointId,
+            event: job.data.event,
+            payload: job.data.payload,
+            alertKey: job.data.alertKey,
+        });
+        if (!delivery.ok && delivery.statusCode !== 400 && delivery.statusCode !== 401 && delivery.statusCode !== 403 && delivery.statusCode !== 404) {
+            throw new Error(delivery.error ?? 'AI webhook delivery failed');
+        }
+        return delivery;
+    }
+
+    const data = job.data as NotifyJob;
+    if (!data.userId) {
         throw new Error('notify job needs userId');
     }
 
     const count = await insertNotifications(
-        { kind: 'USER', userId: job.data.userId },
+        { kind: 'USER', userId: data.userId },
         {
-            title: job.data.title,
-            message: job.data.message,
-            type: job.data.type,
-            entityType: job.data.entityType,
-            entityId: job.data.entityId,
+            title: data.title,
+            message: data.message,
+            type: data.type,
+            entityType: data.entityType,
+            entityId: data.entityId,
         },
     );
 
@@ -1241,6 +1268,16 @@ async function scheduleRecurring() {
         {
             name: 'lepto-weekly-reminder',
             data: { phase: 'LEPTO_WEEKLY_REMINDER' },
+        },
+    );
+
+    // VEKTORIS Radar AI — Sweep ringan tiap 15 menit (0 PII, cache Redis).
+    await queue.upsertJobScheduler(
+        'ai-radar-sweep',
+        { pattern: '*/15 * * * *' },
+        {
+            name: 'ai-radar-sweep',
+            data: { phase: 'AI_RADAR_SWEEP' },
         },
     );
 }

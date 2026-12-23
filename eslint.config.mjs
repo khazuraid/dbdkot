@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
         '.taste-skill/**',
         'drizzle/**',
         'coverage/**',
+        'public/ai/**',
     ]),
 ]);
 

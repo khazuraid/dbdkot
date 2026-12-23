@@ -25,6 +25,10 @@ import {
     updatePaghbtbAction,
 } from '@/app/(dashboard)/paghbtb/actions';
 import { type FormStep, StepNavigator } from '@/components/forms/step-navigator';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { SmartTriageBanner } from '@/components/ai/smart-triage-banner';
+import { VenomousIdentifier } from '@/components/ai/venomous-identifier';
+import { VoiceDictationButton } from '@/components/ai/voice-dictation-button';
 import { DomicileGeotagPanel } from '@/components/geo/domicile-geotag-panel';
 import {
     WilayahCascadingSelect,
@@ -1420,6 +1424,58 @@ export function PaghbtbForm({
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
                 <div className="min-w-0 space-y-5 lg:col-start-1">
+                    <InputErrorBanner
+                        module="PAGHBTB"
+                        entityId={initialData?.id}
+                        kelurahanOptions={kelurahanOptions}
+                        values={{
+                            patientNik,
+                            patientName,
+                            kelurahan,
+                            kecamatan,
+                            incidentAt,
+                            treatmentDate,
+                            antivenomGiven,
+                            antivenomVialCount,
+                            antivenomTotalVials,
+                            antivenomAdministeredAt,
+                        }}
+                    />
+                    <SmartTriageBanner
+                        module="PAGHBTB"
+                        excludeReportId={initialData?.id}
+                        values={{
+                            patientNik,
+                            patientName,
+                            kelurahan,
+                            incidentAt,
+                            envenomationGrade,
+                            antivenomGiven,
+                        }}
+                    />
+                    <VenomousIdentifier
+                        onSelect={(res) => {
+                            markDirty();
+                            if (
+                                (PAGHBTB_AGENT_TYPES as readonly string[]).includes(
+                                    res.agentType,
+                                )
+                            ) {
+                                setAgentType(res.agentType as PaghbtbAgentType);
+                            }
+                            setAgentDetail(res.agentDetail);
+                            if (
+                                res.envenomationHint &&
+                                (PAGHBTB_ENVENOMATION_GRADES as readonly string[]).includes(
+                                    res.envenomationHint,
+                                )
+                            ) {
+                                setEnvenomationGrade(
+                                    res.envenomationHint as PaghbtbEnvenomationGrade,
+                                );
+                            }
+                        }}
+                    />
                     {errorEntries.length > 0 && (
                         <div
                             ref={errorSummaryRef}
@@ -3325,17 +3381,30 @@ export function PaghbtbForm({
                                 label="Kronologi Kejadian"
                                 htmlFor="paghbtb-chronology"
                             >
-                                <Textarea
-                                    id="paghbtb-chronology"
-                                    rows={2}
-                                    value={chronology}
-                                    onChange={(e) => {
-                                        markDirty();
-                                        setChronology(e.target.value);
-                                    }}
-                                    placeholder="Uraikan aktivitas pasien saat kejadian & mekanisme paparan..."
-                                    className="min-h-[68px] text-base sm:text-[13.5px]"
-                                />
+                                <div className="space-y-1.5">
+                                    <div className="flex justify-end">
+                                        <VoiceDictationButton
+                                            label="Dikte Kronologi"
+                                            onTranscript={(txt) => {
+                                                markDirty();
+                                                setChronology((prev) =>
+                                                    [prev, txt].filter(Boolean).join(' '),
+                                                );
+                                            }}
+                                        />
+                                    </div>
+                                    <Textarea
+                                        id="paghbtb-chronology"
+                                        rows={2}
+                                        value={chronology}
+                                        onChange={(e) => {
+                                            markDirty();
+                                            setChronology(e.target.value);
+                                        }}
+                                        placeholder="Uraikan aktivitas pasien saat kejadian & mekanisme paparan..."
+                                        className="min-h-[68px] text-base sm:text-[13.5px]"
+                                    />
+                                </div>
                             </PaghbtbFormRow>
 
                             <fieldset className="space-y-2.5">

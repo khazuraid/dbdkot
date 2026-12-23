@@ -18,6 +18,7 @@ import {
     MessageSquare,
     Package,
     PawPrint,
+    Radar,
     ScrollText,
     Search,
     Send,
@@ -34,6 +35,7 @@ import {
  */
 export const NAV_ICON: Record<string, LucideIcon> = {
     '/dasbor': LayoutDashboard,
+    '/radar-ai': Radar,
     '/laporan': FileText,
     '/laporan/baru': FilePlus2,
     '/laporan/analitik': BarChart3,

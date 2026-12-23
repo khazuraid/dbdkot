@@ -22,6 +22,7 @@ import {
     createAbjSurveyAction,
     updateAbjSurveyAction,
 } from '@/app/(dashboard)/abj/actions';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
 import { StatusText } from '@/components/shell/status-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -629,6 +630,20 @@ export function AbjSurveyForm({
         >
             {/* Left Column: Main Form */}
             <div className="space-y-6">
+                <InputErrorBanner
+                    module="ABJ"
+                    entityId={initial?.id}
+                    values={{
+                        housesInspected,
+                        housesPositive,
+                        containersInspected:
+                            containersInsideInspected + containersOutsideInspected,
+                        containersPositive:
+                            containersInsidePositive + containersOutsidePositive,
+                        abateDistributed,
+                        abateGram,
+                    }}
+                />
                 {/* Section 1: Identitas Wilayah & Kegiatan */}
                 <section className="surface p-5">
                     <h2 className="text-[14px] font-semibold text-foreground">

@@ -30,7 +30,9 @@ export type AuditEntity =
     | 'LEPTO_REPORT'
     | 'ANNOUNCEMENT'
     | 'CROSS_BORDER_WA_CONTACT'
-    | 'CROSS_BORDER_REFERRAL';
+    | 'CROSS_BORDER_REFERRAL'
+    | 'AI_ALERT'
+    | 'AI_WEBHOOK';
 
 type AuditInput = {
     actor: Actor;

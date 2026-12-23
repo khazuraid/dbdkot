@@ -17,7 +17,13 @@ function revalidateAbjPaths(id?: string) {
     revalidatePath('/');
     if (id) {
         revalidatePath(`/abj/${id}`);
+        void import('@/lib/domain/ai-radar').then((m) =>
+            m.resolveInputErrorAlertsForEntity('ABJ_SURVEY', id),
+        );
     }
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 }
 
 export async function createAbjSurveyAction(

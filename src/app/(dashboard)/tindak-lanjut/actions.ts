@@ -34,6 +34,9 @@ export async function executeFoggingAction(raw: {
     revalidatePath('/laporan');
     revalidatePath('/laporan/rekap');
     revalidatePath('/dasbor');
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 
     return res;
 }

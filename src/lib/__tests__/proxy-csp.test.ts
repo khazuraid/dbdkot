@@ -29,10 +29,13 @@ describe('proxy CSP headers', () => {
 
         expect(scriptDirective).toBeDefined();
         expect(scriptDirective).toMatch(
-            /^script-src 'self' 'nonce-[A-Za-z0-9+/=]+'$/,
+            /^script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'wasm-unsafe-eval'$/,
         );
         expect(scriptDirective).not.toContain("'strict-dynamic'");
         expect(scriptDirective).not.toContain("'unsafe-inline'");
+        expect(csp).toContain("worker-src 'self' blob:");
+        expect(csp).toContain("connect-src 'self' blob:");
+        expect(csp).not.toMatch(/connect-src[^;]*https?:/);
         expect(csp).toContain('upgrade-insecure-requests');
         expect(res.headers.get('Strict-Transport-Security')).toContain(
             'max-age=63072000',

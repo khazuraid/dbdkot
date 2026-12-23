@@ -29,6 +29,9 @@ import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import { updatePeAction } from '@/app/(dashboard)/pe/actions';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { PeDecisionPanel } from '@/components/ai/pe-decision-panel';
+import { VoiceDictationButton } from '@/components/ai/voice-dictation-button';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -2899,9 +2902,23 @@ export function PeForm({
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="conclusion">
-                                Kesimpulan Lapangan (Opsional)
-                            </Label>
+                            <div className="flex items-center justify-between gap-2">
+                                <Label htmlFor="conclusion">
+                                    Kesimpulan Lapangan (Opsional)
+                                </Label>
+                                <VoiceDictationButton
+                                    label="Dikte Kesimpulan"
+                                    onTranscript={(txt) =>
+                                        setValue(
+                                            'conclusion',
+                                            [getValues('conclusion'), txt]
+                                                .filter(Boolean)
+                                                .join(' '),
+                                            { shouldDirty: true },
+                                        )
+                                    }
+                                />
+                            </div>
                             <Textarea
                                 id="conclusion"
                                 rows={3}
@@ -2911,9 +2928,23 @@ export function PeForm({
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="recommendation">
-                                Rencana Tindak Lanjut / Catatan
-                            </Label>
+                            <div className="flex items-center justify-between gap-2">
+                                <Label htmlFor="recommendation">
+                                    Rencana Tindak Lanjut / Catatan
+                                </Label>
+                                <VoiceDictationButton
+                                    label="Dikte Rencana"
+                                    onTranscript={(txt) =>
+                                        setValue(
+                                            'recommendation',
+                                            [getValues('recommendation'), txt]
+                                                .filter(Boolean)
+                                                .join(' '),
+                                            { shouldDirty: true },
+                                        )
+                                    }
+                                />
+                            </div>
                             <Textarea
                                 id="recommendation"
                                 rows={3}
@@ -2922,6 +2953,35 @@ export function PeForm({
                             />
                         </div>
                     </div>
+
+                    <InputErrorBanner
+                        module="PE"
+                        entityId={initialPe?.id}
+                        values={{
+                            housesInspected: metrics.totalHousesChecked,
+                            housesPositive: metrics.positiveHousesCount,
+                            containersInspected: metrics.totalContainersChecked,
+                            containersPositive: metrics.positiveContainersCount,
+                        }}
+                    />
+
+                    <PeDecisionPanel
+                        abj={metrics.abj}
+                        houseIndex={metrics.hi}
+                        containerIndex={metrics.ci}
+                        breteauIndex={metrics.bi}
+                        otherFeverCasesCount={effectiveOtherFeverCount}
+                        housesInspected={metrics.totalHousesChecked}
+                        kelurahan={activeReport?.kelurahan ?? null}
+                        onInsertDraft={(draft) => {
+                            setValue('conclusion', draft.conclusion, {
+                                shouldDirty: true,
+                            });
+                            setValue('recommendation', draft.recommendation, {
+                                shouldDirty: true,
+                            });
+                        }}
+                    />
 
                     {/* Kop Surat & Penandatangan (Otomatis Mengambil dari Custom Surat) */}
                     <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--raised)]/40 p-4">

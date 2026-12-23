@@ -11,6 +11,7 @@ import {
     getUserWaWarmthInfo,
     getWhatsAppWebhookDashboardData,
 } from '@/lib/openwa-webhook';
+import { listAiWebhookEndpoints } from '@/lib/domain/ai-webhook';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 import { PageBody, PageContent, PageHeader } from '@/components/shell/page';
 import { SettingsClient } from './settings-client';
@@ -38,6 +39,7 @@ export default async function PengaturanPage({
         whatsappGateway,
         waWebhookDashboard,
         wilayahKotaStats,
+        aiWebhooks,
     ] = await Promise.all([
         db
             .select({
@@ -67,6 +69,9 @@ export default async function PengaturanPage({
         canManageSystem
             ? getWilayahDbStats()
             : Promise.resolve(undefined),
+        canManageSystem
+            ? listAiWebhookEndpoints().catch(() => [])
+            : Promise.resolve([]),
     ]);
 
     const me = userRows[0];
@@ -140,6 +145,7 @@ export default async function PengaturanPage({
                     isAdmin={isAdmin}
                     whatsappGateway={whatsappGateway}
                     waWebhookDashboard={waWebhookDashboard}
+                    aiWebhooks={aiWebhooks}
                     appOrigin={appOrigin}
                     userWaWarmth={userWaWarmth}
                     puskesmasRtRw={puskesmasRtRw}

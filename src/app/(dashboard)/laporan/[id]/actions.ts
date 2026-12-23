@@ -104,6 +104,12 @@ export async function submitDraftReportAction(id: string) {
         revalidatePath('/laporan');
         revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
+        void import('@/lib/domain/ai-radar').then((m) =>
+            Promise.all([
+                m.resolveInputErrorAlertsForEntity('REPORT_RS', id),
+                m.requestDebouncedAiSweep(),
+            ]),
+        );
     }
 
     return result;
@@ -137,6 +143,12 @@ export async function updateDraftReportAction(id: string, formData: FormData) {
         revalidatePath('/laporan');
         revalidatePath('/laporan/rekap');
         revalidatePath('/dasbor');
+        void import('@/lib/domain/ai-radar').then((m) =>
+            Promise.all([
+                m.resolveInputErrorAlertsForEntity('REPORT_RS', id),
+                m.requestDebouncedAiSweep(),
+            ]),
+        );
     }
 
     return result;

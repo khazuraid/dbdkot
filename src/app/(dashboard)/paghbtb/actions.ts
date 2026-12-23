@@ -40,7 +40,13 @@ function revalidatePaghbtbPaths(id?: string) {
     if (id) {
         revalidatePath(`/paghbtb/${id}`);
         revalidatePath(`/paghbtb/${id}/edit`);
+        void import('@/lib/domain/ai-radar').then((m) =>
+            m.resolveInputErrorAlertsForEntity('PAGHBTB_REPORT', id),
+        );
     }
+    void import('@/lib/domain/ai-radar').then((m) =>
+        m.requestDebouncedAiSweep(),
+    );
 }
 
 export async function createPaghbtbAction(input: unknown) {

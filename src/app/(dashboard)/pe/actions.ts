@@ -82,6 +82,12 @@ export async function updatePeAction(
         revalidatePath(`/laporan/${parsed.data.reportRSId}`);
     }
     revalidatePath('/dasbor');
+    void import('@/lib/domain/ai-radar').then((m) =>
+        Promise.all([
+            m.resolveInputErrorAlertsForEntity('REPORT_PE', peId),
+            m.requestDebouncedAiSweep(),
+        ]),
+    );
 
     return { ok: true };
 }
@@ -122,6 +128,12 @@ export async function updatePeDocumentMetaAction(
     revalidatePath('/laporan');
     revalidatePath(`/laporan/${result.reportRSId}`);
     revalidatePath('/dasbor');
+    void import('@/lib/domain/ai-radar').then((m) =>
+        Promise.all([
+            m.resolveInputErrorAlertsForEntity('REPORT_PE', peId),
+            m.requestDebouncedAiSweep(),
+        ]),
+    );
 
     return { ok: true };
 }

@@ -190,6 +190,14 @@ export type DasborWorkspaceProps = {
     paghbtbDashboard?: PaghbtbDashboardData | null;
     leptoDashboard?: LeptoDashboardData | null;
     announcements?: AnnouncementItem[];
+    aiRadarCard?: {
+        cityStatus: string;
+        activeAlertCount: number;
+        criticalAlertCount: number;
+        topKelurahan: string | null;
+        topScore: number | null;
+        inputErrorCount: number;
+    } | null;
     isReadOnly?: boolean;
     canExport?: boolean;
     canCreateDbd?: boolean;
@@ -283,6 +291,7 @@ export function DasborWorkspace({
     paghbtbDashboard = null,
     leptoDashboard = null,
     announcements = [],
+    aiRadarCard = null,
     isReadOnly = false,
     canExport = true,
     canCreateDbd = true,
@@ -1163,6 +1172,37 @@ export function DasborWorkspace({
                     role={role}
                     canManage={canManageAnnouncements}
                 />
+                {aiRadarCard && (
+                    <Link
+                        href="/radar-ai"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 transition hover:border-[var(--accent)] hover:bg-[var(--active)]"
+                    >
+                        <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+                            <Radar className="size-4 text-[var(--accent)]" />
+                            <span className="font-semibold text-[var(--text)]">
+                                VEKTORIS Radar AI:
+                            </span>
+                            <span className="rounded-full border border-[var(--border)] bg-[var(--raised)] px-2 py-0.5 font-mono text-[11px] font-semibold">
+                                {aiRadarCard.cityStatus}
+                            </span>
+                            <span className="text-[var(--muted)] tabular-nums">
+                                {aiRadarCard.activeAlertCount} alert aktif
+                                {aiRadarCard.criticalAlertCount > 0
+                                    ? ` (${aiRadarCard.criticalAlertCount} kritis)`
+                                    : ''}
+                                {aiRadarCard.topKelurahan
+                                    ? ` · Prioritas: ${aiRadarCard.topKelurahan} (${aiRadarCard.topScore}/100)`
+                                    : ''}
+                                {aiRadarCard.inputErrorCount > 0
+                                    ? ` · ${aiRadarCard.inputErrorCount} koreksi input`
+                                    : ''}
+                            </span>
+                        </div>
+                        <span className="text-[12px] font-medium text-[var(--accent)]">
+                            Buka Radar AI →
+                        </span>
+                    </Link>
+                )}
                 {activeView === 'overview' && hasOverview ? (
                     <div className="space-y-4">
                         <StatRow className="grid-cols-2 lg:grid-cols-4">

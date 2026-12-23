@@ -21,6 +21,8 @@ import type {
     HospitalOption,
     KelurahanOption,
 } from '@/app/(dashboard)/laporan/baru/report-form';
+import { InputErrorBanner } from '@/components/ai/input-error-banner';
+import { SmartTriageBanner } from '@/components/ai/smart-triage-banner';
 import { WilayahCascadingSelect } from '@/components/geo/wilayah-cascading-select';
 import { Panel } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
@@ -375,6 +377,48 @@ export function EditReportForm({
 
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
+            <InputErrorBanner
+                module="DBD"
+                entityId={report.id}
+                kelurahanOptions={kelurahanOptions}
+                values={{
+                    patientNik: nikValue,
+                    patientName: report.patient.name,
+                    patientAge: computedAge,
+                    patientGender: report.patient.gender,
+                    patientBirthDate: birthDate,
+                    symptomOnsetDate,
+                    admissionDate,
+                    diagnosisDate,
+                    dischargeDate,
+                    kelurahan,
+                    kecamatan,
+                    kota,
+                    rt,
+                    rw,
+                }}
+                onApplyFix={(fix) => {
+                    if (fix.field === 'kecamatan') setKecamatan(String(fix.value));
+                    if (fix.field === 'patientBirthDate') setBirthDate(String(fix.value));
+                }}
+            />
+            <SmartTriageBanner
+                module="DBD"
+                excludeReportId={report.id}
+                values={{
+                    patientNik: nikValue,
+                    patientName: report.patient.name,
+                    kelurahan,
+                    admissionDate,
+                    caseType: report.caseType,
+                    plateletCount: report.plateletCount,
+                    hematocrit: report.hematocrit,
+                }}
+                onApplyRouting={(kel, kec) => {
+                    setKelurahan(kel);
+                    if (kec) setKecamatan(kec);
+                }}
+            />
             {formError && (
                 <div className="rounded-[var(--radius-control)] border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-400">
                     {formError}

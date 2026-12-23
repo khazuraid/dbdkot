@@ -33,7 +33,12 @@ import { getRolePermissionsMap } from './role-permissions';
 
 export type ParsedWaReplyCommand =
     | { action: 'ACCEPT'; reportNumber: string | null }
-    | { action: 'REJECT'; reportNumber: string | null; reason: string };
+    | { action: 'REJECT'; reportNumber: string | null; reason: string }
+    | { action: 'AI_RADAR' }
+    | { action: 'AI_ASK'; question: string }
+    | { action: 'AI_ACTIONS' }
+    | { action: 'AI_ACK'; alertCode: string | null }
+    | { action: 'AI_RESOLVE'; alertCode: string | null };
 
 export type ExtractedInboundWaMessage = {
     text: string;
@@ -43,7 +48,14 @@ export type ExtractedInboundWaMessage = {
 export type WaReplyCommandResult = {
     handled: boolean;
     summary?: string;
-    action?: 'ACCEPT' | 'REJECT';
+    action?:
+        | 'ACCEPT'
+        | 'REJECT'
+        | 'AI_RADAR'
+        | 'AI_ASK'
+        | 'AI_ACTIONS'
+        | 'AI_ACK'
+        | 'AI_RESOLVE';
     reportNumber?: string;
 };
 
@@ -153,6 +165,32 @@ export function parseWaReplyCommand(
 
     const firstLine = stripWaFormatting(normalized.split('\n')[0] ?? '');
     const fullCollapsed = stripWaFormatting(normalized.replace(/\s+/g, ' '));
+
+    // AI Radar commands (explicit keyword anchored at start; zero casual-chat false positives)
+    if (/^(RADAR|RINGKASAN)\s*[.!]?\s*$/i.test(firstLine) && !normalized.includes('\n')) {
+        return { action: 'AI_RADAR' };
+    }
+    if (/^(AKSI|PRIORITAS)\s*[.!]?\s*$/i.test(firstLine) && !normalized.includes('\n')) {
+        return { action: 'AI_ACTIONS' };
+    }
+    const askMatch = fullCollapsed.match(/^TANYA[\s:]+(.+)$/i);
+    if (askMatch && askMatch[1].trim().length >= 3) {
+        return { action: 'AI_ASK', question: askMatch[1].trim() };
+    }
+    const aiAckMatch = firstLine.match(/^ACK(?:[\s:]+#?([A-Z0-9]{4,12}))?\s*[.!]?\s*$/i);
+    if (aiAckMatch && !normalized.includes('\n')) {
+        return {
+            action: 'AI_ACK',
+            alertCode: aiAckMatch[1] ? aiAckMatch[1].toUpperCase() : null,
+        };
+    }
+    const aiResolveMatch = firstLine.match(/^SELESAI(?:[\s:]+#?([A-Z0-9]{4,12}))?\s*[.!]?\s*$/i);
+    if (aiResolveMatch && !normalized.includes('\n')) {
+        return {
+            action: 'AI_RESOLVE',
+            alertCode: aiResolveMatch[1] ? aiResolveMatch[1].toUpperCase() : null,
+        };
+    }
 
     // ACCEPT: strictly keyword + optional report number ONLY (prevents "Terima kasih")
     const acceptMatch = firstLine.match(
@@ -278,6 +316,186 @@ export async function handleInboundWaReplyCommand(params: {
     }
 
     const templateByProfile = await getRolePermissionsMap();
+
+    // -----------------------------------------------------------------------
+    // VEKTORIS Radar AI 2-Way Commands (RADAR, TANYA, AKSI, ACK, SELESAI)
+    // -----------------------------------------------------------------------
+    if (
+        cmd.action === 'AI_RADAR' ||
+        cmd.action === 'AI_ASK' ||
+        cmd.action === 'AI_ACTIONS' ||
+        cmd.action === 'AI_ACK' ||
+        cmd.action === 'AI_RESOLVE'
+    ) {
+        const officer =
+            matchedUsers.find((u) => u.role === 'ADMIN') ??
+            matchedUsers.find((u) => u.role === 'DINKES') ??
+            matchedUsers[0];
+        const role = officer.role as Role;
+        const roleProfiles = sanitizeRoleProfiles(officer.roleProfiles);
+        const primaryProfile = normalizeRoleProfile(officer.roleProfile) ?? roleProfiles[0];
+        const programScope = effectiveProgramScope(role, officer.programScope);
+        const customPermissions = Array.isArray(officer.customPermissions)
+            ? sanitizePermissions(officer.customPermissions)
+            : null;
+        const perms = resolveEffectivePermissions({
+            role,
+            roleProfile: primaryProfile,
+            roleProfiles,
+            programScope,
+            customPermissions,
+            templateByProfile,
+        });
+        const actorObj: Actor = {
+            userId: officer.id,
+            role,
+            roleProfile: primaryProfile,
+            roleProfiles,
+            permissions: perms,
+            programScope,
+            institutionId: officer.institutionId ?? null,
+            email: officer.email,
+        };
+
+        const { dispatchWhatsApp } = await import('../whatsapp');
+        const sendAiReply = async (message: string) => {
+            try {
+                await dispatchWhatsApp({
+                    recipientPhone: cleanSender,
+                    recipientRole: officer.role,
+                    institutionId: officer.institutionId ?? null,
+                    eventKind: 'MANUAL_ALERT',
+                    message,
+                    bypassCooldown: true,
+                });
+            } catch (err) {
+                console.error('[wa-reply] gagal mengirim balasan AI:', err);
+            }
+        };
+
+        if (cmd.action === 'AI_ACK' || cmd.action === 'AI_RESOLVE') {
+            let alertCode = cmd.alertCode;
+            if (!alertCode && params.quotedMessageId) {
+                const [quoted] = await db
+                    .select({ responseMeta: waDispatches.responseMeta })
+                    .from(waDispatches)
+                    .where(
+                        eq(waDispatches.externalMessageId, params.quotedMessageId),
+                    )
+                    .orderBy(desc(waDispatches.createdAt))
+                    .limit(1);
+                const meta =
+                    quoted?.responseMeta &&
+                    typeof quoted.responseMeta === 'object'
+                        ? (quoted.responseMeta as Record<string, unknown>)
+                        : null;
+                if (typeof meta?.alertCode === 'string' && meta.alertCode) {
+                    alertCode = meta.alertCode.toUpperCase();
+                }
+            }
+            if (!alertCode) {
+                await sendAiReply(
+                    buildConfirmationMessage({
+                        title: '[VEKTORIS RADAR AI] Kode Alert Diperlukan',
+                        recipientName: officer.name,
+                        bodyLines: [
+                            'Sertakan kode alert 6 karakter atau balas langsung (*reply/quote*) pesan peringatan AI.',
+                            'Contoh: *ACK A1B2C3* atau *SELESAI A1B2C3*',
+                        ],
+                        teamLabel: 'VEKTORIS Radar AI',
+                    }),
+                );
+                return { handled: true, action: cmd.action, summary: 'Perintah AI tanpa kode alert' };
+            }
+
+            const { acknowledgeOrResolveAiAlert } = await import('./ai-radar');
+            const nextStatus = cmd.action === 'AI_ACK' ? 'ACKNOWLEDGED' : 'RESOLVED';
+            const res = await acknowledgeOrResolveAiAlert(actorObj, alertCode, nextStatus);
+            await sendAiReply(
+                buildConfirmationMessage({
+                    title: res.ok
+                        ? `[VEKTORIS RADAR AI] Alert ${nextStatus}`
+                        : '[VEKTORIS RADAR AI] Gagal Memperbarui Alert',
+                    recipientName: officer.name,
+                    bodyLines: [
+                        res.ok
+                            ? `Peringatan AI kode *${alertCode}* berhasil ditandai *${nextStatus}*.`
+                            : res.error,
+                    ],
+                    teamLabel: 'VEKTORIS Radar AI',
+                }),
+            );
+            return {
+                handled: true,
+                action: cmd.action,
+                summary: res.ok
+                    ? `Alert ${alertCode} -> ${nextStatus} oleh ${officer.name}`
+                    : `Alert ${alertCode} gagal: ${res.error}`,
+            };
+        }
+
+        const { getAiRadarSnapshotForActor } = await import('./ai-radar');
+        const snapshot = await getAiRadarSnapshotForActor(actorObj);
+        const { isSuperAdminAccount } = await import('../permissions');
+        const isSuperAdmin = isSuperAdminAccount(actorObj);
+
+        if (cmd.action === 'AI_RADAR') {
+            await sendAiReply(snapshot.executiveSummary.waBriefingText);
+            return {
+                handled: true,
+                action: 'AI_RADAR',
+                summary: `Ringkasan RADAR dikirim ke ${officer.name}`,
+            };
+        }
+
+        if (cmd.action === 'AI_ACTIONS') {
+            const { resolveRolePriorityBucket } = await import('../ai/priority-actions');
+            const bucket = resolveRolePriorityBucket({
+                role: actorObj.role,
+                roleProfile: actorObj.roleProfile,
+                roleProfiles: actorObj.roleProfiles,
+                isSuperAdmin,
+            });
+            const actions = snapshot.rolePriorities[bucket] ?? [];
+            const lines =
+                actions.length > 0
+                    ? actions.map((a) => `${a.rank}. [${a.severity}] *${a.title}*\n   ${a.subtitle}`)
+                    : ['Belum ada prioritas aksi mendesak saat ini.'];
+            await sendAiReply(
+                buildConfirmationMessage({
+                    title: '[VEKTORIS RADAR AI] Top 5 Prioritas Aksi',
+                    recipientName: officer.name,
+                    bodyLines: lines,
+                    teamLabel: 'VEKTORIS Radar AI',
+                }),
+            );
+            return {
+                handled: true,
+                action: 'AI_ACTIONS',
+                summary: `Prioritas AKSI dikirim ke ${officer.name}`,
+            };
+        }
+
+        // AI_ASK
+        const { answerLocalQa } = await import('../ai/local-qa');
+        const qa = answerLocalQa(cmd.question, snapshot, { isSuperAdmin });
+        await sendAiReply(
+            buildConfirmationMessage({
+                title: '[VEKTORIS RADAR AI] Jawaban Tanya Data',
+                recipientName: officer.name,
+                bodyLines: [
+                    qa.answer,
+                    ...qa.bullets.slice(0, 5).map((b) => `• ${b}`),
+                ],
+                teamLabel: 'VEKTORIS Radar AI (0 PII)',
+            }),
+        );
+        return {
+            handled: true,
+            action: 'AI_ASK',
+            summary: `Jawaban TANYA (${qa.intent}) dikirim ke ${officer.name}`,
+        };
+    }
 
     const canUserAccessModule = (
         u: (typeof matchedUsers)[number],

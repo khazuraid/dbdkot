@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { readPage } from '@/components/shell/pager-view';
 import { getDashboardAbjSummary } from '@/lib/domain/abj';
+import { getAiRadarSnapshotForActor } from '@/lib/domain/ai-radar';
 import { listActiveAnnouncementsForActor } from '@/lib/domain/announcements';
 import { getGhprStats, listGhprReports } from '@/lib/domain/ghpr';
 import { listGhprSerumStocks } from '@/lib/domain/ghpr-serum';
@@ -226,6 +227,7 @@ export default async function DasborPage({
         leptoStats,
         leptoList,
         activeAnnouncements,
+        aiSnapshot,
     ] = await Promise.all([
         showDbd
             ? reportCounts(actor)
@@ -284,6 +286,7 @@ export default async function DasborPage({
             ? listLeptoReports(actor, { page: 1, perPage: 30 }).catch(() => null)
             : Promise.resolve(null),
         listActiveAnnouncementsForActor(actor),
+        getAiRadarSnapshotForActor(actor).catch(() => null),
     ]);
 
     const periodLabel = new Intl.DateTimeFormat('id-ID', {
@@ -352,6 +355,18 @@ export default async function DasborPage({
             paghbtbDashboard={paghbtbDashboard}
             leptoDashboard={leptoDashboard}
             announcements={activeAnnouncements}
+            aiRadarCard={
+                aiSnapshot
+                    ? {
+                          cityStatus: aiSnapshot.cityStatus,
+                          activeAlertCount: aiSnapshot.activeAlertCount,
+                          criticalAlertCount: aiSnapshot.criticalAlertCount,
+                          topKelurahan: aiSnapshot.kelurahanRisks[0]?.kelurahan ?? null,
+                          topScore: aiSnapshot.kelurahanRisks[0]?.score ?? null,
+                          inputErrorCount: aiSnapshot.inputErrorFindings.length,
+                      }
+                    : null
+            }
             isReadOnly={actor.isReadOnly ?? false}
             canExport={actorHasPermission(actor, 'rekap:export')}
             canCreateDbd={actorHasPermission(actor, 'dbd:create')}

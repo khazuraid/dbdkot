@@ -445,6 +445,7 @@ export function isWithinQuietHoursWib(
  */
 export function evaluateAntiBanGuard(params: {
     eventKind: string;
+    alertSeverity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
     now?: Date;
     config: WaAntiBanConfig;
     sessionState: WaSessionState | null;
@@ -456,6 +457,13 @@ export function evaluateAntiBanGuard(params: {
 }): AntiBanDecision {
     const now = params.now ?? new Date();
     const warmth: 'WARM' | 'COLD' = params.isWarmContact ? 'WARM' : 'COLD';
+    const isCriticalAiAlert =
+        params.eventKind === 'AI_EWS_ALERT' &&
+        params.alertSeverity === 'CRITICAL';
+    const bypassQuietHours =
+        isCriticalAiAlert || QUIET_HOURS_BYPASS_EVENTS.has(params.eventKind);
+    const bypassDailyCap =
+        isCriticalAiAlert || URGENT_ALERT_EVENTS.has(params.eventKind);
 
     if (params.eventKind === 'TEST') {
         return { allowed: true, contactWarmth: warmth };
@@ -500,10 +508,10 @@ export function evaluateAntiBanGuard(params: {
         };
     }
 
-    // Layer 4: Quiet Hours WIB (non-urgent events only)
+    // Layer 4: Quiet Hours WIB (non-urgent events only; AI_EWS_ALERT CRITICAL only bypasses)
     if (
         params.config.quietHoursEnabled &&
-        !QUIET_HOURS_BYPASS_EVENTS.has(params.eventKind) &&
+        !bypassQuietHours &&
         isWithinQuietHoursWib(
             now,
             params.config.quietStartHourWib,
@@ -519,9 +527,9 @@ export function evaluateAntiBanGuard(params: {
         };
     }
 
-    // Layer 5: Daily Total Cap (allow urgent KLB / cluster / severe alerts even at cap)
+    // Layer 5: Daily Total Cap (allow urgent KLB / cluster / severe / CRITICAL AI alerts even at cap)
     if (
-        !URGENT_ALERT_EVENTS.has(params.eventKind) &&
+        !bypassDailyCap &&
         params.config.dailyLimit > 0 &&
         params.todaySentTotal >= params.config.dailyLimit
     ) {
@@ -535,7 +543,7 @@ export function evaluateAntiBanGuard(params: {
     // Layer 6: Cold Contact Daily Cap (prioritize 2-way warm contacts)
     if (
         !params.isWarmContact &&
-        !QUIET_HOURS_BYPASS_EVENTS.has(params.eventKind) &&
+        !bypassQuietHours &&
         params.config.dailyColdLimit > 0 &&
         params.todaySentCold >= params.config.dailyColdLimit
     ) {
@@ -1480,6 +1488,73 @@ export async function getWhatsAppWebhookDashboardData(): Promise<WaWebhookDashbo
             statusSummary: e.statusSummary,
             receivedAt: e.receivedAt.toISOString(),
         })),
+    };
+}
+
+export async function getOpenWaWebhookHealthSummary(): Promise<{
+    healthy: boolean;
+    sessionStatus: string | null;
+    lastEventAt: string | null;
+    lastAckAt: string | null;
+    warnings: string[];
+}> {
+    const db = getDb();
+    const cutoff24h = new Date(Date.now() - 24 * 3_600_000);
+    const [sessionState, lastEventRows, lastAckRows, recentSentRows] =
+        await Promise.all([
+            readSessionState(),
+            db
+                .select({ receivedAt: waWebhookEvents.receivedAt })
+                .from(waWebhookEvents)
+                .orderBy(desc(waWebhookEvents.receivedAt))
+                .limit(1)
+                .catch(() => []),
+            db
+                .select({ receivedAt: waWebhookEvents.receivedAt })
+                .from(waWebhookEvents)
+                .where(inArray(waWebhookEvents.eventType, ['message.ack', 'message.receipt']))
+                .orderBy(desc(waWebhookEvents.receivedAt))
+                .limit(1)
+                .catch(() => []),
+            db
+                .select({ n: count() })
+                .from(waDispatches)
+                .where(
+                    and(
+                        gte(waDispatches.createdAt, cutoff24h),
+                        eq(waDispatches.providerMode, 'WEBHOOK'),
+                    ),
+                )
+                .catch(() => [{ n: 0 }]),
+        ]);
+
+    const warnings: string[] = [];
+    const sessionStatus = sessionState?.status ?? null;
+    const lastEventAt = lastEventRows[0]?.receivedAt?.toISOString() ?? null;
+    const lastAckAt = lastAckRows[0]?.receivedAt?.toISOString() ?? null;
+    const sent24h = Number(recentSentRows[0]?.n ?? 0);
+
+    if (sessionStatus && isSessionDisconnectedStatus(sessionStatus)) {
+        warnings.push(
+            `Sesi OpenWA berstatus "${sessionStatus}" — periksa koneksi QR / gateway di Pengaturan.`,
+        );
+    }
+
+    if (sent24h >= 3) {
+        const lastAckMs = lastAckAt ? new Date(lastAckAt).getTime() : 0;
+        if (!lastAckMs || lastAckMs < cutoff24h.getTime()) {
+            warnings.push(
+                'Tidak ada event message.ack dalam 24 jam terakhir padahal ada pengiriman WA aktif (periksa URL webhook OpenWA / secret).',
+            );
+        }
+    }
+
+    return {
+        healthy: warnings.length === 0,
+        sessionStatus,
+        lastEventAt,
+        lastAckAt,
+        warnings,
     };
 }
 

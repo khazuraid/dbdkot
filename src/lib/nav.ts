@@ -30,7 +30,10 @@ export const NAV: Record<Role, NavGroup[]> = {
     RUMAH_SAKIT: [
         {
             label: 'Ringkasan',
-            items: [{ href: '/dasbor', label: 'Dasbor' }],
+            items: [
+                { href: '/dasbor', label: 'Dasbor' },
+                { href: '/radar-ai', label: 'Radar AI & EWS' },
+            ],
         },
         {
             label: 'Surveilans DBD',
@@ -73,7 +76,10 @@ export const NAV: Record<Role, NavGroup[]> = {
     PUSKESMAS: [
         {
             label: 'Ringkasan',
-            items: [{ href: '/dasbor', label: 'Dasbor' }],
+            items: [
+                { href: '/dasbor', label: 'Dasbor' },
+                { href: '/radar-ai', label: 'Radar AI & EWS' },
+            ],
         },
         {
             label: 'Surveilans DBD',
@@ -280,6 +286,7 @@ export const NAV: Record<Role, NavGroup[]> = {
 
 export const ROUTE_TITLES: Record<string, string> = {
     dasbor: 'Dasbor',
+    'radar-ai': 'Radar AI & EWS',
     laporan: 'Surveilans DBD',
     'perlu-action': 'Perlu Tindakan',
     analitik: 'Peta & Klaster',
@@ -370,6 +377,15 @@ function isNavItemPermitted(
             return (
                 hasPermission(perms, 'dasbor:view') ||
                 hasPermission(perms, 'dbd:view')
+            );
+        case '/radar-ai':
+            return (
+                hasPermission(perms, 'dasbor:view') ||
+                hasPermission(perms, 'dbd:view') ||
+                hasPermission(perms, 'ghpr:view') ||
+                hasPermission(perms, 'ghpr_hewan:view') ||
+                hasPermission(perms, 'paghbtb:view') ||
+                hasPermission(perms, 'lepto:view')
             );
         case '/laporan':
         case '/laporan/analitik':

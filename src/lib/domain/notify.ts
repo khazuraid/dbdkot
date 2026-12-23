@@ -690,6 +690,8 @@ export async function dispatchWaJobDirect(
             paghbtbReportId: job.paghbtbReportId,
             leptoReportId: job.leptoReportId,
             eventKind: job.eventKind,
+            alertSeverity: job.alertSeverity,
+            alertCode: job.alertCode,
             message: personalizedMessage,
             bypassCooldown: job.bypassCooldown,
         });

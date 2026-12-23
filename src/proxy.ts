@@ -20,13 +20,14 @@ export function proxy(request: NextRequest) {
 
     const cspHeader = [
         "default-src 'self'",
-        `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ''}`,
+        `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
         // Tailwind, React, and Leaflet rely on inline style attributes.
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         // Allow https: for admin-configured white-label portal logos/favicons.
         "img-src 'self' data: blob: https:",
         "font-src 'self' data: https://fonts.gstatic.com",
-        "connect-src 'self'",
+        "worker-src 'self' blob:",
+        "connect-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
