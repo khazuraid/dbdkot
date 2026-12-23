@@ -1047,7 +1047,9 @@ export function resolveEffectivePermissions(opts: {
         explicitProfiles.length === 0 &&
         !normalizedPrimary
     ) {
-        return [...LEGACY_DINKES_PERMISSIONS];
+        return [
+            ...(opts.templateByProfile?.DINKES ?? LEGACY_DINKES_PERMISSIONS),
+        ];
     }
 
     const profiles =

@@ -6,11 +6,11 @@ import {
     Building2,
     CheckCircle2,
     ClipboardCheck,
-    Clock,
     ExternalLink,
     FileDown,
     FilePenLine,
     MapPin,
+    MessageSquare,
     Phone,
     ShieldAlert,
     User,
@@ -20,7 +20,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LeptoCrudToolbar } from '@/components/lepto/lepto-crud-toolbar';
 import { AttachmentDropzone } from '@/components/reports/attachment-dropzone';
+import { CaseHandlingTimeline } from '@/components/reports/case-handling-timeline';
 import { PatientMapPanel } from '@/components/reports/patient-map-panel';
+import { WaDispatchLog } from '@/components/reports/wa-dispatch-log';
 import { AccessDeniedBanner } from '@/components/shell/access-denied-banner';
 import {
     PageBody,
@@ -50,6 +52,7 @@ import {
 import { formatDate } from '@/lib/format';
 import { actorHasPermission, requireProgram } from '@/lib/session';
 import { cn } from '@/lib/utils';
+import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 
 export const instant = false;
 
@@ -58,17 +61,6 @@ function getInitials(name: string): string {
     if (parts.length === 0) return 'PS';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function fmtDateTimeWib(v: Date | string | null | undefined): string {
-    if (!v) return '—';
-    const d = v instanceof Date ? v : new Date(v);
-    if (Number.isNaN(d.getTime())) return '—';
-    return new Intl.DateTimeFormat('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(d);
 }
 
 function caseClassBadgeStyle(caseClass: string): string {
@@ -162,13 +154,13 @@ export default async function LeptoDetailPage({
             (actor.institutionId === detail.assignedPuskesmasId ||
                 actor.institutionId === detail.sourceInstitutionId));
 
-    const [puskesmasOptions, kelurahanOptions] =
+    const [puskesmasOptions, kelurahanOptions, waGateway] = await Promise.all([
         canVerify || canReject
-            ? await Promise.all([
-                  listActivePuskesmasWithCoverageOptions(),
-                  listKelurahanOptions(),
-              ])
-            : [[], []];
+            ? listActivePuskesmasWithCoverageOptions()
+            : Promise.resolve([]),
+        canVerify || canReject ? listKelurahanOptions() : Promise.resolve([]),
+        getWhatsAppGatewaySummary(),
+    ]);
 
     const symptomEntries = (
         Object.entries(LEPTO_SYMPTOM_KEY_LABEL) as Array<[string, string]>
@@ -1023,6 +1015,33 @@ export default async function LeptoDetailPage({
                                 subtitle="Hasil lab/RDT, foto rontgen paru, surat rujukan, atau dokumentasi PE"
                             />
                         </Panel>
+
+                        {/* Panel 6: Riwayat Penanganan Kasus */}
+                        <CaseHandlingTimeline
+                            entries={detail.handlingHistory}
+                            subtitle="Kronologi pelaporan, penerimaan Puskesmas, penyelidikan epidemiologi (PE), koreksi wilayah, dan verifikasi kasus Leptospirosis"
+                        />
+
+                        {/* Panel 7: Riwayat Log Notifikasi WhatsApp */}
+                        <Panel
+                            padded
+                            title={
+                                <span className="flex items-center gap-2">
+                                    <MessageSquare
+                                        className="size-4 text-[var(--accent)]"
+                                        aria-hidden
+                                    />
+                                    Riwayat Log Notifikasi WhatsApp
+                                </span>
+                            }
+                            subtitle="Pemberitahuan otomatis sesuai wilayah, rujukan lintas wilayah & pengiriman ulang ke petugas"
+                        >
+                            <WaDispatchLog
+                                reportId={detail.id}
+                                entries={detail.waDispatches}
+                                gatewayEnabled={waGateway.enabled}
+                            />
+                        </Panel>
                     </div>
 
                     {/* Right Sidebar (NOT sticky so nothing clips under header) */}
@@ -1151,54 +1170,6 @@ export default async function LeptoDetailPage({
                                         {detail.rejectionReason}
                                     </p>
                                 </div>
-                            )}
-                        </Panel>
-
-                        <Panel
-                            padded
-                            title={
-                                <span className="flex items-center gap-2">
-                                    <Clock
-                                        className="size-4 text-muted-foreground"
-                                        aria-hidden
-                                    />
-                                    <span>Riwayat Penanganan Kasus</span>
-                                </span>
-                            }
-                            aside={
-                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                                    {detail.history.length}
-                                </span>
-                            }
-                        >
-                            {detail.history.length === 0 ? (
-                                <p className="text-[12.5px] text-muted-foreground">
-                                    Belum ada catatan aktivitas untuk kasus ini.
-                                </p>
-                            ) : (
-                                <ol className="relative space-y-4 border-l border-[var(--border)] pl-4">
-                                    {detail.history.map((h, idx) => (
-                                        <li key={h.id} className="relative">
-                                            <span
-                                                aria-hidden
-                                                className={cn(
-                                                    'absolute top-1.5 -left-[21px] size-2 rounded-full border-2 border-[var(--surface)]',
-                                                    idx === 0
-                                                        ? 'bg-[var(--accent)]'
-                                                        : 'bg-[var(--muted-foreground)]/45',
-                                                )}
-                                            />
-                                            <p className="text-[12.5px] leading-snug text-foreground">
-                                                {h.description}
-                                            </p>
-                                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                                                {h.performedByName ?? 'Sistem'}{' '}
-                                                · {fmtDateTimeWib(h.createdAt)}{' '}
-                                                WIB
-                                            </p>
-                                        </li>
-                                    ))}
-                                </ol>
                             )}
                         </Panel>
                     </aside>

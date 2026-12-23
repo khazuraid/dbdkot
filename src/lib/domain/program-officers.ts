@@ -1,7 +1,6 @@
 import { eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { andAll, orAny } from '@/db/sql-helpers';
 import { users } from '@/db/schema';
-import { URGENT_ALERT_EVENTS } from '@/lib/openwa-webhook';
 import {
     inferRoleProfiles,
     isDkpppOnlyActor,
@@ -277,9 +276,9 @@ export type NotificationEligibilityOptions = {
  * Permission- and task-aware final filter for in-app and WhatsApp notification
  * fan-out. Ensures accounts never receive alerts for modules or actions that
  * are not part of their job (e.g., DKPPP outside GHPR animal monitoring,
- * read-only DINKES_LINSEK on routine WA alerts, Arbovirosis-only on Zoonosis,
- * Zoonosis-only on DBD, or accounts whose Role Matrix / custom permissions
- * revoked module access).
+ * Arbovirosis-only on Zoonosis, Zoonosis-only on DBD, or accounts whose Role
+ * Matrix / custom permissions revoked module access or per-module
+ * `notif_<mod>:view` / `wa_<mod>:view` checkboxes).
  */
 const MODULE_NOTIF_PERMISSION: Record<NotificationProgram, PermissionKey> = {
     DBD: 'notif_dbd:view',
@@ -353,10 +352,10 @@ export function isUserEligibleForProgramNotification(
         templateByProfile: opts?.templateByProfile,
     });
 
-    // Enforce channel-level gates from the Role Matrix / custom permissions
-    // regardless of program (so revoking `notif:view` / `notif_<mod>:view` stops
-    // in-app alerts and revoking `wa:view` / `wa_<mod>:view` stops automatic
-    // WhatsApp blasts, including urgent ones).
+    // Channel-level checkboxes in `/admin/hak-akses` ("Penerimaan Notifikasi
+    // & WA Otomatis per Modul") are the single source of truth for IN_APP and
+    // automatic WA delivery across all roles (including legacy DINKES,
+    // SUPER_ADMIN, DKPPP, and DINKES_LINSEK).
     if (opts?.channel === 'IN_APP') {
         if (!permissions.includes('notif:view')) {
             return false;
@@ -367,14 +366,70 @@ export function isUserEligibleForProgramNotification(
         ) {
             return false;
         }
+        if (targetRole === 'DINKES') {
+            const hasCityProfile =
+                role === 'ADMIN' ||
+                sanitizedProfiles.some(
+                    (p) =>
+                        p === 'SUPER_ADMIN' ||
+                        p === 'DINKES' ||
+                        p === 'DINKES_LINSEK' ||
+                        p === 'DKPPP',
+                );
+            if (!hasCityProfile) {
+                return false;
+            }
+        }
+        if (
+            program === 'GHPR' &&
+            opts?.eventKind &&
+            isDkpppOnlyActor({
+                roleProfiles: sanitizedProfiles,
+                permissions,
+            }) &&
+            !DKPPP_GHPR_EVENTS.has(opts.eventKind)
+        ) {
+            return false;
+        }
+        return true;
     }
-    if (opts?.channel === 'WA' && opts?.eventKind !== 'TEST') {
+
+    if (opts?.channel === 'WA') {
+        if (opts.eventKind === 'TEST') {
+            return true;
+        }
         if (!permissions.includes('wa:view')) {
             return false;
         }
         if (program && !permissions.includes(MODULE_WA_PERMISSION[program])) {
             return false;
         }
+        if (targetRole === 'DINKES') {
+            const hasCityProfile =
+                role === 'ADMIN' ||
+                sanitizedProfiles.some(
+                    (p) =>
+                        p === 'SUPER_ADMIN' ||
+                        p === 'DINKES' ||
+                        p === 'DINKES_LINSEK' ||
+                        p === 'DKPPP',
+                );
+            if (!hasCityProfile) {
+                return false;
+            }
+        }
+        if (
+            program === 'GHPR' &&
+            opts?.eventKind &&
+            isDkpppOnlyActor({
+                roleProfiles: sanitizedProfiles,
+                permissions,
+            }) &&
+            !DKPPP_GHPR_EVENTS.has(opts.eventKind)
+        ) {
+            return false;
+        }
+        return true;
     }
 
     if (!program) return true;
@@ -410,47 +465,6 @@ export function isUserEligibleForProgramNotification(
                     (program === 'GHPR' && p === 'DKPPP'),
             );
         if (!hasCityProfile) {
-            return false;
-        }
-    }
-
-    // On WhatsApp, non-urgent operational alerts only go to accounts that hold
-    // write permission for that program (so read-only DINKES_LINSEK / view-only
-    // accounts do not receive routine action blasts). Emergency KLB / cluster
-    // alerts still reach DINKES_LINSEK leadership.
-    const isUrgent = Boolean(
-        opts?.eventKind && URGENT_ALERT_EVENTS.has(opts.eventKind),
-    );
-    if (opts?.channel === 'WA' && !isUrgent && opts?.eventKind !== 'TEST') {
-        const hasOperationalResponsibility = (() => {
-            switch (program) {
-                case 'DBD':
-                    return permissions.some(
-                        (p) =>
-                            p === 'dbd:update' ||
-                            p === 'dbd:create' ||
-                            p === 'pe:update' ||
-                            p === 'fogging_aset:update' ||
-                            p === 'abj:update',
-                    );
-                case 'GHPR':
-                    return (
-                        permissions.some(
-                            (p) => p === 'ghpr:update' || p === 'ghpr:create',
-                        ) ||
-                        (dkpppOnly && permissions.includes('ghpr_hewan:update'))
-                    );
-                case 'PAGHBTB':
-                    return permissions.some(
-                        (p) => p === 'paghbtb:update' || p === 'paghbtb:create',
-                    );
-                case 'LEPTO':
-                    return permissions.some(
-                        (p) => p === 'lepto:update' || p === 'lepto:create',
-                    );
-            }
-        })();
-        if (!hasOperationalResponsibility) {
             return false;
         }
     }

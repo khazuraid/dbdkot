@@ -4,6 +4,7 @@ import { leptoPeInvestigations, leptospirosisReports } from '@/db/schema';
 import { decryptPii } from '@/lib/crypto';
 import type { Role } from '@/lib/roles';
 import { type Actor, scopeToInstitution } from '@/lib/session';
+import type { CaseHandlingHistoryItem } from './case-history';
 import {
     LEPTO_CASE_CLASS_LABEL,
     LEPTO_OUTCOME_LABEL,
@@ -460,6 +461,18 @@ export type LeptoReportDetail = {
         eventType: string;
         description: string;
         performedByName: string | null;
+        createdAt: Date;
+    }>;
+    handlingHistory: CaseHandlingHistoryItem[];
+    waDispatches: Array<{
+        id: string;
+        eventKind: string;
+        recipientPhone: string;
+        recipientRole: string | null;
+        providerMode: string;
+        status: string;
+        message: string;
+        errorSummary: string | null;
         createdAt: Date;
     }>;
 };

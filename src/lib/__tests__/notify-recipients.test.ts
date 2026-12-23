@@ -137,7 +137,7 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         ).toBe(false);
     });
 
-    it('restricts DINKES_LINSEK to urgent WA alerts only', () => {
+    it('honors Role Matrix WA checkboxes for DINKES_LINSEK on both routine and urgent alerts', () => {
         const linsek = {
             role: 'DINKES',
             roleProfile: 'DINKES_LINSEK',
@@ -150,18 +150,6 @@ describe('notification program filter (cross-program fan-out regression)', () =>
             ['DBD', 'NEW_REPORT'],
             ['GHPR', 'GHPR_ASSIGNMENT'],
             ['LEPTO', 'LEPTO_NEW_REPORT'],
-        ] as const) {
-            expect(
-                isUserEligibleForProgramNotification(
-                    linsek,
-                    program,
-                    'DINKES',
-                    { channel: 'WA', eventKind },
-                ),
-            ).toBe(false);
-        }
-
-        for (const [program, eventKind] of [
             ['DBD', 'CLUSTER_ALERT'],
             ['GHPR', 'GHPR_LYSSA_KLB_ALERT'],
             ['PAGHBTB', 'PAGHBTB_SEVERE_ALERT'],
@@ -176,6 +164,30 @@ describe('notification program filter (cross-program fan-out regression)', () =>
                 ),
             ).toBe(true);
         }
+
+        const onlyLeptoWaTemplate = {
+            DINKES_LINSEK: [
+                'dasbor:view',
+                'dbd:view',
+                'lepto:view',
+                'wa:view',
+                'wa_lepto:view',
+            ] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: onlyLeptoWaTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'LEPTO', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: onlyLeptoWaTemplate,
+            }),
+        ).toBe(true);
     });
 
     it('restricts DKPPP-only accounts to GHPR animal-monitoring events', () => {
@@ -656,5 +668,172 @@ describe('notification program filter (cross-program fan-out regression)', () =>
                 },
             ),
         ).toBe(true);
+    });
+
+    it('makes Role Matrix checkboxes authoritative for legacy DINKES, SUPER_ADMIN, DKPPP, and DINKES_LINSEK', () => {
+        const legacyDinkes = {
+            role: 'DINKES',
+            roleProfile: null,
+            roleProfiles: null,
+            programScope: 'ALL',
+        };
+        const dinkesTemplate = {
+            DINKES: ['dasbor:view', 'notif:view', 'notif_lepto:view', 'wa:view', 'wa_lepto:view'] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(legacyDinkes, 'DBD', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: dinkesTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(legacyDinkes, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: dinkesTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(legacyDinkes, 'LEPTO', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: dinkesTemplate,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(legacyDinkes, 'LEPTO', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: dinkesTemplate,
+            }),
+        ).toBe(true);
+
+        const superAdmin = {
+            role: 'ADMIN',
+            roleProfile: 'SUPER_ADMIN',
+            roleProfiles: ['SUPER_ADMIN'],
+            programScope: 'ALL',
+        };
+        const superAdminTemplate = {
+            SUPER_ADMIN: ['dasbor:view', 'notif:view', 'notif_dbd:view', 'wa:view', 'wa_dbd:view'] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(superAdmin, 'DBD', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: superAdminTemplate,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(superAdmin, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: superAdminTemplate,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(superAdmin, 'LEPTO', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: superAdminTemplate,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(superAdmin, 'LEPTO', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: superAdminTemplate,
+            }),
+        ).toBe(false);
+
+        const dkppp = {
+            role: 'DINKES',
+            roleProfile: 'DKPPP',
+            roleProfiles: ['DKPPP'],
+            programScope: 'ZOONOSIS',
+        };
+        const dkpppWithLeptoTemplate = {
+            DKPPP: [
+                'dasbor:view',
+                'ghpr_hewan:view',
+                'notif:view',
+                'notif_lepto:view',
+                'wa:view',
+                'wa_lepto:view',
+            ] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(dkppp, 'LEPTO', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: dkpppWithLeptoTemplate,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(dkppp, 'LEPTO', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'LEPTO_NEW_REPORT',
+                templateByProfile: dkpppWithLeptoTemplate,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(dkppp, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: dkpppWithLeptoTemplate,
+            }),
+        ).toBe(false);
+        // Unchecked in default DKPPP template remains excluded
+        expect(
+            isUserEligibleForProgramNotification(dkppp, 'LEPTO', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'LEPTO_NEW_REPORT',
+            }),
+        ).toBe(false);
+
+        const linsek = {
+            role: 'DINKES',
+            roleProfile: 'DINKES_LINSEK',
+            roleProfiles: ['DINKES_LINSEK'],
+            programScope: 'ALL',
+        };
+        const linsekOnlyPaghbtb = {
+            DINKES_LINSEK: [
+                'dasbor:view',
+                'notif:view',
+                'notif_paghbtb:view',
+                'wa:view',
+                'wa_paghbtb:view',
+            ] as const,
+        };
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'PAGHBTB', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'PAGHBTB_NEW_REPORT',
+                templateByProfile: linsekOnlyPaghbtb,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'PAGHBTB', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'PAGHBTB_NEW_REPORT',
+                templateByProfile: linsekOnlyPaghbtb,
+            }),
+        ).toBe(true);
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'DBD', 'DINKES', {
+                channel: 'IN_APP',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: linsekOnlyPaghbtb,
+            }),
+        ).toBe(false);
+        expect(
+            isUserEligibleForProgramNotification(linsek, 'DBD', 'DINKES', {
+                channel: 'WA',
+                eventKind: 'ASSIGNMENT',
+                templateByProfile: linsekOnlyPaghbtb,
+            }),
+        ).toBe(false);
     });
 });

@@ -14,16 +14,20 @@ import { alias } from 'drizzle-orm/pg-core';
 import { getDb, type DB } from '@/db';
 import { ensureDatabaseSchema } from '@/db/ensure-schema';
 import {
+    auditLogs,
     entityHistory,
     institutions,
     leptoPeInvestigations,
     leptospirosisReports,
     users,
+    waDispatches,
 } from '@/db/schema';
 import { audit } from '@/lib/audit';
 import { encryptPii, hashPii } from '@/lib/crypto';
-import { escapeLike, isValidUuid } from '@/lib/security';
+import { escapeLike, isValidUuid, maskPhone } from '@/lib/security';
 import { type Actor, scopeToInstitution } from '@/lib/session';
+import { extractWaErrorSummary } from '@/lib/whatsapp';
+import { buildLeptoHandlingHistory } from './case-history';
 import { triggerAutoCrossBorderReferral } from './cross-border-referral';
 import { findPuskesmasByKelurahan } from './assignment';
 import {
@@ -371,7 +375,7 @@ export async function getLeptoReportDetail(
     if (!row) return null;
 
     const r = row.r;
-    const [peRows, historyRows] = await Promise.all([
+    const [peRows, historyRows, auditRows, waRows] = await Promise.all([
         db
             .select()
             .from(leptoPeInvestigations)
@@ -384,6 +388,7 @@ export async function getLeptoReportDetail(
                       eventType: entityHistory.eventType,
                       description: entityHistory.description,
                       performedByName: users.name,
+                      actorRole: users.role,
                       createdAt: entityHistory.createdAt,
                   })
                   .from(entityHistory)
@@ -397,7 +402,81 @@ export async function getLeptoReportDetail(
                   .orderBy(desc(entityHistory.createdAt))
                   .limit(40)
             : Promise.resolve([]),
+        includeHistory
+            ? db
+                  .select({
+                      id: auditLogs.id,
+                      action: auditLogs.action,
+                      entityType: auditLogs.entityType,
+                      actorName: users.name,
+                      actorRole: users.role,
+                      changes: auditLogs.changes,
+                      createdAt: auditLogs.createdAt,
+                  })
+                  .from(auditLogs)
+                  .leftJoin(users, eq(users.id, auditLogs.userId))
+                  .where(
+                      and(
+                          eq(auditLogs.entityType, 'LEPTO_REPORT'),
+                          eq(auditLogs.entityId, id),
+                      ),
+                  )
+                  .orderBy(desc(auditLogs.createdAt))
+                  .limit(50)
+            : Promise.resolve([]),
+        includeHistory
+            ? db
+                  .select({
+                      id: waDispatches.id,
+                      eventKind: waDispatches.eventKind,
+                      recipientPhone: waDispatches.recipientPhone,
+                      recipientRole: waDispatches.recipientRole,
+                      providerMode: waDispatches.providerMode,
+                      status: waDispatches.deliveryStatus,
+                      message: waDispatches.message,
+                      responseMeta: waDispatches.responseMeta,
+                      createdAt: waDispatches.createdAt,
+                  })
+                  .from(waDispatches)
+                  .where(eq(waDispatches.leptoReportId, id))
+                  .orderBy(desc(waDispatches.createdAt))
+                  .limit(30)
+            : Promise.resolve([]),
     ]);
+
+    const handlingHistory = buildLeptoHandlingHistory({
+        auditRows,
+        entityHistoryRows: historyRows.map((h) => ({
+            id: h.id,
+            eventType: h.eventType,
+            description: h.description,
+            actorName: h.performedByName,
+            actorRole: h.actorRole,
+            createdAt: h.createdAt,
+        })),
+        fallback: {
+            reportNumber: r.reportNumber,
+            createdAt: r.createdAt,
+            acceptedAt: r.acceptedAt,
+            peDate: peRows[0]?.peDate ?? null,
+            verifiedAt: r.verifiedAt,
+        },
+    });
+
+    const mappedWaDispatches = waRows.map((w) => ({
+        id: w.id,
+        eventKind: w.eventKind,
+        recipientPhone:
+            actor.role === 'ADMIN' || actor.role === 'DINKES'
+                ? w.recipientPhone
+                : maskPhone(w.recipientPhone),
+        recipientRole: w.recipientRole,
+        providerMode: w.providerMode,
+        status: w.status,
+        message: w.message,
+        errorSummary: extractWaErrorSummary(w.responseMeta),
+        createdAt: w.createdAt,
+    }));
 
     return {
         id: r.id,
@@ -482,6 +561,8 @@ export async function getLeptoReportDetail(
         updatedAt: r.updatedAt,
         pe: peRows[0] ? mapPeRow(peRows[0]) : null,
         history: historyRows,
+        handlingHistory,
+        waDispatches: mappedWaDispatches,
     };
 }
 

@@ -1,3 +1,4 @@
+import { LEPTO_STATUS_LABEL } from './lepto-labels';
 import { PAGHBTB_OUTCOME_LABEL, PAGHBTB_STATUS_LABEL } from './paghbtb-labels';
 import { type ReportStatus, STATUS_LABEL } from './report-labels';
 
@@ -59,6 +60,11 @@ function formatPaghbtbOutcomeLabel(outcome: string | null): string | null {
     return (
         (PAGHBTB_OUTCOME_LABEL as Record<string, string>)[outcome] ?? outcome
     );
+}
+
+function formatLeptoStatusLabel(status: string | null): string {
+    if (!status) return '-';
+    return (LEPTO_STATUS_LABEL as Record<string, string>)[status] ?? status;
 }
 
 export function formatDbdAuditEntry(input: {
@@ -486,6 +492,256 @@ export function buildPaghbtbHandlingHistory(input: {
                 id: 'fallback-verified',
                 actorName: 'Dinkes',
                 description: 'Kasus PAGHBTB diverifikasi Dinkes.',
+                badge: 'Terverifikasi',
+                tone: 'good',
+                createdAt: input.fallback.verifiedAt,
+            });
+        }
+    }
+
+    return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+export function formatLeptoAuditEntry(input: {
+    action: string;
+    entityType?: string;
+    changes: unknown;
+}): {
+    description: string;
+    badge: string;
+    tone: CaseHandlingHistoryTone;
+} {
+    const map = asChangeMap(input.changes);
+
+    if (input.entityType === 'LEPTO_PE') {
+        return {
+            description:
+                input.action === 'CREATE'
+                    ? 'Data Penyelidikan Epidemiologi (PE) Leptospirosis dicatat.'
+                    : 'Data Penyelidikan Epidemiologi (PE) Leptospirosis diperbarui.',
+            badge: input.action === 'CREATE' ? 'PE Dicatat' : 'PE Diperbarui',
+            tone: input.action === 'CREATE' ? 'good' : 'accent',
+        };
+    }
+
+    if (map.peId || map.peDate) {
+        return {
+            description: 'Data Penyelidikan Epidemiologi (PE) Leptospirosis disimpan.',
+            badge: 'PE Dicatat',
+            tone: 'good',
+        };
+    }
+
+    if (input.action === 'CREATE') {
+        const reportNumber = asString(map.reportNumber?.to);
+        const initialStatus = asString(map.status?.to);
+        return {
+            description: `Laporan kasus Leptospirosis dibuat${reportNumber ? ` (${reportNumber})` : ''}${initialStatus ? ` · Status: ${formatLeptoStatusLabel(initialStatus)}` : ''}.`,
+            badge: 'Laporan Baru',
+            tone: 'info',
+        };
+    }
+
+    if (input.action === 'DELETE') {
+        return {
+            description: 'Laporan kasus Leptospirosis dihapus.',
+            badge: 'Dihapus',
+            tone: 'bad',
+        };
+    }
+
+    if (map.status) {
+        const fromStatus = asString(map.status.from);
+        const toStatus = asString(map.status.to);
+        const fromLabel = formatLeptoStatusLabel(fromStatus);
+        const toLabel = formatLeptoStatusLabel(toStatus);
+        const reason = asString(map.rejectionReason?.to);
+        const notes =
+            asString(map.notes?.to) ?? asString(map.crossBorderNotes?.to);
+        const city = asString(map.crossBorderTargetCity?.to);
+
+        if (fromStatus === 'DRAFT') {
+            return {
+                description: `Draf laporan Leptospirosis dikirim (${toLabel}).`,
+                badge: 'Dikirim',
+                tone: 'info',
+            };
+        }
+        if (toStatus === 'ACCEPTED') {
+            return {
+                description:
+                    'Penugasan kasus Leptospirosis diterima oleh Puskesmas.',
+                badge: 'Diterima',
+                tone: 'good',
+            };
+        }
+        if (toStatus === 'PUSKESMAS_REJECTED') {
+            return {
+                description: `Kasus Leptospirosis dikembalikan oleh Puskesmas${reason ? `: ${reason}` : '.'}`,
+                badge: 'Dikembalikan',
+                tone: 'bad',
+            };
+        }
+        if (toStatus === 'ARCHIVED_CROSS_BORDER') {
+            return {
+                description: `Kasus lintas wilayah diteruskan / diarsipkan${city ? ` (${city})` : ''}${notes ? `. Catatan: ${notes}` : '.'}`,
+                badge: 'Lintas Wilayah',
+                tone: 'warn',
+            };
+        }
+        if (
+            input.action === 'VERIFY' ||
+            toStatus === 'VERIFIED' ||
+            toStatus === 'CLOSED'
+        ) {
+            return {
+                description: `Kasus Leptospirosis ${toStatus === 'CLOSED' ? 'ditutup & diarsipkan' : 'diverifikasi Dinkes'}${notes ? `. Catatan: ${notes}` : '.'}`,
+                badge: toStatus === 'CLOSED' ? 'Ditutup' : 'Terverifikasi',
+                tone: 'good',
+            };
+        }
+        return {
+            description: `Status kasus diperbarui dari ${fromLabel} menjadi ${toLabel}.`,
+            badge: 'Status',
+            tone: 'accent',
+        };
+    }
+
+    if (map.assignedPuskesmasId) {
+        return {
+            description: 'Kasus didisposisikan ke Puskesmas wilayah.',
+            badge: 'Disposisi',
+            tone: 'info',
+        };
+    }
+
+    return {
+        description: 'Data laporan kasus Leptospirosis diperbarui.',
+        badge: 'Perubahan Data',
+        tone: 'neutral',
+    };
+}
+
+function formatLeptoEntityHistoryMeta(eventType: string): {
+    badge: string;
+    tone: CaseHandlingHistoryTone;
+} {
+    switch (eventType) {
+        case 'CREATE':
+            return { badge: 'Laporan Baru', tone: 'info' };
+        case 'CORRECTION':
+            return { badge: 'Koreksi Wilayah', tone: 'warn' };
+        case 'NOTIFICATION_SENT':
+            return { badge: 'Notifikasi', tone: 'info' };
+        case 'VERIFICATION':
+            return { badge: 'Verifikasi', tone: 'good' };
+        case 'ASSIGNMENT':
+            return { badge: 'Disposisi', tone: 'info' };
+        default:
+            return { badge: 'Aktivitas', tone: 'accent' };
+    }
+}
+
+export function buildLeptoHandlingHistory(input: {
+    auditRows: Array<{
+        id: string;
+        action: string;
+        entityType?: string;
+        actorName: string | null;
+        actorRole: string | null;
+        changes: unknown;
+        createdAt: Date;
+    }>;
+    entityHistoryRows?: Array<{
+        id: string;
+        eventType: string;
+        description: string;
+        actorName: string | null;
+        actorRole: string | null;
+        createdAt: Date;
+    }>;
+    fallback?: {
+        reportNumber: string;
+        createdAt: Date;
+        acceptedAt?: Date | null;
+        peDate?: Date | null;
+        verifiedAt?: Date | null;
+    };
+}): CaseHandlingHistoryItem[] {
+    const items: CaseHandlingHistoryItem[] = [];
+    const entityKeys = new Set<string>();
+
+    for (const row of input.entityHistoryRows ?? []) {
+        const meta = formatLeptoEntityHistoryMeta(row.eventType);
+        const secBucket = Math.floor(row.createdAt.getTime() / 1000);
+        entityKeys.add(`${secBucket}:${(row.actorName ?? 'Sistem').toLowerCase()}`);
+        items.push({
+            id: `eh-${row.id}`,
+            actorName: row.actorName ?? 'Sistem',
+            actorRole: row.actorRole,
+            description: row.description,
+            badge: meta.badge,
+            tone: meta.tone,
+            createdAt: row.createdAt,
+        });
+    }
+
+    for (const row of input.auditRows) {
+        if (row.action === 'READ_PII') continue;
+        const secBucket = Math.floor(row.createdAt.getTime() / 1000);
+        const actorKey = (row.actorName ?? 'Sistem').toLowerCase();
+        // Prefer richer entityHistory descriptions when both rows fire for the same click.
+        if (entityKeys.has(`${secBucket}:${actorKey}`)) continue;
+        const formatted = formatLeptoAuditEntry({
+            action: row.action,
+            entityType: row.entityType,
+            changes: row.changes,
+        });
+        items.push({
+            id: `al-${row.id}`,
+            actorName: row.actorName ?? 'Sistem',
+            actorRole: row.actorRole,
+            description: formatted.description,
+            badge: formatted.badge,
+            tone: formatted.tone,
+            createdAt: row.createdAt,
+        });
+    }
+
+    if (items.length === 0 && input.fallback) {
+        items.push({
+            id: 'fallback-created',
+            actorName: 'Sistem',
+            description: `Laporan kasus Leptospirosis (${input.fallback.reportNumber}) tercatat.`,
+            badge: 'Laporan Baru',
+            tone: 'info',
+            createdAt: input.fallback.createdAt,
+        });
+        if (input.fallback.acceptedAt) {
+            items.push({
+                id: 'fallback-accepted',
+                actorName: 'Puskesmas Wilayah',
+                description: 'Penugasan kasus diterima oleh Puskesmas.',
+                badge: 'Diterima',
+                tone: 'good',
+                createdAt: input.fallback.acceptedAt,
+            });
+        }
+        if (input.fallback.peDate) {
+            items.push({
+                id: 'fallback-pe',
+                actorName: 'Petugas PE',
+                description: 'Data Penyelidikan Epidemiologi (PE) dicatat.',
+                badge: 'PE Dicatat',
+                tone: 'good',
+                createdAt: input.fallback.peDate,
+            });
+        }
+        if (input.fallback.verifiedAt) {
+            items.push({
+                id: 'fallback-verified',
+                actorName: 'Dinkes',
+                description: 'Kasus Leptospirosis diverifikasi Dinkes.',
                 badge: 'Terverifikasi',
                 tone: 'good',
                 createdAt: input.fallback.verifiedAt,

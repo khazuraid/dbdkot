@@ -64,7 +64,6 @@ import {
     isBlockedByWaChannelGate,
     isUserEligibleForProgramNotification,
     type NotificationProgram,
-    notificationProgramScopeSql,
     prioritizePuskesmasWaRecipients,
     programOfficerProfileSql,
     puskesmasProgramOfficerSql,
@@ -133,12 +132,18 @@ function roleRecipientCondition(
     role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
 ) {
     if (role === 'DINKES') {
-        // Semua user DINKES (termasuk DINKES_LINSEK — linsek = lintas sektor
-        // yang selalu menerima notifikasi Dinkes) + ADMIN yang act-as DINKES.
+        // Semua akun tingkat kota (DINKES, ADMIN/SUPER_ADMIN, DINKES_LINSEK, DKPPP).
+        // Penerimaan aktual per modul dikontrol penuh oleh ceklis Hak Akses.
         return orAny(
             eq(users.role, 'DINKES'),
-            sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['DINKES', 'DINKES_LINSEK']::text[]`,
-            and(eq(users.role, 'ADMIN'), eq(users.actAsDinkes, true)),
+            eq(users.role, 'ADMIN'),
+            inArray(users.roleProfile, [
+                'SUPER_ADMIN',
+                'DINKES',
+                'DINKES_LINSEK',
+                'DKPPP',
+            ]),
+            sql`COALESCE(${users.roleProfiles}, ARRAY[]::text[]) && ARRAY['SUPER_ADMIN', 'DINKES', 'DINKES_LINSEK', 'DKPPP']::text[]`,
         );
     }
     return eq(users.role, role);
@@ -269,8 +274,6 @@ export async function insertNotifications(
             );
         }
 
-        const programScope = notificationProgramScopeSql(target.program);
-
         if (target.kind === 'INSTITUTION') {
             const rows = await db
                 .select({
@@ -287,7 +290,6 @@ export async function insertNotifications(
                         eq(users.institutionId, target.institutionId),
                         eq(users.isActive, true),
                         eq(users.status, 'APPROVED'),
-                        ...(programScope ? [programScope] : []),
                     ),
                 );
             return rows.filter((u) =>
@@ -322,7 +324,6 @@ export async function insertNotifications(
                     roleRecipientCondition(target.role),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
-                    ...(programScope ? [programScope] : []),
                 ),
             );
         return rows.filter((u) =>
@@ -404,32 +405,20 @@ export async function resolveWaRecipients(params: {
         if (targetRole === 'DINKES') {
             await ensureDatabaseSchema();
         }
-        const puskesmasOfficerProgram =
-            targetRole === 'PUSKESMAS' && params.program
-                ? params.program === 'DBD'
-                    ? ('DBD' as const)
-                    : params.program === 'PAGHBTB'
-                      ? ('PAGHBTB' as const)
-                      : params.program === 'GHPR' || params.program === 'LEPTO'
-                        ? ('GHPR' as const)
-                        : null
-                : null;
-        const scopeFilter =
-            !puskesmasOfficerProgram &&
-            params.program &&
-            (targetRole === 'PUSKESMAS' || targetRole === 'RUMAH_SAKIT')
-                ? inArray(users.programScope, [
-                      'ALL',
-                      params.program === 'DBD'
-                          ? 'ARBOVIROSIS'
-                          : params.program === 'PAGHBTB'
-                            ? 'PAGHBTB'
-                            : 'ZOONOSIS',
-                  ])
-                : undefined;
-
-        const programScope = notificationProgramScopeSql(params.program);
         const templateByProfile = await getRolePermissionsMap();
+
+        const roleCondition =
+            targetRole === 'DINKES' || targetRole === 'ADMIN'
+                ? and(
+                      roleRecipientCondition(targetRole),
+                      ...(params.institutionId
+                          ? [eq(users.institutionId, params.institutionId)]
+                          : []),
+                  )
+                : and(
+                      eq(users.institutionId, params.institutionId!),
+                      eq(users.role, targetRole),
+                  );
 
         const recipients = await getDb()
             .select({
@@ -443,14 +432,7 @@ export async function resolveWaRecipients(params: {
             .from(users)
             .where(
                 and(
-                    puskesmasOfficerProgram
-                        ? puskesmasProgramOfficerSql(puskesmasOfficerProgram)
-                        : roleRecipientCondition(targetRole),
-                    ...(params.institutionId
-                        ? [eq(users.institutionId, params.institutionId)]
-                        : []),
-                    ...(scopeFilter ? [scopeFilter] : []),
-                    ...(programScope ? [programScope] : []),
+                    roleCondition,
                     eq(users.whatsappOptIn, true),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),

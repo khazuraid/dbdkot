@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../session';
 
-const { mockDispatchWhatsApp, mockGetDb, mockEnsureDatabaseSchema } =
-    vi.hoisted(() => ({
-        mockDispatchWhatsApp: vi.fn(),
-        mockGetDb: vi.fn(),
-        mockEnsureDatabaseSchema: vi.fn(async () => {}),
-    }));
+const {
+    mockDispatchWhatsApp,
+    mockGetDb,
+    mockEnsureDatabaseSchema,
+    mockGetRolePermissionsMap,
+} = vi.hoisted(() => ({
+    mockDispatchWhatsApp: vi.fn(),
+    mockGetDb: vi.fn(),
+    mockEnsureDatabaseSchema: vi.fn(async () => {}),
+    mockGetRolePermissionsMap: vi.fn(),
+}));
 
 vi.mock('@/db', () => ({
     getDb: mockGetDb,
@@ -26,20 +31,21 @@ vi.mock('@/lib/whatsapp', async (importOriginal) => {
 
 vi.mock('@/lib/domain/role-permissions', async () => {
     const { DEFAULT_ROLE_PERMISSIONS } = await import('@/lib/permissions');
+    mockGetRolePermissionsMap.mockImplementation(async () => ({
+        SUPER_ADMIN: [...DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN],
+        DINKES: [...DEFAULT_ROLE_PERMISSIONS.DINKES],
+        DINKES_LINSEK: [...DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK],
+        DKPPP: [...DEFAULT_ROLE_PERMISSIONS.DKPPP],
+        SURVEILANS_RS: [...DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS],
+        SURVEILANS_PUSKESMAS: [
+            ...DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
+        ],
+        ARBOVIROSIS: [...DEFAULT_ROLE_PERMISSIONS.ARBOVIROSIS],
+        ZOONOSIS: [...DEFAULT_ROLE_PERMISSIONS.ZOONOSIS],
+        PAGHBTB: [...DEFAULT_ROLE_PERMISSIONS.PAGHBTB],
+    }));
     return {
-        getRolePermissionsMap: vi.fn(async () => ({
-            SUPER_ADMIN: [...DEFAULT_ROLE_PERMISSIONS.SUPER_ADMIN],
-            DINKES: [...DEFAULT_ROLE_PERMISSIONS.DINKES],
-            DINKES_LINSEK: [...DEFAULT_ROLE_PERMISSIONS.DINKES_LINSEK],
-            DKPPP: [...DEFAULT_ROLE_PERMISSIONS.DKPPP],
-            SURVEILANS_RS: [...DEFAULT_ROLE_PERMISSIONS.SURVEILANS_RS],
-            SURVEILANS_PUSKESMAS: [
-                ...DEFAULT_ROLE_PERMISSIONS.SURVEILANS_PUSKESMAS,
-            ],
-            ARBOVIROSIS: [...DEFAULT_ROLE_PERMISSIONS.ARBOVIROSIS],
-            ZOONOSIS: [...DEFAULT_ROLE_PERMISSIONS.ZOONOSIS],
-            PAGHBTB: [...DEFAULT_ROLE_PERMISSIONS.PAGHBTB],
-        })),
+        getRolePermissionsMap: mockGetRolePermissionsMap,
     };
 });
 
@@ -221,6 +227,22 @@ describe('WA dispatch idempotency & write-permission guards', () => {
                     }),
                 }),
             }),
+        });
+
+        expect(
+            await resolveWaRecipients({
+                recipientPhone: '',
+                recipientRole: 'DINKES',
+                institutionId: null,
+                program: 'DBD',
+                eventKind: 'ASSIGNMENT',
+            }),
+        ).toEqual(['6284444444444', '6285555555555']);
+
+        mockGetRolePermissionsMap.mockResolvedValueOnce({
+            DINKES: ['dasbor:view', 'dbd:view', 'dbd:update', 'wa:view', 'wa_dbd:view'],
+            DINKES_LINSEK: ['dasbor:view', 'dbd:view', 'wa:view'],
+            DKPPP: ['dasbor:view', 'ghpr:view', 'wa:view', 'wa_ghpr:view'],
         });
 
         expect(
