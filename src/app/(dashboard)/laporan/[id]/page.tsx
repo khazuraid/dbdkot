@@ -62,7 +62,11 @@ import {
     getModuleMatrixTargets,
     isPuskesmasArbovirosisProfile,
 } from '@/lib/permissions';
-import { actorHasPermission, requireProgram } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requireProgram,
+} from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { getWhatsAppGatewaySummary } from '@/lib/whatsapp';
 import { DraftActionToolbar } from './draft-actions';
@@ -230,7 +234,7 @@ export default async function LaporanDetailPage({
         : [];
     const locationUnconfirmed =
         report.latitude === null || report.longitude === null;
-    const canSendWa = actorHasPermission(actor, 'wa:view');
+    const canSendWa = canSendManualWa(actor, 'dbd:update');
     const manualNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,

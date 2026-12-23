@@ -40,7 +40,11 @@ import { CASE_TYPE_LABEL, canManagePeRow } from '@/lib/domain/report-labels';
 import { getWilayahHierarchy } from '@/lib/domain/surveillance-report';
 import { formatDate, formatNumber } from '@/lib/format';
 import { isPuskesmasArbovirosisProfile } from '@/lib/permissions';
-import { actorHasPermission, requirePermission } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requirePermission,
+} from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { PeActionToolbar } from './pe-actions';
 import { PeFilterBar } from './pe-filter-bar';
@@ -542,10 +546,16 @@ export default async function PePage({
                                             actorInstitutionId={
                                                 actor.institutionId
                                             }
-                                            canSendWa={actorHasPermission(
-                                                actor,
-                                                'wa:view',
-                                            )}
+                                            canSendWa={
+                                                canSendManualWa(
+                                                    actor,
+                                                    'pe:update',
+                                                ) ||
+                                                canSendManualWa(
+                                                    actor,
+                                                    'dbd:update',
+                                                )
+                                            }
                                             peSummary={{
                                                 peId: r.peId,
                                                 officerName: r.officerName,

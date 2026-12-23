@@ -39,7 +39,11 @@ import {
     canManagePeRow,
 } from '@/lib/domain/report-labels';
 import { formatDate } from '@/lib/format';
-import { actorHasPermission, requirePermission } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requirePermission,
+} from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 
 export const instant = false;
@@ -158,7 +162,9 @@ export default async function PeDetailPage({
             peInstitutionId: pe.institutionId,
             assignedPuskesmasId: detail.assignedPuskesmasId,
         });
-    const canSendWa = actorHasPermission(actor, 'wa:view');
+    const canSendWa =
+        canSendManualWa(actor, 'pe:update') ||
+        canSendManualWa(actor, 'dbd:update');
     const peNotifyTargets = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,

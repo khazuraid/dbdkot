@@ -27,7 +27,11 @@ import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { maskPhone } from '@/lib/security';
 import { getOrCreateShortPath } from '@/lib/short-links';
-import { actorHasPermission, requireProgram } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requireProgram,
+} from '@/lib/session';
 import {
     extractWaErrorSummary,
     getWhatsAppGatewaySummary,
@@ -316,8 +320,7 @@ export default async function GhprDetailPage({
                                 Cetak PDF
                             </a>
                         </Button>
-                        {canUpdateGhpr &&
-                            actorHasPermission(actor, 'wa:view') &&
+                        {canSendManualWa(actor, 'ghpr:update') &&
                             detail.status !== 'DRAFT' &&
                             notifyTargets.length > 0 && (
                                 <GhprManualNotifyButton

@@ -9,7 +9,11 @@ import {
 import { Stat, StatRow } from '@/components/shell/stat';
 import { listFoggingQueue } from '@/lib/domain/fogging';
 import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
-import { actorHasPermission, requirePermission } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requirePermission,
+} from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { FoggingCard } from './fogging-card';
 
@@ -128,7 +132,12 @@ export default async function TindakLanjutPage() {
                                 key={item.reportId}
                                 item={item}
                                 canExecute={canExecute}
-                                canSendWa={actorHasPermission(actor, 'wa:view')}
+                                canSendWa={
+                                    canSendManualWa(
+                                        actor,
+                                        'fogging_aset:update',
+                                    ) || canSendManualWa(actor, 'dbd:update')
+                                }
                                 actorRole={actor.role}
                                 actorInstitutionId={actor.institutionId}
                                 foggingShortPath={foggingShortPath}

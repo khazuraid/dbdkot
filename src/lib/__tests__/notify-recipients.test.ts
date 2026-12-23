@@ -21,6 +21,7 @@ import {
 } from '../domain/program-officers';
 import { buildManualNotifyTargets } from '../domain/report-labels';
 import { getModuleMatrixTargets } from '../permissions';
+import { type Actor, canSendManualWa } from '../session';
 
 const dialect = new PgDialect();
 const toSql = (q: Parameters<PgDialect['sqlToQuery']>[0]) =>
@@ -946,5 +947,50 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         expect(leptoOptions.some((o) => o.value === 'DINKES')).toBe(true);
         expect(leptoOptions.some((o) => o.value === 'PATIENT')).toBe(true);
         expect(leptoOptions.some((o) => o.value === 'CUSTOM_PHONE')).toBe(true);
+    });
+
+    it('allows manual WA sending regardless of wa:view reception toggle, except read-only actors', () => {
+        const superAdminNoWa: Actor = {
+            userId: 'sa-1',
+            email: 'sa@test.local',
+            role: 'ADMIN',
+            roleProfile: 'SUPER_ADMIN',
+            roleProfiles: ['SUPER_ADMIN'],
+            programScope: 'ALL',
+            institutionId: null,
+            permissions: ['dasbor:view', 'admin:view', 'admin:update'],
+            isReadOnly: false,
+        };
+        expect(canSendManualWa(superAdminNoWa, 'dbd:update')).toBe(true);
+        expect(canSendManualWa(superAdminNoWa, 'ghpr:update')).toBe(true);
+        expect(canSendManualWa(superAdminNoWa, 'paghbtb:update')).toBe(true);
+        expect(canSendManualWa(superAdminNoWa, 'lepto:update')).toBe(true);
+
+        const dinkesNoWa: Actor = {
+            userId: 'dk-1',
+            email: 'dk@test.local',
+            role: 'DINKES',
+            roleProfile: 'DINKES',
+            roleProfiles: ['DINKES'],
+            programScope: 'ALL',
+            institutionId: 'dinkes-1',
+            permissions: ['dasbor:view', 'dbd:view', 'dbd:update'],
+            isReadOnly: false,
+        };
+        expect(canSendManualWa(dinkesNoWa, 'dbd:update')).toBe(true);
+        expect(canSendManualWa(dinkesNoWa, 'ghpr:update')).toBe(false);
+
+        const linsekReadOnly: Actor = {
+            userId: 'ls-1',
+            email: 'ls@test.local',
+            role: 'DINKES',
+            roleProfile: 'DINKES_LINSEK',
+            roleProfiles: ['DINKES_LINSEK'],
+            programScope: 'ALL',
+            institutionId: 'dinkes-1',
+            permissions: ['dasbor:view', 'dbd:view', 'wa:view', 'wa_dbd:view'],
+            isReadOnly: true,
+        };
+        expect(canSendManualWa(linsekReadOnly, 'dbd:update')).toBe(false);
     });
 });

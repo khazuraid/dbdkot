@@ -25,7 +25,7 @@ import {
 } from '@/lib/queue';
 import type { Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
-import { actorHasPermission, type Actor } from '@/lib/session';
+import { actorHasPermission, canSendManualWa, type Actor } from '@/lib/session';
 import { shortenAppUrlsInMessage } from '@/lib/short-links';
 import {
     type DispatchWhatsAppResult,
@@ -1195,7 +1195,15 @@ export async function sendManualNotification(
     if (!isValidUuid(input.reportId)) {
         return { ok: false, error: 'ID laporan tidak valid.' };
     }
-    if (actor.isReadOnly || !actorHasPermission(actor, 'dbd:update')) {
+    const canSendDbd =
+        input.context === 'PE'
+            ? canSendManualWa(actor, 'pe:update') ||
+              canSendManualWa(actor, 'dbd:update')
+            : input.context === 'FOGGING'
+              ? canSendManualWa(actor, 'fogging_aset:update') ||
+                canSendManualWa(actor, 'dbd:update')
+              : canSendManualWa(actor, 'dbd:update');
+    if (!canSendDbd) {
         return {
             ok: false,
             error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus DBD.',
@@ -1208,12 +1216,6 @@ export async function sendManualNotification(
         return {
             ok: false,
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
-        };
-    }
-    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
-        return {
-            ok: false,
-            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
         };
     }
 
@@ -1539,7 +1541,7 @@ export async function sendGhprManualNotification(
     if (!isValidUuid(input.ghprReportId)) {
         return { ok: false, error: 'ID laporan GHPR tidak valid.' };
     }
-    if (actor.isReadOnly || !actorHasPermission(actor, 'ghpr:update')) {
+    if (!canSendManualWa(actor, 'ghpr:update')) {
         return {
             ok: false,
             error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus GHPR.',
@@ -1552,12 +1554,6 @@ export async function sendGhprManualNotification(
         return {
             ok: false,
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
-        };
-    }
-    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
-        return {
-            ok: false,
-            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
         };
     }
 
@@ -1971,7 +1967,7 @@ export async function sendPaghbtbManualNotification(
     if (!isValidUuid(input.paghbtbReportId)) {
         return { ok: false, error: 'ID laporan PAGHBTB tidak valid.' };
     }
-    if (actor.isReadOnly || !actorHasPermission(actor, 'paghbtb:update')) {
+    if (!canSendManualWa(actor, 'paghbtb:update')) {
         return {
             ok: false,
             error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus PAGHBTB.',
@@ -1984,12 +1980,6 @@ export async function sendPaghbtbManualNotification(
         return {
             ok: false,
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
-        };
-    }
-    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
-        return {
-            ok: false,
-            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
         };
     }
 
@@ -2371,7 +2361,7 @@ export async function sendLeptoManualNotification(
     if (!isValidUuid(input.leptoReportId)) {
         return { ok: false, error: 'ID laporan Leptospirosis tidak valid.' };
     }
-    if (actor.isReadOnly || !actorHasPermission(actor, 'lepto:update')) {
+    if (!canSendManualWa(actor, 'lepto:update')) {
         return {
             ok: false,
             error: 'Anda tidak memiliki izin mengirim notifikasi manual untuk kasus Leptospirosis.',
@@ -2384,12 +2374,6 @@ export async function sendLeptoManualNotification(
         return {
             ok: false,
             error: 'Pilih minimal satu kanal (In-App atau WhatsApp).',
-        };
-    }
-    if (sendWhatsApp && !actorHasPermission(actor, 'wa:view')) {
-        return {
-            ok: false,
-            error: 'Anda tidak memiliki izin mengirim notifikasi WhatsApp.',
         };
     }
 
@@ -2764,12 +2748,6 @@ export async function retryWaDispatch(
         return {
             ok: false,
             error: 'Akun baca-saja tidak berwenang mengirim ulang notifikasi WhatsApp.',
-        };
-    }
-    if (!actorHasPermission(actor, 'wa:view')) {
-        return {
-            ok: false,
-            error: 'Anda tidak memiliki izin mengirim ulang notifikasi WhatsApp.',
         };
     }
 

@@ -55,7 +55,11 @@ import { listPuskesmasWaOfficers } from '@/lib/domain/notify';
 import { getRolePermissionsMap } from '@/lib/domain/role-permissions';
 import { formatDate } from '@/lib/format';
 import { getModuleMatrixTargets } from '@/lib/permissions';
-import { actorHasPermission, requireProgram } from '@/lib/session';
+import {
+    actorHasPermission,
+    canSendManualWa,
+    requireProgram,
+} from '@/lib/session';
 import { getOrCreateShortPath } from '@/lib/short-links';
 import { cn } from '@/lib/utils';
 import {
@@ -205,8 +209,7 @@ export default async function LeptoDetailPage({
         hasPatientPhone,
     });
     const canSendLeptoWa =
-        canUpdate &&
-        actorHasPermission(actor, 'wa:view') &&
+        canSendManualWa(actor, 'lepto:update') &&
         detail.status !== 'DRAFT' &&
         manualTargets.length > 0;
 

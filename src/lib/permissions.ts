@@ -215,7 +215,7 @@ export const PERMISSION_MENUS = [
     {
         id: 'wa',
         label: 'WhatsApp Petugas',
-        subtitle: 'Terima notifikasi WhatsApp otomatis & tombol kirim WA manual',
+        subtitle: 'Terima notifikasi WhatsApp otomatis ke nomor petugas',
         actions: ['view'] as const,
     },
     {

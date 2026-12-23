@@ -61,6 +61,20 @@ export function actorIsReadOnly(actor: Actor): boolean {
 }
 
 /**
+ * Manual WA sending (`Kirim WA & Notif` / `Kirim Ulang WA`) is decoupled from
+ * incoming WA notification reception (`wa:view` / `wa_<mod>:view`) so turning
+ * off incoming WA alerts for a role never hides or blocks manual WA sending.
+ */
+export function canSendManualWa(
+    actor: Actor,
+    moduleUpdatePermission: PermissionKey,
+): boolean {
+    if (actorIsReadOnly(actor)) return false;
+    if (actor.role === 'ADMIN') return true;
+    return actorHasPermission(actor, moduleUpdatePermission);
+}
+
+/**
  * Resolves the caller from the better-auth session. Roles, role profiles,
  * permissions, and program scopes are read from the database, never from a
  * request header.
