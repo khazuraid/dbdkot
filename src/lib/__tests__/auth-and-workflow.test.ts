@@ -140,6 +140,7 @@ describe('manual notification targets & default messages', () => {
             'PUSKESMAS',
             'PUSKESMAS_AND_DINKES',
             'DINKES',
+            'DINKES_LINSEK',
         ]);
 
         const rsUnassigned = buildManualNotifyTargets({
@@ -153,6 +154,7 @@ describe('manual notification targets & default messages', () => {
         expect(rsUnassigned.map((t) => t.value)).toEqual([
             'ROLE_MATRIX',
             'DINKES',
+            'DINKES_LINSEK',
         ]);
 
         const pkmTargets = buildManualNotifyTargets({
@@ -167,6 +169,7 @@ describe('manual notification targets & default messages', () => {
             'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
+            'DINKES_LINSEK',
             'FASKES',
             'PUSKESMAS_AND_DINKES',
         ]);
@@ -182,6 +185,7 @@ describe('manual notification targets & default messages', () => {
         expect(pkmUnassigned.map((t) => t.value)).toEqual([
             'ROLE_MATRIX',
             'DINKES',
+            'DINKES_LINSEK',
             'FASKES',
         ]);
 
@@ -198,6 +202,7 @@ describe('manual notification targets & default messages', () => {
             'PUSKESMAS',
             'FASKES',
             'DINKES',
+            'DINKES_LINSEK',
             'PUSKESMAS_AND_DINKES',
         ]);
     });

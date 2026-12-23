@@ -1,5 +1,124 @@
 import { CASE_TYPE_LABEL, type ManualNotifyContext } from './report-labels';
 
+export type ManualWaTargetKind =
+    | 'ROLE_MATRIX'
+    | 'PUSKESMAS'
+    | 'RABIES_CENTER'
+    | 'DINKES'
+    | 'DINKES_LINSEK'
+    | 'DKPPP'
+    | 'PUSKESMAS_AND_DINKES'
+    | 'FASKES'
+    | 'PATIENT'
+    | 'CUSTOM_PHONE';
+
+export function formatPuskesmasDisplayName(name?: string | null): string {
+    const cleaned = name?.trim();
+    if (!cleaned) return 'Puskesmas Wilayah';
+    if (/^(?:uptd\s+)?puskesmas\b/i.test(cleaned)) {
+        return cleaned;
+    }
+    return `Puskesmas ${cleaned}`;
+}
+
+export function resolveManualWaCopy(params: {
+    target?: ManualWaTargetKind | null;
+    programLabel: string;
+    puskesmasName?: string | null;
+    rabiesCenterName?: string | null;
+    sourceFacilityName?: string | null;
+    patientName?: string | null;
+}): {
+    title: string;
+    salutation: string;
+    intro: string;
+    defaultStatus: string;
+} {
+    const pkmDisplay = formatPuskesmasDisplayName(params.puskesmasName);
+    const rcDisplay = params.rabiesCenterName?.trim() || 'Rujukan';
+    const srcDisplay = params.sourceFacilityName?.trim() || 'Faskes Pelapor';
+    const patientDisplay = params.patientName?.trim() || 'Pasien / Keluarga';
+    const program = params.programLabel;
+
+    switch (params.target) {
+        case 'PUSKESMAS':
+            return {
+                title: `[VEKTORIS · ${program}] Penugasan & Tindak Lanjut Kasus (${pkmDisplay})`,
+                salutation: `Yth. Petugas Surveilans ${pkmDisplay},`,
+                intro: `Dengan hormat, kami sampaikan informasi dan tindak lanjut kasus ${program} untuk wilayah kerja ${pkmDisplay}:`,
+                defaultStatus: `Mohon segera diverifikasi & ditindaklanjuti oleh ${pkmDisplay}`,
+            };
+        case 'RABIES_CENTER':
+            return {
+                title: `[VEKTORIS · ${program}] Koordinasi Rujukan Rabies Center`,
+                salutation: `Yth. Petugas Rabies Center (${rcDisplay}),`,
+                intro: `Dengan hormat, kami sampaikan koordinasi rujukan kasus ${program} untuk ${params.rabiesCenterName?.trim() || 'Rabies Center'}:`,
+                defaultStatus: `Koordinasi rujukan VAR/tatalaksana di ${params.rabiesCenterName?.trim() || 'Rabies Center'}`,
+            };
+        case 'DINKES_LINSEK':
+            return {
+                title: `[VEKTORIS · ${program}] Koordinasi Lintas Sektor (Dinkes Linsek)`,
+                salutation: 'Yth. Tim Dinkes Linsek (Lintas Sektor),',
+                intro: `Dengan hormat, sebagai bahan koordinasi lintas sektor, berikut ringkasan kasus ${program} yang tercatat:`,
+                defaultStatus: 'Pemberitahuan & koordinasi lintas sektor',
+            };
+        case 'DKPPP':
+            return {
+                title: `[VEKTORIS · ${program}] Koordinasi Pemantauan Hewan (DKPPP)`,
+                salutation: 'Yth. Tim DKPPP (Kesehatan Hewan),',
+                intro: `Dengan hormat, sebagai bahan koordinasi kesehatan hewan & observasi HPR 14 hari, berikut ringkasan kasus ${program} yang tercatat:`,
+                defaultStatus:
+                    'Koordinasi pemantauan & observasi HPR 14 hari oleh DKPPP',
+            };
+        case 'DINKES':
+            return {
+                title: `[VEKTORIS · ${program}] Laporan & Koordinasi Dinkes`,
+                salutation: 'Yth. Tim Surveilans Dinas Kesehatan Kota,',
+                intro: `Dengan hormat, kami sampaikan laporan dan koordinasi tindak lanjut kasus ${program} berikut:`,
+                defaultStatus:
+                    'Koordinasi pemantauan & verifikasi Dinas Kesehatan',
+            };
+        case 'PUSKESMAS_AND_DINKES':
+            return {
+                title: `[VEKTORIS · ${program}] Koordinasi Dinkes & ${pkmDisplay}`,
+                salutation: `Yth. Tim Dinas Kesehatan & ${pkmDisplay},`,
+                intro: `Dengan hormat, kami sampaikan koordinasi tindak lanjut kasus ${program} untuk Dinas Kesehatan dan ${pkmDisplay}:`,
+                defaultStatus: `Koordinasi tindak lanjut Dinas Kesehatan & ${pkmDisplay}`,
+            };
+        case 'FASKES':
+            return {
+                title: `[VEKTORIS · ${program}] Tindak Lanjut Laporan Faskes`,
+                salutation: `Yth. Petugas ${srcDisplay},`,
+                intro: `Dengan hormat, kami sampaikan tindak lanjut atas laporan kasus ${program} dari ${params.sourceFacilityName?.trim() || 'faskes pelapor'}:`,
+                defaultStatus: `Informasi tindak lanjut untuk ${srcDisplay}`,
+            };
+        case 'PATIENT':
+            return {
+                title: `[VEKTORIS · ${program}] Informasi Pemantauan Pasien`,
+                salutation: `Yth. Bapak/Ibu ${patientDisplay},`,
+                intro: `Dengan hormat, berikut informasi pemantauan dan tindak lanjut kasus ${program} untuk pasien terkait:`,
+                defaultStatus:
+                    'Informasi pemantauan & jadwal tindak lanjut pasien',
+            };
+        case 'CUSTOM_PHONE':
+            return {
+                title: `[VEKTORIS · ${program}] Informasi Kasus ${program}`,
+                salutation: 'Yth. Bapak/Ibu Penerima,',
+                intro: `Dengan hormat, berikut informasi dan koordinasi kasus ${program}:`,
+                defaultStatus: 'Mohon perhatian dan koordinasi tindak lanjut',
+            };
+        case 'ROLE_MATRIX':
+        default:
+            return {
+                title: `[VEKTORIS · ${program}] Pemberitahuan Kasus ${program}`,
+                salutation: `Yth. Tim Surveilans & Sasaran Modul ${program},`,
+                intro: `Dengan hormat, berikut pemberitahuan kasus ${program} kepada seluruh sasaran modul aktif sesuai Matriks Role & Hak Akses:`,
+                defaultStatus:
+                    'Mohon segera ditindaklanjuti sesuai peran masing-masing',
+            };
+    }
+}
+
 export type WaTemplateEventKind =
     | 'ASSIGNMENT'
     | 'NEW_REPORT'
@@ -295,6 +414,10 @@ export type WaReportTemplateInput = {
     note?: string | null;
     clusterId?: string | null;
     clusterNeighborCount?: number | null;
+    puskesmasName?: string | null;
+    titleOverride?: string;
+    salutationOverride?: string;
+    introOverride?: string;
     includeReplyInstructions?: boolean;
     pathOverride?: string;
     origin?: string;
@@ -481,10 +604,10 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
         Boolean(meta.defaultReplyInstructions);
 
     const lines: string[] = [
-        `*${meta.title}*`,
+        `*${input.titleOverride?.trim() || meta.title}*`,
         '',
-        meta.salutation,
-        meta.intro,
+        input.salutationOverride?.trim() || meta.salutation,
+        input.introOverride?.trim() || meta.intro,
         '',
         '*Data Kasus & Identitas Pasien*',
         `• No. Laporan: ${input.reportNumber}`,
@@ -506,6 +629,9 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
     }
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Sumber Faskes: ${input.sourceFacilityName.trim()}`);
+    }
+    if (input.puskesmasName?.trim()) {
+        lines.push(`• Puskesmas Wilayah: ${input.puskesmasName.trim()}`);
     }
     if (input.clusterId?.trim()) {
         const countInfo =
@@ -543,6 +669,8 @@ export function buildWaReportMessage(input: WaReportTemplateInput): string {
 
 export function buildManualWaTemplate(params: {
     context: ManualNotifyContext;
+    target?: ManualWaTargetKind | null;
+    puskesmasName?: string | null;
     reportId: string;
     reportNumber: string;
     patientNik?: string | null;
@@ -562,6 +690,22 @@ export function buildManualWaTemplate(params: {
     pathOverride?: string | null;
     origin?: string;
 }): string {
+    const copy = params.target
+        ? resolveManualWaCopy({
+              target: params.target,
+              programLabel: 'DBD',
+              puskesmasName: params.puskesmasName,
+              sourceFacilityName: params.sourceFacilityName,
+              patientName: params.patientName,
+          })
+        : null;
+    const allowReply =
+        params.target !== undefined && params.target !== null
+            ? (params.target === 'PUSKESMAS' ||
+                  params.target === 'PUSKESMAS_AND_DINKES') &&
+              Boolean(params.includeReplyInstructions)
+            : params.includeReplyInstructions;
+
     if (params.context === 'PE') {
         return buildWaReportMessage({
             eventKind: 'MANUAL_ALERT',
@@ -579,6 +723,8 @@ export function buildManualWaTemplate(params: {
             rw: params.rw,
             kota: params.kota,
             sourceFacilityName: params.sourceFacilityName,
+            puskesmasName: params.puskesmasName,
+            salutationOverride: copy?.salutation,
             statusOrSla:
                 'Pengingat Penyelidikan Epidemiologi (PE) — mohon cek dan lengkapi hasil PE',
             includeReplyInstructions: false,
@@ -603,6 +749,8 @@ export function buildManualWaTemplate(params: {
             rw: params.rw,
             kota: params.kota,
             sourceFacilityName: params.sourceFacilityName,
+            puskesmasName: params.puskesmasName,
+            salutationOverride: copy?.salutation,
             statusOrSla:
                 'Pengingat pelaksanaan Fogging Fokus — mohon cek jadwal di menu Tindak Lanjut',
             includeReplyInstructions: false,
@@ -626,10 +774,15 @@ export function buildManualWaTemplate(params: {
         rw: params.rw,
         kota: params.kota,
         sourceFacilityName: params.sourceFacilityName,
+        puskesmasName: params.puskesmasName,
+        titleOverride: copy?.title,
+        salutationOverride: copy?.salutation,
+        introOverride: copy?.intro,
         statusOrSla: params.locationUnconfirmed
             ? 'Mohon konfirmasi lokasi/koordinat pasien dan tindak lanjut laporan'
-            : 'Mohon segera ditindaklanjuti di aplikasi VEKTORIS',
-        includeReplyInstructions: params.includeReplyInstructions,
+            : (copy?.defaultStatus ??
+              'Mohon segera ditindaklanjuti di aplikasi VEKTORIS'),
+        includeReplyInstructions: allowReply,
         pathOverride: params.pathOverride ?? undefined,
         origin: params.origin,
     });
@@ -655,6 +808,10 @@ export type WaGhprTemplateInput = {
     treatmentDate?: Date | string | null;
     incidentAt?: Date | string | null;
     sourceFacilityName?: string | null;
+    puskesmasName?: string | null;
+    titleOverride?: string;
+    salutationOverride?: string;
+    introOverride?: string;
     statusOrSla?: string | null;
     note?: string | null;
     includeReplyInstructions?: boolean;
@@ -763,10 +920,10 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
     const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
-        `*${meta.title}*`,
+        `*${input.titleOverride?.trim() || meta.title}*`,
         '',
-        meta.salutation,
-        meta.intro,
+        input.salutationOverride?.trim() || meta.salutation,
+        input.introOverride?.trim() || meta.intro,
         '',
         '*Ringkasan Kasus GHPR*',
         `• No. Laporan: ${input.reportNumber}`,
@@ -793,6 +950,9 @@ export function buildWaGhprMessage(input: WaGhprTemplateInput): string {
     }
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    if (input.puskesmasName?.trim()) {
+        lines.push(`• Puskesmas Wilayah: ${input.puskesmasName.trim()}`);
     }
     lines.push(
         `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,
@@ -842,6 +1002,10 @@ export type WaPaghbtbTemplateInput = {
     treatmentDate?: Date | string | null;
     incidentAt?: Date | string | null;
     sourceFacilityName?: string | null;
+    puskesmasName?: string | null;
+    titleOverride?: string;
+    salutationOverride?: string;
+    introOverride?: string;
     statusOrSla?: string | null;
     note?: string | null;
     includeReplyInstructions?: boolean;
@@ -927,10 +1091,10 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
     const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
-        `*${meta.title}*`,
+        `*${input.titleOverride?.trim() || meta.title}*`,
         '',
-        meta.salutation,
-        meta.intro,
+        input.salutationOverride?.trim() || meta.salutation,
+        input.introOverride?.trim() || meta.intro,
         '',
         '*Ringkasan Kasus PAGHBTB*',
         `• No. Laporan: ${input.reportNumber}`,
@@ -957,6 +1121,9 @@ export function buildWaPaghbtbMessage(input: WaPaghbtbTemplateInput): string {
     }
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    if (input.puskesmasName?.trim()) {
+        lines.push(`• Puskesmas Wilayah: ${input.puskesmasName.trim()}`);
     }
     lines.push(
         `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,
@@ -1000,6 +1167,10 @@ export type WaLeptoTemplateInput = {
     outcomeLabel?: string | null;
     isKlbAlert?: boolean;
     sourceFacilityName?: string | null;
+    puskesmasName?: string | null;
+    titleOverride?: string;
+    salutationOverride?: string;
+    introOverride?: string;
     statusOrSla?: string | null;
     note?: string | null;
     includeReplyInstructions?: boolean;
@@ -1086,10 +1257,10 @@ export function buildWaLeptoMessage(input: WaLeptoTemplateInput): string {
     const url = buildAppUrl(targetPath, input.origin);
 
     const lines: string[] = [
-        `*${meta.title}*`,
+        `*${input.titleOverride?.trim() || meta.title}*`,
         '',
-        meta.salutation,
-        meta.intro,
+        input.salutationOverride?.trim() || meta.salutation,
+        input.introOverride?.trim() || meta.intro,
         '',
         '*Ringkasan Kasus Leptospirosis*',
         `• No. Laporan: ${input.reportNumber}`,
@@ -1111,6 +1282,9 @@ export function buildWaLeptoMessage(input: WaLeptoTemplateInput): string {
     lines.push(`• Alamat Domisili: ${fullAddress}`);
     if (input.sourceFacilityName?.trim()) {
         lines.push(`• Faskes Pelapor: ${input.sourceFacilityName.trim()}`);
+    }
+    if (input.puskesmasName?.trim()) {
+        lines.push(`• Puskesmas Wilayah: ${input.puskesmasName.trim()}`);
     }
     lines.push(
         `• Status/SLA: ${input.statusOrSla?.trim() || meta.defaultStatus}`,

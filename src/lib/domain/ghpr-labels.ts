@@ -1,5 +1,7 @@
+import type { RoleProfile } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import type { StatusTone } from './account-labels';
+import { resolveMatrixTargetFlags } from './report-labels';
 
 export const GHPR_STATUSES = [
     'DRAFT',
@@ -702,6 +704,8 @@ export type GhprManualNotifyTarget =
     | 'PUSKESMAS'
     | 'RABIES_CENTER'
     | 'DINKES'
+    | 'DINKES_LINSEK'
+    | 'DKPPP'
     | 'PUSKESMAS_AND_DINKES'
     | 'FASKES'
     | 'PATIENT'
@@ -723,17 +727,23 @@ export function buildGhprManualNotifyTargets(params: {
     rabiesCenterId: string | null;
     rabiesCenterName: string | null;
     hasPatientPhone: boolean;
+    matrixActiveRoles?: readonly RoleProfile[];
 }): GhprManualNotifyTargetOption[] {
-    const out: GhprManualNotifyTargetOption[] = [
-        {
+    const flags = resolveMatrixTargetFlags(params.matrixActiveRoles, {
+        isGhpr: true,
+    });
+    const out: GhprManualNotifyTargetOption[] = [];
+
+    if (flags.hasAnyMatrix) {
+        out.push({
             value: 'ROLE_MATRIX',
             label: 'Semua Sasaran Modul GHPR (Matriks Hak Akses)',
             description:
                 'Kirim otomatis ke seluruh role sasaran modul GHPR yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, DKPPP, Puskesmas, Rabies Center & Faskes pelapor).',
-        },
-    ];
+        });
+    }
 
-    if (params.puskesmasId) {
+    if (params.puskesmasId && flags.hasPuskesmasRole) {
         out.push({
             value: 'PUSKESMAS',
             label: params.puskesmasName ?? 'Puskesmas Domisili',
@@ -743,7 +753,8 @@ export function buildGhprManualNotifyTargets(params: {
 
     if (
         params.rabiesCenterId &&
-        params.rabiesCenterId !== params.puskesmasId
+        params.rabiesCenterId !== params.puskesmasId &&
+        flags.hasFacilityRole
     ) {
         out.push({
             value: 'RABIES_CENTER',
@@ -752,14 +763,34 @@ export function buildGhprManualNotifyTargets(params: {
         });
     }
 
-    out.push({
-        value: 'DINKES',
-        label: 'Dinas Kesehatan Kota',
-        description:
-            'Kirim WA & notifikasi ke role tingkat kota aktif modul GHPR (Dinkes, Linsek, DKPPP & Super Admin)',
-    });
+    if (flags.hasCityRole) {
+        out.push({
+            value: 'DINKES',
+            label: 'Dinas Kesehatan Kota',
+            description:
+                'Kirim WA & notifikasi ke role tingkat kota aktif modul GHPR (Dinkes, Linsek, DKPPP & Super Admin)',
+        });
+    }
 
-    if (params.puskesmasId) {
+    if (flags.hasLinsek) {
+        out.push({
+            value: 'DINKES_LINSEK',
+            label: 'Dinkes Linsek (Lintas Sektor)',
+            description:
+                'Kirim WA & notifikasi khusus ke akun Dinkes Linsek sesuai ceklis modul GHPR di Matriks Role & Hak Akses.',
+        });
+    }
+
+    if (flags.hasDkppp) {
+        out.push({
+            value: 'DKPPP',
+            label: 'DKPPP (Keswan)',
+            description:
+                'Kirim WA & notifikasi khusus ke akun DKPPP untuk pemantauan hewan HPR (sesuai Matriks Role & Hak Akses).',
+        });
+    }
+
+    if (params.puskesmasId && flags.hasPuskesmasRole && flags.hasCityRole) {
         out.push({
             value: 'PUSKESMAS_AND_DINKES',
             label: 'Puskesmas & Dinas Kesehatan',
@@ -770,7 +801,8 @@ export function buildGhprManualNotifyTargets(params: {
     if (
         params.actorRole !== 'RUMAH_SAKIT' &&
         params.reportInstitutionId &&
-        params.reportInstitutionId !== params.actorInstitutionId
+        params.reportInstitutionId !== params.actorInstitutionId &&
+        flags.hasFacilityRole
     ) {
         out.push({
             value: 'FASKES',

@@ -609,6 +609,7 @@ export const sendLeptoManualNotifySchema = z
             'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
+            'DINKES_LINSEK',
             'PUSKESMAS_AND_DINKES',
             'FASKES',
             'PATIENT',

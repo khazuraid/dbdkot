@@ -5,6 +5,7 @@ import {
     Loader2,
     MessageSquare,
     Phone,
+    RotateCcw,
     Send,
     Users,
 } from 'lucide-react';
@@ -36,7 +37,10 @@ import type {
     LeptoManualNotifyTargetOption,
 } from '@/lib/domain/lepto-labels';
 import type { PuskesmasOfficerOption } from '@/lib/domain/report-labels';
-import { buildWaLeptoMessage } from '@/lib/domain/wa-templates';
+import {
+    buildWaLeptoMessage,
+    resolveManualWaCopy,
+} from '@/lib/domain/wa-templates';
 
 export function LeptoManualNotifyButton({
     reportId,
@@ -110,10 +114,20 @@ export function LeptoManualNotifyButton({
     const [sendInApp, setSendInApp] = useState(true);
     const [sendWhatsApp, setSendWhatsApp] = useState(true);
     const [message, setMessage] = useState('');
+    const [lastAutoMessage, setLastAutoMessage] = useState('');
     const [pending, startTransition] = useTransition();
 
-    const buildInitialMessage = () =>
-        buildWaLeptoMessage({
+    const buildInitialMessage = (
+        forTarget: LeptoManualNotifyTarget = target,
+    ) => {
+        const copy = resolveManualWaCopy({
+            target: forTarget,
+            programLabel: 'Leptospirosis',
+            puskesmasName,
+            sourceFacilityName,
+            patientName,
+        });
+        return buildWaLeptoMessage({
             eventKind: 'LEPTO_ASSIGNMENT',
             leptoReportId: reportId,
             reportNumber,
@@ -131,13 +145,22 @@ export function LeptoManualNotifyButton({
             outcomeLabel,
             isKlbAlert,
             sourceFacilityName,
-            includeReplyInstructions,
+            puskesmasName,
+            titleOverride: copy.title,
+            salutationOverride: copy.salutation,
+            introOverride: copy.intro,
+            statusOrSla: copy.defaultStatus,
+            includeReplyInstructions:
+                (forTarget === 'PUSKESMAS' ||
+                    forTarget === 'PUSKESMAS_AND_DINKES') &&
+                includeReplyInstructions,
             pathOverride: shortPath ?? undefined,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin
                     : undefined,
         });
+    };
 
     if (targets.length === 0) return null;
 
@@ -151,7 +174,9 @@ export function LeptoManualNotifyButton({
         if (!next && pending) return;
         setOpen(next);
         if (next) {
-            setTarget(targets[0]?.value ?? 'ROLE_MATRIX');
+            const initialTarget = targets[0]?.value ?? 'ROLE_MATRIX';
+            const initialMsg = buildInitialMessage(initialTarget);
+            setTarget(initialTarget);
             setOfficerId('ALL');
             setCustomPhone('');
             setPatientPhoneChoice(
@@ -159,7 +184,8 @@ export function LeptoManualNotifyButton({
             );
             setSendInApp(true);
             setSendWhatsApp(true);
-            setMessage(buildInitialMessage());
+            setMessage(initialMsg);
+            setLastAutoMessage(initialMsg);
         }
     }
 
@@ -189,7 +215,10 @@ export function LeptoManualNotifyButton({
                     target === 'CUSTOM_PHONE' ? customPhone.trim() : undefined,
                 patientPhoneChoice:
                     target === 'PATIENT' ? patientPhoneChoice : undefined,
-                message: message.trim() || undefined,
+                message:
+                    target === 'ROLE_MATRIX' && message === lastAutoMessage
+                        ? undefined
+                        : message.trim() || undefined,
                 sendInApp: effectiveInApp,
                 sendWhatsApp: effectiveWa,
             });
@@ -238,7 +267,7 @@ export function LeptoManualNotifyButton({
                 <DialogContent
                     className="sm:max-w-[540px]"
                     onInteractOutside={(e) => {
-                        if (pending || message !== buildInitialMessage()) {
+                        if (pending || message !== lastAutoMessage) {
                             e.preventDefault();
                         }
                     }}
@@ -292,8 +321,18 @@ export function LeptoManualNotifyButton({
                             <Select
                                 value={target}
                                 onValueChange={(v) => {
-                                    setTarget(v as LeptoManualNotifyTarget);
+                                    const next = v as LeptoManualNotifyTarget;
+                                    setTarget(next);
                                     setOfficerId('ALL');
+                                    if (
+                                        !message.trim() ||
+                                        message === lastAutoMessage
+                                    ) {
+                                        const nextMsg =
+                                            buildInitialMessage(next);
+                                        setMessage(nextMsg);
+                                        setLastAutoMessage(nextMsg);
+                                    }
                                 }}
                             >
                                 <SelectTrigger
@@ -431,9 +470,29 @@ export function LeptoManualNotifyButton({
                         )}
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="lepto-wa-message">
-                                Isi Pesan WhatsApp
-                            </Label>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Label htmlFor="lepto-wa-message">
+                                    Isi Pesan WhatsApp
+                                </Label>
+                                {message !== buildInitialMessage(target) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const resetMsg =
+                                                buildInitialMessage(target);
+                                            setMessage(resetMsg);
+                                            setLastAutoMessage(resetMsg);
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[var(--accent)] hover:underline"
+                                    >
+                                        <RotateCcw
+                                            className="size-3"
+                                            aria-hidden
+                                        />
+                                        Sesuaikan isi pesan ke tujuan
+                                    </button>
+                                )}
+                            </div>
                             <Textarea
                                 id="lepto-wa-message"
                                 rows={7}
@@ -441,6 +500,15 @@ export function LeptoManualNotifyButton({
                                 onChange={(e) => setMessage(e.target.value)}
                                 className="font-mono text-[12px]"
                             />
+                            {target === 'ROLE_MATRIX' &&
+                                message === lastAutoMessage && (
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Mode otomatis per role: setiap role
+                                        sasaran aktif akan menerima isi pesan
+                                        sesuai perannya (edit teks di atas untuk
+                                        mengirim pesan seragam ke semua).
+                                    </p>
+                                )}
                         </div>
 
                         <DialogFooter>

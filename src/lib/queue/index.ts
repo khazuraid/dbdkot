@@ -130,6 +130,8 @@ export type SlaJob = {
 export type WhatsAppDispatchJob = {
     recipientPhone: string;
     recipientRole?: string | null;
+    recipientRoleProfile?: string | null;
+    excludeRoleProfiles?: string[] | null;
     institutionId?: string | null;
     reportRSId?: string | null;
     ghprReportId?: string | null;

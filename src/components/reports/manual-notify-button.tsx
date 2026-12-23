@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Loader2, MessageSquare, Send, Users } from 'lucide-react';
+import { AlertTriangle, Loader2, MessageSquare, RotateCcw, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -100,9 +100,11 @@ export function ManualNotifyButton({
         targets[0]?.value ?? 'DINKES',
     );
     const [officerId, setOfficerId] = useState<string>('ALL');
-    const buildInitialMessage = () =>
+    const buildInitialMessage = (forTarget: ManualNotifyTarget = target) =>
         buildManualWaTemplate({
             context,
+            target: forTarget,
+            puskesmasName,
             reportId,
             reportNumber,
             patientNik,
@@ -125,7 +127,12 @@ export function ManualNotifyButton({
                     ? window.location.origin
                     : undefined,
         });
-    const [message, setMessage] = useState(buildInitialMessage);
+    const [message, setMessage] = useState(() =>
+        buildInitialMessage(targets[0]?.value ?? 'ROLE_MATRIX'),
+    );
+    const [lastAutoMessage, setLastAutoMessage] = useState(() =>
+        buildInitialMessage(targets[0]?.value ?? 'ROLE_MATRIX'),
+    );
     const [sendInApp, setSendInApp] = useState(true);
     const [sendWhatsApp, setSendWhatsApp] = useState(true);
     const [pending, startTransition] = useTransition();
@@ -139,9 +146,12 @@ export function ManualNotifyButton({
     function handleOpenChange(next: boolean) {
         if (!next && pending) return;
         if (next) {
-            setTarget(targets[0]?.value ?? 'DINKES');
+            const initialTarget = targets[0]?.value ?? 'ROLE_MATRIX';
+            const initialMsg = buildInitialMessage(initialTarget);
+            setTarget(initialTarget);
             setOfficerId('ALL');
-            setMessage(buildInitialMessage());
+            setMessage(initialMsg);
+            setLastAutoMessage(initialMsg);
             setSendInApp(true);
             setSendWhatsApp(true);
         }
@@ -164,7 +174,10 @@ export function ManualNotifyButton({
                     targetsPuskesmas && officerId !== 'ALL'
                         ? officerId
                         : undefined,
-                message: message.trim() || undefined,
+                message:
+                    target === 'ROLE_MATRIX' && message === lastAutoMessage
+                        ? undefined
+                        : message.trim() || undefined,
                 sendInApp,
                 sendWhatsApp,
             });
@@ -233,7 +246,7 @@ export function ManualNotifyButton({
                 <DialogContent
                     className="sm:max-w-md"
                     onInteractOutside={(e) => {
-                        if (pending || message !== buildInitialMessage()) {
+                        if (pending || message !== lastAutoMessage) {
                             e.preventDefault();
                         }
                     }}
@@ -301,6 +314,15 @@ export function ManualNotifyButton({
                                         next !== 'PUSKESMAS_AND_DINKES'
                                     ) {
                                         setOfficerId('ALL');
+                                    }
+                                    if (
+                                        !message.trim() ||
+                                        message === lastAutoMessage
+                                    ) {
+                                        const nextMsg =
+                                            buildInitialMessage(next);
+                                        setMessage(nextMsg);
+                                        setLastAutoMessage(nextMsg);
                                     }
                                 }}
                             >
@@ -410,18 +432,47 @@ export function ManualNotifyButton({
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label
-                                htmlFor={`notify-msg-${reportId}-${context}`}
-                            >
-                                Isi Pesan
-                            </Label>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Label
+                                    htmlFor={`notify-msg-${reportId}-${context}`}
+                                >
+                                    Isi Pesan
+                                </Label>
+                                {message !== buildInitialMessage(target) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const resetMsg =
+                                                buildInitialMessage(target);
+                                            setMessage(resetMsg);
+                                            setLastAutoMessage(resetMsg);
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[var(--accent)] hover:underline"
+                                    >
+                                        <RotateCcw
+                                            className="size-3"
+                                            aria-hidden
+                                        />
+                                        Sesuaikan isi pesan ke tujuan
+                                    </button>
+                                )}
+                            </div>
                             <Textarea
                                 id={`notify-msg-${reportId}-${context}`}
-                                rows={4}
+                                rows={6}
                                 value={message}
                                 onChange={(e) => setMessage(e.target.value)}
                                 placeholder="Tulis pesan pengingat..."
                             />
+                            {target === 'ROLE_MATRIX' &&
+                                message === lastAutoMessage && (
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Mode otomatis per role: setiap role
+                                        sasaran aktif akan menerima isi pesan
+                                        sesuai perannya (edit teks di atas untuk
+                                        mengirim pesan seragam ke semua).
+                                    </p>
+                                )}
                         </div>
 
                         <DialogFooter>

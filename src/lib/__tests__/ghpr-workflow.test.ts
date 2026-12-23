@@ -353,6 +353,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             'PUSKESMAS',
             'RABIES_CENTER',
             'DINKES',
+            'DINKES_LINSEK',
             'PUSKESMAS_AND_DINKES',
             'FASKES',
             'PATIENT',
@@ -374,6 +375,7 @@ describe('GHPR RBAC, WA notifications & PDF rendering', () => {
             'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
+            'DINKES_LINSEK',
             'PUSKESMAS_AND_DINKES',
             'CUSTOM_PHONE',
         ]);

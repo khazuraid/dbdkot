@@ -7,6 +7,7 @@ import {
     Loader2,
     MessageSquare,
     Phone,
+    RotateCcw,
     Send,
     Users,
 } from 'lucide-react';
@@ -36,7 +37,10 @@ import type {
     GhprManualNotifyTargetOption,
 } from '@/lib/domain/ghpr-labels';
 import type { PuskesmasOfficerOption } from '@/lib/domain/report-labels';
-import { buildWaGhprMessage } from '@/lib/domain/wa-templates';
+import {
+    buildWaGhprMessage,
+    resolveManualWaCopy,
+} from '@/lib/domain/wa-templates';
 
 /**
  * Tombol & dialog kirim WA & notifikasi manual untuk kasus GHPR,
@@ -59,6 +63,7 @@ export function GhprManualNotifyButton({
     shortPath,
     sourceFacilityName,
     puskesmasName,
+    rabiesCenterName,
     puskesmasOfficers = [],
     targets,
     matrixSummary,
@@ -84,6 +89,7 @@ export function GhprManualNotifyButton({
     shortPath?: string | null;
     sourceFacilityName?: string | null;
     puskesmasName?: string | null;
+    rabiesCenterName?: string | null;
     puskesmasOfficers?: PuskesmasOfficerOption[];
     targets: GhprManualNotifyTargetOption[];
     matrixSummary?: string;
@@ -106,10 +112,19 @@ export function GhprManualNotifyButton({
     const [sendInApp, setSendInApp] = useState(true);
     const [sendWhatsApp, setSendWhatsApp] = useState(true);
     const [message, setMessage] = useState('');
+    const [lastAutoMessage, setLastAutoMessage] = useState('');
     const [pending, startTransition] = useTransition();
 
-    const buildInitialMessage = () =>
-        buildWaGhprMessage({
+    const buildInitialMessage = (forTarget: GhprManualNotifyTarget = target) => {
+        const copy = resolveManualWaCopy({
+            target: forTarget,
+            programLabel: 'GHPR (Rabies)',
+            puskesmasName,
+            rabiesCenterName,
+            sourceFacilityName,
+            patientName,
+        });
+        return buildWaGhprMessage({
             eventKind: 'GHPR_ASSIGNMENT',
             ghprReportId: reportId,
             reportNumber,
@@ -125,12 +140,21 @@ export function GhprManualNotifyButton({
             treatmentDate,
             incidentAt,
             sourceFacilityName,
+            puskesmasName,
+            titleOverride: copy.title,
+            salutationOverride: copy.salutation,
+            introOverride: copy.intro,
+            statusOrSla: copy.defaultStatus,
+            includeReplyInstructions:
+                forTarget === 'PUSKESMAS' ||
+                forTarget === 'PUSKESMAS_AND_DINKES',
             pathOverride: shortPath ?? undefined,
             origin:
                 typeof window !== 'undefined'
                     ? window.location.origin
                     : undefined,
         });
+    };
 
     if (targets.length === 0) return null;
 
@@ -143,7 +167,9 @@ export function GhprManualNotifyButton({
     function handleOpenChange(next: boolean) {
         setOpen(next);
         if (next) {
-            setTarget(targets[0]?.value ?? 'CUSTOM_PHONE');
+            const initialTarget = targets[0]?.value ?? 'CUSTOM_PHONE';
+            const initialMsg = buildInitialMessage(initialTarget);
+            setTarget(initialTarget);
             setOfficerId('ALL');
             setCustomPhone('');
             setPatientPhoneChoice(
@@ -151,7 +177,8 @@ export function GhprManualNotifyButton({
             );
             setSendInApp(true);
             setSendWhatsApp(true);
-            setMessage(buildInitialMessage());
+            setMessage(initialMsg);
+            setLastAutoMessage(initialMsg);
         }
     }
 
@@ -181,7 +208,10 @@ export function GhprManualNotifyButton({
                     target === 'CUSTOM_PHONE' ? customPhone.trim() : undefined,
                 patientPhoneChoice:
                     target === 'PATIENT' ? patientPhoneChoice : undefined,
-                message: message.trim() || undefined,
+                message:
+                    target === 'ROLE_MATRIX' && message === lastAutoMessage
+                        ? undefined
+                        : message.trim() || undefined,
                 sendInApp: effectiveInApp,
                 sendWhatsApp: effectiveWa,
             });
@@ -252,7 +282,7 @@ export function GhprManualNotifyButton({
                 <DialogContent
                     className="sm:max-w-lg"
                     onInteractOutside={(e) => {
-                        if (pending || message !== buildInitialMessage()) {
+                        if (pending || message !== lastAutoMessage) {
                             e.preventDefault();
                         }
                     }}
@@ -313,6 +343,15 @@ export function GhprManualNotifyButton({
                                         next !== 'PUSKESMAS_AND_DINKES'
                                     ) {
                                         setOfficerId('ALL');
+                                    }
+                                    if (
+                                        !message.trim() ||
+                                        message === lastAutoMessage
+                                    ) {
+                                        const nextMsg =
+                                            buildInitialMessage(next);
+                                        setMessage(nextMsg);
+                                        setLastAutoMessage(nextMsg);
                                     }
                                 }}
                             >
@@ -505,9 +544,29 @@ export function GhprManualNotifyButton({
                         )}
 
                         <div className="space-y-1.5">
-                            <Label htmlFor={`ghpr-notify-msg-${reportId}`}>
-                                Isi Pesan WhatsApp
-                            </Label>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Label htmlFor={`ghpr-notify-msg-${reportId}`}>
+                                    Isi Pesan WhatsApp
+                                </Label>
+                                {message !== buildInitialMessage(target) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const resetMsg =
+                                                buildInitialMessage(target);
+                                            setMessage(resetMsg);
+                                            setLastAutoMessage(resetMsg);
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[var(--accent)] hover:underline"
+                                    >
+                                        <RotateCcw
+                                            className="size-3"
+                                            aria-hidden
+                                        />
+                                        Sesuaikan isi pesan ke tujuan
+                                    </button>
+                                )}
+                            </div>
                             <Textarea
                                 id={`ghpr-notify-msg-${reportId}`}
                                 rows={6}
@@ -515,6 +574,15 @@ export function GhprManualNotifyButton({
                                 onChange={(e) => setMessage(e.target.value)}
                                 placeholder="Tulis pesan WhatsApp atau pengingat kasus GHPR..."
                             />
+                            {target === 'ROLE_MATRIX' &&
+                                message === lastAutoMessage && (
+                                    <p className="text-[11.5px] text-muted-foreground">
+                                        Mode otomatis per role: setiap role
+                                        sasaran aktif akan menerima isi pesan
+                                        sesuai perannya (edit teks di atas untuk
+                                        mengirim pesan seragam ke semua).
+                                    </p>
+                                )}
                         </div>
 
                         <DialogFooter>

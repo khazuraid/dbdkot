@@ -1,5 +1,7 @@
+import type { RoleProfile } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import type { StatusTone } from './account-labels';
+import { resolveMatrixTargetFlags } from './report-labels';
 
 export const LEPTO_STATUSES = [
     'DRAFT',
@@ -400,6 +402,7 @@ export type LeptoManualNotifyTarget =
     | 'ROLE_MATRIX'
     | 'PUSKESMAS'
     | 'DINKES'
+    | 'DINKES_LINSEK'
     | 'PUSKESMAS_AND_DINKES'
     | 'FASKES'
     | 'PATIENT'
@@ -419,17 +422,21 @@ export function buildLeptoManualNotifyTargets(params: {
     puskesmasId: string | null;
     puskesmasName: string | null;
     hasPatientPhone: boolean;
+    matrixActiveRoles?: readonly RoleProfile[];
 }): LeptoManualNotifyTargetOption[] {
-    const out: LeptoManualNotifyTargetOption[] = [
-        {
+    const flags = resolveMatrixTargetFlags(params.matrixActiveRoles);
+    const out: LeptoManualNotifyTargetOption[] = [];
+
+    if (flags.hasAnyMatrix) {
+        out.push({
             value: 'ROLE_MATRIX',
             label: 'Semua Sasaran Modul Leptospirosis (Matriks Hak Akses)',
             description:
                 'Kirim otomatis ke seluruh role sasaran modul Leptospirosis yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, Puskesmas wilayah & Faskes pelapor).',
-        },
-    ];
+        });
+    }
 
-    if (params.puskesmasId) {
+    if (params.puskesmasId && flags.hasPuskesmasRole) {
         out.push({
             value: 'PUSKESMAS',
             label: params.puskesmasName ?? 'Puskesmas Domisili',
@@ -438,14 +445,25 @@ export function buildLeptoManualNotifyTargets(params: {
         });
     }
 
-    out.push({
-        value: 'DINKES',
-        label: 'Dinas Kesehatan Kota',
-        description:
-            'Kirim WA & notifikasi ke role tingkat kota aktif modul Leptospirosis (Dinkes, Linsek & Super Admin)',
-    });
+    if (flags.hasCityRole) {
+        out.push({
+            value: 'DINKES',
+            label: 'Dinas Kesehatan Kota',
+            description:
+                'Kirim WA & notifikasi ke role tingkat kota aktif modul Leptospirosis (Dinkes, Linsek & Super Admin)',
+        });
+    }
 
-    if (params.puskesmasId) {
+    if (flags.hasLinsek) {
+        out.push({
+            value: 'DINKES_LINSEK',
+            label: 'Dinkes Linsek (Lintas Sektor)',
+            description:
+                'Kirim WA & notifikasi khusus ke akun Dinkes Linsek sesuai ceklis modul Leptospirosis di Matriks Role & Hak Akses.',
+        });
+    }
+
+    if (params.puskesmasId && flags.hasPuskesmasRole && flags.hasCityRole) {
         out.push({
             value: 'PUSKESMAS_AND_DINKES',
             label: 'Puskesmas & Dinas Kesehatan',
@@ -457,7 +475,8 @@ export function buildLeptoManualNotifyTargets(params: {
     if (
         params.actorRole !== 'RUMAH_SAKIT' &&
         params.reportInstitutionId &&
-        params.reportInstitutionId !== params.actorInstitutionId
+        params.reportInstitutionId !== params.actorInstitutionId &&
+        flags.hasFacilityRole
     ) {
         out.push({
             value: 'FASKES',

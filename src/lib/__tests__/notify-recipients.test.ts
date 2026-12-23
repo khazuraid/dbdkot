@@ -993,4 +993,92 @@ describe('notification program filter (cross-program fan-out regression)', () =>
         };
         expect(canSendManualWa(linsekReadOnly, 'dbd:update')).toBe(false);
     });
+
+    it('syncs manual WA dropdown targets with Role Matrix activeRoles and restricts DKPPP option to GHPR only', () => {
+        const onlyDinkesAndDkppp = ['DINKES', 'DKPPP'] as const;
+
+        const dbdFiltered = buildManualNotifyTargets({
+            actorRole: 'ADMIN',
+            actorInstitutionId: null,
+            reportInstitutionId: 'rs-1',
+            reportInstitutionName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            matrixActiveRoles: onlyDinkesAndDkppp,
+        }).map((t) => t.value);
+        expect(dbdFiltered).toEqual(['ROLE_MATRIX', 'DINKES']);
+        expect(dbdFiltered).not.toContain('DINKES_LINSEK');
+        expect(dbdFiltered).not.toContain('DKPPP');
+        expect(dbdFiltered).not.toContain('PUSKESMAS');
+
+        const ghprFiltered = buildGhprManualNotifyTargets({
+            actorRole: 'ADMIN',
+            actorInstitutionId: null,
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            rabiesCenterId: 'rc-1',
+            rabiesCenterName: 'PKM Sitopeng',
+            hasPatientPhone: true,
+            matrixActiveRoles: onlyDinkesAndDkppp,
+        }).map((t) => t.value);
+        expect(ghprFiltered).toEqual([
+            'ROLE_MATRIX',
+            'DINKES',
+            'DKPPP',
+            'PATIENT',
+            'CUSTOM_PHONE',
+        ]);
+
+        const paghbtbFiltered = buildPaghbtbManualNotifyTargets({
+            actorRole: 'ADMIN',
+            actorInstitutionId: null,
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            hasPatientPhone: true,
+            matrixActiveRoles: onlyDinkesAndDkppp,
+        }).map((t) => t.value);
+        expect(paghbtbFiltered).toEqual([
+            'ROLE_MATRIX',
+            'DINKES',
+            'PATIENT',
+            'CUSTOM_PHONE',
+        ]);
+        expect(paghbtbFiltered).not.toContain('DKPPP');
+
+        const leptoFiltered = buildLeptoManualNotifyTargets({
+            actorRole: 'ADMIN',
+            actorInstitutionId: null,
+            reportInstitutionId: 'rs-1',
+            sourceFacilityName: 'RSUD',
+            puskesmasId: 'pkm-1',
+            puskesmasName: 'PKM Kesambi',
+            hasPatientPhone: true,
+            matrixActiveRoles: ['DINKES_LINSEK', 'ZOONOSIS'],
+        }).map((t) => t.value);
+        expect(leptoFiltered).toContain('DINKES_LINSEK');
+        expect(leptoFiltered).toContain('PUSKESMAS');
+        expect(leptoFiltered).toContain('PUSKESMAS_AND_DINKES');
+        expect(leptoFiltered).not.toContain('DKPPP');
+    });
+
+    it('returns activeRoles union (waRoles ∪ notifRoles) from getModuleMatrixTargets', () => {
+        const result = getModuleMatrixTargets('GHPR', {
+            SUPER_ADMIN: [],
+            DINKES: ['notif:view', 'notif_ghpr:view'],
+            ARBOVIROSIS: [],
+            ZOONOSIS: [],
+            PAGHBTB: [],
+            DINKES_LINSEK: ['dasbor:view'],
+            DKPPP: ['wa:view', 'wa_ghpr:view'],
+            SURVEILANS_PUSKESMAS: [],
+            SURVEILANS_RS: [],
+        });
+        expect(result.notifRoles).toEqual(['DINKES']);
+        expect(result.waRoles).toEqual(['DKPPP']);
+        expect(result.activeRoles).toEqual(['DINKES', 'DKPPP']);
+    });
 });

@@ -1227,6 +1227,7 @@ export function getModuleMatrixTargets(
 ): {
     waRoles: RoleProfile[];
     notifRoles: RoleProfile[];
+    activeRoles: RoleProfile[];
     waRoleLabels: string[];
     notifRoleLabels: string[];
     summaryText: string;
@@ -1249,6 +1250,9 @@ export function getModuleMatrixTargets(
 
     const waRoleLabels = waRoles.map((p) => ROLE_PROFILE_LABEL[p]);
     const notifRoleLabels = notifRoles.map((p) => ROLE_PROFILE_LABEL[p]);
+    const activeRoles = ROLE_PROFILES.filter(
+        (p) => waRoles.includes(p) || notifRoles.includes(p),
+    );
     const summaryText =
         waRoleLabels.length > 0
             ? `Sasaran WA Modul ${program}: ${waRoleLabels.join(', ')}`
@@ -1257,6 +1261,7 @@ export function getModuleMatrixTargets(
     return {
         waRoles,
         notifRoles,
+        activeRoles,
         waRoleLabels,
         notifRoleLabels,
         summaryText,

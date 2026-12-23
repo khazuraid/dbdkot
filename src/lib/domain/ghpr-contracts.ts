@@ -479,6 +479,8 @@ export const sendGhprManualNotifySchema = z
             'PUSKESMAS',
             'RABIES_CENTER',
             'DINKES',
+            'DINKES_LINSEK',
+            'DKPPP',
             'PUSKESMAS_AND_DINKES',
             'FASKES',
             'PATIENT',

@@ -214,6 +214,7 @@ describe('PAGHBTB contracts & Kemenkes clinical guidance', () => {
             'ROLE_MATRIX',
             'PUSKESMAS',
             'DINKES',
+            'DINKES_LINSEK',
             'PUSKESMAS_AND_DINKES',
             'PATIENT',
             'CUSTOM_PHONE',

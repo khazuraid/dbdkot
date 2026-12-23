@@ -51,10 +51,8 @@ export default async function PaghbtbDetailPage({
         getWhatsAppGatewaySummary(),
         getRolePermissionsMap(),
     ]);
-    const paghbtbMatrixSummary = getModuleMatrixTargets(
-        'PAGHBTB',
-        rolePermissionsMap,
-    ).summaryText;
+    const paghbtbMatrix = getModuleMatrixTargets('PAGHBTB', rolePermissionsMap);
+    const paghbtbMatrixSummary = paghbtbMatrix.summaryText;
 
     if (!detail) {
         notFound();
@@ -81,6 +79,7 @@ export default async function PaghbtbDetailPage({
         puskesmasId: detail.assignedPuskesmasId,
         puskesmasName: detail.assignedPuskesmasName,
         hasPatientPhone,
+        matrixActiveRoles: paghbtbMatrix.activeRoles,
     });
 
     const agentInfo = detail.agentDetail

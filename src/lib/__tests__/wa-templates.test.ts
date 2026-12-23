@@ -3,14 +3,17 @@ import {
     buildAppUrl,
     buildManualWaTemplate,
     buildWaGhprMessage,
+    buildWaLeptoMessage,
     buildWaPaghbtbMessage,
     buildWaReportMessage,
+    formatPuskesmasDisplayName,
     formatWaDate,
     formatWaDateKey,
     formatWaFullAddress,
     formatWaWilayah,
     getWaEventLabel,
     resolveAppOrigin,
+    resolveManualWaCopy,
     WA_EVENT_LABELS,
     type WaTemplateEventKind,
 } from '../domain/wa-templates';
@@ -372,5 +375,186 @@ describe('wa-templates formal format, full address & conditional phone contract'
         ] as const) {
             expect(getWaEventLabel(kind)).not.toBe(kind);
         }
+    });
+
+    it('formats target-aware manual WA messages without duplicating Puskesmas prefix and limits TERIMA/TOLAK to Puskesmas targets', () => {
+        expect(formatPuskesmasDisplayName('UPTD Puskesmas Sunyaragi')).toBe(
+            'UPTD Puskesmas Sunyaragi',
+        );
+        expect(formatPuskesmasDisplayName('Puskesmas Kesambi')).toBe(
+            'Puskesmas Kesambi',
+        );
+        expect(formatPuskesmasDisplayName('Kesambi')).toBe('Puskesmas Kesambi');
+
+        const linsekCopy = resolveManualWaCopy({
+            target: 'DINKES_LINSEK',
+            programLabel: 'DBD',
+            puskesmasName: 'UPTD Puskesmas Sunyaragi',
+        });
+        expect(linsekCopy.salutation).toContain('Dinkes Linsek');
+
+        const dkpppCopy = resolveManualWaCopy({
+            target: 'DKPPP',
+            programLabel: 'GHPR (Rabies)',
+        });
+        expect(dkpppCopy.salutation).toContain('DKPPP');
+
+        const msgPkm = buildManualWaTemplate({
+            context: 'REPORT',
+            target: 'PUSKESMAS',
+            puskesmasName: 'UPTD Puskesmas Sunyaragi',
+            reportId: 'r-1',
+            reportNumber: 'DBD-001',
+            kelurahan: 'Sunyaragi',
+            includeReplyInstructions: true,
+        });
+        expect(msgPkm).toContain('Yth. Petugas Surveilans UPTD Puskesmas Sunyaragi,');
+        expect(msgPkm).not.toContain('Puskesmas UPTD Puskesmas');
+        expect(msgPkm).toContain('• Puskesmas Wilayah: UPTD Puskesmas Sunyaragi');
+        expect(msgPkm).toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const msgLinsek = buildManualWaTemplate({
+            context: 'REPORT',
+            target: 'DINKES_LINSEK',
+            puskesmasName: 'UPTD Puskesmas Sunyaragi',
+            reportId: 'r-1',
+            reportNumber: 'DBD-001',
+            kelurahan: 'Sunyaragi',
+            includeReplyInstructions: true,
+        });
+        expect(msgLinsek).toContain('Yth. Tim Dinkes Linsek (Lintas Sektor),');
+        expect(msgLinsek).toContain('• Puskesmas Wilayah: UPTD Puskesmas Sunyaragi');
+        expect(msgLinsek).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const msgMatrix = buildManualWaTemplate({
+            context: 'REPORT',
+            target: 'ROLE_MATRIX',
+            puskesmasName: 'UPTD Puskesmas Sunyaragi',
+            reportId: 'r-1',
+            reportNumber: 'DBD-001',
+            kelurahan: 'Sunyaragi',
+            includeReplyInstructions: true,
+        });
+        expect(msgMatrix).toContain('Matriks Role & Hak Akses');
+        expect(msgMatrix).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        const patientCopy = resolveManualWaCopy({
+            target: 'PATIENT',
+            programLabel: 'GHPR (Rabies)',
+            patientName: 'Budi Santoso',
+        });
+        const msgPatient = buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            ghprReportId: 'g-1',
+            reportNumber: 'GHPR-001',
+            patientName: 'Budi Santoso',
+            kelurahan: 'Sunyaragi',
+            salutationOverride: patientCopy.salutation,
+            introOverride: patientCopy.intro,
+            includeReplyInstructions: false,
+        });
+        expect(msgPatient).toContain('Yth. Bapak/Ibu Budi Santoso,');
+        expect(msgPatient).not.toContain('*Konfirmasi Balasan via WhatsApp:*');
+
+        // Verify title, salutation, intro, and defaultStatus all differ per target role
+        const targets = [
+            'PUSKESMAS',
+            'DINKES_LINSEK',
+            'DKPPP',
+            'DINKES',
+            'FASKES',
+            'PATIENT',
+            'ROLE_MATRIX',
+        ] as const;
+        const copies = targets.map((t) =>
+            resolveManualWaCopy({
+                target: t,
+                programLabel: 'GHPR (Rabies)',
+                puskesmasName: 'UPTD Puskesmas Sunyaragi',
+                sourceFacilityName: 'RSD Gunung Jati',
+                patientName: 'Budi Santoso',
+            }),
+        );
+        expect(new Set(copies.map((c) => c.title)).size).toBe(targets.length);
+        expect(new Set(copies.map((c) => c.salutation)).size).toBe(
+            targets.length,
+        );
+        expect(new Set(copies.map((c) => c.intro)).size).toBe(targets.length);
+        expect(new Set(copies.map((c) => c.defaultStatus)).size).toBe(
+            targets.length,
+        );
+
+        // GHPR, PAGHBTB, and Lepto must not show Puskesmas assignment title/SLA
+        // when targeting DINKES_LINSEK, DKPPP, or PATIENT.
+        for (const nonPkmTarget of [
+            'DINKES_LINSEK',
+            'DKPPP',
+            'PATIENT',
+        ] as const) {
+            const c = resolveManualWaCopy({
+                target: nonPkmTarget,
+                programLabel: 'GHPR (Rabies)',
+                puskesmasName: 'UPTD Puskesmas Sunyaragi',
+                patientName: 'Budi Santoso',
+            });
+            const ghprMsg = buildWaGhprMessage({
+                eventKind: 'GHPR_ASSIGNMENT',
+                ghprReportId: 'g-2',
+                reportNumber: 'GHPR-002',
+                patientName: 'Budi Santoso',
+                kelurahan: 'Sunyaragi',
+                titleOverride: c.title,
+                salutationOverride: c.salutation,
+                introOverride: c.intro,
+                statusOrSla: c.defaultStatus,
+                includeReplyInstructions: false,
+            });
+            expect(ghprMsg).toContain(`*${c.title}*`);
+            expect(ghprMsg).toContain(`• Status/SLA: ${c.defaultStatus}`);
+            expect(ghprMsg).not.toContain('Penugasan Kasus');
+            expect(ghprMsg).not.toContain('Menunggu penerimaan Puskesmas');
+        }
+
+        const pagCopy = resolveManualWaCopy({
+            target: 'DINKES_LINSEK',
+            programLabel: 'PAGHBTB',
+            puskesmasName: 'UPTD Puskesmas Sunyaragi',
+        });
+        const pagMsg = buildWaPaghbtbMessage({
+            eventKind: 'PAGHBTB_ASSIGNED',
+            paghbtbReportId: 'p-2',
+            reportNumber: 'PAGHBTB-002',
+            patientName: 'Siti',
+            kelurahan: 'Sunyaragi',
+            titleOverride: pagCopy.title,
+            salutationOverride: pagCopy.salutation,
+            introOverride: pagCopy.intro,
+            statusOrSla: pagCopy.defaultStatus,
+            includeReplyInstructions: false,
+        });
+        expect(pagMsg).toContain(`*${pagCopy.title}*`);
+        expect(pagMsg).not.toContain('Penugasan Kasus');
+        expect(pagMsg).not.toContain('Menunggu penerimaan Puskesmas');
+
+        const leptoCopy = resolveManualWaCopy({
+            target: 'PATIENT',
+            programLabel: 'Leptospirosis',
+            patientName: 'Andi',
+        });
+        const leptoMsg = buildWaLeptoMessage({
+            eventKind: 'LEPTO_ASSIGNMENT',
+            leptoReportId: 'l-2',
+            reportNumber: 'LEPTO-002',
+            patientName: 'Andi',
+            kelurahan: 'Sunyaragi',
+            titleOverride: leptoCopy.title,
+            salutationOverride: leptoCopy.salutation,
+            introOverride: leptoCopy.intro,
+            statusOrSla: leptoCopy.defaultStatus,
+            includeReplyInstructions: false,
+        });
+        expect(leptoMsg).toContain(`*${leptoCopy.title}*`);
+        expect(leptoMsg).not.toContain('Penugasan Kasus');
+        expect(leptoMsg).not.toContain('Menunggu penerimaan Puskesmas');
     });
 });

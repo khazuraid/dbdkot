@@ -204,10 +204,8 @@ export default async function LaporanDetailPage({
                 : Promise.resolve(null),
             getRolePermissionsMap(),
         ]);
-    const dbdMatrixSummary = getModuleMatrixTargets(
-        'DBD',
-        rolePermissionsMap,
-    ).summaryText;
+    const dbdMatrix = getModuleMatrixTargets('DBD', rolePermissionsMap);
+    const dbdMatrixSummary = dbdMatrix.summaryText;
     const resolvedPeMeta = report.pe
         ? resolvePeDocumentMeta({
               formData: report.pe.formData,
@@ -242,6 +240,7 @@ export default async function LaporanDetailPage({
         reportInstitutionName: report.institutionName,
         puskesmasId: resolvedPuskesmasId,
         puskesmasName: resolvedPuskesmasName,
+        matrixActiveRoles: dbdMatrix.activeRoles,
     });
     const [reportShortPath, foggingShortPath] = await Promise.all([
         getOrCreateShortPath(`/laporan/${id}`),

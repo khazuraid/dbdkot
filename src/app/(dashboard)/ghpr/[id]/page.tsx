@@ -174,10 +174,8 @@ export default async function GhprDetailPage({
                 .limit(20),
             getRolePermissionsMap(),
         ]);
-    const ghprMatrixSummary = getModuleMatrixTargets(
-        'GHPR',
-        rolePermissionsMap,
-    ).summaryText;
+    const ghprMatrix = getModuleMatrixTargets('GHPR', rolePermissionsMap);
+    const ghprMatrixSummary = ghprMatrix.summaryText;
 
     const waRows = rawWaRows.map((w) => ({
         id: w.id,
@@ -217,6 +215,7 @@ export default async function GhprDetailPage({
         rabiesCenterId: detail.rabiesCenterInstitutionId,
         rabiesCenterName: detail.rabiesCenterName,
         hasPatientPhone: Boolean(detail.phonePrimary || detail.phoneSecondary),
+        matrixActiveRoles: ghprMatrix.activeRoles,
     });
 
     const animalInfo = `${GHPR_ANIMAL_LABEL[detail.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[detail.animalOwnership]})`;
@@ -347,6 +346,7 @@ export default async function GhprDetailPage({
                                         detail.institutionName
                                     }
                                     puskesmasName={detail.assignedPuskesmasName}
+                                    rabiesCenterName={detail.rabiesCenterName}
                                     puskesmasOfficers={puskesmasOfficers}
                                     targets={notifyTargets}
                                     matrixSummary={ghprMatrixSummary}

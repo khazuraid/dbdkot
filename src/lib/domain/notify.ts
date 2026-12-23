@@ -23,6 +23,11 @@ import {
     isWaWorkerAlive,
     type WhatsAppDispatchJob,
 } from '@/lib/queue';
+import {
+    getModuleMatrixTargets,
+    normalizeRoleProfile,
+    sanitizeRoleProfiles,
+} from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import { isValidUuid } from '@/lib/security';
 import { actorHasPermission, canSendManualWa, type Actor } from '@/lib/session';
@@ -92,6 +97,7 @@ import {
     buildWaLeptoMessage,
     buildWaPaghbtbMessage,
     buildWaReportMessage,
+    resolveManualWaCopy,
 } from './wa-templates';
 
 export type {
@@ -132,8 +138,42 @@ export type NotifyTarget =
     | {
           kind: 'ROLE';
           role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT';
+          roleProfileOnly?: string | null;
+          excludeRoleProfiles?: string[];
           program?: NotificationProgram;
       };
+
+function matchesExcludedProfilesOnly(
+    user: {
+        roleProfile?: string | null;
+        roleProfiles?: readonly string[] | null;
+    },
+    excludeRoleProfiles?: readonly string[] | null,
+): boolean {
+    if (!excludeRoleProfiles || excludeRoleProfiles.length === 0) {
+        return false;
+    }
+    const excluded = new Set(excludeRoleProfiles);
+    const explicit = sanitizeRoleProfiles(user.roleProfiles);
+    const normalizedPrimary = normalizeRoleProfile(user.roleProfile);
+    const profiles =
+        explicit.length > 0
+            ? explicit
+            : normalizedPrimary
+              ? [normalizedPrimary]
+              : [];
+    if (profiles.length === 0) {
+        return false;
+    }
+    return profiles.every((p) => excluded.has(p));
+}
+
+function roleProfileFilterSql(roleProfile: string) {
+    return orAny(
+        eq(users.roleProfile, roleProfile),
+        sql`${roleProfile} = ANY(COALESCE(${users.roleProfiles}, ARRAY[]::text[]))`,
+    );
+}
 
 function roleRecipientCondition(
     role: 'ADMIN' | 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT',
@@ -329,21 +369,26 @@ export async function insertNotifications(
             .where(
                 and(
                     roleRecipientCondition(target.role),
+                    ...(target.roleProfileOnly
+                        ? [roleProfileFilterSql(target.roleProfileOnly)]
+                        : []),
                     eq(users.isActive, true),
                     eq(users.status, 'APPROVED'),
                 ),
             );
-        return rows.filter((u) =>
-            isUserEligibleForProgramNotification(
-                u,
-                target.program,
-                target.role,
-                {
-                    channel: 'IN_APP',
-                    eventKind: payload.type,
-                    templateByProfile,
-                },
-            ),
+        return rows.filter(
+            (u) =>
+                !matchesExcludedProfilesOnly(u, target.excludeRoleProfiles) &&
+                isUserEligibleForProgramNotification(
+                    u,
+                    target.program,
+                    target.role,
+                    {
+                        channel: 'IN_APP',
+                        eventKind: payload.type,
+                        templateByProfile,
+                    },
+                ),
         );
     })();
 
@@ -381,6 +426,8 @@ export async function insertNotifications(
 export async function resolveWaRecipients(params: {
     recipientPhone?: string | null;
     recipientRole?: string | null;
+    recipientRoleProfile?: string | null;
+    excludeRoleProfiles?: string[] | null;
     institutionId?: string | null;
     program?: NotificationProgram;
     eventKind?: string | null;
@@ -418,6 +465,9 @@ export async function resolveWaRecipients(params: {
             targetRole === 'DINKES' || targetRole === 'ADMIN'
                 ? and(
                       roleRecipientCondition(targetRole),
+                      ...(params.recipientRoleProfile
+                          ? [roleProfileFilterSql(params.recipientRoleProfile)]
+                          : []),
                       ...(params.institutionId
                           ? [eq(users.institutionId, params.institutionId)]
                           : []),
@@ -451,6 +501,11 @@ export async function resolveWaRecipients(params: {
         const eligible = recipients.filter(
             (r) =>
                 Boolean(r.phone) &&
+                !((targetRole === 'DINKES' || targetRole === 'ADMIN') &&
+                    matchesExcludedProfilesOnly(
+                        r,
+                        params.excludeRoleProfiles,
+                    )) &&
                 isUserEligibleForProgramNotification(
                     r,
                     params.program,
@@ -499,6 +554,7 @@ export async function resolveWaRecipients(params: {
     // via the Role Matrix.
     if (
         params.recipientRole === 'DINKES' &&
+        !params.recipientRoleProfile &&
         phones.length === 0 &&
         !dinkesBlockedByWaGate
     ) {
@@ -531,6 +587,8 @@ export async function dispatchWaJobDirect(
     const allTargetPhones = await resolveWaRecipients({
         recipientPhone: job.recipientPhone,
         recipientRole: job.recipientRole,
+        recipientRoleProfile: job.recipientRoleProfile,
+        excludeRoleProfiles: job.excludeRoleProfiles,
         institutionId: job.institutionId,
         program,
         eventKind: job.eventKind,
@@ -982,8 +1040,11 @@ function roleForInstitutionType(
 type ManualTargetScope = {
     notifyTarget?: NotifyTarget;
     waRole: 'DINKES' | 'PUSKESMAS' | 'RUMAH_SAKIT' | 'PATIENT';
+    waRoleProfile?: string | null;
+    waExcludeRoleProfiles?: string[];
     waInstitutionId: string | null;
     waPhoneOverride?: string;
+    messageOverride?: string;
 };
 
 async function executeManualWaTargets(params: {
@@ -1030,10 +1091,11 @@ async function executeManualWaTargets(params: {
     let dispatchedAnyScope = false;
 
     for (const t of params.targets) {
+        const effectiveMessage = t.messageOverride ?? params.message;
         if (params.sendInApp && t.notifyTarget) {
             inAppCount += await insertNotifications(t.notifyTarget, {
                 title: params.title,
-                message: params.message,
+                message: effectiveMessage,
                 type: params.notifType,
                 entityType: params.entityType,
                 entityId: params.entityId,
@@ -1044,6 +1106,12 @@ async function executeManualWaTargets(params: {
             const resolvedPhones = await resolveWaRecipients({
                 recipientPhone: t.waPhoneOverride ?? '',
                 recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                recipientRoleProfile: t.waPhoneOverride
+                    ? undefined
+                    : t.waRoleProfile,
+                excludeRoleProfiles: t.waPhoneOverride
+                    ? undefined
+                    : t.waExcludeRoleProfiles,
                 institutionId: t.waInstitutionId,
                 program: params.program,
                 eventKind: 'MANUAL_ALERT',
@@ -1058,10 +1126,16 @@ async function executeManualWaTargets(params: {
             const directRes = await dispatchWaJobDirect({
                 recipientPhone: t.waPhoneOverride ?? '',
                 recipientRole: t.waPhoneOverride ? undefined : t.waRole,
+                recipientRoleProfile: t.waPhoneOverride
+                    ? undefined
+                    : t.waRoleProfile,
+                excludeRoleProfiles: t.waPhoneOverride
+                    ? undefined
+                    : t.waExcludeRoleProfiles,
                 institutionId: t.waInstitutionId,
                 ...params.reportIds,
                 eventKind: 'MANUAL_ALERT',
-                message: params.message,
+                message: effectiveMessage,
                 bypassCooldown: true,
                 alreadySentPhones: Array.from(sentPhonesAcrossTargets),
             });
@@ -1274,6 +1348,12 @@ export async function sendManualNotification(
         puskesmas = await findPuskesmasByKelurahan(row.kelurahan);
     }
 
+    const templateByProfile = await getRolePermissionsMap();
+    const dbdMatrixActiveRoles = getModuleMatrixTargets(
+        'DBD',
+        templateByProfile,
+    ).activeRoles;
+
     const allowed = buildManualNotifyTargets({
         actorRole: actor.role,
         actorInstitutionId: actor.institutionId,
@@ -1281,6 +1361,7 @@ export async function sendManualNotification(
         reportInstitutionName: row.institutionName,
         puskesmasId: puskesmas?.id ?? null,
         puskesmasName: puskesmas?.name ?? null,
+        matrixActiveRoles: dbdMatrixActiveRoles,
     });
 
     const selectedOption = allowed.find((o) => o.value === input.target);
@@ -1296,27 +1377,32 @@ export async function sendManualNotification(
     const patientName = decryptPiiSafe(row.patientNameEncrypted);
     const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
     const patientPhone = decryptPiiSafe(row.phoneNumberEncrypted);
-    const defaultMessage = buildManualWaTemplate({
-        context: input.context,
-        reportId: row.id,
-        reportNumber: row.reportNumber,
-        patientNik,
-        patientName,
-        patientAddress,
-        patientPhone,
-        caseType: row.caseType,
-        admissionDate: row.admissionDate,
-        kelurahan: row.kelurahan,
-        kecamatan: row.kecamatan,
-        kota: row.kota,
-        rt: row.rt,
-        rw: row.rw,
-        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
-        locationUnconfirmed,
-        includeReplyInstructions:
-            input.context === 'REPORT' && row.status === 'ASSIGNED',
-    });
+    const buildDbdMessageForTarget = (targetKind: ManualNotifyTarget) =>
+        buildManualWaTemplate({
+            context: input.context,
+            target: targetKind,
+            puskesmasName: puskesmas?.name ?? null,
+            reportId: row.id,
+            reportNumber: row.reportNumber,
+            patientNik,
+            patientName,
+            patientAddress,
+            patientPhone,
+            caseType: row.caseType,
+            admissionDate: row.admissionDate,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            rt: row.rt,
+            rw: row.rw,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            locationUnconfirmed,
+            includeReplyInstructions:
+                input.context === 'REPORT' && row.status === 'ASSIGNED',
+        });
 
+    const defaultMessage = buildDbdMessageForTarget(input.target);
+    const usePerRoleCopy = !input.message?.trim();
     const finalMessage = input.message?.trim() || defaultMessage;
     const title =
         input.context === 'PE'
@@ -1339,13 +1425,35 @@ export async function sendManualNotification(
         null;
 
     const isRoleMatrix = input.target === 'ROLE_MATRIX';
-    const templateByProfile = await getRolePermissionsMap();
 
     if (isRoleMatrix) {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'DBD',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
             waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildDbdMessageForTarget('DINKES')
+                : undefined,
+        });
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'DBD',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
+            waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildDbdMessageForTarget('DINKES_LINSEK')
+                : undefined,
         });
         if (puskesmas) {
             targets.push({
@@ -1356,6 +1464,9 @@ export async function sendManualNotification(
                 },
                 waRole: 'PUSKESMAS',
                 waInstitutionId: puskesmas.id,
+                messageOverride: usePerRoleCopy
+                    ? buildDbdMessageForTarget('PUSKESMAS')
+                    : undefined,
             });
         }
         if (
@@ -1371,6 +1482,9 @@ export async function sendManualNotification(
                 },
                 waRole: roleForInstitutionType(row.institutionType),
                 waInstitutionId: row.institutionId,
+                messageOverride: usePerRoleCopy
+                    ? buildDbdMessageForTarget('FASKES')
+                    : undefined,
             });
         }
     }
@@ -1467,8 +1581,27 @@ export async function sendManualNotification(
     }
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'DBD' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'DBD',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+            waInstitutionId: null,
+        });
+    }
+    if (input.target === 'DINKES_LINSEK') {
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'DBD',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
             waInstitutionId: null,
         });
     }
@@ -1642,6 +1775,12 @@ export async function sendGhprManualNotification(
         normalizeIndonesianPhone(phone2 ?? ''),
     );
 
+    const templateByProfile = await getRolePermissionsMap();
+    const ghprMatrixActiveRoles = getModuleMatrixTargets(
+        'GHPR',
+        templateByProfile,
+    ).activeRoles;
+
     const allowed: GhprManualNotifyTargetOption[] =
         buildGhprManualNotifyTargets({
             actorRole: actor.role,
@@ -1653,6 +1792,7 @@ export async function sendGhprManualNotification(
             rabiesCenterId: rcRow?.id ?? null,
             rabiesCenterName: rcRow?.name ?? null,
             hasPatientPhone,
+            matrixActiveRoles: ghprMatrixActiveRoles,
         });
 
     const selectedOption = allowed.find((o) => o.value === input.target);
@@ -1666,29 +1806,48 @@ export async function sendGhprManualNotification(
     const patientName = decryptPiiSafe(row.patientNameEncrypted);
     const patientNik = decryptPiiSafe(row.patientNikEncrypted);
     const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
-    const defaultMessage = buildWaGhprMessage({
-        eventKind: 'GHPR_ASSIGNMENT',
-        ghprReportId: row.id,
-        reportNumber: row.reportNumber,
-        patientNik,
-        patientName,
-        patientAddress,
-        patientPhonePrimary: phone1,
-        patientPhoneSecondary: phone2,
-        kelurahan: row.kelurahan,
-        kecamatan: row.kecamatan,
-        kota: row.kota,
-        animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
-        exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
-        treatmentDate: row.treatmentDate,
-        incidentAt: row.incidentAt,
-        varSummary: row.varGiven
-            ? `Ya (${row.varActionType ?? 'VAR'} · ${row.varRegimen})${row.sarGiven ? ' + SAR' : ''}`
-            : 'Belum/Tidak diberikan di faskes awal',
-        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
-        statusOrSla: GHPR_STATUS_LABEL[row.status],
-    });
+    const buildGhprMessageForTarget = (targetKind: GhprManualNotifyTarget) => {
+        const ghprCopy = resolveManualWaCopy({
+            target: targetKind,
+            programLabel: 'GHPR (Rabies)',
+            puskesmasName: pkmRow?.name ?? null,
+            rabiesCenterName: rcRow?.name ?? null,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            patientName,
+        });
+        return buildWaGhprMessage({
+            eventKind: 'GHPR_ASSIGNMENT',
+            ghprReportId: row.id,
+            reportNumber: row.reportNumber,
+            patientNik,
+            patientName,
+            patientAddress,
+            patientPhonePrimary: phone1,
+            patientPhoneSecondary: phone2,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            animalInfo: `${GHPR_ANIMAL_LABEL[row.animalType]} (${GHPR_ANIMAL_OWNERSHIP_LABEL[row.animalOwnership]})`,
+            exposureCategoryLabel: `${GHPR_EXPOSURE_LABEL[row.exposureCategory]}${row.isHighRiskWound ? ' · Risiko Tinggi' : ''}`,
+            treatmentDate: row.treatmentDate,
+            incidentAt: row.incidentAt,
+            varSummary: row.varGiven
+                ? `Ya (${row.varActionType ?? 'VAR'} · ${row.varRegimen})${row.sarGiven ? ' + SAR' : ''}`
+                : 'Belum/Tidak diberikan di faskes awal',
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            puskesmasName: pkmRow?.name ?? null,
+            titleOverride: ghprCopy.title,
+            salutationOverride: ghprCopy.salutation,
+            introOverride: ghprCopy.intro,
+            statusOrSla: GHPR_STATUS_LABEL[row.status] || ghprCopy.defaultStatus,
+            includeReplyInstructions:
+                targetKind === 'PUSKESMAS' ||
+                targetKind === 'PUSKESMAS_AND_DINKES',
+        });
+    };
 
+    const defaultMessage = buildGhprMessageForTarget(input.target);
+    const usePerRoleCopy = !input.message?.trim();
     const finalMessage = input.message?.trim() || defaultMessage;
     const title = `Notifikasi GHPR · ${row.reportNumber}`;
 
@@ -1698,13 +1857,49 @@ export async function sendGhprManualNotification(
         null;
 
     const isRoleMatrix = input.target === 'ROLE_MATRIX';
-    const templateByProfile = await getRolePermissionsMap();
 
     if (isRoleMatrix) {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'GHPR',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
             waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildGhprMessageForTarget('DINKES')
+                : undefined,
+        });
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'GHPR',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
+            waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildGhprMessageForTarget('DINKES_LINSEK')
+                : undefined,
+        });
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DKPPP',
+                program: 'GHPR',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DKPPP',
+            waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildGhprMessageForTarget('DKPPP')
+                : undefined,
         });
         if (pkmRow) {
             targets.push({
@@ -1715,6 +1910,9 @@ export async function sendGhprManualNotification(
                 },
                 waRole: 'PUSKESMAS',
                 waInstitutionId: pkmRow.id,
+                messageOverride: usePerRoleCopy
+                    ? buildGhprMessageForTarget('PUSKESMAS')
+                    : undefined,
             });
         }
         if (rcRow && rcRow.id !== pkmRow?.id) {
@@ -1726,6 +1924,9 @@ export async function sendGhprManualNotification(
                 },
                 waRole: roleForInstitutionType(rcRow.type),
                 waInstitutionId: rcRow.id,
+                messageOverride: usePerRoleCopy
+                    ? buildGhprMessageForTarget('RABIES_CENTER')
+                    : undefined,
             });
         }
         if (
@@ -1742,6 +1943,9 @@ export async function sendGhprManualNotification(
                 },
                 waRole: roleForInstitutionType(row.institutionType),
                 waInstitutionId: row.institutionId,
+                messageOverride: usePerRoleCopy
+                    ? buildGhprMessageForTarget('FASKES')
+                    : undefined,
             });
         }
     }
@@ -1854,8 +2058,42 @@ export async function sendGhprManualNotification(
 
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'GHPR' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'GHPR',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'DINKES_LINSEK') {
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'GHPR',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'DKPPP') {
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DKPPP',
+                program: 'GHPR',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DKPPP',
             waInstitutionId: null,
         });
     }
@@ -2054,6 +2292,12 @@ export async function sendPaghbtbManualNotification(
         normalizeIndonesianPhone(phone2 ?? ''),
     );
 
+    const templateByProfile = await getRolePermissionsMap();
+    const paghbtbMatrixActiveRoles = getModuleMatrixTargets(
+        'PAGHBTB',
+        templateByProfile,
+    ).activeRoles;
+
     const allowed: PaghbtbManualNotifyTargetOption[] =
         buildPaghbtbManualNotifyTargets({
             actorRole: actor.role,
@@ -2063,6 +2307,7 @@ export async function sendPaghbtbManualNotification(
             puskesmasId: pkmRow?.id ?? null,
             puskesmasName: pkmRow?.name ?? null,
             hasPatientPhone,
+            matrixActiveRoles: paghbtbMatrixActiveRoles,
         });
 
     const selectedOption = allowed.find((o) => o.value === input.target);
@@ -2083,32 +2328,53 @@ export async function sendPaghbtbManualNotification(
         ? `Ya (${row.antivenomType ? (PAGHBTB_ANTIVENOM_LABEL[row.antivenomType as PaghbtbAntivenomType] ?? row.antivenomType) : 'SABU'}${antivenomVials ? ` · ${antivenomVials} vial` : ''})`
         : 'Tidak diberikan';
 
-    const defaultMessage = buildWaPaghbtbMessage({
-        eventKind: 'PAGHBTB_ASSIGNED',
-        paghbtbReportId: row.id,
-        reportNumber: row.reportNumber,
-        patientNik,
-        patientName,
-        patientAddress,
-        patientPhonePrimary: phone1,
-        patientPhoneSecondary: phone2,
-        kelurahan: row.kelurahan,
-        kecamatan: row.kecamatan,
-        kota: row.kota,
-        agentInfo: row.agentDetail
-            ? `${agentLabel} (${row.agentDetail})`
-            : agentLabel,
-        envenomationLabel:
-            PAGHBTB_ENVENOMATION_LABEL[
-                row.envenomationGrade as PaghbtbEnvenomationGrade
-            ] ?? row.envenomationGrade,
-        antivenomSummary: antivenomLabel,
-        treatmentDate: row.treatmentDate,
-        incidentAt: row.incidentAt,
-        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
-        statusOrSla: PAGHBTB_STATUS_LABEL[row.status],
-    });
+    const buildPaghbtbMessageForTarget = (
+        targetKind: PaghbtbManualNotifyTarget,
+    ) => {
+        const paghbtbCopy = resolveManualWaCopy({
+            target: targetKind,
+            programLabel: 'PAGHBTB',
+            puskesmasName: pkmRow?.name ?? null,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            patientName,
+        });
+        return buildWaPaghbtbMessage({
+            eventKind: 'PAGHBTB_ASSIGNED',
+            paghbtbReportId: row.id,
+            reportNumber: row.reportNumber,
+            patientNik,
+            patientName,
+            patientAddress,
+            patientPhonePrimary: phone1,
+            patientPhoneSecondary: phone2,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            agentInfo: row.agentDetail
+                ? `${agentLabel} (${row.agentDetail})`
+                : agentLabel,
+            envenomationLabel:
+                PAGHBTB_ENVENOMATION_LABEL[
+                    row.envenomationGrade as PaghbtbEnvenomationGrade
+                ] ?? row.envenomationGrade,
+            antivenomSummary: antivenomLabel,
+            treatmentDate: row.treatmentDate,
+            incidentAt: row.incidentAt,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            puskesmasName: pkmRow?.name ?? null,
+            titleOverride: paghbtbCopy.title,
+            salutationOverride: paghbtbCopy.salutation,
+            introOverride: paghbtbCopy.intro,
+            statusOrSla:
+                PAGHBTB_STATUS_LABEL[row.status] || paghbtbCopy.defaultStatus,
+            includeReplyInstructions:
+                targetKind === 'PUSKESMAS' ||
+                targetKind === 'PUSKESMAS_AND_DINKES',
+        });
+    };
 
+    const defaultMessage = buildPaghbtbMessageForTarget(input.target);
+    const usePerRoleCopy = !input.message?.trim();
     const finalMessage = input.message?.trim() || defaultMessage;
     const title = `Notifikasi PAGHBTB · ${row.reportNumber}`;
 
@@ -2118,13 +2384,35 @@ export async function sendPaghbtbManualNotification(
         null;
 
     const isRoleMatrix = input.target === 'ROLE_MATRIX';
-    const templateByProfile = await getRolePermissionsMap();
 
     if (isRoleMatrix) {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'PAGHBTB',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
             waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildPaghbtbMessageForTarget('DINKES')
+                : undefined,
+        });
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'PAGHBTB',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
+            waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildPaghbtbMessageForTarget('DINKES_LINSEK')
+                : undefined,
         });
         if (pkmRow) {
             targets.push({
@@ -2135,6 +2423,9 @@ export async function sendPaghbtbManualNotification(
                 },
                 waRole: 'PUSKESMAS',
                 waInstitutionId: pkmRow.id,
+                messageOverride: usePerRoleCopy
+                    ? buildPaghbtbMessageForTarget('PUSKESMAS')
+                    : undefined,
             });
         }
         if (
@@ -2150,6 +2441,9 @@ export async function sendPaghbtbManualNotification(
                 },
                 waRole: roleForInstitutionType(row.institutionType),
                 waInstitutionId: row.institutionId,
+                messageOverride: usePerRoleCopy
+                    ? buildPaghbtbMessageForTarget('FASKES')
+                    : undefined,
             });
         }
     }
@@ -2248,8 +2542,28 @@ export async function sendPaghbtbManualNotification(
 
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'PAGHBTB' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'PAGHBTB',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'DINKES_LINSEK') {
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'PAGHBTB',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
             waInstitutionId: null,
         });
     }
@@ -2450,6 +2764,12 @@ export async function sendLeptoManualNotification(
         normalizeIndonesianPhone(phone2 ?? ''),
     );
 
+    const templateByProfile = await getRolePermissionsMap();
+    const leptoMatrixActiveRoles = getModuleMatrixTargets(
+        'LEPTO',
+        templateByProfile,
+    ).activeRoles;
+
     const allowed: LeptoManualNotifyTargetOption[] =
         buildLeptoManualNotifyTargets({
             actorRole: actor.role,
@@ -2459,6 +2779,7 @@ export async function sendLeptoManualNotification(
             puskesmasId: pkmRow?.id ?? null,
             puskesmasName: pkmRow?.name ?? null,
             hasPatientPhone,
+            matrixActiveRoles: leptoMatrixActiveRoles,
         });
 
     const selectedOption = allowed.find((o) => o.value === input.target);
@@ -2473,28 +2794,49 @@ export async function sendLeptoManualNotification(
     const patientNik = decryptPiiSafe(row.patientNikEncrypted);
     const patientAddress = decryptPiiSafe(row.patientAddressEncrypted);
 
-    const defaultMessage = buildWaLeptoMessage({
-        eventKind: 'LEPTO_ASSIGNMENT',
-        leptoReportId: row.id,
-        reportNumber: row.reportNumber,
-        patientNik,
-        patientName,
-        patientAddress,
-        patientPhone: phone1 ?? phone2,
-        kelurahan: row.kelurahan,
-        kecamatan: row.kecamatan,
-        kota: row.kota,
-        rt: row.rt,
-        rw: row.rw,
-        onsetDate: row.onsetDate,
-        caseClassLabel: LEPTO_CASE_CLASS_LABEL[row.caseClass],
-        outcomeLabel: LEPTO_OUTCOME_LABEL[row.outcome],
-        isKlbAlert: row.isKlbAlert,
-        sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
-        statusOrSla: LEPTO_STATUS_LABEL[row.status],
-        includeReplyInstructions: row.status === 'ASSIGNED',
-    });
+    const buildLeptoMessageForTarget = (
+        targetKind: LeptoManualNotifyTarget,
+    ) => {
+        const leptoCopy = resolveManualWaCopy({
+            target: targetKind,
+            programLabel: 'Leptospirosis',
+            puskesmasName: pkmRow?.name ?? null,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            patientName,
+        });
+        return buildWaLeptoMessage({
+            eventKind: 'LEPTO_ASSIGNMENT',
+            leptoReportId: row.id,
+            reportNumber: row.reportNumber,
+            patientNik,
+            patientName,
+            patientAddress,
+            patientPhone: phone1 ?? phone2,
+            kelurahan: row.kelurahan,
+            kecamatan: row.kecamatan,
+            kota: row.kota,
+            rt: row.rt,
+            rw: row.rw,
+            onsetDate: row.onsetDate,
+            caseClassLabel: LEPTO_CASE_CLASS_LABEL[row.caseClass],
+            outcomeLabel: LEPTO_OUTCOME_LABEL[row.outcome],
+            isKlbAlert: row.isKlbAlert,
+            sourceFacilityName: row.sourceFacilityName ?? row.institutionName,
+            puskesmasName: pkmRow?.name ?? null,
+            titleOverride: leptoCopy.title,
+            salutationOverride: leptoCopy.salutation,
+            introOverride: leptoCopy.intro,
+            statusOrSla:
+                LEPTO_STATUS_LABEL[row.status] || leptoCopy.defaultStatus,
+            includeReplyInstructions:
+                (targetKind === 'PUSKESMAS' ||
+                    targetKind === 'PUSKESMAS_AND_DINKES') &&
+                row.status === 'ASSIGNED',
+        });
+    };
 
+    const defaultMessage = buildLeptoMessageForTarget(input.target);
+    const usePerRoleCopy = !input.message?.trim();
     const finalMessage = input.message?.trim() || defaultMessage;
     const title = `Notifikasi Leptospirosis · ${row.reportNumber}`;
 
@@ -2503,13 +2845,35 @@ export async function sendLeptoManualNotification(
         null;
 
     const isRoleMatrix = input.target === 'ROLE_MATRIX';
-    const templateByProfile = await getRolePermissionsMap();
 
     if (isRoleMatrix) {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'LEPTO' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'LEPTO',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
             waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildLeptoMessageForTarget('DINKES')
+                : undefined,
+        });
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'LEPTO',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
+            waInstitutionId: null,
+            messageOverride: usePerRoleCopy
+                ? buildLeptoMessageForTarget('DINKES_LINSEK')
+                : undefined,
         });
         if (pkmRow) {
             targets.push({
@@ -2520,6 +2884,9 @@ export async function sendLeptoManualNotification(
                 },
                 waRole: 'PUSKESMAS',
                 waInstitutionId: pkmRow.id,
+                messageOverride: usePerRoleCopy
+                    ? buildLeptoMessageForTarget('PUSKESMAS')
+                    : undefined,
             });
         }
         if (
@@ -2535,6 +2902,9 @@ export async function sendLeptoManualNotification(
                 },
                 waRole: roleForInstitutionType(row.institutionType),
                 waInstitutionId: row.institutionId,
+                messageOverride: usePerRoleCopy
+                    ? buildLeptoMessageForTarget('FASKES')
+                    : undefined,
             });
         }
     }
@@ -2633,8 +3003,28 @@ export async function sendLeptoManualNotification(
 
     if (input.target === 'DINKES' || input.target === 'PUSKESMAS_AND_DINKES') {
         targets.push({
-            notifyTarget: { kind: 'ROLE', role: 'DINKES', program: 'LEPTO' },
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                excludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+                program: 'LEPTO',
+            },
             waRole: 'DINKES',
+            waExcludeRoleProfiles: ['DINKES_LINSEK', 'DKPPP'],
+            waInstitutionId: null,
+        });
+    }
+
+    if (input.target === 'DINKES_LINSEK') {
+        targets.push({
+            notifyTarget: {
+                kind: 'ROLE',
+                role: 'DINKES',
+                roleProfileOnly: 'DINKES_LINSEK',
+                program: 'LEPTO',
+            },
+            waRole: 'DINKES',
+            waRoleProfile: 'DINKES_LINSEK',
             waInstitutionId: null,
         });
     }

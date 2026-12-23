@@ -187,10 +187,8 @@ export default async function LeptoDetailPage({
         ),
         getOrCreateShortPath(`/lepto/${detail.id}`),
     ]);
-    const leptoMatrixSummary = getModuleMatrixTargets(
-        'LEPTO',
-        rolePermissionsMap,
-    ).summaryText;
+    const leptoMatrix = getModuleMatrixTargets('LEPTO', rolePermissionsMap);
+    const leptoMatrixSummary = leptoMatrix.summaryText;
     const puskesmasOfficers = detail.assignedPuskesmasId
         ? (puskesmasOfficersMap[detail.assignedPuskesmasId] ?? [])
         : [];
@@ -207,6 +205,7 @@ export default async function LeptoDetailPage({
         puskesmasId: detail.assignedPuskesmasId,
         puskesmasName: detail.assignedPuskesmasName,
         hasPatientPhone,
+        matrixActiveRoles: leptoMatrix.activeRoles,
     });
     const canSendLeptoWa =
         canSendManualWa(actor, 'lepto:update') &&

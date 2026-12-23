@@ -9,6 +9,7 @@
  * so this file stays safe on both sides of the boundary.
  */
 
+import type { RoleProfile } from '@/lib/permissions';
 import type { Role } from '@/lib/roles';
 import type { StatusTone } from './account-labels';
 
@@ -524,6 +525,7 @@ export type ManualNotifyContext = 'REPORT' | 'PE' | 'FOGGING';
 export type ManualNotifyTarget =
     | 'ROLE_MATRIX'
     | 'DINKES'
+    | 'DINKES_LINSEK'
     | 'PUSKESMAS'
     | 'FASKES'
     | 'PUSKESMAS_AND_DINKES';
@@ -540,6 +542,57 @@ export type PuskesmasOfficerOption = {
     phone: string;
 };
 
+export function resolveMatrixTargetFlags(
+    matrixActiveRoles: readonly RoleProfile[] | undefined,
+    opts?: { isGhpr?: boolean },
+): {
+    hasAnyMatrix: boolean;
+    hasPuskesmasRole: boolean;
+    hasCityRole: boolean;
+    hasLinsek: boolean;
+    hasDkppp: boolean;
+    hasFacilityRole: boolean;
+} {
+    if (!matrixActiveRoles) {
+        return {
+            hasAnyMatrix: true,
+            hasPuskesmasRole: true,
+            hasCityRole: true,
+            hasLinsek: true,
+            hasDkppp: false,
+            hasFacilityRole: true,
+        };
+    }
+    const isGhpr = Boolean(opts?.isGhpr);
+    const hasPuskesmasRole = matrixActiveRoles.some(
+        (p) =>
+            p === 'SURVEILANS_PUSKESMAS' ||
+            p === 'ARBOVIROSIS' ||
+            p === 'ZOONOSIS' ||
+            p === 'PAGHBTB',
+    );
+    const hasCityRole = matrixActiveRoles.some(
+        (p) =>
+            p === 'SUPER_ADMIN' ||
+            p === 'DINKES' ||
+            p === 'DINKES_LINSEK' ||
+            (isGhpr && p === 'DKPPP'),
+    );
+    const hasLinsek = matrixActiveRoles.includes('DINKES_LINSEK');
+    const hasDkppp = isGhpr && matrixActiveRoles.includes('DKPPP');
+    const hasFacilityRole =
+        matrixActiveRoles.includes('SURVEILANS_RS') || hasPuskesmasRole;
+
+    return {
+        hasAnyMatrix: matrixActiveRoles.length > 0,
+        hasPuskesmasRole,
+        hasCityRole,
+        hasLinsek,
+        hasDkppp,
+        hasFacilityRole,
+    };
+}
+
 export function buildManualNotifyTargets(params: {
     actorRole: Role;
     actorInstitutionId: string | null;
@@ -547,27 +600,48 @@ export function buildManualNotifyTargets(params: {
     reportInstitutionName: string | null;
     puskesmasId: string | null;
     puskesmasName: string | null;
+    matrixActiveRoles?: readonly RoleProfile[];
 }): ManualNotifyTargetOption[] {
-    const options: ManualNotifyTargetOption[] = [
-        {
+    const flags = resolveMatrixTargetFlags(params.matrixActiveRoles);
+    const options: ManualNotifyTargetOption[] = [];
+    if (flags.hasAnyMatrix) {
+        options.push({
             value: 'ROLE_MATRIX',
             label: 'Semua Sasaran Modul DBD (Matriks Hak Akses)',
             description:
                 'Kirim otomatis ke seluruh role sasaran modul DBD yang aktif di Matriks Role & Hak Akses (Dinkes, Linsek, Puskesmas wilayah & Faskes pelapor).',
-        },
-    ];
+        });
+    }
     const pkmLabel = `Puskesmas Wilayah (${params.puskesmasName ?? 'Puskesmas'})`;
     const faskesLabel = `Faskes Pelapor (${params.reportInstitutionName ?? 'Faskes'})`;
+    const linsekOption: ManualNotifyTargetOption = {
+        value: 'DINKES_LINSEK',
+        label: 'Dinkes Linsek (Lintas Sektor)',
+        description:
+            'Kirim WA & notifikasi khusus ke akun Dinkes Linsek sesuai ceklis modul DBD di Matriks Role & Hak Akses.',
+    };
 
     if (params.actorRole === 'DINKES' || params.actorRole === 'ADMIN') {
-        if (params.puskesmasId) {
+        if (params.puskesmasId && flags.hasPuskesmasRole) {
             options.push({ value: 'PUSKESMAS', label: pkmLabel });
         }
-        if (params.reportInstitutionId !== params.puskesmasId) {
+        if (
+            params.reportInstitutionId !== params.puskesmasId &&
+            flags.hasFacilityRole
+        ) {
             options.push({ value: 'FASKES', label: faskesLabel });
         }
-        options.push({ value: 'DINKES', label: 'Tim Dinas Kesehatan' });
-        if (params.puskesmasId) {
+        if (flags.hasCityRole) {
+            options.push({ value: 'DINKES', label: 'Tim Dinas Kesehatan' });
+        }
+        if (flags.hasLinsek) {
+            options.push(linsekOption);
+        }
+        if (
+            params.puskesmasId &&
+            flags.hasPuskesmasRole &&
+            flags.hasCityRole
+        ) {
             options.push({
                 value: 'PUSKESMAS_AND_DINKES',
                 label: 'Puskesmas Wilayah & Dinkes',
@@ -577,14 +651,26 @@ export function buildManualNotifyTargets(params: {
     }
 
     if (params.actorRole === 'PUSKESMAS') {
-        if (params.puskesmasId) {
+        if (params.puskesmasId && flags.hasPuskesmasRole) {
             options.push({ value: 'PUSKESMAS', label: pkmLabel });
         }
-        options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
-        if (params.reportInstitutionId !== params.actorInstitutionId) {
+        if (flags.hasCityRole) {
+            options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
+        }
+        if (flags.hasLinsek) {
+            options.push(linsekOption);
+        }
+        if (
+            params.reportInstitutionId !== params.actorInstitutionId &&
+            flags.hasFacilityRole
+        ) {
             options.push({ value: 'FASKES', label: faskesLabel });
         }
-        if (params.puskesmasId) {
+        if (
+            params.puskesmasId &&
+            flags.hasPuskesmasRole &&
+            flags.hasCityRole
+        ) {
             options.push({
                 value: 'PUSKESMAS_AND_DINKES',
                 label: 'Puskesmas Wilayah & Dinkes',
@@ -593,14 +679,21 @@ export function buildManualNotifyTargets(params: {
         return options;
     }
 
-    if (params.puskesmasId) {
+    if (params.puskesmasId && flags.hasPuskesmasRole) {
         options.push({ value: 'PUSKESMAS', label: pkmLabel });
-        options.push({
-            value: 'PUSKESMAS_AND_DINKES',
-            label: 'Puskesmas Wilayah & Dinkes',
-        });
+        if (flags.hasCityRole) {
+            options.push({
+                value: 'PUSKESMAS_AND_DINKES',
+                label: 'Puskesmas Wilayah & Dinkes',
+            });
+        }
     }
-    options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
+    if (flags.hasCityRole) {
+        options.push({ value: 'DINKES', label: 'Dinas Kesehatan' });
+    }
+    if (flags.hasLinsek) {
+        options.push(linsekOption);
+    }
     return options;
 }
 
