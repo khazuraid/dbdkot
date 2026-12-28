@@ -2,7 +2,7 @@ import { APIError, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
-import { username } from 'better-auth/plugins';
+import { bearer, username } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { account, session, user, users, verification } from '@/db/schema';
@@ -244,6 +244,7 @@ export const auth = betterAuth({
             maxUsernameLength: 30,
             usernameValidator: (val) => /^[a-z0-9._-]+$/.test(val),
         }),
+        bearer(),
         nextCookies(),
     ],
 });

@@ -1,0 +1,213 @@
+{
+  "branding": {
+    "appTitle": "WALI-EPI",
+    "appTagline": "Sistem Surveilans Epidemiologi Terpadu",
+    "institutionName": "Dinas Kesehatan Kota Cirebon",
+    "logoUrl": null,
+    "hotline": "119",
+    "supportEmail": "surveilans@dinkes.go.id"
+  },
+  "appVersion": {
+    "minAppVersion": "1.0.0",
+    "latestAppVersion": "1.0.0",
+    "downloadUrl": null
+  },
+  "actor": {
+    "userId": "00000000-0000-4000-8000-000000000001",
+    "name": "Petugas Uji",
+    "email": "petugas@dinkes.go.id",
+    "username": "petugas.uji",
+    "role": "DINKES",
+    "roleProfiles": [
+      "DINKES_LINSEK"
+    ],
+    "roleLabel": "Dinkes Linsek",
+    "programScope": "ALL",
+    "institutionId": null,
+    "institutionName": "Dinas Kesehatan Kota Cirebon",
+    "isReadOnly": true,
+    "permissions": [
+      "dasbor:view",
+      "dasbor:export",
+      "dbd:view",
+      "dbd:export",
+      "ghpr:view",
+      "ghpr:export",
+      "ghpr_hewan:view",
+      "paghbtb:view",
+      "paghbtb:export",
+      "lepto:view",
+      "lepto:export",
+      "rekap:view",
+      "rekap:export",
+      "pengumuman:view",
+      "notif:view",
+      "wa:view",
+      "notif_dbd:view",
+      "wa_dbd:view",
+      "notif_ghpr:view",
+      "wa_ghpr:view",
+      "notif_paghbtb:view",
+      "wa_paghbtb:view",
+      "notif_lepto:view",
+      "wa_lepto:view"
+    ]
+  },
+  "tabs": {
+    "showMapTab": true
+  },
+  "programs": [
+    {
+      "key": "DBD",
+      "title": "DBD & Vektor",
+      "subtitle": "KDRS, PE & Survei ABJ",
+      "accentHex": "#0D9488",
+      "accentDarkHex": "#14B8A6",
+      "primaryRoute": "/laporan",
+      "pendingCount": 6
+    },
+    {
+      "key": "ZOONOSIS",
+      "title": "Zoonosis",
+      "subtitle": "GHPR (Rabies) & Leptospirosis",
+      "accentHex": "#4F46E5",
+      "accentDarkHex": "#818CF8",
+      "primaryRoute": "/ghpr",
+      "pendingCount": 2
+    }
+  ],
+  "menuGrid": [
+    {
+      "id": "dbd_cases",
+      "label": "Kasus DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan",
+      "icon": "fileText",
+      "programKey": "DBD",
+      "badgeCount": 3,
+      "phase": 1
+    },
+    {
+      "id": "dbd_map",
+      "label": "Peta DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan/analitik",
+      "icon": "mapPin",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 1
+    },
+    {
+      "id": "rekap_dbd",
+      "label": "Rekap DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan/rekap",
+      "icon": "barChart3",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "ghpr_cases",
+      "label": "Kasus GHPR",
+      "group": "Surveilans Rabies (GHPR)",
+      "route": "/ghpr",
+      "icon": "shieldAlert",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "ghpr_hewan",
+      "label": "Obs HPR 14h",
+      "group": "Surveilans Rabies (GHPR)",
+      "route": "/ghpr/pemantauan",
+      "icon": "activity",
+      "programKey": "DKPPP",
+      "badgeCount": 2,
+      "phase": 2
+    },
+    {
+      "id": "rekap_ghpr",
+      "label": "Rekap GHPR",
+      "group": "Surveilans Rabies (GHPR)",
+      "route": "/ghpr/rekap",
+      "icon": "barChart3",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "lepto_cases",
+      "label": "Kasus Lepto",
+      "group": "Surveilans Leptospirosis",
+      "route": "/lepto",
+      "icon": "flaskConical",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "lepto_pe",
+      "label": "PE Lepto",
+      "group": "Surveilans Leptospirosis",
+      "route": "/lepto/pe",
+      "icon": "clipboardList",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "lepto_weekly",
+      "label": "Pantau Lepto",
+      "group": "Surveilans Leptospirosis",
+      "route": "/lepto/pemantauan",
+      "icon": "calendarClock",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "rekap_lepto",
+      "label": "Rekap Lepto",
+      "group": "Surveilans Leptospirosis",
+      "route": "/lepto/rekap",
+      "icon": "barChart3",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "paghbtb_cases",
+      "label": "PAGHBTB",
+      "group": "Hewan Berbisa (PAGHBTB)",
+      "route": "/paghbtb",
+      "icon": "bug",
+      "programKey": "PAGHBTB",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "rekap_paghbtb",
+      "label": "Rekap PAGHB",
+      "group": "Hewan Berbisa (PAGHBTB)",
+      "route": "/paghbtb/rekap",
+      "icon": "barChart3",
+      "programKey": "PAGHBTB",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "pengumuman",
+      "label": "Pengumuman",
+      "group": "Komunikasi & Panduan",
+      "route": "/pengumuman",
+      "icon": "megaphone",
+      "programKey": null,
+      "badgeCount": 0,
+      "phase": 2
+    }
+  ],
+  "unreadNotifications": 3,
+  "serverTime": "2026-12-28T01:47:57.704Z"
+}

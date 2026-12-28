@@ -1,0 +1,80 @@
+{
+  "branding": {
+    "appTitle": "WALI-EPI",
+    "appTagline": "Sistem Surveilans Epidemiologi Terpadu",
+    "institutionName": "Dinas Kesehatan Kota Cirebon",
+    "logoUrl": null,
+    "hotline": "119",
+    "supportEmail": "surveilans@dinkes.go.id"
+  },
+  "appVersion": {
+    "minAppVersion": "1.0.0",
+    "latestAppVersion": "1.0.0",
+    "downloadUrl": null
+  },
+  "actor": {
+    "userId": "00000000-0000-4000-8000-000000000001",
+    "name": "Petugas Uji",
+    "email": "petugas@dinkes.go.id",
+    "username": "petugas.uji",
+    "role": "DINKES",
+    "roleProfiles": [
+      "DKPPP"
+    ],
+    "roleLabel": "DKPPP (Keswan)",
+    "programScope": "ALL",
+    "institutionId": null,
+    "institutionName": "Dinas Kesehatan Kota Cirebon",
+    "isReadOnly": false,
+    "permissions": [
+      "dasbor:view",
+      "ghpr:view",
+      "ghpr:export",
+      "ghpr_hewan:view",
+      "ghpr_hewan:update",
+      "pengumuman:view",
+      "notif:view",
+      "wa:view",
+      "notif_ghpr:view",
+      "wa_ghpr:view"
+    ]
+  },
+  "tabs": {
+    "showMapTab": false
+  },
+  "programs": [
+    {
+      "key": "DKPPP",
+      "title": "Observasi HPR",
+      "subtitle": "Pemantauan hewan 14 hari",
+      "accentHex": "#059669",
+      "accentDarkHex": "#34D399",
+      "primaryRoute": "/ghpr/pemantauan",
+      "pendingCount": 2
+    }
+  ],
+  "menuGrid": [
+    {
+      "id": "ghpr_hewan",
+      "label": "Obs HPR 14h",
+      "group": "Surveilans Rabies (GHPR)",
+      "route": "/ghpr/pemantauan",
+      "icon": "activity",
+      "programKey": "DKPPP",
+      "badgeCount": 2,
+      "phase": 2
+    },
+    {
+      "id": "pengumuman",
+      "label": "Pengumuman",
+      "group": "Komunikasi & Panduan",
+      "route": "/pengumuman",
+      "icon": "megaphone",
+      "programKey": null,
+      "badgeCount": 0,
+      "phase": 2
+    }
+  ],
+  "unreadNotifications": 3,
+  "serverTime": "2026-12-28T01:47:57.704Z"
+}

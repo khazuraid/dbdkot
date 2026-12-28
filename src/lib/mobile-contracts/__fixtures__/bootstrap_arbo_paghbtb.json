@@ -1,0 +1,235 @@
+{
+  "branding": {
+    "appTitle": "WALI-EPI",
+    "appTagline": "Sistem Surveilans Epidemiologi Terpadu",
+    "institutionName": "Dinas Kesehatan Kota Cirebon",
+    "logoUrl": null,
+    "hotline": "119",
+    "supportEmail": "surveilans@dinkes.go.id"
+  },
+  "appVersion": {
+    "minAppVersion": "1.0.0",
+    "latestAppVersion": "1.0.0",
+    "downloadUrl": null
+  },
+  "actor": {
+    "userId": "00000000-0000-4000-8000-000000000001",
+    "name": "Petugas Uji",
+    "email": "petugas@dinkes.go.id",
+    "username": "petugas.uji",
+    "role": "PUSKESMAS",
+    "roleProfiles": [
+      "ARBOVIROSIS",
+      "PAGHBTB"
+    ],
+    "roleLabel": "Arbovirosis + PAGHBTB",
+    "programScope": "ALL",
+    "institutionId": "00000000-0000-4000-8000-000000000010",
+    "institutionName": "Puskesmas Kejaksan",
+    "isReadOnly": false,
+    "permissions": [
+      "dasbor:view",
+      "dasbor:export",
+      "dbd:view",
+      "dbd:create",
+      "dbd:export",
+      "dbd:update",
+      "dbd:delete",
+      "pe:view",
+      "pe:create",
+      "pe:export",
+      "pe:update",
+      "pe:delete",
+      "abj:view",
+      "abj:create",
+      "abj:export",
+      "abj:update",
+      "fogging_aset:view",
+      "fogging_aset:create",
+      "fogging_aset:update",
+      "paghbtb:view",
+      "paghbtb:create",
+      "paghbtb:export",
+      "paghbtb:update",
+      "paghbtb:delete",
+      "stok:view",
+      "stok:create",
+      "stok:update",
+      "stok:delete",
+      "rekap:view",
+      "rekap:export",
+      "pengumuman:view",
+      "pengumuman:create",
+      "pengumuman:update",
+      "pengumuman:delete",
+      "pesan:view",
+      "pesan:create",
+      "notif:view",
+      "wa:view",
+      "master:view",
+      "master:create",
+      "master:update",
+      "notif_dbd:view",
+      "wa_dbd:view",
+      "notif_paghbtb:view",
+      "wa_paghbtb:view"
+    ]
+  },
+  "tabs": {
+    "showMapTab": true
+  },
+  "programs": [
+    {
+      "key": "DBD",
+      "title": "DBD & Vektor",
+      "subtitle": "KDRS, PE & Survei ABJ",
+      "accentHex": "#0D9488",
+      "accentDarkHex": "#14B8A6",
+      "primaryRoute": "/laporan",
+      "pendingCount": 6
+    },
+    {
+      "key": "PAGHBTB",
+      "title": "PAGHBTB",
+      "subtitle": "Hewan berbisa & stok SABU",
+      "accentHex": "#E11D48",
+      "accentDarkHex": "#FB7185",
+      "primaryRoute": "/paghbtb",
+      "pendingCount": 1
+    }
+  ],
+  "menuGrid": [
+    {
+      "id": "dbd_cases",
+      "label": "Kasus DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan",
+      "icon": "fileText",
+      "programKey": "DBD",
+      "badgeCount": 3,
+      "phase": 1
+    },
+    {
+      "id": "dbd_map",
+      "label": "Peta DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan/analitik",
+      "icon": "mapPin",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 1
+    },
+    {
+      "id": "rekap_dbd",
+      "label": "Rekap DBD",
+      "group": "Surveilans DBD",
+      "route": "/laporan/rekap",
+      "icon": "barChart3",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "pe_dbd",
+      "label": "PE DBD",
+      "group": "Pengendalian Vektor & PE",
+      "route": "/pe",
+      "icon": "clipboardCheck",
+      "programKey": "DBD",
+      "badgeCount": 2,
+      "phase": 1
+    },
+    {
+      "id": "abj_survey",
+      "label": "Survei ABJ",
+      "group": "Pengendalian Vektor & PE",
+      "route": "/abj",
+      "icon": "droplets",
+      "programKey": "DBD",
+      "badgeCount": 1,
+      "phase": 1
+    },
+    {
+      "id": "fogging",
+      "label": "Fogging",
+      "group": "Pengendalian Vektor & PE",
+      "route": "/tindak-lanjut",
+      "icon": "flame",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "aset_vektor",
+      "label": "Aset Vektor",
+      "group": "Pengendalian Vektor & PE",
+      "route": "/aset",
+      "icon": "package",
+      "programKey": "DBD",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "stok_serum",
+      "label": "Stok Serum",
+      "group": "Surveilans Rabies (GHPR)",
+      "route": "/ghpr/stok",
+      "icon": "syringe",
+      "programKey": "ZOONOSIS",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "paghbtb_cases",
+      "label": "PAGHBTB",
+      "group": "Hewan Berbisa (PAGHBTB)",
+      "route": "/paghbtb",
+      "icon": "bug",
+      "programKey": "PAGHBTB",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "rekap_paghbtb",
+      "label": "Rekap PAGHB",
+      "group": "Hewan Berbisa (PAGHBTB)",
+      "route": "/paghbtb/rekap",
+      "icon": "barChart3",
+      "programKey": "PAGHBTB",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "pengumuman",
+      "label": "Pengumuman",
+      "group": "Komunikasi & Panduan",
+      "route": "/pengumuman",
+      "icon": "megaphone",
+      "programKey": null,
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "master_institusi",
+      "label": "Institusi",
+      "group": "Master Data & Keamanan",
+      "route": "/admin/institusi",
+      "icon": "building2",
+      "programKey": "ADMIN",
+      "badgeCount": 0,
+      "phase": 2
+    },
+    {
+      "id": "master_kelurahan",
+      "label": "Kelurahan",
+      "group": "Master Data & Keamanan",
+      "route": "/admin/kelurahan",
+      "icon": "map",
+      "programKey": "ADMIN",
+      "badgeCount": 0,
+      "phase": 2
+    }
+  ],
+  "unreadNotifications": 3,
+  "serverTime": "2026-12-28T01:47:57.704Z"
+}
