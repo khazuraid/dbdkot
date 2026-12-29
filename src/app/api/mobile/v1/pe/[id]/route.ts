@@ -1,5 +1,5 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
-import { createPeSchema, peDetail, updatePe } from '@/lib/domain/pe';
+import { createPeSchema, deletePe, peDetail, updatePe } from '@/lib/domain/pe';
 import { hasPermission } from '@/lib/permissions';
 import { isValidUuid } from '@/lib/security';
 
@@ -76,4 +76,33 @@ export async function PATCH(
     }
 
     return apiJson(updated);
+}
+
+export async function DELETE(
+    request: Request,
+    context: { params: Promise<{ id: string }> },
+) {
+    const authResult = await requireApiActor(request);
+    if (!authResult.ok) return authResult.response;
+
+    const { actor } = authResult.context;
+    if (actor.isReadOnly || !hasPermission(actor.permissions, 'pe:delete')) {
+        return apiError(
+            'Anda tidak memiliki izin menghapus data PE.',
+            403,
+            'FORBIDDEN',
+        );
+    }
+
+    const { id } = await context.params;
+    if (!isValidUuid(id)) {
+        return apiError('Data PE tidak ditemukan.', 404, 'NOT_FOUND');
+    }
+
+    const res = await deletePe(actor, id);
+    if (!res.ok) {
+        return apiError(res.error, 400, 'DELETE_PE_FAILED');
+    }
+
+    return apiJson({ ok: true });
 }

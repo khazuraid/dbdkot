@@ -1,7 +1,16 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
 import { withIdempotency } from '@/lib/api-idempotency';
-import { createPe, createPeSchema } from '@/lib/domain/pe';
-import { listPeTasks, listReportsPE } from '@/lib/domain/queries';
+import {
+    createPe,
+    createPeSchema,
+    getPuskesmasPeDefaults,
+    peCandidates,
+} from '@/lib/domain/pe';
+import {
+    listPendingVerifications,
+    listPeTasks,
+    listReportsPE,
+} from '@/lib/domain/queries';
 import { hasPermission } from '@/lib/permissions';
 
 export async function GET(request: Request) {
@@ -18,13 +27,36 @@ export async function GET(request: Request) {
     }
 
     const sp = new URL(request.url).searchParams;
-    const mode = sp.get('mode') === 'tasks' ? 'tasks' : 'list';
+    const mode = sp.get('mode') ?? 'list';
     const page = Number(sp.get('page') ?? '1') || 1;
-    const perPage = Math.min(50, Math.max(1, Number(sp.get('perPage') ?? '25') || 25));
+    const perPage = Math.min(
+        50,
+        Math.max(1, Number(sp.get('perPage') ?? '25') || 25),
+    );
 
     if (mode === 'tasks') {
         const tasks = await listPeTasks(actor, page, perPage);
         return apiJson(tasks);
+    }
+
+    if (mode === 'verifications') {
+        if (actor.role !== 'ADMIN' && actor.role !== 'DINKES') {
+            return apiJson({ rows: [], total: 0, page, perPage });
+        }
+        const pending = await listPendingVerifications(page, perPage);
+        return apiJson(pending);
+    }
+
+    if (mode === 'candidates') {
+        const rows = await peCandidates(actor);
+        return apiJson({ rows });
+    }
+
+    if (mode === 'defaults') {
+        const defaults = actor.institutionId
+            ? await getPuskesmasPeDefaults(actor.institutionId).catch(() => null)
+            : null;
+        return apiJson({ defaults });
     }
 
     const q = sp.get('q')?.trim() || undefined;

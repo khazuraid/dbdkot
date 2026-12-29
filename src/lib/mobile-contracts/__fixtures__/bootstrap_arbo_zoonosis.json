@@ -141,7 +141,7 @@
       "icon": "barChart3",
       "programKey": "DBD",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "pe_dbd",
@@ -171,7 +171,7 @@
       "icon": "flame",
       "programKey": "DBD",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "aset_vektor",
@@ -181,7 +181,7 @@
       "icon": "package",
       "programKey": "DBD",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "ghpr_cases",
@@ -191,7 +191,7 @@
       "icon": "shieldAlert",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "rekap_ghpr",
@@ -201,7 +201,7 @@
       "icon": "barChart3",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "stok_serum",
@@ -211,7 +211,7 @@
       "icon": "syringe",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "lepto_cases",
@@ -221,7 +221,7 @@
       "icon": "flaskConical",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "lepto_pe",
@@ -231,7 +231,7 @@
       "icon": "clipboardList",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "lepto_weekly",
@@ -241,7 +241,7 @@
       "icon": "calendarClock",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "rekap_lepto",
@@ -251,7 +251,7 @@
       "icon": "barChart3",
       "programKey": "ZOONOSIS",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "paghbtb_cases",
@@ -261,7 +261,7 @@
       "icon": "bug",
       "programKey": "PAGHBTB",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "rekap_paghbtb",
@@ -271,7 +271,7 @@
       "icon": "barChart3",
       "programKey": "PAGHBTB",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "pengumuman",
@@ -281,7 +281,7 @@
       "icon": "megaphone",
       "programKey": null,
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "master_institusi",
@@ -291,7 +291,7 @@
       "icon": "building2",
       "programKey": "ADMIN",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     },
     {
       "id": "master_kelurahan",
@@ -301,9 +301,9 @@
       "icon": "map",
       "programKey": "ADMIN",
       "badgeCount": 0,
-      "phase": 2
+      "phase": 1
     }
   ],
   "unreadNotifications": 3,
-  "serverTime": "2026-12-28T01:47:57.704Z"
+  "serverTime": "2026-12-29T05:45:47.023Z"
 }

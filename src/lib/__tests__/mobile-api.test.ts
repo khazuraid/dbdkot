@@ -9,6 +9,7 @@ import {
 import {
     buildMobileBootstrapPayload,
     mobileBootstrapSchema,
+    mobileMapSchema,
 } from '../mobile-contracts/schemas';
 import {
     registerSchema,
@@ -117,6 +118,10 @@ describe('Mobile Bootstrap Contract (Web-Driven Role Matrix)', () => {
                 payload.menuGrid.some((m) => m.route === '/pesan'),
                 `/pesan must be excluded for ${profile}`,
             ).toBe(false);
+            expect(
+                payload.menuGrid.every((m) => m.phase === 1),
+                `all active modules must be phase 1 for ${profile}`,
+            ).toBe(true);
         }
     });
 
@@ -155,7 +160,7 @@ describe('Mobile Bootstrap Contract (Web-Driven Role Matrix)', () => {
             writeFixtures: 'bootstrap_dkppp.json',
         });
         expect(dkppp.programs.map((p) => p.key)).toEqual(['DKPPP']);
-        expect(dkppp.tabs.showMapTab).toBe(false);
+        expect(dkppp.tabs.showMapTab).toBe(true);
         expect(dkppp.menuGrid.some((m) => m.route === '/laporan')).toBe(false);
 
         const linsek = buildForProfiles(['DINKES_LINSEK'], {
@@ -170,6 +175,96 @@ describe('Mobile Bootstrap Contract (Web-Driven Role Matrix)', () => {
         expect(rs.menuGrid.some((m) => m.route === '/pe')).toBe(false);
         expect(rs.menuGrid.some((m) => m.route === '/abj')).toBe(false);
         expect(rs.menuGrid.some((m) => m.route === '/laporan')).toBe(true);
+    });
+
+    it('validates mobileMapSchema with predetermined boundary polygons', () => {
+        const sample = {
+            points: [
+                {
+                    id: 'inst-1',
+                    name: 'Puskesmas Kejaksan',
+                    type: 'PUSKESMAS',
+                    lat: -6.71,
+                    lng: 108.55,
+                    n: 4,
+                },
+            ],
+            zones: [
+                {
+                    id: 'kel-1',
+                    name: 'Kejaksan',
+                    kecamatan: 'Kejaksan',
+                    kota: 'Kota Cirebon',
+                    boundaryGeojson: {
+                        type: 'Polygon',
+                        coordinates: [
+                            [
+                                [108.55, -6.71],
+                                [108.56, -6.71],
+                                [108.56, -6.72],
+                                [108.55, -6.72],
+                                [108.55, -6.71],
+                            ],
+                        ],
+                    },
+                    puskesmasNames: ['Puskesmas Kejaksan'],
+                    reportCount: 2,
+                    byCaseType: { DENGUE: 1 },
+                    byProgram: { dbd: 1, ghpr: 1, paghbtb: 0, lepto: 0 },
+                },
+            ],
+            cases: [
+                {
+                    id: 'case-1',
+                    reportNumber: 'DBD-001',
+                    lat: -6.715,
+                    lng: 108.555,
+                    status: 'ASSIGNED',
+                    statusLabel: 'Ditugaskan',
+                    caseType: 'DENGUE',
+                    admissionDate: '2026-12-28T00:00:00.000Z',
+                    kelurahan: 'Kejaksan',
+                    kecamatan: 'Kejaksan',
+                    clusterId: 'cl-1',
+                    sourceType: 'RS',
+                    institutionName: 'RSUD Gunung Jati',
+                    institutionType: 'RUMAH_SAKIT',
+                    program: 'DBD',
+                    detailHref: '/laporan/case-1',
+                    subtitle: 'DENGUE',
+                },
+            ],
+            stats: {
+                totalCases: 2,
+                gpsCases: 1,
+                zoneOnlyCases: 1,
+                byProgram: { dbd: 1, ghpr: 1, paghbtb: 0, lepto: 0 },
+            },
+            choroplethScale: {
+                maxCount: 2,
+                steps: [
+                    {
+                        level: 0,
+                        label: 'Tidak ada data',
+                        colorLight: '#e2e8f0',
+                        colorDark: '#1e293b',
+                        min: 0,
+                        max: 0,
+                        rangeLabel: '0',
+                    },
+                ],
+            },
+            activePrograms: {
+                dbd: true,
+                ghpr: true,
+                paghbtb: false,
+                lepto: false,
+            },
+            uncoveredCount: 0,
+            generatedAt: '2026-12-29T04:00:00.000Z',
+        };
+        const parsed = mobileMapSchema.safeParse(sample);
+        expect(parsed.success).toBe(true);
     });
 });
 

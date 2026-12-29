@@ -1,6 +1,11 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
 import { withIdempotency } from '@/lib/api-idempotency';
-import { createAbjSurvey, listAbjSurveys } from '@/lib/domain/abj';
+import {
+    createAbjSurvey,
+    getAbjFormOptions,
+    listAbjSurveys,
+} from '@/lib/domain/abj';
+import type { AbjSurveyStatus } from '@/lib/domain/abj-labels';
 import { hasPermission } from '@/lib/permissions';
 
 export async function GET(request: Request) {
@@ -17,11 +22,25 @@ export async function GET(request: Request) {
     }
 
     const sp = new URL(request.url).searchParams;
-    const q = sp.get('q')?.trim() || undefined;
-    const page = Number(sp.get('page') ?? '1') || 1;
-    const perPage = Math.min(50, Math.max(1, Number(sp.get('perPage') ?? '25') || 25));
+    if (sp.get('mode') === 'options') {
+        const options = await getAbjFormOptions(actor);
+        return apiJson(options);
+    }
 
-    const result = await listAbjSurveys(actor, { q, page, perPage });
+    const q = sp.get('q')?.trim() || undefined;
+    const statusRaw = sp.get('status')?.trim() || undefined;
+    const status =
+        statusRaw &&
+        ['DRAFT', 'SUBMITTED', 'VERIFIED', 'REJECTED'].includes(statusRaw)
+            ? (statusRaw as AbjSurveyStatus)
+            : undefined;
+    const page = Number(sp.get('page') ?? '1') || 1;
+    const perPage = Math.min(
+        50,
+        Math.max(1, Number(sp.get('perPage') ?? '25') || 25),
+    );
+
+    const result = await listAbjSurveys(actor, { q, status, page, perPage });
     return apiJson(result);
 }
 

@@ -124,6 +124,92 @@ export const mobileDashboardSchema = z.object({
 });
 export type MobileDashboardPayload = z.infer<typeof mobileDashboardSchema>;
 
+export const mobileMapSchema = z.object({
+    points: z.array(
+        z.object({
+            id: z.string(),
+            name: z.string(),
+            type: z.string(),
+            lat: z.number(),
+            lng: z.number(),
+            n: z.number().int().nonnegative(),
+        }),
+    ),
+    zones: z.array(
+        z.object({
+            id: z.string(),
+            name: z.string(),
+            kecamatan: z.string(),
+            kota: z.string(),
+            boundaryGeojson: z.unknown(),
+            puskesmasNames: z.array(z.string()),
+            reportCount: z.number().int().nonnegative(),
+            byCaseType: z.record(z.string(), z.number().int().nonnegative()),
+            byProgram: z.object({
+                dbd: z.number().int().nonnegative(),
+                ghpr: z.number().int().nonnegative(),
+                paghbtb: z.number().int().nonnegative(),
+                lepto: z.number().int().nonnegative(),
+            }),
+        }),
+    ),
+    cases: z.array(
+        z.object({
+            id: z.string(),
+            reportNumber: z.string(),
+            lat: z.number(),
+            lng: z.number(),
+            status: z.string(),
+            statusLabel: z.string(),
+            caseType: z.string().nullable(),
+            admissionDate: z.string().nullable(),
+            kelurahan: z.string().nullable(),
+            kecamatan: z.string().nullable(),
+            clusterId: z.string().nullable(),
+            sourceType: z.string().nullable(),
+            institutionName: z.string().nullable(),
+            institutionType: z.string().nullable(),
+            program: z.enum(['DBD', 'GHPR', 'PAGHBTB', 'LEPTO']),
+            detailHref: z.string(),
+            subtitle: z.string().nullable(),
+        }),
+    ),
+    stats: z.object({
+        totalCases: z.number().int().nonnegative(),
+        gpsCases: z.number().int().nonnegative(),
+        zoneOnlyCases: z.number().int().nonnegative(),
+        byProgram: z.object({
+            dbd: z.number().int().nonnegative(),
+            ghpr: z.number().int().nonnegative(),
+            paghbtb: z.number().int().nonnegative(),
+            lepto: z.number().int().nonnegative(),
+        }),
+    }),
+    choroplethScale: z.object({
+        maxCount: z.number().int().nonnegative(),
+        steps: z.array(
+            z.object({
+                level: z.number().int().min(0).max(6),
+                label: z.string(),
+                colorLight: z.string(),
+                colorDark: z.string(),
+                min: z.number().int().nonnegative(),
+                max: z.number().int().nonnegative().nullable(),
+                rangeLabel: z.string(),
+            }),
+        ),
+    }),
+    activePrograms: z.object({
+        dbd: z.boolean(),
+        ghpr: z.boolean(),
+        paghbtb: z.boolean(),
+        lepto: z.boolean(),
+    }),
+    uncoveredCount: z.number().int().nonnegative(),
+    generatedAt: z.string(),
+});
+export type MobileMapPayload = z.infer<typeof mobileMapSchema>;
+
 type NavMeta = {
     id: string;
     shortLabel: string;
@@ -166,14 +252,14 @@ const ROUTE_MENU_META: Record<string, NavMeta> = {
         shortLabel: 'Fogging',
         icon: 'flame',
         programKey: 'DBD',
-        phase: 2,
+        phase: 1,
     },
     '/aset': {
         id: 'aset_vektor',
         shortLabel: 'Aset Vektor',
         icon: 'package',
         programKey: 'DBD',
-        phase: 2,
+        phase: 1,
     },
     '/admin/koreksi-wilayah': {
         id: 'koreksi_wilayah',
@@ -187,119 +273,119 @@ const ROUTE_MENU_META: Record<string, NavMeta> = {
         shortLabel: 'Rekap DBD',
         icon: 'barChart3',
         programKey: 'DBD',
-        phase: 2,
+        phase: 1,
     },
     '/ghpr': {
         id: 'ghpr_cases',
         shortLabel: 'Kasus GHPR',
         icon: 'shieldAlert',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/ghpr/pemantauan': {
         id: 'ghpr_hewan',
         shortLabel: 'Obs HPR 14h',
         icon: 'activity',
         programKey: 'DKPPP',
-        phase: 2,
+        phase: 1,
     },
     '/ghpr/rekap': {
         id: 'rekap_ghpr',
         shortLabel: 'Rekap GHPR',
         icon: 'barChart3',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/ghpr/stok': {
         id: 'stok_serum',
         shortLabel: 'Stok Serum',
         icon: 'syringe',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/lepto': {
         id: 'lepto_cases',
         shortLabel: 'Kasus Lepto',
         icon: 'flaskConical',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/lepto/pe': {
         id: 'lepto_pe',
         shortLabel: 'PE Lepto',
         icon: 'clipboardList',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/lepto/pemantauan': {
         id: 'lepto_weekly',
         shortLabel: 'Pantau Lepto',
         icon: 'calendarClock',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/lepto/rekap': {
         id: 'rekap_lepto',
         shortLabel: 'Rekap Lepto',
         icon: 'barChart3',
         programKey: 'ZOONOSIS',
-        phase: 2,
+        phase: 1,
     },
     '/paghbtb': {
         id: 'paghbtb_cases',
         shortLabel: 'PAGHBTB',
         icon: 'bug',
         programKey: 'PAGHBTB',
-        phase: 2,
+        phase: 1,
     },
     '/paghbtb/rekap': {
         id: 'rekap_paghbtb',
         shortLabel: 'Rekap PAGHB',
         icon: 'barChart3',
         programKey: 'PAGHBTB',
-        phase: 2,
+        phase: 1,
     },
     '/pengumuman': {
         id: 'pengumuman',
         shortLabel: 'Pengumuman',
         icon: 'megaphone',
         programKey: null,
-        phase: 2,
+        phase: 1,
     },
     '/admin/pengguna': {
         id: 'admin_users',
         shortLabel: 'Pengguna',
         icon: 'users',
         programKey: 'ADMIN',
-        phase: 2,
+        phase: 1,
     },
     '/admin/hak-akses': {
         id: 'admin_roles',
         shortLabel: 'Hak Akses',
         icon: 'shieldCheck',
         programKey: 'ADMIN',
-        phase: 2,
+        phase: 1,
     },
     '/admin/institusi': {
         id: 'master_institusi',
         shortLabel: 'Institusi',
         icon: 'building2',
         programKey: 'ADMIN',
-        phase: 2,
+        phase: 1,
     },
     '/admin/kelurahan': {
         id: 'master_kelurahan',
         shortLabel: 'Kelurahan',
         icon: 'map',
         programKey: 'ADMIN',
-        phase: 2,
+        phase: 1,
     },
     '/admin/audit-log': {
         id: 'admin_audit',
         shortLabel: 'Audit Log',
         icon: 'scrollText',
         programKey: 'ADMIN',
-        phase: 2,
+        phase: 1,
     },
 };
 
@@ -452,7 +538,11 @@ export function buildMobileBootstrapPayload(params: {
 
     const showMapTab =
         hasPermission(permissions, 'dbd:view') ||
-        hasPermission(permissions, 'abj:view');
+        hasPermission(permissions, 'abj:view') ||
+        hasPermission(permissions, 'ghpr:view') ||
+        hasPermission(permissions, 'ghpr_hewan:view') ||
+        hasPermission(permissions, 'lepto:view') ||
+        hasPermission(permissions, 'paghbtb:view');
 
     return {
         branding: {
