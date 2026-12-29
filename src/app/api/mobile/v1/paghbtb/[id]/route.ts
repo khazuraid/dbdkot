@@ -1,5 +1,6 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
 import { listPaghbtbAttachments } from '@/lib/domain/attachments';
+import { updatePaghbtbReportSchema } from '@/lib/domain/paghbtb-contracts';
 import {
     deletePaghbtbReport,
     getPaghbtbReportDetail,
@@ -67,6 +68,16 @@ export async function PATCH(
         body = await request.json();
     } catch {
         return apiError('Body JSON tidak valid.', 400, 'INVALID_JSON');
+    }
+
+    const parsed = updatePaghbtbReportSchema.safeParse(body);
+    if (!parsed.success) {
+        return apiError(
+            parsed.error.issues[0]?.message ?? 'Data PAGHBTB tidak valid.',
+            400,
+            'VALIDATION_ERROR',
+            { issues: parsed.error.issues },
+        );
     }
 
     try {

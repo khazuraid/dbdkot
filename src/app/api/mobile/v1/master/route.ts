@@ -1,7 +1,7 @@
 import { apiJson, requireApiActor } from '@/lib/api-auth';
 import {
     institutionChoices,
-    listActivePuskesmasOptions,
+    listActivePuskesmasWithCoverageOptions,
     listActiveRabiesCenters,
     listHospitalOptions,
     listKelurahanOptions,
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const [kelurahan, puskesmas, hospitals, rabiesCenters, institutions] =
         await Promise.all([
             listKelurahanOptions().catch(() => []),
-            listActivePuskesmasOptions().catch(() => []),
+            listActivePuskesmasWithCoverageOptions().catch(() => []),
             listHospitalOptions().catch(() => []),
             listActiveRabiesCenters().catch(() => []),
             institutionChoices().catch(() => []),

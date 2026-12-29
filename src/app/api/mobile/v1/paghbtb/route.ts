@@ -1,5 +1,6 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
 import { withIdempotency } from '@/lib/api-idempotency';
+import { createPaghbtbReportSchema } from '@/lib/domain/paghbtb-contracts';
 import {
     createPaghbtbReport,
     getPaghbtbStats,
@@ -57,6 +58,17 @@ export async function POST(request: Request) {
             body = await request.json();
         } catch {
             return apiError('Body JSON tidak valid.', 400, 'INVALID_JSON');
+        }
+
+        const parsed = createPaghbtbReportSchema.safeParse(body);
+        if (!parsed.success) {
+            return apiError(
+                parsed.error.issues[0]?.message ??
+                    'Data PAGHBTB tidak valid.',
+                400,
+                'VALIDATION_ERROR',
+                { issues: parsed.error.issues },
+            );
         }
 
         try {

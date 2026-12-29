@@ -1,5 +1,6 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
 import { withIdempotency } from '@/lib/api-idempotency';
+import { abjSurveyInputSchema } from '@/lib/domain/abj-contracts';
 import {
     createAbjSurvey,
     getAbjFormOptions,
@@ -63,6 +64,16 @@ export async function POST(request: Request) {
             body = await request.json();
         } catch {
             return apiError('Body JSON tidak valid.', 400, 'INVALID_JSON');
+        }
+
+        const parsed = abjSurveyInputSchema.safeParse(body);
+        if (!parsed.success) {
+            return apiError(
+                parsed.error.issues[0]?.message ?? 'Data survei ABJ tidak valid.',
+                400,
+                'VALIDATION_ERROR',
+                { issues: parsed.error.issues },
+            );
         }
 
         const result = await createAbjSurvey(actor, body);

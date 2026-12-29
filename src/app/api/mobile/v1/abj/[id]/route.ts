@@ -1,4 +1,5 @@
 import { apiError, apiJson, requireApiActor } from '@/lib/api-auth';
+import { abjSurveyInputSchema } from '@/lib/domain/abj-contracts';
 import {
     deleteAbjSurvey,
     getAbjSurveyDetail,
@@ -62,6 +63,16 @@ export async function PATCH(
         body = await request.json();
     } catch {
         return apiError('Body JSON tidak valid.', 400, 'INVALID_JSON');
+    }
+
+    const parsed = abjSurveyInputSchema.safeParse(body);
+    if (!parsed.success) {
+        return apiError(
+            parsed.error.issues[0]?.message ?? 'Data survei ABJ tidak valid.',
+            400,
+            'VALIDATION_ERROR',
+            { issues: parsed.error.issues },
+        );
     }
 
     const res = await updateAbjSurvey(actor, id, body);
